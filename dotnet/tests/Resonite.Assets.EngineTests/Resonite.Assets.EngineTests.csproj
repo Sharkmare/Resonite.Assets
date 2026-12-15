@@ -29,4 +29,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup Condition="'$(HasEngine)' == 'true'">
+    <AssemblyMetadata Include="ResoniteDir" Value="$(ResoniteDir)" />
+  </ItemGroup>
 </Project>
