@@ -1,6 +1,6 @@
 # glTF
 
-Resonite imports `.glb` and `.gltf` files with Assimp, in `FrooxEngine.ModelImporter`. The namespace `Resonite.Assets.Gltf` converts one glTF mesh to MeshX and a MeshX to `.glb` the same way. It is in the .NET library today. The Python and Rust ports and the `convert` command follow, as [ROADMAP.md](../../ROADMAP.md#gltf-and-meshx) describes.
+Resonite imports `.glb` and `.gltf` files with Assimp, in `FrooxEngine.ModelImporter`. The library converts one glTF mesh to MeshX and a MeshX to `.glb` the same way, in .NET (`Resonite.Assets.Gltf`), Python (`resonite_assets.gltf`) and Rust (`resonite_assets::gltf`). All three give the same MeshX bytes for every fixture. The `convert` command follows, as [ROADMAP.md](../../ROADMAP.md#gltf-and-meshx) describes.
 
 ## Converting a mesh
 
@@ -11,7 +11,20 @@ foreach (string warning in result.Warnings)
     Console.Error.WriteLine(warning);
 ```
 
-A file with one mesh needs no choice. With several, pass `MeshName` or `MeshIndex`; otherwise the converter stops and lists them.
+```python
+from resonite_assets import meshes
+from resonite_assets.gltf import GltfMeshOptions, to_mesh
+
+result = to_mesh.convert_file("model.glb", GltfMeshOptions(mesh_name="Body"))
+meshes.write_file("body.meshx", result.mesh)
+```
+
+```rust
+let result = to_mesh::convert_file("model.glb", &GltfMeshOptions { mesh_name: Some("Body".into()), ..Default::default() })?;
+meshx::write_file("body.meshx", &result.mesh, AssetEncoding::Lz4)?;
+```
+
+A file with one mesh needs no choice. With several, pass the mesh name or index; otherwise the converter stops and lists them.
 
 A `.gltf` file finds its buffers beside it or in base64 `data:` URIs. A file that requires an extension the reader does not handle, such as Draco compression, is refused by name.
 
@@ -56,13 +69,13 @@ The engine tests also measured what the engine's Assimp build does with valid gl
 
 ## Losses
 
-A conversion refuses to write anything the output cannot hold, as [conformance/README.md](../../conformance/README.md#converting-to-and-from-other-formats) describes. `AllowedLosses` names the losses to let through; each one is still reported with its count in `Losses`. An unknown name is an `ArgumentException`.
+A conversion refuses to write anything the output cannot hold, as [conformance/README.md](../../conformance/README.md#converting-to-and-from-other-formats) describes. The allowed losses option names the losses to let through; each one is still reported with its count. An unknown name is refused: `ArgumentException` in .NET, `ValueError` in Python, `Error::InvalidArgument` in Rust. A refused conversion raises `LossRefusedException`, `LossRefusedError` or `Error::LossRefused`, listing every loss.
 
 glTF to MeshX:
 
 | Loss | Counted in | When allowed |
 |---|---|---|
-| `bone-influences-over-4` | vertices | The four largest influences stay, rescaled to sum to one. `InfluenceTrim = BoneInfluenceTrim.KeepWeights` keeps their weights as they are. |
+| `bone-influences-over-4` | vertices | The four largest influences stay, rescaled to sum to one. The influence trim option set to keep weights leaves their weights as they are. |
 | `colour-sets-beyond-first` | attributes | `COLOR_1` and later are left out. |
 | `custom-attributes` | attributes | Attributes starting with `_`, and sets with gaps, are left out. |
 | `line-primitives` | primitives | Lines and line strips are left out. MeshX has no line topology. |
@@ -92,6 +105,6 @@ The writer puts one mesh in the file, with one primitive per submesh, all sharin
 
 ## Tests
 
-- `GltfTests` checks every mapping and loss on the fixtures, and that each converted fixture survives `.glb` and back.
+- `GltfTests` (.NET), `test_gltf.py` (Python) and `tests/gltf.rs` (Rust) check every mapping and loss on the fixtures, and that each converted fixture survives `.glb` and back.
 - `GltfEngineTests` imports every fixture with the Assimp library Resonite ships, the importer's flags, the engine's `PreprocessScene` and the steps of `ImportMesh`, and compares the result with the converter's corner by corner. Where the two differ on purpose, the test says which side does what.
-- `fixtures/gltf/cases.json` lists each input, the MeshX it gives, and the losses it reports.
+- `fixtures/gltf/cases.json` lists each input, the MeshX it gives, and the losses it reports. Each language converts every case to those exact bytes.

@@ -43,4 +43,4 @@ Each implementation has the same five layers. Code in one layer only calls the l
 4. **Formats**: MeshX, AnimX, AnimJ, data trees (BSON, FrDT files, typed JSON) and packages.
 5. **Command line**: argument parsing and the extension table.
 
-Put code that two formats need in the lowest layer both use. Converters to outside formats (Blender, Unity, glTF) go on top of layer 4 and call the format writers rather than writing bytes themselves. They report what the output cannot hold through the loss ledger in `Conversion/`, so every converter refuses and counts losses the same way.
+Put code that two formats need in the lowest layer both use. Converters to outside formats (Blender, Unity, glTF) go on top of layer 4 and call the format writers rather than writing bytes themselves. They report what the output cannot hold through the loss ledger (`Conversion/` in .NET, `conversion` in Python and Rust), so every converter refuses and counts losses the same way.
