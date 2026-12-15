@@ -60,6 +60,29 @@
       ]
     },
     {
+      "id": "dotnet-image-oracle",
+      "watch": [
+        "dotnet/*.props",
+        "dotnet/src/Resonite.Assets/Binary/**",
+        "dotnet/src/Resonite.Assets/Textures/**",
+        "dotnet/tests/Resonite.Assets.ImageOracle/**",
+        "fixtures/jpeg/**"
+      ],
+      "run": [
+        [
+          "dotnet",
+          "run",
+          "--project",
+          "{root}/dotnet/tests/Resonite.Assets.ImageOracle/Resonite.Assets.ImageOracle.csproj",
+          "-c",
+          "Release",
+          "--",
+          "self-check",
+          "{root}/fixtures/jpeg"
+        ]
+      ]
+    },
+    {
       "id": "dotnet-benchmarks-build",
       "watch": [
         "dotnet/*.props",

@@ -1,0 +1,170 @@
+{
+  "encoder": "Pillow with libjpeg-turbo 8.0",
+  "cases": [
+    {
+      "file": "gray_baseline.jpg",
+      "expected": "gray_baseline.expected",
+      "width": 37,
+      "height": 29,
+      "components": 1,
+      "progressive": false,
+      "restarts": false,
+      "rgb": false,
+      "orientation": null
+    },
+    {
+      "file": "gray_progressive.jpg",
+      "expected": "gray_progressive.expected",
+      "width": 37,
+      "height": 29,
+      "components": 1,
+      "progressive": true,
+      "restarts": false,
+      "rgb": false,
+      "orientation": null
+    },
+    {
+      "file": "colour_444.jpg",
+      "expected": "colour_444.expected",
+      "width": 37,
+      "height": 29,
+      "components": 3,
+      "progressive": false,
+      "restarts": false,
+      "rgb": false,
+      "orientation": null
+    },
+    {
+      "file": "colour_422.jpg",
+      "expected": "colour_422.expected",
+      "width": 37,
+      "height": 29,
+      "components": 3,
+      "progressive": false,
+      "restarts": false,
+      "rgb": false,
+      "orientation": null
+    },
+    {
+      "file": "colour_420.jpg",
+      "expected": "colour_420.expected",
+      "width": 37,
+      "height": 29,
+      "components": 3,
+      "progressive": false,
+      "restarts": false,
+      "rgb": false,
+      "orientation": null
+    },
+    {
+      "file": "colour_420_progressive.jpg",
+      "expected": "colour_420_progressive.expected",
+      "width": 37,
+      "height": 29,
+      "components": 3,
+      "progressive": true,
+      "restarts": false,
+      "rgb": false,
+      "orientation": null
+    },
+    {
+      "file": "colour_444_progressive.jpg",
+      "expected": "colour_444_progressive.expected",
+      "width": 37,
+      "height": 29,
+      "components": 3,
+      "progressive": true,
+      "restarts": false,
+      "rgb": false,
+      "orientation": null
+    },
+    {
+      "file": "colour_420_restarts.jpg",
+      "expected": "colour_420_restarts.expected",
+      "width": 37,
+      "height": 29,
+      "components": 3,
+      "progressive": false,
+      "restarts": true,
+      "rgb": false,
+      "orientation": null
+    },
+    {
+      "file": "colour_422_progressive_restarts.jpg",
+      "expected": "colour_422_progressive_restarts.expected",
+      "width": 37,
+      "height": 29,
+      "components": 3,
+      "progressive": true,
+      "restarts": true,
+      "rgb": false,
+      "orientation": null
+    },
+    {
+      "file": "colour_420_optimized.jpg",
+      "expected": "colour_420_optimized.expected",
+      "width": 64,
+      "height": 48,
+      "components": 3,
+      "progressive": false,
+      "restarts": false,
+      "rgb": false,
+      "orientation": null
+    },
+    {
+      "file": "colour_420_low_quality.jpg",
+      "expected": "colour_420_low_quality.expected",
+      "width": 40,
+      "height": 24,
+      "components": 3,
+      "progressive": false,
+      "restarts": false,
+      "rgb": false,
+      "orientation": null
+    },
+    {
+      "file": "colour_rgb_adobe.jpg",
+      "expected": "colour_rgb_adobe.expected",
+      "width": 37,
+      "height": 29,
+      "components": 3,
+      "progressive": false,
+      "restarts": false,
+      "rgb": true,
+      "orientation": null
+    },
+    {
+      "file": "colour_420_one_pixel.jpg",
+      "expected": "colour_420_one_pixel.expected",
+      "width": 1,
+      "height": 1,
+      "components": 3,
+      "progressive": false,
+      "restarts": false,
+      "rgb": false,
+      "orientation": null
+    },
+    {
+      "file": "colour_420_odd.jpg",
+      "expected": "colour_420_odd.expected",
+      "width": 17,
+      "height": 9,
+      "components": 3,
+      "progressive": false,
+      "restarts": false,
+      "rgb": false,
+      "orientation": null
+    },
+    {
+      "file": "colour_420_orientation_6.jpg",
+      "expected": "colour_420_orientation_6.expected",
+      "width": 16,
+      "height": 16,
+      "components": 3,
+      "progressive": false,
+      "restarts": false,
+      "rgb": false,
+      "orientation": 6
+    }
+  ]
+}

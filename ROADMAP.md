@@ -36,6 +36,13 @@ The library reads and writes the uncompressed DDS layouts the engine decodes wit
 
 - Add `.dds` to the command line in all three languages and let conformance check it.
 
+## Image codecs
+
+The library reads PNG and JPEG and writes PNG in .NET, with no imaging library, for glTF and package textures; [docs/formats/png.md](docs/formats/png.md) and [docs/formats/jpeg.md](docs/formats/jpeg.md) describe them. Left to do:
+
+- Port the PNG reader and writer and the JPEG reader to Python and Rust, and let conformance compare the three languages' pixels on the fixtures: PNG exactly, JPEG exactly between the languages, since they share the transform.
+- Decode the images of a glTF file straight into `MetallicMap.FromGltfMetallicRoughness`.
+
 ## Unity animation clips
 
 Convert Unity `.anim` clips (YAML) to AnimX and back: float, vector and quaternion curves with their tangents, mapped to AnimX tracks by binding path.

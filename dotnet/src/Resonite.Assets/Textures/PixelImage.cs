@@ -1,0 +1,141 @@
+namespace Resonite.Assets.Textures;
+
+public enum PixelLayout
+{
+    Gray = 1,
+    GrayAlpha = 2,
+    Rgb = 3,
+    Rgba = 4,
+}
+
+/// Samples at their stored depth; 16-bit ones are big-endian as PNG stores them, so a row is the file's row unfiltered.
+public sealed class PixelImage
+{
+    public int Width { get; }
+    public int Height { get; }
+    public PixelLayout Layout { get; }
+    public int BitDepth { get; }
+    public byte[] Samples { get; }
+
+    public int Channels => (int)Layout;
+    public int BytesPerSample => BitDepth / 8;
+    public int Stride => Width * Channels * BytesPerSample;
+    public bool HasAlpha => Layout is PixelLayout.GrayAlpha or PixelLayout.Rgba;
+    public int MaxSample => (1 << BitDepth) - 1;
+
+    public PixelImage(int width, int height, PixelLayout layout, int bitDepth)
+        : this(width, height, layout, bitDepth, new byte[checked(Math.Max(width, 0) * Math.Max(height, 0) * (int)layout * Math.Max(bitDepth / 8, 0))]) { }
+
+    public PixelImage(int width, int height, PixelLayout layout, int bitDepth, byte[] samples)
+    {
+        if (width < 1 || height < 1) throw new ArgumentOutOfRangeException(nameof(width), $"Size must be positive, got {width}x{height}.");
+        if (bitDepth is not (8 or 16)) throw new ArgumentOutOfRangeException(nameof(bitDepth), bitDepth, "Samples are 8 or 16 bits.");
+        if (!Enum.IsDefined(layout)) throw new ArgumentOutOfRangeException(nameof(layout), layout, "Unknown layout.");
+        long expected = (long)width * height * (int)layout * (bitDepth / 8);
+        if (samples.Length != expected)
+            throw new ArgumentException($"{width}x{height} {layout} at {bitDepth} bits needs {expected} bytes, got {samples.Length}.", nameof(samples));
+        Width = width;
+        Height = height;
+        Layout = layout;
+        BitDepth = bitDepth;
+        Samples = samples;
+    }
+
+    public int Sample(int x, int y, int channel)
+    {
+        int index = (y * Width + x) * Channels + channel;
+        return BitDepth == 8 ? Samples[index] : Samples[index * 2] << 8 | Samples[index * 2 + 1];
+    }
+
+    public bool SameSamples(PixelImage other) =>
+        Width == other.Width && Height == other.Height && Layout == other.Layout && BitDepth == other.BitDepth &&
+        Samples.AsSpan().SequenceEqual(other.Samples);
+
+    /// A float holds every 16-bit sample exactly, so this loses nothing.
+    public RgbaImage ToRgbaImage()
+    {
+        var image = new RgbaImage(Width, Height);
+        float[] target = image.Pixels;
+        float scale = 1f / MaxSample;
+        int channels = Channels;
+        int pixelCount = Width * Height;
+        for (int pixel = 0; pixel < pixelCount; pixel++)
+        {
+            int source = pixel * channels;
+            int texel = pixel * RgbaImage.Channels;
+            float red, green, blue, alpha = 1f;
+            switch (Layout)
+            {
+                case PixelLayout.Gray:
+                    red = green = blue = At(source) * scale;
+                    break;
+                case PixelLayout.GrayAlpha:
+                    red = green = blue = At(source) * scale;
+                    alpha = At(source + 1) * scale;
+                    break;
+                case PixelLayout.Rgb:
+                    red = At(source) * scale;
+                    green = At(source + 1) * scale;
+                    blue = At(source + 2) * scale;
+                    break;
+                default:
+                    red = At(source) * scale;
+                    green = At(source + 1) * scale;
+                    blue = At(source + 2) * scale;
+                    alpha = At(source + 3) * scale;
+                    break;
+            }
+            target[texel] = red;
+            target[texel + 1] = green;
+            target[texel + 2] = blue;
+            target[texel + 3] = alpha;
+        }
+        return image;
+    }
+
+    /// The same samples as RGBA at the same depth: gray is copied to red, green and blue, missing alpha is the depth's maximum.
+    public PixelImage ToRgba()
+    {
+        if (Layout == PixelLayout.Rgba) return this;
+        var rgba = new PixelImage(Width, Height, PixelLayout.Rgba, BitDepth);
+        int pixelCount = Width * Height;
+        int channels = Channels;
+        int max = MaxSample;
+        for (int pixel = 0; pixel < pixelCount; pixel++)
+        {
+            int source = pixel * channels;
+            int target = pixel * 4;
+            int red, green, blue, alpha = max;
+            if (Layout is PixelLayout.Gray or PixelLayout.GrayAlpha)
+            {
+                red = green = blue = At(source);
+                if (Layout == PixelLayout.GrayAlpha) alpha = At(source + 1);
+            }
+            else
+            {
+                red = At(source);
+                green = At(source + 1);
+                blue = At(source + 2);
+            }
+            rgba.Put(target, red);
+            rgba.Put(target + 1, green);
+            rgba.Put(target + 2, blue);
+            rgba.Put(target + 3, alpha);
+        }
+        return rgba;
+    }
+
+    private int At(int sampleIndex) =>
+        BitDepth == 8 ? Samples[sampleIndex] : Samples[sampleIndex * 2] << 8 | Samples[sampleIndex * 2 + 1];
+
+    private void Put(int sampleIndex, int value)
+    {
+        if (BitDepth == 8)
+        {
+            Samples[sampleIndex] = (byte)value;
+            return;
+        }
+        Samples[sampleIndex * 2] = (byte)(value >> 8);
+        Samples[sampleIndex * 2 + 1] = (byte)value;
+    }
+}

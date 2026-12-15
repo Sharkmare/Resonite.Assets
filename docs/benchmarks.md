@@ -23,3 +23,14 @@ cargo bench --offline --manifest-path rust/Cargo.toml
 ```
 
 The .NET and Rust runners time a case the same way: three warm-up runs, then runs until there are at least ten and two seconds have passed, one stopwatch reading each. Both print the median and the fastest run; .NET adds the 90th percentile and the bytes allocated per run. An argument such as `lzma` or `meshx` keeps only the cases whose label contains it. `--check` on the .NET runner times a spin and twice that spin, and fails unless the second reads as 1.6 to 2.4 times the first.
+
+## Image codecs
+
+PNG and JPEG decoding is timed against ImageSharp and SkiaSharp on real files, so it runs from the image oracle rather than this runner, and only in .NET until the ports land. Each decoder decodes every file from memory to interleaved RGBA, one Stopwatch reading per round after one warm-up round, and the median of the rounds is printed:
+
+```powershell
+dotnet run -c Release --project dotnet/tests/Resonite.Assets.ImageOracle -- time --format png --rounds 3 FOLDER
+dotnet run -c Release --project dotnet/tests/Resonite.Assets.ImageOracle -- time --format jpeg --rounds 3 FOLDER
+```
+
+The results and the files they were measured on are in [png.md](formats/png.md#speed) and [jpeg.md](formats/jpeg.md#speed). The comparison libraries are references of the test project only; the library depends on neither.

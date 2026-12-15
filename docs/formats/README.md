@@ -57,7 +57,8 @@ To add a format, add its entry to `catalog/formats.json`, then run `python catal
 | PLY | .ply | mesh | Model, also GaussianSplat | catalogued |  |
 | SPZ gaussian splat | .spz | splat | GaussianSplat | catalogued |  |
 | SOG gaussian splat | .sog | splat | GaussianSplat | catalogued |  |
-| PNG | .png | texture | Texture | catalogued |  |
+| [PNG](png.md) | .png | texture | Texture | [planned](../../ROADMAP.md#image-codecs) |  |
+| [JPEG](jpeg.md) | .jpg, .jpeg, .jpe, .jfif, .jif | texture | Texture | [planned](../../ROADMAP.md#image-codecs) |  |
 | [DDS](dds.md) | .dds | texture | Texture | [planned](../../ROADMAP.md#dds-textures) |  |
 | WebP | .webp | texture | Texture | catalogued |  |
 | OpenEXR | .exr | texture | Texture | catalogued |  |

@@ -1,0 +1,33 @@
+{
+  "command": ["dotnet", "test", "{root}/dotnet/tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj", "--filter", "FullyQualifiedName~JpegTests"],
+  "mutations": [
+    {"name": "huffman lookup fills half its entries", "file": "dotnet/src/Resonite.Assets/Textures/JpegFormat.Entropy.cs",
+     "find": "for (int fill = 0; fill < 1 << shift; fill++)", "replace": "for (int fill = 0; fill < (1 << shift) / 2; fill++)"},
+    {"name": "truncation not detected", "file": "dotnet/src/Resonite.Assets/Textures/JpegFormat.Entropy.cs",
+     "find": "            if (_paddedBytes * 8 > _bitCount)", "replace": "            if (_paddedBytes * 8 > _bitCount && false)"},
+    {"name": "dc predictor kept across a restart", "file": "dotnet/src/Resonite.Assets/Textures/JpegFormat.Entropy.cs",
+     "find": "                    foreach (Component component in scanComponents) component.DcPredictor = 0;", "replace": ""},
+    {"name": "dc refinement sets the wrong bit", "file": "dotnet/src/Resonite.Assets/Textures/JpegFormat.Entropy.cs",
+     "find": "else if (Bit() != 0) block[0] |= (short)(1 << low);", "replace": "else if (Bit() != 0) block[0] |= (short)(2 << low);"},
+    {"name": "first-scan end-of-band run one too long", "file": "dotnet/src/Resonite.Assets/Textures/JpegFormat.Entropy.cs",
+     "find": "_endOfBandRun = (1 << run) - 1 + Bits(run);", "replace": "_endOfBandRun = (1 << run) + Bits(run);"},
+    {"name": "refinement end-of-band run one too short", "file": "dotnet/src/Resonite.Assets/Textures/JpegFormat.Entropy.cs",
+     "find": "                        _endOfBandRun = (1 << run) + Bits(run);", "replace": "                        _endOfBandRun = (1 << run) - 1 + Bits(run);"},
+    {"name": "refinement moves negative coefficients up", "file": "dotnet/src/Resonite.Assets/Textures/JpegFormat.Entropy.cs",
+     "find": "block[position] >= 0 ? block[position] + plus : block[position] + minus", "replace": "block[position] + plus"},
+    {"name": "idct odd-part constant off", "file": "dotnet/src/Resonite.Assets/Textures/JpegFormat.Reconstruct.cs",
+     "find": "private const float OddRotation = 1.847759065f;", "replace": "private const float OddRotation = 1.80f;"},
+    {"name": "vector idct transposes only once", "file": "dotnet/src/Resonite.Assets/Textures/JpegFormat.Reconstruct.cs",
+     "find": "        Butterfly(ref r0, ref r1, ref r2, ref r3, ref r4, ref r5, ref r6, ref r7);\n        Transpose(ref r0, ref r1, ref r2, ref r3, ref r4, ref r5, ref r6, ref r7);\n        ref byte target", "replace": "        Butterfly(ref r0, ref r1, ref r2, ref r3, ref r4, ref r5, ref r6, ref r7);\n        ref byte target"},
+    {"name": "h2v1 upsampling takes the right neighbour twice", "file": "dotnet/src/Resonite.Assets/Textures/JpegFormat.Reconstruct.cs",
+     "find": "? (byte)((here + plane[row + Math.Max(column - 1, 0)] + 1) >> 2)", "replace": "? (byte)((here + plane[row + Math.Min(column + 1, lastColumn)] + 1) >> 2)"},
+    {"name": "h2v2 upsampling ignores the neighbouring row", "file": "dotnet/src/Resonite.Assets/Textures/JpegFormat.Reconstruct.cs",
+     "find": "output[x] = (byte)((here * 3 + plane[row + left] * 3 + plane[neighbour + left] + 8) >> 4);", "replace": "output[x] = (byte)((plane[row + column] * 12 + plane[row + left] * 4 + 8) >> 4);"},
+    {"name": "green takes the wrong Cb coefficient", "file": "dotnet/src/Resonite.Assets/Textures/JpegFormat.Reconstruct.cs",
+     "find": "-Fixed(0.34414) * (value - 128) + OneHalf", "replace": "-Fixed(0.36) * (value - 128) + OneHalf"},
+    {"name": "adobe transform flag read backwards", "file": "dotnet/src/Resonite.Assets/Textures/JpegFormat.Decoder.cs",
+     "find": "return _adobeTransform == 0 ? JpegColourTransform.Rgb", "replace": "return _adobeTransform == 1 ? JpegColourTransform.Rgb"},
+    {"name": "exif orientation tag wrong", "file": "dotnet/src/Resonite.Assets/Textures/JpegFormat.cs",
+     "find": "ExifOrientationTag = 0x0112", "replace": "ExifOrientationTag = 0x0113"}
+  ]
+}

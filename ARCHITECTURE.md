@@ -19,6 +19,8 @@ The format rules come from the engine: the decompiled `Elements.Core`, `Elements
 
 `dotnet/tests/Resonite.Assets.EngineTests` loads the installed Resonite assemblies. It has the engine read what the library writes, and compares the engine's output with the library's. Set `RESONITE_ASSETS_CORPUS` to a folder to run the same comparison on every mesh, animation and package main tree in it.
 
+PNG and JPEG are not Resonite's formats, so their reference is other decoders: `dotnet/tests/Resonite.Assets.ImageOracle` decodes the same files with ImageSharp and SkiaSharp (libpng, libjpeg-turbo) and compares, on generated files and on any folder of real ones. Those libraries are references of that test project only. `fixtures/jpeg` was written by libjpeg-turbo, not by .NET.
+
 The golden files in `fixtures/` are written by .NET and pass the engine tests. Python and Rust cannot load the engine, so their tests compare against these files instead.
 
 ```

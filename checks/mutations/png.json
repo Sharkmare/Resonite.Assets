@@ -1,0 +1,29 @@
+{
+  "command": ["dotnet", "test", "{root}/dotnet/tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj", "--filter", "FullyQualifiedName~PngTests"],
+  "mutations": [
+    {"name": "crc check skipped", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Read.cs",
+     "find": "            if (storedCrc != actualCrc)", "replace": "            if (storedCrc != actualCrc && false)"},
+    {"name": "damaged ancillary chunk refuses the file", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Read.cs",
+     "find": "                if (headerSeen && !IsCritical(type))", "replace": "                if (false)"},
+    {"name": "zlib checksum not reached", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Read.cs",
+     "find": "            while (zlib.Read(drain) > 0) { }", "replace": ""},
+    {"name": "average filter rounds up in the pixel vectors", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Read.cs",
+     "find": "prediction = Vector128.ShiftRightLogical(left + up, 1);", "replace": "prediction = Vector128.ShiftRightLogical(left + up + Vector128<short>.One, 1);"},
+    {"name": "average filter rounds up byte by byte", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Read.cs",
+     "find": "for (int index = step; index < length; index++)\n                    Unsafe.Add(ref here, index) += (byte)((Unsafe.Add(ref here, index - step) + Unsafe.Add(ref above, index)) >> 1);", "replace": "for (int index = step; index < length; index++)\n                    Unsafe.Add(ref here, index) += (byte)((Unsafe.Add(ref here, index - step) + Unsafe.Add(ref above, index) + 1) >> 1);"},
+    {"name": "paeth tie prefers the upper left in the pixel vectors", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Read.cs",
+     "find": "Vector128.LessThan(distanceUpperLeft, best)", "replace": "Vector128.LessThanOrEqual(distanceUpperLeft, best)"},
+    {"name": "paeth tie prefers the upper left byte by byte", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Read.cs",
+     "find": "prediction = distanceUpperLeft < best ? upperLeft : prediction;", "replace": "prediction = distanceUpperLeft <= best ? upperLeft : prediction;"},
+    {"name": "low-depth gray not scaled", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Read.cs",
+     "find": "        int scale = 255 / mask;", "replace": "        int scale = 1;"},
+    {"name": "palette entries past trns read transparent", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Read.cs",
+     "find": "entry < paletteAlpha.Length ? paletteAlpha[entry] : (byte)0xFF;", "replace": "entry < paletteAlpha.Length ? paletteAlpha[entry] : (byte)0;"},
+    {"name": "adam7 last pass starts on row 0", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.cs",
+     "find": "(0, 1, 1, 2)", "replace": "(0, 0, 1, 2)"},
+    {"name": "writer labels every row as filter 0", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Write.cs",
+     "find": "                    candidate[0] = (byte)filter;", "replace": "                    candidate[0] = 0;"},
+    {"name": "writer paeth ignores the upper left", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Write.cs",
+     "find": "int upperLeft = hasPrior && index >= step ? prior[index - step] : 0;", "replace": "int upperLeft = 0;"}
+  ]
+}
