@@ -5,6 +5,9 @@ Do not edit it by hand: [CONTRIBUTING.md](CONTRIBUTING.md#changelog) says how a 
 
 ## Unreleased
 
+- Write CHANGELOG.md from the commit history, and check it on main (e12b7da)
+- Issue forms in plain words, and a question form (a82af09)
+- Issue forms: report a file we handle wrong, bug report, feature request (c845a9d)
 - FBX meshes to MeshX, matched to the engine's Assimp import (4cbe85e)
 - Findings catalog: a package proof may name an engine test in another repository (806f260)
 - Read the FBX node tree, binary and ASCII, as Assimp's tokenizers do (bdd2b80)
