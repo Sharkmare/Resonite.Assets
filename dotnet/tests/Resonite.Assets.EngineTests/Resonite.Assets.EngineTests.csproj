@@ -20,8 +20,11 @@
     <ProjectReference Include="..\..\src\Resonite.Assets\Resonite.Assets.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(HasEngine)' == 'true'">
-    <EngineAssembly Include="Elements.Core;Elements.Assets;Elements.Data;Elements.Quantity;Renderite.Shared;LZ4;Newtonsoft.Json;Newtonsoft.Json.Bson;Enums.NET;MimeDetective;JM.LinqFaster;C5" />
+    <EngineAssembly Include="Elements.Core;Elements.Assets;Elements.Data;Elements.Quantity;Renderite.Shared;LZ4;Newtonsoft.Json;Newtonsoft.Json.Bson;Enums.NET;MimeDetective;JM.LinqFaster;C5;AssimpNet;FreeImageNET;Pfim;SubtitlesParser" />
     <Reference Include="@(EngineAssembly)" HintPath="$(ResoniteDir)\%(Identity).dll" Private="true" />
+    <!-- AssetHelper lists Assimp's and FreeImage's formats only when their native libraries load beside the tests. -->
+    <None Include="$(ResoniteDir)\FreeImage.dll" Link="FreeImage.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(ResoniteDir)\runtimes\win-x64\native\assimp.dll" Link="runtimes\win-x64\native\assimp.dll" CopyToOutputDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />

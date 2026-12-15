@@ -37,6 +37,15 @@ The file extension sets the format of both input and output:
 
 `package extract` writes `R-Main.record` and any other records, `Assets/<signature>`, `Metadata/<signature>.<kind>` and `Variants/<signature>/<identifier>`, plus `R-Main.tree.json` with the main tree as typed JSON.
 
+## Converting to and from other formats
+
+A converter between a Resonite format and a format made elsewhere (glTF, Unity `.anim`, PLY) uses the same `convert` command, chosen by the two extensions. Each one is an entry in `conversions` in [catalog/formats.json](../catalog/formats.json) and follows these rules in every language:
+
+- A conversion carries everything by default. When the output cannot hold something the input has, the command writes nothing, exits 1 and prints one stderr line per loss, with its name and a count (`loss bone-influences-over-4: 312 vertices`).
+- `--allow-loss NAME[,NAME]` lets the named losses through. Each one is still printed. A name that the conversion does not define is exit 2.
+- The catalog entry lists every loss name the conversion can report. It is an empty list when the conversion carries everything.
+- Every implemented conversion that has a reverse is checked as a round trip: A to B to A must give back A, except for the losses the pair lists.
+
 `package pack` reads the same layout back. It writes the assets in the order of the main record's `assetManifest`, then any others by name, and the main tree last, outside the manifest, as a Brotli FrDT file. If `R-Main.tree.json` is present it becomes the main tree. An asset whose bytes no longer match the SHA-256 in its file name stops the pack with exit 1.
 
 ## Typed JSON

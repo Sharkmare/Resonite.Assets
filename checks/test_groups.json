@@ -12,13 +12,15 @@
     "dotnet/tests/*/*.csproj",
     "python/tests/test_*.py",
     "rust/tests/*.rs",
-    "conformance/tests/test_*.py"
+    "conformance/tests/test_*.py",
+    "catalog/tests/test_*.py"
   ],
   "must_be_watched": [
     "dotnet/src/**/*.cs",
     "python/src/**/*.py",
     "rust/src/**/*.rs",
-    "conformance/*.py"
+    "conformance/*.py",
+    "catalog/*.py"
   ],
   "groups": [
     {
@@ -45,7 +47,8 @@
         "dotnet/global.json",
         "dotnet/src/Resonite.Assets/**",
         "dotnet/tests/Resonite.Assets.EngineTests/**",
-        "fixtures/**"
+        "fixtures/**",
+        "catalog/engine_imports.json"
       ],
       "run": [
         [
@@ -144,6 +147,33 @@
           "-p",
           "no:cacheprovider",
           "{root}/conformance/tests/test_run_conformance.py"
+        ]
+      ],
+      "env": {
+        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+        "PYTHONUTF8": "1"
+      }
+    },
+    {
+      "id": "catalog",
+      "watch": [
+        "catalog/**",
+        "docs/formats/**",
+        "fixtures/**"
+      ],
+      "run": [
+        [
+          "{python}",
+          "{root}/catalog/check_catalog.py"
+        ],
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "{root}/catalog/tests/test_check_catalog.py"
         ]
       ],
       "env": {

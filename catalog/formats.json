@@ -1,0 +1,50 @@
+{
+  "formats": [
+    {"id": "meshx", "name": "MeshX", "kind": "mesh", "origin": "resonite", "extensions": ["meshx"], "engine_class": "Model", "status": "implemented", "doc": "docs/formats/meshx.md", "fixtures": "fixtures/meshx", "wiki": "https://wiki.resonite.com/MeshX"},
+    {"id": "animx", "name": "AnimX", "kind": "animation", "origin": "resonite", "extensions": ["animx"], "engine_class": null, "status": "implemented", "doc": "docs/formats/animx.md", "fixtures": "fixtures/animx", "note": "The engine loads it as an asset URL; the importer takes no .animx file.", "wiki": "https://wiki.resonite.com/AnimX"},
+    {"id": "animj", "name": "AnimJ", "kind": "animation", "origin": "resonite", "extensions": ["animj"], "engine_class": "Animation", "status": "implemented", "doc": "docs/formats/animj.md", "fixtures": "fixtures/animj", "wiki": "https://wiki.resonite.com/AnimJ"},
+    {"id": "datatree-bson", "name": "Data tree BSON", "kind": "data-tree", "origin": "resonite", "extensions": ["bson"], "engine_class": "Object", "status": "implemented", "doc": "docs/formats/datatree.md", "fixtures": "fixtures/datatree", "wiki": "https://wiki.resonite.com/BRSON"},
+    {"id": "datatree-file", "name": "Compressed data tree", "kind": "data-tree", "origin": "resonite", "extensions": ["brson", "lz4bson", "7zbson"], "engine_class": "Object", "status": "implemented", "doc": "docs/formats/datatree.md", "fixtures": "fixtures/datatree", "wiki": "https://wiki.resonite.com/BRSON"},
+    {"id": "datatree-frdt", "name": "Compressed data tree, .frdt name", "kind": "data-tree", "origin": "resonite", "extensions": ["frdt"], "engine_class": "Object", "status": "planned", "roadmap": "frdt-data-tree-files", "note": "The same FrDT file as datatree-file under the extension the engine writes today.", "wiki": "https://wiki.resonite.com/BRSON"},
+    {"id": "resonitepackage", "name": "ResonitePackage", "kind": "package", "origin": "resonite", "extensions": ["resonitepackage"], "engine_class": "Package", "status": "implemented", "doc": "docs/formats/package.md", "fixtures": "fixtures/package", "wiki": "https://wiki.resonite.com/ResonitePackage"},
+    {"id": "frsplt", "name": "FrSplt gaussian splat", "kind": "splat", "origin": "resonite", "extensions": ["frsplt"], "engine_class": "GaussianSplat", "status": "planned", "roadmap": "gaussian-splats", "wiki": "https://wiki.resonite.com/FRSPLT"},
+    {"id": "3dtex", "name": "3D texture", "kind": "volume", "origin": "resonite", "extensions": ["3dtex"], "engine_class": "Volume", "status": "planned", "roadmap": "volumes-and-cubemaps", "note": "Bitmap3D, written by LocalDB.SaveAssetAsync.", "wiki": "https://wiki.resonite.com/3DTEX"},
+    {"id": "bmpcube", "name": "Cubemap", "kind": "cubemap", "origin": "resonite", "extensions": ["bmpcube"], "engine_class": "Cubemap", "status": "planned", "roadmap": "volumes-and-cubemaps", "note": "BitmapCube, written by LocalDB.SaveAssetAsync."},
+
+    {"id": "typed-json", "name": "Typed JSON data tree", "kind": "data-tree", "origin": "resonite-assets", "extensions": ["json"], "engine_class": "Object", "status": "implemented", "doc": "docs/formats/datatree.md", "fixtures": "fixtures/datatree", "note": "This repository's editable text form. The engine imports .json as plain JSON and does not read the typed wrappers."},
+
+    {"id": "glb", "name": "glTF binary", "kind": "scene", "origin": "foreign", "extensions": ["glb"], "engine_class": "Model", "engine_secondary_class": "GaussianSplat", "status": "planned", "roadmap": "gltf-and-meshx"},
+    {"id": "gltf", "name": "glTF", "kind": "scene", "origin": "foreign", "extensions": ["gltf"], "engine_class": "Model", "status": "planned", "roadmap": "gltf-and-meshx"},
+    {"id": "fbx", "name": "FBX", "kind": "scene", "origin": "foreign", "extensions": ["fbx"], "engine_class": "Model", "status": "catalogued"},
+    {"id": "obj", "name": "Wavefront OBJ", "kind": "mesh", "origin": "foreign", "extensions": ["obj"], "engine_class": "Model", "status": "catalogued"},
+    {"id": "collada", "name": "COLLADA", "kind": "scene", "origin": "foreign", "extensions": ["dae"], "engine_class": "Model", "status": "catalogued"},
+    {"id": "blend", "name": "Blender file", "kind": "scene", "origin": "foreign", "extensions": ["blend"], "engine_class": "Model", "status": "catalogued", "note": "Listed through Assimp, whose Blender reader predates current Blender files."},
+    {"id": "bvh", "name": "BioVision motion", "kind": "animation", "origin": "foreign", "extensions": ["bvh"], "engine_class": "Model", "status": "catalogued"},
+    {"id": "ply", "name": "PLY", "kind": "mesh", "origin": "foreign", "extensions": ["ply"], "engine_class": "Model", "engine_secondary_class": "GaussianSplat", "status": "catalogued"},
+    {"id": "spz", "name": "SPZ gaussian splat", "kind": "splat", "origin": "foreign", "extensions": ["spz"], "engine_class": "GaussianSplat", "status": "catalogued"},
+    {"id": "sog", "name": "SOG gaussian splat", "kind": "splat", "origin": "foreign", "extensions": ["sog"], "engine_class": "GaussianSplat", "status": "catalogued"},
+    {"id": "png", "name": "PNG", "kind": "texture", "origin": "foreign", "extensions": ["png"], "engine_class": "Texture", "status": "catalogued"},
+    {"id": "webp", "name": "WebP", "kind": "texture", "origin": "foreign", "extensions": ["webp"], "engine_class": "Texture", "status": "catalogued", "note": "The format LocalDB.SaveAssetAsync writes a Bitmap2D in."},
+    {"id": "exr", "name": "OpenEXR", "kind": "texture", "origin": "foreign", "extensions": ["exr"], "engine_class": "Texture", "status": "catalogued"},
+    {"id": "cube-lut", "name": "Cube LUT", "kind": "volume", "origin": "foreign", "extensions": ["cube"], "engine_class": "Volume", "status": "catalogued", "note": "Converted to a 3dtex on import (Bitmap3D.LoadFromCUBE)."},
+    {"id": "wav", "name": "WAVE", "kind": "audio", "origin": "foreign", "extensions": ["wav", "wave"], "engine_class": "Audio", "status": "catalogued"},
+    {"id": "ogg", "name": "Ogg", "kind": "audio", "origin": "foreign", "extensions": ["ogg"], "engine_class": "Audio", "status": "catalogued"},
+    {"id": "flac", "name": "FLAC", "kind": "audio", "origin": "foreign", "extensions": ["flac", "fla"], "engine_class": "Audio", "status": "catalogued"},
+
+    {"id": "unity-anim", "name": "Unity animation clip", "kind": "animation", "origin": "foreign", "extensions": ["anim"], "engine_class": null, "status": "planned", "roadmap": "unity-animation-clips"},
+    {"id": "vrm", "name": "VRM", "kind": "scene", "origin": "foreign", "extensions": ["vrm"], "engine_class": null, "status": "catalogued", "note": "A glTF binary under another extension."},
+    {"id": "usd", "name": "Universal Scene Description", "kind": "scene", "origin": "foreign", "extensions": ["usd", "usda", "usdc", "usdz"], "engine_class": null, "status": "catalogued"},
+    {"id": "ktx2", "name": "KTX 2", "kind": "texture", "origin": "foreign", "extensions": ["ktx2"], "engine_class": null, "status": "catalogued"}
+  ],
+  "conversions": [
+    {"from": "glb", "to": "meshx", "status": "planned", "roadmap": "gltf-and-meshx"},
+    {"from": "meshx", "to": "glb", "status": "planned", "roadmap": "gltf-and-meshx"},
+    {"from": "gltf", "to": "meshx", "status": "planned", "roadmap": "gltf-and-meshx"},
+    {"from": "unity-anim", "to": "animx", "status": "planned", "roadmap": "unity-animation-clips"},
+    {"from": "animx", "to": "unity-anim", "status": "planned", "roadmap": "unity-animation-clips"},
+    {"from": "datatree-frdt", "to": "datatree-bson", "status": "planned", "roadmap": "frdt-data-tree-files"},
+    {"from": "frsplt", "to": "ply", "status": "planned", "roadmap": "gaussian-splats"},
+    {"from": "ply", "to": "frsplt", "status": "planned", "roadmap": "gaussian-splats"},
+    {"from": "cube-lut", "to": "3dtex", "status": "planned", "roadmap": "volumes-and-cubemaps"}
+  ]
+}

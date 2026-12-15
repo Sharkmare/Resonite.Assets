@@ -13,6 +13,8 @@ internal static class Fixtures
 
     public static string PathOf(string relative) => Path.Combine(Root, relative.Replace('/', Path.DirectorySeparatorChar));
 
+    public static string RepositoryPathOf(string relative) => Path.GetFullPath(Path.Combine(Root, "..", relative.Replace('/', Path.DirectorySeparatorChar)));
+
     // NAME.lz4.meshx -> NAME.plain.meshx
     public static string PlainSibling(string path)
     {

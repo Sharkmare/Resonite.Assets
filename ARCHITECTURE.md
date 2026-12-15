@@ -9,7 +9,8 @@
 | `rust/` | The Rust implementation: crate `resonite-assets`, its command line, tests and benchmarks. |
 | `fixtures/` | Golden files, written by the .NET fixture catalog. |
 | `conformance/` | The command-line contract and the driver that runs each language against the others. |
-| `docs/formats/` | One page per format, naming the engine source it was read from. |
+| `catalog/` | `formats.json`, the list of every format and conversion; `engine_imports.json`, the import table read out of the installed engine; and the check that keeps the two, the fixtures and the format docs in agreement. |
+| `docs/formats/` | Per format, a link to its specification on the Resonite wiki and the engine behaviour this library reproduces that the wiki does not cover; the format table generated from the catalog. |
 | `checks/` | Test groups for the Hive change-aware runner. |
 
 ## Sources

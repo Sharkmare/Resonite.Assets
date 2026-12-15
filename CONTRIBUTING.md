@@ -2,7 +2,7 @@
 
 ## Changing a format
 
-1. Find the behaviour in the engine source. Name the engine type in a code comment and on the format's page in `docs/formats/`.
+1. Find the behaviour in the engine source and name the engine type in a code comment. A fact about the format itself belongs on its [Resonite wiki](https://wiki.resonite.com/Default_file_formats) page; `docs/formats/` holds only engine details the wiki does not cover.
 2. Change the .NET implementation. If no golden file covers the case, add one to `FixtureCatalog`.
 3. Regenerate the fixtures and run the engine tests.
 4. Update Python and Rust to match the new fixtures, then run the conformance driver.
@@ -12,6 +12,13 @@ $env:RESONITE_ASSETS_WRITE_FIXTURES = "1"; dotnet test dotnet/tests/Resonite.Ass
 dotnet test dotnet/tests/Resonite.Assets.EngineTests
 python conformance/run_conformance.py --build --keep
 ```
+
+## Adding a format or a converter
+
+1. Add the format, or the conversion, to `catalog/formats.json`. Status `planned` needs a `roadmap` entry naming a section of [ROADMAP.md](ROADMAP.md).
+2. Run `python catalog/check_catalog.py --write-doc`. It fails when the engine imports the extension under another class than the entry says.
+3. Implement it in .NET first, then Python and Rust, as for a changed format. A conversion follows the loss rules in [conformance/README.md](conformance/README.md).
+4. Set the status to `implemented` once every language passes conformance. A conversion lists its `losses`, empty when it carries everything.
 
 ## Adding a language
 

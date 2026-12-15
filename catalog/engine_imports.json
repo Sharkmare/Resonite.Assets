@@ -1,0 +1,363 @@
+{
+  "classes": {
+    "Animation": {
+      "primary": [
+        "animj"
+      ],
+      "secondary": []
+    },
+    "Audio": {
+      "primary": [
+        "aif",
+        "aifc",
+        "aiff",
+        "fla",
+        "flac",
+        "ogg",
+        "wav",
+        "wave"
+      ],
+      "secondary": []
+    },
+    "Cubemap": {
+      "primary": [
+        "bmpcube"
+      ],
+      "secondary": []
+    },
+    "Document": {
+      "primary": [
+        "pdf"
+      ],
+      "secondary": []
+    },
+    "Font": {
+      "primary": [
+        "otc",
+        "otf",
+        "ttc",
+        "ttf",
+        "woff"
+      ],
+      "secondary": []
+    },
+    "GaussianSplat": {
+      "primary": [
+        "frsplt",
+        "sog",
+        "spz"
+      ],
+      "secondary": [
+        "glb",
+        "ply"
+      ]
+    },
+    "Model": {
+      "primary": [
+        "3d",
+        "3ds",
+        "3mf",
+        "ac",
+        "ac3d",
+        "acc",
+        "amf",
+        "ase",
+        "ask",
+        "assbin",
+        "b3d",
+        "blend",
+        "bsp",
+        "bvh",
+        "cob",
+        "csm",
+        "dae",
+        "dxf",
+        "enff",
+        "fbx",
+        "glb",
+        "gltf",
+        "hmp",
+        "ifc",
+        "ifczip",
+        "iqm",
+        "irr",
+        "irrmesh",
+        "lwo",
+        "lws",
+        "lxo",
+        "md2",
+        "md3",
+        "md5anim",
+        "md5camera",
+        "md5mesh",
+        "mdc",
+        "mdl",
+        "mesh",
+        "mesh.xml",
+        "meshx",
+        "mot",
+        "ms3d",
+        "ndo",
+        "nff",
+        "obj",
+        "off",
+        "ogex",
+        "pk3",
+        "ply",
+        "pmx",
+        "prj",
+        "q3o",
+        "q3s",
+        "raw",
+        "scn",
+        "sib",
+        "smd",
+        "stl",
+        "ter",
+        "uc",
+        "vta",
+        "x",
+        "x3d",
+        "x3db",
+        "xgl",
+        "xml",
+        "zae",
+        "zgl"
+      ],
+      "secondary": []
+    },
+    "Object": {
+      "primary": [
+        "7zbson",
+        "brson",
+        "bson",
+        "frdt",
+        "json",
+        "lz4bson"
+      ],
+      "secondary": []
+    },
+    "Package": {
+      "primary": [
+        "resonitepackage"
+      ],
+      "secondary": []
+    },
+    "PointCloud": {
+      "primary": [
+        "las",
+        "laz",
+        "pts"
+      ],
+      "secondary": []
+    },
+    "Shader": {
+      "primary": [
+        "unityshader"
+      ],
+      "secondary": []
+    },
+    "Special": {
+      "primary": [],
+      "secondary": []
+    },
+    "Subtitle": {
+      "primary": [
+        "srt",
+        "ssa",
+        "sub",
+        "ttml",
+        "vtt"
+      ],
+      "secondary": []
+    },
+    "Text": {
+      "primary": [
+        "c",
+        "cc",
+        "cpp",
+        "cs",
+        "css",
+        "h",
+        "hpp",
+        "htm",
+        "html",
+        "java",
+        "log",
+        "md",
+        "py",
+        "txt"
+      ],
+      "secondary": []
+    },
+    "Texture": {
+      "primary": [
+        "3fr",
+        "arw",
+        "bay",
+        "bmp",
+        "bmq",
+        "bw",
+        "cap",
+        "cine",
+        "cr2",
+        "crw",
+        "cs1",
+        "cut",
+        "dc2",
+        "dcr",
+        "dds",
+        "dng",
+        "drf",
+        "dsc",
+        "erf",
+        "exr",
+        "fff",
+        "g3",
+        "gif",
+        "hdp",
+        "hdr",
+        "ia",
+        "ico",
+        "iff",
+        "iiq",
+        "j2c",
+        "j2k",
+        "jfif",
+        "jif",
+        "jng",
+        "jp2",
+        "jpe",
+        "jpeg",
+        "jpg",
+        "jxr",
+        "k25",
+        "kc2",
+        "kdc",
+        "koa",
+        "lbm",
+        "mdc",
+        "mef",
+        "mng",
+        "mos",
+        "mrw",
+        "nef",
+        "nrw",
+        "orf",
+        "pbm",
+        "pcd",
+        "pct",
+        "pcx",
+        "pef",
+        "pfm",
+        "pgm",
+        "pic",
+        "pict",
+        "png",
+        "ppm",
+        "psb",
+        "psd",
+        "ptx",
+        "pxn",
+        "qtk",
+        "raf",
+        "ras",
+        "raw",
+        "rdc",
+        "rgb",
+        "rgba",
+        "rw2",
+        "rwl",
+        "rwz",
+        "sgi",
+        "sr2",
+        "srf",
+        "srw",
+        "sti",
+        "targa",
+        "tga",
+        "tif",
+        "tiff",
+        "wap",
+        "wbm",
+        "wbmp",
+        "wdp",
+        "webp",
+        "x3f",
+        "xbm",
+        "xpm"
+      ],
+      "secondary": []
+    },
+    "Video": {
+      "primary": [
+        "3gp",
+        "aac",
+        "ac3",
+        "aif",
+        "aiff",
+        "ape",
+        "au",
+        "avi",
+        "bik",
+        "flv",
+        "gbs",
+        "gym",
+        "it",
+        "m2s",
+        "m2v",
+        "m3u",
+        "m3u8",
+        "m4a",
+        "mka",
+        "mkv",
+        "mod",
+        "mov",
+        "mp1",
+        "mp2",
+        "mp3",
+        "mp4",
+        "mpeg",
+        "mpeg3",
+        "mpg",
+        "mts",
+        "nsf",
+        "nsfe",
+        "ogv",
+        "opus",
+        "pls",
+        "s3m",
+        "sid",
+        "spc",
+        "vgm",
+        "vgz",
+        "w64",
+        "webm",
+        "wma",
+        "wmv",
+        "xm"
+      ],
+      "secondary": []
+    },
+    "Volume": {
+      "primary": [
+        "3dtex",
+        "cube"
+      ],
+      "secondary": []
+    }
+  },
+  "freecad": [
+    "brep",
+    "brp",
+    "frd",
+    "gcad",
+    "iges",
+    "igs",
+    "inp",
+    "iv",
+    "oca",
+    "step",
+    "stp"
+  ]
+}
