@@ -16,17 +16,7 @@ using BlendShapeFrame = Resonite.Assets.Meshes.BlendShapeFrame;
 
 namespace Resonite.Assets.EngineTests;
 
-// Imports each glTF fixture the way FrooxEngine.ModelImporter does: the native Assimp the engine ships, the importer's
-// post-processing flags, the engine's own PreprocessScene (called by reflection), then ImportMesh's loops on the engine's
-// MeshX. The result is compared with what GltfToMesh writes, corner by corner, so Assimp's vertex welding and triangle
-// reordering do not matter. Where the converter keeps data the importer rounds or loses, the comparison says so by name.
-//
-// What the engine's Assimp does differently, measured here:
-// - a three-component COLOR_0 gets alpha 0, where glTF says 1; the converter writes 1.
-// - TANGENT morph targets are ignored, the morphed tangent is the base one; the converter keeps them.
-// - a skin without inverseBindMatrices crashes the import; that case is not run here.
-// - normalized integer TEXCOORD values are read as if they were floats; those UVs are left out of the comparison.
-// - LimitBoneWeights removes a joint whose every weight it trimmed; the converter keeps every joint of the skin.
+/// <summary>Each glTF fixture imported as ModelImporter does matches GltfToMesh corner by corner.</summary>
 public class GltfEngineTests
 {
     internal const PostProcessSteps ImporterFlags = PostProcessSteps.JoinIdenticalVertices | PostProcessSteps.ImproveCacheLocality
@@ -195,9 +185,8 @@ public class GltfEngineTests
             {
                 if (face.IndexCount == 1)
                 {
-                    // ImportMesh adds a point without the mesh's vertex offset, so every point primitive after the first
-                    // mesh lands on the wrong vertices in the engine; the offset is added here so the comparison measures
-                    // the converter, which places points correctly.
+                    // ImportMesh adds points without the mesh's vertex offset, misplacing them after the first mesh;
+                    // the offset is added here so the comparison measures the converter.
                     points ??= meshx.AddSubmesh<PointSubmesh>();
                     points.AddPoint(vertexIndex + face.Indices[0]);
                 }

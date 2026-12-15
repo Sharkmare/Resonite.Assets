@@ -5,8 +5,7 @@ using Assimp;
 
 namespace Resonite.Assets.EngineTests;
 
-// The engine's .blend route on the fixtures in fixtures/blend: Assimp's own .blend reader, which the engine uses when it
-// finds no Blender, and Blender's export with the engine's script, whose glb the engine then imports.
+/// <summary>The engine's two .blend routes: Assimp's .blend reader, and Blender's glb export imported.</summary>
 public class BlendEngineTests
 {
     private static string Blend(string name) => Fixtures.PathOf($"blend/{name}.blend");

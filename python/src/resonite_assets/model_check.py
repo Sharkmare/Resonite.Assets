@@ -30,9 +30,8 @@ class CheckArguments:
     expected_materials: dict[str, list[str]] = field(default_factory=dict)
 
 
-# resonite-assets check: what Resonite's model import does to a glTF, glb or .blend file, written as a JSON report.
-# Arguments are checked before the model is opened, so a bad one exits 2 even when the model is missing.
 def run(model: str, arguments: list[str], output: TextIO) -> int:
+    """resonite-assets check; arguments are validated before the model opens, so a bad one exits 2."""
     is_blend = _is_blend(model)
     parsed = parse_arguments(arguments, is_blend)
     fixed = [finding_id for finding_id in parsed.fixed_findings if is_blend or finding_id in import_checks.FINDING_IDS]

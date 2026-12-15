@@ -5,8 +5,7 @@ using Assimp;
 
 namespace Resonite.Assets.EngineTests;
 
-// The material findings in two halves. Each fixture imported through the engine's Assimp shows what reaches the engine's
-// material mapper; the mapper's own IL shows which of it the engine reads.
+/// <summary>What reaches the engine's material mapper, and which of it the mapper's IL reads.</summary>
 public class MaterialEngineTests
 {
     private const string AssimpNamespace = "Assimp";
@@ -101,10 +100,8 @@ public class MaterialEngineTests
         Assert.Equal((TextureWrapMode.Wrap, TextureWrapMode.Wrap), (slot.WrapModeU, slot.WrapModeV));
     }
 
-    // Every Assimp member the import dialog's default material path touches: ModelImporter.ImportMaterial, which turns
-    // texture slots into texture providers, and the delegates of ModelImportSettings.PBS. Nothing reads twosided,
-    // opacity, the glTF alpha mode, the factors, the transform, the UV set or the filter. When an engine update starts
-    // reading one of them, this fails and the matching finding has to be looked at again.
+    // Every Assimp member ImportMaterial and the ModelImportSettings.PBS delegates read; none is twosided, opacity, alpha
+    // mode, a factor, the transform, UV set or filter. When an engine update reads one, this fails and its finding is reopened.
     [Fact]
     public void TheMaterialPathReadsOnlyTheseAssimpMembers()
     {

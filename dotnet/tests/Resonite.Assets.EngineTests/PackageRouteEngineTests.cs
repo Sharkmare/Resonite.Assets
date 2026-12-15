@@ -7,8 +7,7 @@ using OurMeshX = Resonite.Assets.Meshes.MeshXFormat;
 
 namespace Resonite.Assets.EngineTests;
 
-// The package route: a glTF converted to MeshX by this library and loaded by the engine's own MeshX code, as a package's
-// mesh asset is, so Assimp and ModelImporter never run. Each test is the proof the catalog's package entry names.
+/// <summary>A glTF converted here and loaded by the engine's MeshX code, so Assimp never runs.</summary>
 public class PackageRouteEngineTests
 {
     // The engine strips blendshapes only where a model is imported, where a StaticMesh or SkinnedMeshRenderer inspector

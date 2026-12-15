@@ -4,8 +4,7 @@ using Resonite.Assets.Textures;
 
 namespace Resonite.Assets.EngineTests;
 
-// Loads each DDS fixture with the engine's Bitmap2D.Load, mips kept as the variant generator keeps them, and compares
-// the format and every level's bytes with the file's own payload.
+/// <summary>Each DDS fixture loaded by Bitmap2D.Load matches the file's format and every mip level's bytes.</summary>
 public class DdsEngineTests
 {
     public static TheoryData<string> Files() => Fixtures.Files("dds", "*.dds");

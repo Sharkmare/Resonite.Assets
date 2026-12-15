@@ -1,4 +1,4 @@
-// fixtures/fbx is written by build_fbx_fixtures.py, which writes each outline from the same spec as the file.
+//! Fixtures come from build_fbx_fixtures.py, which writes each outline from the file's own spec.
 mod common;
 
 use common::read_fixture;

@@ -5,8 +5,7 @@ using EngineMeshX = Elements.Assets.MeshX;
 
 namespace Resonite.Assets.EngineTests;
 
-// Each import-check fixture imported through the engine's Assimp with the importer's flags, the engine's PreprocessScene
-// and its ImportMesh loops, to show the finding the check reports for it is what the engine does.
+/// <summary>Each import-check fixture imported through the engine shows the finding the check reports.</summary>
 public class ImportCheckEngineTests
 {
     // An access violation, as Windows reports it in the exit code of a process that died of one.

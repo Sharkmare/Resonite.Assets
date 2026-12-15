@@ -1,4 +1,4 @@
-// What FrooxEngine.ModelImporter does to every imported mesh, shared by the converters that match it.
+//! What FrooxEngine.ModelImporter does to every imported mesh, shared by the converters that match it.
 use crate::meshes::BoneBinding;
 use crate::values::Float4x4;
 

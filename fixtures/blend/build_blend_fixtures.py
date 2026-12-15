@@ -1,6 +1,8 @@
-# Writes the .blend fixtures. Run inside Blender, from the repository root:
-#   blender --background --factory-startup --python fixtures/blend/build_blend_fixtures.py -- fixtures/blend
-# Blender writes timestamps and pointers into a .blend, so the files are kept as committed and not rebuilt by the tests.
+"""Writes the .blend fixtures, kept as committed because Blender writes timestamps and pointers into each file.
+
+Run from the repository root:
+    blender --background --factory-startup --python fixtures/blend/build_blend_fixtures.py -- fixtures/blend
+"""
 import struct
 import sys
 import zlib

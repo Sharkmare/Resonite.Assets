@@ -1,4 +1,4 @@
-// Taken from ARGUS JSON (SS13 Research/tools/ARGUS JSON, MIT): lookup tables, branchless byte classes, and an SSE2 scan with a SWAR fallback.
+//! Adapted from ARGUS JSON (MIT): lookup tables, branchless byte classes, an SSE2 scan with a SWAR fallback.
 
 const WHITESPACE_MASK: u64 = (1 << b' ') | (1 << b'\t') | (1 << b'\n') | (1 << b'\r');
 

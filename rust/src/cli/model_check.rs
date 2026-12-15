@@ -26,8 +26,7 @@ struct CheckArguments {
     expected_materials: BTreeMap<String, Vec<String>>,
 }
 
-// resonite-assets check: what Resonite's model import does to a glTF, glb or .blend file, written as a JSON report.
-// Arguments are checked before the model is opened, so a bad one exits 2 even when the model is missing.
+/// resonite-assets check; arguments are validated before the model opens, so a bad one exits 2.
 pub fn run(model: &str, arguments: &[&str], output: &mut dyn Write) -> Result<i32, CliError> {
     let is_blend = is_blend(model)?;
     let parsed = parse_arguments(arguments, is_blend)?;

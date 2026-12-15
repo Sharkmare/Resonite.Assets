@@ -1,4 +1,4 @@
-// IEEE binary16 by bits, rounding to nearest even as .NET's (Half) cast does.
+//! IEEE binary16 by bits, rounding to nearest even as .NET's (Half) cast does.
 
 pub fn from_f32(value: f32) -> u16 {
     let bits = value.to_bits();

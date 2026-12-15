@@ -3,10 +3,7 @@ using System.Text;
 
 namespace Resonite.Assets.ImportChecks;
 
-// Finds Blender where Elements.Assets.BlenderInterface does: Tools\Blender\blender.exe in the folder the client runs
-// from, then the first "Blender Foundation\*\blender.exe" in directory order under each search location, then
-// blender.exe directly in a location whose name says Blender. Directory order is the file system's, not sorted, so
-// with several versions installed the engine takes whichever the file system lists first.
+/// <summary>Finds Blender where Elements.Assets.BlenderInterface does, in its unsorted directory order.</summary>
 public static class BlenderLocator
 {
     public static IReadOnlyList<string> EngineSearchLocations { get; } =
@@ -65,9 +62,7 @@ public sealed class BlendCheckOptions
 
 public sealed record BlendImportReport(string? Blender, int? ExportExitCode, ImportCheckReport Report);
 
-// What Resonite's model import does to a .blend: with Blender found, the engine exports the file to glb with Blender's
-// default settings and imports that; with none found, or no glb written, it hands the .blend to Assimp, whose
-// deprecated .blend reader refuses the files current Blender writes.
+/// <summary>A .blend as the import treats it: Blender's glb export when found, else Assimp, which refuses it.</summary>
 public static class BlendImportCheck
 {
     public const string BlendWithoutBlender = "blend-without-blender";
@@ -111,9 +106,7 @@ public static class BlendImportCheck
     private static ImportCheckReport Only(string id, ImportCheckOptions options) =>
         new(options.FixedFindings.Contains(id) ? [] : [new ImportFinding(id, 1)]);
 
-    // BlenderInterface.ExportToGLTF: the output path with every slash made a doubled backslash and every character
-    // above U+007F written as \uXXXX, in a two-line script run with --disable-autoexec, the file, --background and
-    // --python. The engine does not look at the exit code.
+    /// <summary>The script BlenderInterface.ExportToGLTF runs; the engine ignores Blender's exit code.</summary>
     public static string ExportScript(string output)
     {
         string escaped = output.Replace("/", "\\").Replace("\\", "\\\\");
