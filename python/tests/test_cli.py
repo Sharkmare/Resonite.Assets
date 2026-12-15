@@ -130,14 +130,41 @@ def test_a_failed_write_leaves_nothing_behind(scratch):
     assert files_in(scratch) == ["garbage.animx", "out.animj"]
 
 
+def listed_asset(folder):
+    """An asset the main tree references, named by the main record's manifest."""
+    manifest = json.loads((folder / "R-Main.record").read_text(encoding="utf-8"))["assetManifest"]
+    return folder / "Assets" / manifest[0]["hash"]
+
+
+def main_asset(folder):
+    """The packed main tree the record names, which pack rebuilds from R-Main.tree.json."""
+    record = json.loads((folder / "R-Main.record").read_text(encoding="utf-8"))
+    return folder / "Assets" / record["assetUri"].rsplit("/", 1)[1]
+
+
 def test_a_pack_refused_part_way_leaves_no_package(scratch):
     import shutil
     folder = scratch / "folder"
     shutil.copytree(fixture_path("package"), folder)
-    asset = next((folder / "Assets").iterdir())
-    asset.write_bytes(b"changed")
+    listed_asset(folder).write_bytes(b"changed")
     assert run("package", "pack", folder, scratch / "out.resonitepackage")[0] == cli.FAILED
     assert files_in(scratch) == ["folder"]
+
+
+def test_a_changed_old_main_asset_is_left_out_when_the_tree_rebuilds_it(scratch):
+    import shutil
+    import zipfile
+    packed = {}
+    for name, change in (("untouched", False), ("changed", True)):
+        folder = scratch / name
+        shutil.copytree(fixture_path("package"), folder)
+        if change:
+            main_asset(folder).write_bytes(b"changed")
+        target = scratch / f"{name}.resonitepackage"
+        assert run("package", "pack", folder, target)[0] == cli.SUCCEEDED
+        with zipfile.ZipFile(target) as archive:
+            packed[name] = {entry: archive.read(entry) for entry in archive.namelist()}
+    assert packed["changed"] == packed["untouched"]
 
 
 def test_a_successful_write_leaves_only_the_target(scratch):

@@ -175,8 +175,10 @@ def misuse_cases(fixtures: Path, scratch: Path) -> list[MisuseCase]:
     package = (fixtures / "package").as_posix()
     tampered = scratch / "tampered"
     shutil.copytree(fixtures / "package", tampered)
-    first_asset = sorted((tampered / "Assets").iterdir())[0]
-    first_asset.write_bytes(first_asset.read_bytes() + b"\0")
+    # A listed asset, since pack rebuilds the main asset from the tree and never reads its old bytes.
+    manifest = json.loads((tampered / "R-Main.record").read_text(encoding="utf-8"))["assetManifest"]
+    listed_asset = tampered / "Assets" / manifest[0]["hash"]
+    listed_asset.write_bytes(listed_asset.read_bytes() + b"\0")
     out = scratch.as_posix()
     return [
         MisuseCase("unknown command", ("frobnicate",), MISUSED),
