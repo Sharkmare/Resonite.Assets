@@ -1,0 +1,55 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Resonite.Assets.Unity;
+
+namespace Resonite.Assets.Cli;
+
+/// <summary>The `unity` subcommands: the Unity readers as JSON on stdout.</summary>
+internal static class UnityCommands
+{
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true, NewLine = "\n" };
+
+    public static int Run(string[] arguments, TextWriter output)
+    {
+        switch (arguments)
+        {
+            case ["package", var package]:
+                Write(output, UnityJson.Package(UnityPackage.Read(package, UnityPackageAssetBytes.None)));
+                return CommandLine.Succeeded;
+            case ["documents", var file]:
+                Write(output, UnityJson.Documents(UnityFile.Read(file)));
+                return CommandLine.Succeeded;
+            case ["meta", var file]:
+                Write(output, UnityJson.Node(UnityFile.ReadMeta(File.ReadAllBytes(file), Path.GetFileName(file))));
+                return CommandLine.Succeeded;
+            case ["documents-each", var list]:
+                return DocumentsEach(list, output);
+            default:
+                throw new UsageException("unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | documents-each <list file>");
+        }
+    }
+
+    /// <summary>Writes one JSON line per listed file, succeeding once all were tried so a corpus compares per file.</summary>
+    private static int DocumentsEach(string list, TextWriter output)
+    {
+        foreach (string path in File.ReadLines(list).Where(line => line.Length > 0))
+        {
+            JsonObject line = new() { ["file"] = path };
+            try
+            {
+                bool meta = path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase);
+                line[meta ? "meta" : "documents"] = meta
+                    ? UnityJson.Node(UnityFile.ReadMeta(File.ReadAllBytes(path), Path.GetFileName(path)))
+                    : UnityJson.Documents(UnityFile.Read(path));
+            }
+            catch (InvalidDataException error)
+            {
+                line["refused"] = error.Message;
+            }
+            output.WriteLine(line.ToJsonString());
+        }
+        return CommandLine.Succeeded;
+    }
+
+    private static void Write(TextWriter output, JsonNode node) => output.WriteLine(node.ToJsonString(Indented));
+}

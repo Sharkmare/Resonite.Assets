@@ -1,0 +1,1894 @@
+{
+ "packages": [
+  {
+   "input": "fixture_project.unitypackage",
+   "outline": "fixture_project.outline.json"
+  },
+  {
+   "input": "dotted_members.unitypackage",
+   "outline": "dotted_members.outline.json"
+  },
+  {
+   "input": "pax_paths.unitypackage",
+   "outline": "fixture_project.outline.json"
+  },
+  {
+   "input": "pax_sizes.unitypackage",
+   "outline": "fixture_project.outline.json"
+  },
+  {
+   "input": "apple_double.unitypackage",
+   "outline": "apple_double.outline.json"
+  }
+ ],
+ "yaml": [
+  {
+   "file": "legacy/Legacy.mat",
+   "documents": [
+    {
+     "class_id": 21,
+     "file_id": "2100000",
+     "stripped": false,
+     "type": "Material",
+     "fields": {
+      "serializedVersion": "6",
+      "m_PrefabParentObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInternal": {
+       "fileID": "0"
+      },
+      "m_Name": "Legacy",
+      "m_ShaderKeywords": "",
+      "m_SavedProperties": {
+       "serializedVersion": "2",
+       "m_Floats": {
+        "$entries": [
+         [
+          "data",
+          {
+           "first": {
+            "name": "_Glossiness"
+           },
+           "second": "0.5"
+          }
+         ],
+         [
+          "data",
+          {
+           "first": {
+            "name": "_Metallic"
+           },
+           "second": "0"
+          }
+         ]
+        ]
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "legacy/Plugin.dll.meta",
+   "meta": {
+    "fileFormatVersion": "2",
+    "guid": "0f00000000000000000000000000000d",
+    "PluginImporter": {
+     "externalObjects": {},
+     "serializedVersion": "2",
+     "platformData": [
+      {
+       "first": {
+        "": "Any"
+       },
+       "second": {
+        "enabled": "0",
+        "settings": {}
+       }
+      },
+      {
+       "first": {
+        "Any": ""
+       },
+       "second": {
+        "enabled": "1",
+        "settings": {}
+       }
+      }
+     ],
+     "userData": ""
+    }
+   }
+  },
+  {
+   "file": "project/Assets/Fixture.meta",
+   "meta": {
+    "fileFormatVersion": "2",
+    "guid": "0f000000000000000000000000000001",
+    "folderAsset": "yes",
+    "DefaultImporter": {
+     "externalObjects": {},
+     "userData": "",
+     "assetBundleName": "",
+     "assetBundleVariant": ""
+    }
+   }
+  },
+  {
+   "file": "project/Assets/Fixture/Scenes/Main.unity.meta",
+   "meta": {
+    "fileFormatVersion": "2",
+    "guid": "0f000000000000000000000000000002",
+    "DefaultImporter": {
+     "externalObjects": {},
+     "userData": "",
+     "assetBundleName": "",
+     "assetBundleVariant": ""
+    }
+   }
+  },
+  {
+   "file": "project/Assets/Fixture/Scenes/Main.unity",
+   "documents": [
+    {
+     "class_id": 29,
+     "file_id": "1",
+     "stripped": false,
+     "type": "OcclusionCullingSettings",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "serializedVersion": "2"
+     }
+    },
+    {
+     "class_id": 1,
+     "file_id": "20",
+     "stripped": false,
+     "type": "GameObject",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "serializedVersion": "6",
+      "m_Component": [
+       {
+        "component": {
+         "fileID": "21"
+        }
+       },
+       {
+        "component": {
+         "fileID": "30"
+        }
+       }
+      ],
+      "m_Layer": "0",
+      "m_Name": "World",
+      "m_TagString": "Untagged",
+      "m_Icon": {
+       "fileID": "0"
+      },
+      "m_NavMeshLayer": "0",
+      "m_StaticEditorFlags": "0",
+      "m_IsActive": "1"
+     }
+    },
+    {
+     "class_id": 4,
+     "file_id": "21",
+     "stripped": false,
+     "type": "Transform",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "m_GameObject": {
+       "fileID": "20"
+      },
+      "serializedVersion": "2",
+      "m_LocalRotation": {
+       "x": "0",
+       "y": "0",
+       "z": "0",
+       "w": "1"
+      },
+      "m_LocalPosition": {
+       "x": "0",
+       "y": "1",
+       "z": "0"
+      },
+      "m_LocalScale": {
+       "x": "1",
+       "y": "1",
+       "z": "1"
+      },
+      "m_ConstrainProportionsScale": "0",
+      "m_Children": [
+       {
+        "fileID": "23"
+       },
+       {
+        "fileID": "901"
+       },
+       {
+        "fileID": "399640"
+       }
+      ],
+      "m_Father": {
+       "fileID": "0"
+      },
+      "m_LocalEulerAnglesHint": {
+       "x": "0",
+       "y": "0",
+       "z": "0"
+      }
+     }
+    },
+    {
+     "class_id": 1,
+     "file_id": "22",
+     "stripped": false,
+     "type": "GameObject",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "serializedVersion": "6",
+      "m_Component": [
+       {
+        "component": {
+         "fileID": "23"
+        }
+       }
+      ],
+      "m_Layer": "0",
+      "m_Name": "On",
+      "m_TagString": "Untagged",
+      "m_Icon": {
+       "fileID": "0"
+      },
+      "m_NavMeshLayer": "0",
+      "m_StaticEditorFlags": "0",
+      "m_IsActive": "0"
+     }
+    },
+    {
+     "class_id": 4,
+     "file_id": "23",
+     "stripped": false,
+     "type": "Transform",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "m_GameObject": {
+       "fileID": "22"
+      },
+      "serializedVersion": "2",
+      "m_LocalRotation": {
+       "x": "0",
+       "y": "0.70710677",
+       "z": "0",
+       "w": "0.70710677"
+      },
+      "m_LocalPosition": {
+       "x": "-1.5",
+       "y": "0",
+       "z": "2"
+      },
+      "m_LocalScale": {
+       "x": "2",
+       "y": "2",
+       "z": "2"
+      },
+      "m_ConstrainProportionsScale": "0",
+      "m_Children": [],
+      "m_Father": {
+       "fileID": "21"
+      },
+      "m_LocalEulerAnglesHint": {
+       "x": "0",
+       "y": "0",
+       "z": "0"
+      }
+     }
+    },
+    {
+     "class_id": 114,
+     "file_id": "30",
+     "stripped": false,
+     "type": "MonoBehaviour",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "m_GameObject": {
+       "fileID": "20"
+      },
+      "m_Enabled": "1",
+      "m_EditorHideFlags": "0",
+      "m_Script": {
+       "fileID": "11500000",
+       "guid": "0f00000000000000000000000000000c",
+       "type": "3"
+      },
+      "m_Name": "",
+      "m_EditorClassIdentifier": "",
+      "speed": "90",
+      "target": {
+       "fileID": "901"
+      }
+     }
+    },
+    {
+     "class_id": 1001,
+     "file_id": "900",
+     "stripped": false,
+     "type": "PrefabInstance",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "serializedVersion": "2",
+      "m_Modification": {
+       "serializedVersion": "3",
+       "m_TransformParent": {
+        "fileID": "21"
+       },
+       "m_Modifications": [
+        {
+         "target": {
+          "fileID": "11",
+          "guid": "0f000000000000000000000000000003",
+          "type": "3"
+         },
+         "propertyPath": "m_LocalPosition.x",
+         "value": "3",
+         "objectReference": {
+          "fileID": "0"
+         }
+        },
+        {
+         "target": {
+          "fileID": "10",
+          "guid": "0f000000000000000000000000000003",
+          "type": "3"
+         },
+         "propertyPath": "m_IsActive",
+         "value": "1",
+         "objectReference": {
+          "fileID": "0"
+         }
+        },
+        {
+         "target": {
+          "fileID": "999",
+          "guid": "0f000000000000000000000000000003",
+          "type": "3"
+         },
+         "propertyPath": "m_Name",
+         "value": "Gone",
+         "objectReference": {
+          "fileID": "0"
+         }
+        },
+        {
+         "target": {
+          "fileID": "13",
+          "guid": "0f000000000000000000000000000003",
+          "type": "3"
+         },
+         "propertyPath": "m_Materials.Array.data[1]",
+         "value": "",
+         "objectReference": {
+          "fileID": "2100000",
+          "guid": "0f000000000000000000000000000007",
+          "type": "2"
+         }
+        },
+        {
+         "target": {
+          "fileID": "13",
+          "guid": "0f000000000000000000000000000003",
+          "type": "3"
+         },
+         "propertyPath": "m_Materials.Array.data[16777216]",
+         "value": "",
+         "objectReference": {
+          "fileID": "2100000",
+          "guid": "0f000000000000000000000000000006",
+          "type": "2"
+         }
+        },
+        {
+         "target": {
+          "fileID": "13",
+          "guid": "0f000000000000000000000000000003",
+          "type": "3"
+         },
+         "propertyPath": "m_Materials.Array.size",
+         "value": "4000000000",
+         "objectReference": {
+          "fileID": "0"
+         }
+        }
+       ],
+       "m_RemovedComponents": [
+        {
+         "fileID": "12",
+         "guid": "0f000000000000000000000000000003",
+         "type": "3"
+        }
+       ],
+       "m_RemovedGameObjects": [],
+       "m_AddedGameObjects": [],
+       "m_AddedComponents": []
+      },
+      "m_SourcePrefab": {
+       "fileID": "100100000",
+       "guid": "0f000000000000000000000000000003",
+       "type": "3"
+      }
+     }
+    },
+    {
+     "class_id": 4,
+     "file_id": "901",
+     "stripped": true,
+     "type": "Transform",
+     "fields": {
+      "m_CorrespondingSourceObject": {
+       "fileID": "11",
+       "guid": "0f000000000000000000000000000003",
+       "type": "3"
+      },
+      "m_PrefabInstance": {
+       "fileID": "900"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      }
+     }
+    },
+    {
+     "class_id": 1001,
+     "file_id": "910",
+     "stripped": false,
+     "type": "PrefabInstance",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "serializedVersion": "2",
+      "m_Modification": {
+       "serializedVersion": "3",
+       "m_TransformParent": {
+        "fileID": "0"
+       },
+       "m_Modifications": [
+        {
+         "target": {
+          "fileID": "6995",
+          "guid": "0f000000000000000000000000000005",
+          "type": "3"
+         },
+         "propertyPath": "m_LocalPosition.z",
+         "value": "-4",
+         "objectReference": {
+          "fileID": "0"
+         }
+        }
+       ],
+       "m_RemovedComponents": [],
+       "m_RemovedGameObjects": [],
+       "m_AddedGameObjects": [],
+       "m_AddedComponents": []
+      },
+      "m_SourcePrefab": {
+       "fileID": "100100000",
+       "guid": "0f000000000000000000000000000005",
+       "type": "3"
+      }
+     }
+    },
+    {
+     "class_id": 1001,
+     "file_id": "920",
+     "stripped": false,
+     "type": "PrefabInstance",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "serializedVersion": "2",
+      "m_Modification": {
+       "serializedVersion": "3",
+       "m_TransformParent": {
+        "fileID": "21"
+       },
+       "m_Modifications": [
+        {
+         "target": {
+          "fileID": "100000",
+          "guid": "0f00000000000000000000000000000e",
+          "type": "3"
+         },
+         "propertyPath": "m_Name",
+         "value": "Crate One",
+         "objectReference": {
+          "fileID": "0"
+         }
+        }
+       ],
+       "m_RemovedComponents": [],
+       "m_RemovedGameObjects": [],
+       "m_AddedGameObjects": [],
+       "m_AddedComponents": []
+      },
+      "m_SourcePrefab": {
+       "fileID": "100100000",
+       "guid": "0f00000000000000000000000000000e",
+       "type": "3"
+      }
+     }
+    },
+    {
+     "class_id": 4,
+     "file_id": "399640",
+     "stripped": true,
+     "type": "Transform",
+     "fields": {
+      "m_CorrespondingSourceObject": {
+       "fileID": "400000",
+       "guid": "0f00000000000000000000000000000e",
+       "type": "3"
+      },
+      "m_PrefabInstance": {
+       "fileID": "920"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      }
+     }
+    },
+    {
+     "class_id": 1,
+     "file_id": "40",
+     "stripped": false,
+     "type": "GameObject",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "serializedVersion": "6",
+      "m_Component": [
+       {
+        "component": {
+         "fileID": "41"
+        }
+       }
+      ],
+      "m_Layer": "0",
+      "m_Name": "Handle",
+      "m_TagString": "Untagged",
+      "m_Icon": {
+       "fileID": "0"
+      },
+      "m_NavMeshLayer": "0",
+      "m_StaticEditorFlags": "0",
+      "m_IsActive": "1"
+     }
+    },
+    {
+     "class_id": 4,
+     "file_id": "41",
+     "stripped": false,
+     "type": "Transform",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "m_GameObject": {
+       "fileID": "40"
+      },
+      "serializedVersion": "2",
+      "m_LocalRotation": {
+       "x": "0",
+       "y": "0",
+       "z": "0",
+       "w": "1"
+      },
+      "m_LocalPosition": {
+       "x": "0",
+       "y": "0.25",
+       "z": "0"
+      },
+      "m_LocalScale": {
+       "x": "1",
+       "y": "1",
+       "z": "1"
+      },
+      "m_ConstrainProportionsScale": "0",
+      "m_Children": [],
+      "m_Father": {
+       "fileID": "399640"
+      },
+      "m_LocalEulerAnglesHint": {
+       "x": "0",
+       "y": "0",
+       "z": "0"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "project/Assets/Fixture/Prefabs/Box.prefab.meta",
+   "meta": {
+    "fileFormatVersion": "2",
+    "guid": "0f000000000000000000000000000003",
+    "PrefabImporter": {
+     "externalObjects": {},
+     "userData": "",
+     "assetBundleName": "",
+     "assetBundleVariant": ""
+    }
+   }
+  },
+  {
+   "file": "project/Assets/Fixture/Prefabs/Box.prefab",
+   "documents": [
+    {
+     "class_id": 1,
+     "file_id": "10",
+     "stripped": false,
+     "type": "GameObject",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "serializedVersion": "6",
+      "m_Component": [
+       {
+        "component": {
+         "fileID": "11"
+        }
+       },
+       {
+        "component": {
+         "fileID": "12"
+        }
+       },
+       {
+        "component": {
+         "fileID": "13"
+        }
+       }
+      ],
+      "m_Layer": "0",
+      "m_Name": "Box",
+      "m_TagString": "Untagged",
+      "m_Icon": {
+       "fileID": "0"
+      },
+      "m_NavMeshLayer": "0",
+      "m_StaticEditorFlags": "0",
+      "m_IsActive": "1"
+     }
+    },
+    {
+     "class_id": 4,
+     "file_id": "11",
+     "stripped": false,
+     "type": "Transform",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "m_GameObject": {
+       "fileID": "10"
+      },
+      "serializedVersion": "2",
+      "m_LocalRotation": {
+       "x": "0",
+       "y": "0",
+       "z": "0",
+       "w": "1"
+      },
+      "m_LocalPosition": {
+       "x": "0",
+       "y": "0",
+       "z": "0"
+      },
+      "m_LocalScale": {
+       "x": "1",
+       "y": "1",
+       "z": "1"
+      },
+      "m_ConstrainProportionsScale": "0",
+      "m_Children": [
+       {
+        "fileID": "5101"
+       }
+      ],
+      "m_Father": {
+       "fileID": "0"
+      },
+      "m_LocalEulerAnglesHint": {
+       "x": "0",
+       "y": "0",
+       "z": "0"
+      }
+     }
+    },
+    {
+     "class_id": 33,
+     "file_id": "12",
+     "stripped": false,
+     "type": "MeshFilter",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "m_GameObject": {
+       "fileID": "10"
+      },
+      "m_Mesh": {
+       "fileID": "10202",
+       "guid": "0000000000000000e000000000000000",
+       "type": "0"
+      }
+     }
+    },
+    {
+     "class_id": 23,
+     "file_id": "13",
+     "stripped": false,
+     "type": "MeshRenderer",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "m_GameObject": {
+       "fileID": "10"
+      },
+      "m_Enabled": "1",
+      "m_CastShadows": "1",
+      "m_Materials": [
+       {
+        "fileID": "2100000",
+        "guid": "0f000000000000000000000000000006",
+        "type": "2"
+       }
+      ],
+      "m_SortingOrder": "0"
+     }
+    },
+    {
+     "class_id": 1001,
+     "file_id": "5000",
+     "stripped": false,
+     "type": "PrefabInstance",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "serializedVersion": "2",
+      "m_Modification": {
+       "serializedVersion": "3",
+       "m_TransformParent": {
+        "fileID": "11"
+       },
+       "m_Modifications": [
+        {
+         "target": {
+          "fileID": "100",
+          "guid": "0f000000000000000000000000000004",
+          "type": "3"
+         },
+         "propertyPath": "m_Name",
+         "value": "Box Lid",
+         "objectReference": {
+          "fileID": "0"
+         }
+        },
+        {
+         "target": {
+          "fileID": "101",
+          "guid": "0f000000000000000000000000000004",
+          "type": "3"
+         },
+         "propertyPath": "m_LocalPosition.y",
+         "value": "0.75",
+         "objectReference": {
+          "fileID": "0"
+         }
+        }
+       ],
+       "m_RemovedComponents": [],
+       "m_RemovedGameObjects": [],
+       "m_AddedGameObjects": [],
+       "m_AddedComponents": []
+      },
+      "m_SourcePrefab": {
+       "fileID": "100100000",
+       "guid": "0f000000000000000000000000000004",
+       "type": "3"
+      }
+     }
+    },
+    {
+     "class_id": 4,
+     "file_id": "5101",
+     "stripped": true,
+     "type": "Transform",
+     "fields": {
+      "m_CorrespondingSourceObject": {
+       "fileID": "101",
+       "guid": "0f000000000000000000000000000004",
+       "type": "3"
+      },
+      "m_PrefabInstance": {
+       "fileID": "5000"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "project/Assets/Fixture/Prefabs/Lid.prefab.meta",
+   "meta": {
+    "fileFormatVersion": "2",
+    "guid": "0f000000000000000000000000000004",
+    "PrefabImporter": {
+     "externalObjects": {},
+     "userData": "",
+     "assetBundleName": "",
+     "assetBundleVariant": ""
+    }
+   }
+  },
+  {
+   "file": "project/Assets/Fixture/Prefabs/Lid.prefab",
+   "documents": [
+    {
+     "class_id": 1,
+     "file_id": "100",
+     "stripped": false,
+     "type": "GameObject",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "serializedVersion": "6",
+      "m_Component": [
+       {
+        "component": {
+         "fileID": "101"
+        }
+       }
+      ],
+      "m_Layer": "0",
+      "m_Name": "Lid",
+      "m_TagString": "Untagged",
+      "m_Icon": {
+       "fileID": "0"
+      },
+      "m_NavMeshLayer": "0",
+      "m_StaticEditorFlags": "0",
+      "m_IsActive": "1"
+     }
+    },
+    {
+     "class_id": 4,
+     "file_id": "101",
+     "stripped": false,
+     "type": "Transform",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "m_GameObject": {
+       "fileID": "100"
+      },
+      "serializedVersion": "2",
+      "m_LocalRotation": {
+       "x": "0",
+       "y": "0",
+       "z": "0",
+       "w": "1"
+      },
+      "m_LocalPosition": {
+       "x": "0",
+       "y": "0.5",
+       "z": "0"
+      },
+      "m_LocalScale": {
+       "x": "1",
+       "y": "1",
+       "z": "1"
+      },
+      "m_ConstrainProportionsScale": "0",
+      "m_Children": [],
+      "m_Father": {
+       "fileID": "0"
+      },
+      "m_LocalEulerAnglesHint": {
+       "x": "0",
+       "y": "0",
+       "z": "0"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "project/Assets/Fixture/Prefabs/BoxVariant.prefab.meta",
+   "meta": {
+    "fileFormatVersion": "2",
+    "guid": "0f000000000000000000000000000005",
+    "PrefabImporter": {
+     "externalObjects": {},
+     "userData": "",
+     "assetBundleName": "",
+     "assetBundleVariant": ""
+    }
+   }
+  },
+  {
+   "file": "project/Assets/Fixture/Prefabs/BoxVariant.prefab",
+   "documents": [
+    {
+     "class_id": 1001,
+     "file_id": "7000",
+     "stripped": false,
+     "type": "PrefabInstance",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "serializedVersion": "2",
+      "m_Modification": {
+       "serializedVersion": "3",
+       "m_TransformParent": {
+        "fileID": "0"
+       },
+       "m_Modifications": [
+        {
+         "target": {
+          "fileID": "10",
+          "guid": "0f000000000000000000000000000003",
+          "type": "3"
+         },
+         "propertyPath": "m_Name",
+         "value": "Box Variant",
+         "objectReference": {
+          "fileID": "0"
+         }
+        },
+        {
+         "target": {
+          "fileID": "13",
+          "guid": "0f000000000000000000000000000003",
+          "type": "3"
+         },
+         "propertyPath": "m_Materials.Array.data[0]",
+         "value": "",
+         "objectReference": {
+          "fileID": "2100000",
+          "guid": "0f000000000000000000000000000007",
+          "type": "2"
+         }
+        }
+       ],
+       "m_RemovedComponents": [],
+       "m_RemovedGameObjects": [],
+       "m_AddedGameObjects": [],
+       "m_AddedComponents": []
+      },
+      "m_SourcePrefab": {
+       "fileID": "100100000",
+       "guid": "0f000000000000000000000000000003",
+       "type": "3"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "file": "project/Assets/Fixture/Materials/Red.mat.meta",
+   "meta": {
+    "fileFormatVersion": "2",
+    "guid": "0f000000000000000000000000000006",
+    "NativeFormatImporter": {
+     "externalObjects": {},
+     "mainObjectFileID": "2100000",
+     "userData": "",
+     "assetBundleName": "",
+     "assetBundleVariant": ""
+    }
+   }
+  },
+  {
+   "file": "project/Assets/Fixture/Materials/Red.mat",
+   "documents": [
+    {
+     "class_id": 21,
+     "file_id": "2100000",
+     "stripped": false,
+     "type": "Material",
+     "fields": {
+      "serializedVersion": "8",
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "m_Name": "Red",
+      "m_Shader": {
+       "fileID": "46",
+       "guid": "0000000000000000f000000000000000",
+       "type": "0"
+      },
+      "m_Parent": {
+       "fileID": "0"
+      },
+      "m_ModifiedSerializedProperties": "0",
+      "m_ValidKeywords": [
+       "_EMISSION"
+      ],
+      "m_InvalidKeywords": [],
+      "m_LightmapFlags": "4",
+      "m_EnableInstancingVariants": "0",
+      "m_DoubleSidedGI": "0",
+      "m_CustomRenderQueue": "-1",
+      "stringTagMap": {},
+      "disabledShaderPasses": [],
+      "m_LockedProperties": "",
+      "m_SavedProperties": {
+       "serializedVersion": "3",
+       "m_TexEnvs": [
+        {
+         "_MainTex": {
+          "m_Texture": {
+           "fileID": "2800000",
+           "guid": "0f000000000000000000000000000008",
+           "type": "3"
+          },
+          "m_Scale": {
+           "x": "2",
+           "y": "2"
+          },
+          "m_Offset": {
+           "x": "0",
+           "y": "0"
+          }
+         }
+        },
+        {
+         "_BumpMap": {
+          "m_Texture": {
+           "fileID": "0"
+          },
+          "m_Scale": {
+           "x": "1",
+           "y": "1"
+          },
+          "m_Offset": {
+           "x": "0",
+           "y": "0"
+          }
+         }
+        }
+       ],
+       "m_Ints": [],
+       "m_Floats": [
+        {
+         "_Glossiness": "0.25"
+        },
+        {
+         "_Metallic": "0"
+        }
+       ],
+       "m_Colors": [
+        {
+         "_Color": {
+          "r": "1",
+          "g": "0",
+          "b": "0",
+          "a": "1"
+         }
+        },
+        {
+         "_EmissionColor": {
+          "r": "0",
+          "g": "0",
+          "b": "0",
+          "a": "1"
+         }
+        }
+       ]
+      },
+      "m_BuildTextureStacks": []
+     }
+    }
+   ]
+  },
+  {
+   "file": "project/Assets/Fixture/Materials/RedVariant.mat.meta",
+   "meta": {
+    "fileFormatVersion": "2",
+    "guid": "0f000000000000000000000000000007",
+    "NativeFormatImporter": {
+     "externalObjects": {},
+     "mainObjectFileID": "2100000",
+     "userData": "",
+     "assetBundleName": "",
+     "assetBundleVariant": ""
+    }
+   }
+  },
+  {
+   "file": "project/Assets/Fixture/Materials/RedVariant.mat",
+   "documents": [
+    {
+     "class_id": 21,
+     "file_id": "2100000",
+     "stripped": false,
+     "type": "Material",
+     "fields": {
+      "serializedVersion": "8",
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "m_Name": "RedVariant",
+      "m_Shader": {
+       "fileID": "46",
+       "guid": "0000000000000000f000000000000000",
+       "type": "0"
+      },
+      "m_Parent": {
+       "fileID": "2100000",
+       "guid": "0f000000000000000000000000000006",
+       "type": "2"
+      },
+      "m_ModifiedSerializedProperties": "0",
+      "m_ValidKeywords": [],
+      "m_InvalidKeywords": [],
+      "m_LightmapFlags": "4",
+      "m_EnableInstancingVariants": "0",
+      "m_DoubleSidedGI": "0",
+      "m_CustomRenderQueue": "-1",
+      "stringTagMap": {},
+      "disabledShaderPasses": [],
+      "m_LockedProperties": "",
+      "m_SavedProperties": {
+       "serializedVersion": "3",
+       "m_TexEnvs": [],
+       "m_Ints": [],
+       "m_Floats": [
+        {
+         "_Glossiness": "0.75"
+        }
+       ],
+       "m_Colors": []
+      },
+      "m_BuildTextureStacks": []
+     }
+    }
+   ]
+  },
+  {
+   "file": "project/Assets/Fixture/Animation/Door.controller.meta",
+   "meta": {
+    "fileFormatVersion": "2",
+    "guid": "0f000000000000000000000000000009",
+    "NativeFormatImporter": {
+     "externalObjects": {},
+     "mainObjectFileID": "9100000",
+     "userData": "",
+     "assetBundleName": "",
+     "assetBundleVariant": ""
+    }
+   }
+  },
+  {
+   "file": "project/Assets/Fixture/Animation/Door.controller",
+   "documents": [
+    {
+     "class_id": 91,
+     "file_id": "9100000",
+     "stripped": false,
+     "type": "AnimatorController",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "m_Name": "Door",
+      "serializedVersion": "5",
+      "m_AnimatorParameters": [
+       {
+        "m_Name": "Open",
+        "m_Type": "4",
+        "m_DefaultFloat": "0",
+        "m_DefaultInt": "0",
+        "m_DefaultBool": "0",
+        "m_Controller": {
+         "fileID": "0"
+        }
+       }
+      ],
+      "m_AnimatorLayers": [
+       {
+        "serializedVersion": "5",
+        "m_Name": "Base Layer",
+        "m_StateMachine": {
+         "fileID": "-4400000000000000001"
+        },
+        "m_Mask": {
+         "fileID": "0"
+        },
+        "m_Motions": [],
+        "m_Behaviours": [],
+        "m_BlendingMode": "0",
+        "m_SyncedLayerIndex": "-1",
+        "m_DefaultWeight": "0",
+        "m_IKPass": "0",
+        "m_SyncedLayerAffectsTiming": "0",
+        "m_Controller": {
+         "fileID": "9100000"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "class_id": 1107,
+     "file_id": "-4400000000000000001",
+     "stripped": false,
+     "type": "AnimatorStateMachine",
+     "fields": {
+      "serializedVersion": "6",
+      "m_ObjectHideFlags": "1",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "m_Name": "Base Layer",
+      "m_ChildStates": [
+       {
+        "serializedVersion": "1",
+        "m_State": {
+         "fileID": "1102000000000000002"
+        },
+        "m_Position": {
+         "x": "200",
+         "y": "0",
+         "z": "0"
+        }
+       }
+      ],
+      "m_ChildStateMachines": [],
+      "m_AnyStateTransitions": [],
+      "m_EntryTransitions": [],
+      "m_StateMachineTransitions": {},
+      "m_StateMachineBehaviours": [],
+      "m_DefaultState": {
+       "fileID": "1102000000000000002"
+      }
+     }
+    },
+    {
+     "class_id": 1102,
+     "file_id": "1102000000000000002",
+     "stripped": false,
+     "type": "AnimatorState",
+     "fields": {
+      "serializedVersion": "6",
+      "m_ObjectHideFlags": "1",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "m_Name": "Swing",
+      "m_Speed": "1",
+      "m_Transitions": [],
+      "m_StateMachineBehaviours": [],
+      "m_Motion": {
+       "fileID": "7400000",
+       "guid": "0f00000000000000000000000000000a",
+       "type": "2"
+      },
+      "m_Tag": ""
+     }
+    }
+   ]
+  },
+  {
+   "file": "project/Assets/Fixture/Animation/Door.anim.meta",
+   "meta": {
+    "fileFormatVersion": "2",
+    "guid": "0f00000000000000000000000000000a",
+    "NativeFormatImporter": {
+     "externalObjects": {},
+     "mainObjectFileID": "7400000",
+     "userData": "",
+     "assetBundleName": "",
+     "assetBundleVariant": ""
+    }
+   }
+  },
+  {
+   "file": "project/Assets/Fixture/Animation/Door.anim",
+   "documents": [
+    {
+     "class_id": 74,
+     "file_id": "7400000",
+     "stripped": false,
+     "type": "AnimationClip",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_CorrespondingSourceObject": {
+       "fileID": "0"
+      },
+      "m_PrefabInstance": {
+       "fileID": "0"
+      },
+      "m_PrefabAsset": {
+       "fileID": "0"
+      },
+      "m_Name": "Door",
+      "serializedVersion": "7",
+      "m_Legacy": "0",
+      "m_RotationCurves": [],
+      "m_PositionCurves": [],
+      "m_ScaleCurves": [],
+      "m_FloatCurves": [
+       {
+        "curve": {
+         "serializedVersion": "2",
+         "m_Curve": [
+          {
+           "serializedVersion": "3",
+           "time": "0",
+           "value": "0",
+           "inSlope": "0",
+           "outSlope": "0",
+           "tangentMode": "136",
+           "weightedMode": "0",
+           "inWeight": "0.33333334",
+           "outWeight": "0.33333334"
+          },
+          {
+           "serializedVersion": "3",
+           "time": "1",
+           "value": "90",
+           "inSlope": "0",
+           "outSlope": "0",
+           "tangentMode": "136",
+           "weightedMode": "0",
+           "inWeight": "0.33333334",
+           "outWeight": "0.33333334"
+          }
+         ],
+         "m_PreInfinity": "2",
+         "m_PostInfinity": "2",
+         "m_RotationOrder": "4"
+        },
+        "attribute": "localEulerAnglesRaw.y",
+        "path": "Hinge/Door",
+        "classID": "4",
+        "script": {
+         "fileID": "0"
+        }
+       }
+      ],
+      "m_SampleRate": "60",
+      "m_WrapMode": "0",
+      "m_Events": []
+     }
+    }
+   ]
+  },
+  {
+   "file": "project/Assets/Fixture/Data/Strings.asset.meta",
+   "meta": {
+    "fileFormatVersion": "2",
+    "guid": "0f00000000000000000000000000000b",
+    "NativeFormatImporter": {
+     "externalObjects": {},
+     "mainObjectFileID": "11400000",
+     "userData": "",
+     "assetBundleName": "",
+     "assetBundleVariant": ""
+    }
+   }
+  },
+  {
+   "file": "project/Assets/Fixture/Data/Strings.asset",
+   "documents": [
+    {
+     "class_id": 114,
+     "file_id": "11400000",
+     "stripped": false,
+     "type": "MonoBehaviour",
+     "fields": {
+      "m_ObjectHideFlags": "0",
+      "m_Name": "Strings",
+      "plainWithColon": "a:b",
+      "plainFolded": "first line second line\nafter a blank line",
+      "singleQuoted": "it's # not a comment",
+      "singleFolded": "one two",
+      "doubleEscapes": "tab\tquote\" backslash\\ unicode\u00e9 hexA",
+      "namedEscapes": "\u0085\u00a0\u2028\u2029\u001b\u0000\u0007\b\u000b\f\r/ \ud83d\ude00",
+      "doubleJoined": "joinedtogether",
+      "escapedBeforeBreak": "tab\t next",
+      "spacesBeforeBreak": "a b",
+      "empty": "",
+      "emptyQuoted": "",
+      "onWord": "On",
+      "nullWord": "Null",
+      "numberText": "007",
+      "negativeKey": {
+       "-5": "minus five"
+      },
+      "nestedFlow": {
+       "a": [
+        "1",
+        "2",
+        {
+         "b": "c"
+        }
+       ],
+       "d": ""
+      },
+      "emptyFlow": {},
+      "emptyList": [],
+      "list": [
+       "one",
+       [
+        "nested",
+        "pair"
+       ],
+       {
+        "deep": "value"
+       }
+      ],
+      "trailingComment": "value"
+     }
+    }
+   ]
+  },
+  {
+   "file": "project/Assets/Fixture/Textures/Checker.png.meta",
+   "meta": {
+    "fileFormatVersion": "2",
+    "guid": "0f000000000000000000000000000008",
+    "TextureImporter": {
+     "internalIDToNameTable": [],
+     "externalObjects": {},
+     "serializedVersion": "12",
+     "mipmaps": {
+      "mipMapMode": "0",
+      "enableMipMap": "1",
+      "sRGBTexture": "0",
+      "linearTexture": "0"
+     },
+     "isReadable": "0",
+     "textureFormat": "1",
+     "maxTextureSize": "2048",
+     "textureSettings": {
+      "serializedVersion": "2",
+      "filterMode": "0",
+      "aniso": "1",
+      "mipBias": "0",
+      "wrapU": "1",
+      "wrapV": "0",
+      "wrapW": "0"
+     },
+     "nPOTScale": "1",
+     "lightmap": "0",
+     "compressionQuality": "50",
+     "spriteMode": "0",
+     "alphaUsage": "1",
+     "alphaIsTransparency": "0",
+     "textureType": "0",
+     "textureShape": "1",
+     "userData": "",
+     "assetBundleName": "",
+     "assetBundleVariant": ""
+    }
+   }
+  },
+  {
+   "file": "project/Assets/Fixture/Scripts/Spinner.cs.meta",
+   "meta": {
+    "fileFormatVersion": "2",
+    "guid": "0f00000000000000000000000000000c",
+    "MonoImporter": {
+     "externalObjects": {},
+     "serializedVersion": "2",
+     "defaultReferences": [],
+     "executionOrder": "0",
+     "icon": {
+      "instanceID": "0"
+     },
+     "userData": "",
+     "assetBundleName": "",
+     "assetBundleVariant": ""
+    }
+   }
+  },
+  {
+   "file": "project/Assets/Fixture/Models/Crate.fbx.meta",
+   "meta": {
+    "fileFormatVersion": "2",
+    "guid": "0f00000000000000000000000000000e",
+    "ModelImporter": {
+     "serializedVersion": "22200",
+     "internalIDToNameTable": [],
+     "externalObjects": {},
+     "materials": {
+      "materialImportMode": "2",
+      "materialName": "0",
+      "materialSearch": "1",
+      "materialLocation": "1"
+     },
+     "meshes": {
+      "globalScale": "1",
+      "useFileScale": "1"
+     },
+     "importAnimation": "1",
+     "animationType": "2",
+     "humanDescription": {
+      "serializedVersion": "3",
+      "human": [],
+      "skeleton": []
+     },
+     "userData": "",
+     "assetBundleName": "",
+     "assetBundleVariant": ""
+    }
+   }
+  }
+ ],
+ "malformed_packages": [
+  "malformed/path_traversal.unitypackage",
+  "malformed/absolute_path.unitypackage",
+  "malformed/backslash_path.unitypackage",
+  "malformed/drive_path.unitypackage",
+  "malformed/empty_pathname.unitypackage",
+  "malformed/same_path_twice.unitypackage",
+  "malformed/asset_without_pathname.unitypackage",
+  "malformed/folder_not_a_guid.unitypackage",
+  "malformed/uppercase_guid.unitypackage",
+  "malformed/member_too_deep.unitypackage",
+  "malformed/unknown_member.unitypackage",
+  "malformed/symbolic_link.unitypackage",
+  "malformed/apple_double_without_magic.unitypackage",
+  "malformed/apple_double_of_unknown_member.unitypackage",
+  "malformed/apple_double_twice.unitypackage",
+  "malformed/apple_double_without_pathname.unitypackage",
+  "malformed/two_pathnames.unitypackage",
+  "malformed/not_gzip.unitypackage",
+  "malformed/truncated.unitypackage",
+  "malformed/trailer_missing.unitypackage",
+  "malformed/trailer_cut.unitypackage",
+  "malformed/trailer_wrong_crc.unitypackage",
+  "malformed/trailer_wrong_length.unitypackage",
+  "malformed/second_gzip_member.unitypackage",
+  "malformed/data_after_trailer.unitypackage"
+ ],
+ "malformed_yaml": [
+  "malformed/block_scalar.asset",
+  "malformed/anchor.asset",
+  "malformed/alias.asset",
+  "malformed/local_tag.asset",
+  "malformed/tab_indent.asset",
+  "malformed/complex_key.asset",
+  "malformed/bad_header.asset",
+  "malformed/missing_tag_directive.asset",
+  "malformed/unknown_directive.asset",
+  "malformed/duplicate_file_id.asset",
+  "malformed/unclosed_flow.asset",
+  "malformed/unclosed_quote.asset",
+  "malformed/plain_with_mapping_indicator.asset",
+  "malformed/two_types_in_one_document.asset",
+  "malformed/bad_indentation.asset",
+  "malformed/binary_serialized_file.asset",
+  "malformed/deep_block_nesting.asset",
+  "malformed/deep_flow_nesting.asset"
+ ],
+ "deepest": {
+  "file": "legacy/Deep.asset",
+  "levels": 254
+ },
+ "scenes": [
+  {
+   "package": "fixture_project.unitypackage",
+   "asset": "Assets/Fixture/Scenes/Main.unity",
+   "roots": [
+    "World",
+    "Box Variant"
+   ],
+   "objects": [
+    {
+     "path": "World",
+     "active": true,
+     "components": [
+      "Transform",
+      "MonoBehaviour"
+     ],
+     "position": {
+      "x": "0",
+      "y": "1",
+      "z": "0"
+     },
+     "materials": []
+    },
+    {
+     "path": "World/On",
+     "active": false,
+     "components": [
+      "Transform"
+     ],
+     "position": {
+      "x": "-1.5",
+      "y": "0",
+      "z": "2"
+     },
+     "materials": []
+    },
+    {
+     "path": "World/Box",
+     "active": true,
+     "components": [
+      "Transform",
+      "MeshRenderer"
+     ],
+     "position": {
+      "x": "3",
+      "y": "0",
+      "z": "0"
+     },
+     "materials": [
+      "0f000000000000000000000000000006",
+      "0f000000000000000000000000000007"
+     ]
+    },
+    {
+     "path": "World/Box/Box Lid",
+     "active": true,
+     "components": [
+      "Transform"
+     ],
+     "position": {
+      "x": "0",
+      "y": "0.75",
+      "z": "0"
+     },
+     "materials": []
+    },
+    {
+     "path": "Box Variant",
+     "active": true,
+     "components": [
+      "Transform",
+      "MeshFilter",
+      "MeshRenderer"
+     ],
+     "position": {
+      "x": "0",
+      "y": "0",
+      "z": "-4"
+     },
+     "materials": [
+      "0f000000000000000000000000000007"
+     ]
+    },
+    {
+     "path": "Box Variant/Box Lid",
+     "active": true,
+     "components": [
+      "Transform"
+     ],
+     "position": {
+      "x": "0",
+      "y": "0.75",
+      "z": "0"
+     },
+     "materials": []
+    }
+   ],
+   "spinner_target": "World/Box",
+   "model_instances": [
+    {
+     "model": "Assets/Fixture/Models/Crate.fbx",
+     "parent": "World",
+     "overrides": 1
+    }
+   ],
+   "attached_to_models": [
+    {
+     "path": "Handle",
+     "model": "Assets/Fixture/Models/Crate.fbx",
+     "file_id": "400000"
+    }
+   ],
+   "stale_overrides": [
+    {
+     "property": "m_Name",
+     "target_file_id": "999",
+     "reason": "the source has no object with the target's fileID"
+    },
+    {
+     "property": "m_Materials.Array.data[16777216]",
+     "target_file_id": "13",
+     "reason": "the property path indexes or sizes an array past 16777216 items"
+    },
+    {
+     "property": "m_Materials.Array.size",
+     "target_file_id": "13",
+     "reason": "the property path indexes or sizes an array past 16777216 items"
+    }
+   ]
+  },
+  {
+   "package": "fixture_project.unitypackage",
+   "asset": "Assets/Fixture/Prefabs/BoxVariant.prefab",
+   "roots": [
+    "Box Variant"
+   ],
+   "objects": [
+    {
+     "path": "Box Variant",
+     "active": true,
+     "components": [
+      "Transform",
+      "MeshFilter",
+      "MeshRenderer"
+     ],
+     "position": {
+      "x": "0",
+      "y": "0",
+      "z": "0"
+     },
+     "materials": [
+      "0f000000000000000000000000000007"
+     ]
+    },
+    {
+     "path": "Box Variant/Box Lid",
+     "active": true,
+     "components": [
+      "Transform"
+     ],
+     "position": {
+      "x": "0",
+      "y": "0.75",
+      "z": "0"
+     },
+     "materials": []
+    }
+   ],
+   "spinner_target": null,
+   "model_instances": [],
+   "attached_to_models": [],
+   "stale_overrides": []
+  }
+ ]
+}

@@ -7,7 +7,7 @@
 | `dotnet/` | The .NET 11 reference implementation: the `Resonite.Assets` library, the `resonite-assets` command line, unit tests, engine tests and benchmarks. |
 | `python/` | The Python implementation: package `resonite_assets`, its command line (`python -m resonite_assets`), tests and benchmarks. |
 | `rust/` | The Rust implementation: crate `resonite-assets`, its command line, tests and benchmarks. |
-| `fixtures/` | Golden files, written by the .NET fixture catalog. |
+| `fixtures/` | Golden files, written by the .NET fixture catalog, or for FBX and Unity by the script in their folder. |
 | `conformance/` | The command-line contract and the driver that runs each language against the others. |
 | `catalog/` | `formats.json`, the list of every format and conversion; `engine_imports.json`, the import table read out of the installed engine; and the check that keeps the two, the fixtures and the format docs in agreement. |
 | `docs/formats/` | Per format, a link to its specification on the Resonite wiki and the engine behaviour this library reproduces that the wiki does not cover; the format table generated from the catalog. |
@@ -42,7 +42,7 @@ Each implementation has the same five layers. Code in one layer only calls the l
 1. **Binary**: varints, enum names, arrays of unmanaged values.
 2. **Compression**: the LZ4 chunk stream, the LZMA envelope, Brotli, and the asset payload MeshX and AnimX share.
 3. **Values**: the 40 element types of the AnimX table, with their binary and JSON forms.
-4. **Formats**: MeshX, AnimX, AnimJ, data trees (BSON, FrDT files, typed JSON) and packages.
+4. **Formats**: MeshX, AnimX, AnimJ, data trees (BSON, FrDT files, typed JSON) and packages, and the readers of formats made elsewhere: glTF, FBX, DDS, Unity packages and Unity's YAML.
 5. **Command line**: argument parsing and the extension table.
 
 Put code that two formats need in the lowest layer both use. Converters to outside formats (Blender, Unity, glTF) go on top of layer 4 and call the format writers rather than writing bytes themselves. They report what the output cannot hold through the loss ledger (`Conversion/` in .NET, `conversion` in Python and Rust), so every converter refuses and counts losses the same way.

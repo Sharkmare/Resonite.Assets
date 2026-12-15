@@ -139,6 +139,7 @@
           "{root}/python/tests/test_animations.py",
           "{root}/python/tests/test_datatrees.py",
           "{root}/python/tests/test_packages.py",
+          "{root}/python/tests/test_unity.py",
           "{root}/python/tests/test_cli.py",
           "{root}/python/tests/test_cross_language.py"
         ]
@@ -183,6 +184,8 @@
           "fbx_to_mesh",
           "--test",
           "import_checks",
+          "--test",
+          "unity",
           "--lib"
         ]
       ]

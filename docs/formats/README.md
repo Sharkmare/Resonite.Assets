@@ -66,6 +66,8 @@ To add a format, add its entry to `catalog/formats.json`, then run `python catal
 | WAVE | .wav, .wave | audio | Audio | catalogued |  |
 | Ogg | .ogg | audio | Audio | catalogued |  |
 | FLAC | .flac, .fla | audio | Audio | catalogued |  |
+| [Unity package](unity.md) | .unitypackage | package | not imported | [planned](../../ROADMAP.md#unity-packages) |  |
+| [Unity text-serialized asset](unity.md) | .unity, .prefab, .mat, .controller, .asset, .meta | scene | not imported | [planned](../../ROADMAP.md#unity-packages) |  |
 | Unity animation clip | .anim | animation | not imported | [planned](../../ROADMAP.md#unity-animation-clips) |  |
 | VRM | .vrm | scene | not imported | catalogued |  |
 | Universal Scene Description | .usd, .usda, .usdc, .usdz | scene | not imported | catalogued |  |

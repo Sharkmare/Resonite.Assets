@@ -1,0 +1,17 @@
+fileFormatVersion: 2
+guid: 0f00000000000000000000000000000d
+PluginImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  platformData:
+  - first:
+      : Any
+    second:
+      enabled: 0
+      settings: {}
+  - first:
+      Any: 
+    second:
+      enabled: 1
+      settings: {}
+  userData: 

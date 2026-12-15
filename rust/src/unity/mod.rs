@@ -1,0 +1,21 @@
+//! Unity's exchange formats, with every rule the readers follow described in `docs/formats/unity.md`.
+
+pub mod documents;
+pub mod guid_map;
+pub mod json_form;
+pub mod package;
+pub mod project;
+pub mod scene_graph;
+mod tar;
+pub mod yaml;
+
+pub use documents::{is_text_serialized, UnityDocument, UnityFile, UnityReference};
+pub use guid_map::GuidMap;
+pub use package::{AssetBytes, UnityPackage, UnityPackageEntry};
+pub use project::UnityProject;
+pub use scene_graph::{
+    nested_address, UnityModelInstance, UnityModelObjectReference, UnityOrigin, UnityOverride,
+    UnitySceneComponent, UnitySceneGraph, UnitySceneObject, UnityStaleOverride,
+    UnityUnresolvedInstance,
+};
+pub use yaml::YamlNode;

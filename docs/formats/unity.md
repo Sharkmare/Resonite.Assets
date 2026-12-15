@@ -1,0 +1,106 @@
+# Unity packages and text-serialized assets
+
+The library reads what a Unity project exchanges: a `.unitypackage`, the YAML Unity writes for scenes, prefabs, materials, animator controllers, clips and other assets, the `.meta` file beside each asset, the GUID map that resolves references between files, and the scene graph of a scene or prefab with its prefab instances expanded. It is in .NET (namespace `Resonite.Assets.Unity`), Python (`resonite_assets.unity`) and Rust (`resonite_assets::unity`), and all three give the same result for every fixture. Nothing is written back.
+
+```csharp
+UnityPackage package = UnityPackage.Read("Avatar.unitypackage", UnityPackageAssetBytes.TextSerialized);
+UnityProject project = UnityProject.FromPackages(package);
+UnitySceneGraph graph = UnitySceneGraph.ResolvePath(project, "Assets/Avatar/Avatar.prefab");
+```
+
+```python
+from resonite_assets.unity import AssetBytes, UnityPackage, UnityProject, UnitySceneGraph
+
+package = UnityPackage.read_file("Avatar.unitypackage", AssetBytes.TEXT_SERIALIZED)
+graph = UnitySceneGraph.resolve_path(UnityProject.from_packages(package), "Assets/Avatar/Avatar.prefab")
+```
+
+```rust
+use resonite_assets::unity::{AssetBytes, UnityPackage, UnityProject, UnitySceneGraph};
+
+let package = UnityPackage::read_file("Avatar.unitypackage", AssetBytes::TextSerialized)?;
+let project = UnityProject::from_packages(&[&package]);
+let graph = UnitySceneGraph::resolve_path(&project, "Assets/Avatar/Avatar.prefab")?;
+```
+
+`UnityProject.FromFolder` (`from_folder`) reads a project as it sits on disk instead of a package.
+
+## Packages
+
+A `.unitypackage` is a gzip-compressed tar. Each asset is a folder named by its GUID, 32 lowercase hex digits, holding:
+
+| Member | Contents |
+|---|---|
+| `pathname` | The asset's project path on its first line, such as `Assets/Models/Body.fbx`. Older editors add more lines (a two-digit flag); they are kept as `pathname_extra_lines` and not read. |
+| `asset` | The asset's bytes. A folder of the project has no `asset`. |
+| `asset.meta` | The `.meta` file, the asset's import settings. |
+| `preview.png` | The thumbnail. Its presence is recorded; its bytes are not kept. |
+| `._asset`, `._asset.meta`, ... | A package packed on macOS (Unity's own TextMeshPro packages among them) can carry an AppleDouble file beside a member: the file's extended attributes, beginning with the magic number `00051607`. Unity skips them. Each is recorded on its entry by member, length and SHA-256; its bytes are not kept. A `._` member that is not named after one of the four members above, or does not begin with the magic number, is refused. |
+
+Members may be written with a leading `./`. The tar may be ustar, GNU (long names) or PAX (`path` and `size` records). The library reads tar with a reader of its own in every language, since .NET's System.Formats.Tar decodes a PAX header as UTF-8 text before splitting its records and so refuses the binary extended attributes macOS tar writes (`SCHILY.xattr.*`); each record's length delimits it, and records other than `path` and `size` are skipped.
+
+The package is read in one forward pass, since seeking back into a compressed tar decompresses it again. Every entry gets its asset's length and SHA-256. Which asset bytes are kept is the caller's choice: all of them, only those Unity serialized as text (what the document reader reads), or none.
+
+`Extract` writes every asset to `<folder>/<pathname>` with its `.meta` beside it, as the editor lays out a project, and returns the GUID map of what it wrote. It stages members first, so a refused package leaves no partial project.
+
+The gzip stream is read through to its trailer once the tar's end marker is read, and the package is refused unless it is exactly one gzip member whose trailer (the CRC-32 and length of what it decompresses to) is whole and correct, with nothing after it. A package cut short just after its last member has a whole tar, and only the trailer shows that it is incomplete. .NET's GZipStream reads such a stream as complete, so the .NET reader computes the CRC-32 and checks the trailer itself.
+
+A package is refused, with the reason, when it is not gzip-compressed or its tar is malformed or truncated; when a member is not under a GUID folder, is a folder inside one, is not a regular file (a symbolic or hard link, a device), or is not one of the four members above; when a folder holds a member twice, or has files and no `pathname`; when two folders name the same path; and when a pathname is empty, absolute, holds a drive, a backslash, or an empty, `.` or `..` part.
+
+## Unity YAML
+
+Unity writes a subset of YAML 1.1, and the library reads that subset with its own reader rather than a general YAML library:
+
+- `%YAML 1.1` and `%TAG !u! tag:unity3d.com,2011:`, then documents headed `--- !u!<class id> &<fileID>`, with ` stripped` after the fileID for a stand-in of a prefab instance's object. Each document body is one mapping from the type name (`GameObject`, `MonoBehaviour`) to its fields.
+- Block mappings, block sequences (Unity writes a sequence at its key's indentation), flow mappings and sequences (`{fileID: 0}`, `{x: 0, y: 1, z: 0}`), plain scalars over several lines, and single- and double-quoted scalars with their escapes and line folding.
+- Every scalar stays text, as YAML's base schema leaves it. Unity writes a GameObject named `On` or `Null` as a plain scalar, and only the field that reads it knows whether it is a name, a number or a flag.
+- A key given twice is kept twice, in order. Unity 5 wrote a material's property maps as repeated `data:` keys, and a reader that keeps only the last value loses every other property. `Get` returns the first value, `GetAll` every one.
+- An empty key written bare, `: Any` in a plugin's `.meta`, is read as the key `""`.
+- A `.meta` file is one mapping with no document header.
+
+Refused, with the file and line: block scalars (`|`, `>`), anchors and aliases outside headers, tags outside headers, complex keys (`?`), tab indentation, a plain scalar holding `: `, a block collection on its key's line, unclosed quotes and flow collections, unknown escapes, directives other than `%YAML` and Unity's `%TAG`, a document before the `%TAG`, a document end marker (`...`), a header that is not `--- !u!<class> &<fileID>`, a fileID given to two documents, a body that is not one type mapping, text that is not UTF-8, and nesting deeper than 256 levels (each mapping, sequence, flow collection and scalar is one level). A binary SerializedFile is refused by name; it needs Unity's type trees, which the library does not read.
+
+A reference is read as `UnityReference`: `{fileID: N}` inside the file, `{fileID: N, guid: G, type: T}` into another asset, where type 2 is an asset Unity serialized, 3 one an importer made (a model, a texture) and 0 a built-in.
+
+Every MonoBehaviour document is exposed as it is written: its script reference in `m_Script` (the script's GUID, and the fileID of its class, 11500000 for a script asset or a hash for a class in a DLL) and all its other fields as the YAML tree, in the document reader and on each scene graph component, with overrides applied. The library does not interpret any script: what a PhysBone, a VRChat avatar descriptor, a VRCFury feature or a lilToon or Poiyomi material means is left to the caller.
+
+## GUID map
+
+`GuidMap` maps each GUID to its project path. A package gives it from its pathnames. Several packages imported into one project merge, and a GUID two packages ship keeps the first package's path; the others are listed as duplicates. A project folder gives it from every `.meta` under `Assets` and `Packages`, in ordinal path order (by UTF-16 code unit), reading the `guid:` line from the first 512 bytes of each.
+
+## Scene graph
+
+`UnitySceneGraph` resolves a scene or prefab into the hierarchy the editor shows: objects with their name, active flag, layer, tag, parent, children and components in the order the GameObject lists them, and the roots in the order of the scene's `SceneRoots` document (Unity 2022.2 and later) or the file's order. Values stay in Unity's units and space.
+
+Prefab instances (class 1001) are expanded, nested prefabs and the base of a variant included:
+
+- An object of a prefab instance has the address `(instance fileID XOR source fileID) & 0x7FFFFFFFFFFFFFFF` in the file that holds the instance, and so on through every level of nesting. A stripped stand-in in a prefab file carries that address; a scene gives the stand-in an id of its own, and every reference to it is read as a reference to the object at that address.
+- Local references in adopted objects are rewritten to the resolved addresses. References into other assets stay as written.
+- The instance's root transforms hang from the transform `m_TransformParent` names.
+- Overrides are applied in order as property-path writes: a field name per `.` step, `Array.data[n]` for an element, `Array.size` to resize, and `managedReferences[rid].path` into a `[SerializeReference]` entry. A path through an empty field creates what it leaves out. The value written is a reference when the field holds one, or holds nothing and the override carries a reference, and the override's text otherwise.
+- `m_RemovedComponents` takes components out; `m_RemovedGameObjects` takes an object, its components and every object under its transform.
+- Unity before 2018.3 named the prefab fields `m_PrefabParentObject`, `m_PrefabInternal` and `m_ParentPrefab`; they are read as `m_CorrespondingSourceObject`, `m_PrefabInstance` and `m_SourcePrefab`, as the editor renames them on upgrade. The class 1001 document those files hold for the prefab itself (`m_IsPrefabParent: 1`) is not an instance.
+
+What cannot be applied is listed, not dropped:
+
+- A stale override, with its reason: its target is in another asset than the instance's source; the source has no object with the target's fileID; the target is an object of a model; its property path leads nowhere in the target's fields; or it indexes or sizes an array past 16,777,216 items, a bound that keeps a crafted file from making the reader allocate billions of items.
+- An unresolved instance, with its reason: it names no source, its source's GUID is not in the project, or the source could not be read. A prefab that instantiates itself, directly or through others, is refused.
+
+An instance of a model (`.fbx`, `.obj`, `.dae`, `.blend`, `.3ds`, `.max`, `.ma`, `.mb`, `.dxf`, `.skp`, or any asset whose `.meta` holds a `ModelImporter`) stays a reference with its overrides and removed objects, since the library does not read a model's objects yet. An object parented under an object of a model records that object, and a component added onto one is listed apart.
+
+## Command line
+
+```
+resonite-assets unity package <file.unitypackage>
+resonite-assets unity documents <file>
+resonite-assets unity meta <file.meta>
+resonite-assets unity documents-each <list file>
+```
+
+`package` prints every entry with its GUID, path, extra pathname lines, `.meta` SHA-256, asset length and SHA-256, whether it has a preview, and its AppleDouble members (`apple_double`: member, length, SHA-256). `documents` prints a file's documents with their class id, fileID (as a string, since it is a 64-bit integer), stripped flag, type name and fields; `meta` prints a `.meta` file's tree. A scalar is a JSON string, a mapping an object in the file's key order, a sequence an array, and a mapping that repeats a key is `{"$entries": [[key, value], ...]}`, since a JSON object cannot hold a key twice. `documents-each` reads a list of paths, one per line, and prints one JSON line per file holding its documents or tree, or why it was refused; it exits 0 when every file was attempted. A refused file exits 1 from the other commands.
+
+## Not read yet
+
+- A model's objects, so a model instance's overrides are not applied.
+- What a document means: a material's shader properties, a texture's import settings, a humanoid avatar's bone map and a mesh stored as `.asset` are fields in the tree, not interpreted.
+- Binary SerializedFiles, and writing any of these formats.

@@ -33,6 +33,8 @@
     {"id": "ogg", "name": "Ogg", "kind": "audio", "origin": "foreign", "extensions": ["ogg"], "engine_class": "Audio", "status": "catalogued"},
     {"id": "flac", "name": "FLAC", "kind": "audio", "origin": "foreign", "extensions": ["flac", "fla"], "engine_class": "Audio", "status": "catalogued"},
 
+    {"id": "unitypackage", "name": "Unity package", "kind": "package", "origin": "foreign", "extensions": ["unitypackage"], "engine_class": null, "status": "planned", "roadmap": "unity-packages", "doc": "docs/formats/unity.md", "fixtures": "fixtures/unity", "note": "Read in every language: its layout, GUID map and text-serialized assets. Nothing is written."},
+    {"id": "unity-yaml", "name": "Unity text-serialized asset", "kind": "scene", "origin": "foreign", "extensions": ["unity", "prefab", "mat", "controller", "asset", "meta"], "engine_class": null, "status": "planned", "roadmap": "unity-packages", "doc": "docs/formats/unity.md", "fixtures": "fixtures/unity", "note": "Documents, .meta files and the scene graph with prefab instances expanded are read in every language; what a document means is not interpreted yet."},
     {"id": "unity-anim", "name": "Unity animation clip", "kind": "animation", "origin": "foreign", "extensions": ["anim"], "engine_class": null, "status": "planned", "roadmap": "unity-animation-clips"},
     {"id": "vrm", "name": "VRM", "kind": "scene", "origin": "foreign", "extensions": ["vrm"], "engine_class": null, "status": "catalogued", "note": "A glTF binary under another extension."},
     {"id": "usd", "name": "Universal Scene Description", "kind": "scene", "origin": "foreign", "extensions": ["usd", "usda", "usdc", "usdz"], "engine_class": null, "status": "catalogued"},

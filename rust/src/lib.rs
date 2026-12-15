@@ -14,6 +14,7 @@ pub mod meshes;
 pub mod ordered_map;
 pub mod packages;
 pub mod textures;
+pub mod unity;
 pub mod values;
 
 pub use error::{Error, Result};

@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 from typing import TextIO
 
-from . import animj, animx, datatrees, describe, meshes, model_check, packages
+from . import animj, animx, datatrees, describe, meshes, model_check, packages, unity_cli
 from .animations import Animation
 from .binary import AssetFormatError
 from .compression import AssetEncoding
@@ -21,6 +21,8 @@ USAGE = """usage:
   resonite-assets package tree <package> [<output>]
   resonite-assets package extract <package> <folder>
   resonite-assets package pack <folder> <package>
+  resonite-assets unity package <file.unitypackage>
+  resonite-assets unity documents <file> | unity meta <file.meta> | unity documents-each <list file>
   resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--fail-on ID[,ID]] [--expect-materials <file.json>] [--accept-strip NAME] [--accept-strips-below UNITS] [--blender <blender.exe>]
 
 The extension names the format: .meshx, .animx, .animj, .bson, .json (data tree as typed JSON),
@@ -224,6 +226,8 @@ def _encoding_option(options: list[str]) -> Encoding | None:
 def run(args: list[str], output: TextIO, errors: TextIO) -> int:
     try:
         match args:
+            case ["unity", *unity_arguments]:
+                return unity_cli.run(unity_arguments, output)
             case ["check", model, *options]:
                 return model_check.run(model, options, output)
             case ["info", path]:

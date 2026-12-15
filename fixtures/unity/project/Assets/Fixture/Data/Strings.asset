@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_Name: Strings
+  plainWithColon: a:b
+  plainFolded: first line
+    second line
+
+    after a blank line
+  singleQuoted: 'it''s # not a comment'
+  singleFolded: 'one
+    two'
+  doubleEscapes: "tab\tquote\" backslash\\ unicode\u00e9 hex\x41"
+  namedEscapes: "\N\_\L\P\e\0\a\b\v\f\r\/\ \U0001F600"
+  doubleJoined: "joined\
+    together"
+  escapedBeforeBreak: "tab\t
+    next"
+  spacesBeforeBreak: 'a   
+    b'
+  empty:
+  emptyQuoted: ''
+  onWord: On
+  nullWord: Null
+  numberText: 007
+  negativeKey:
+    -5: minus five
+  nestedFlow: {a: [1, 2, {b: c}], d: }
+  emptyFlow: {}
+  emptyList: []
+  list:
+  - one
+  - - nested
+    - pair
+  -
+    deep: value
+  trailingComment: value # a comment

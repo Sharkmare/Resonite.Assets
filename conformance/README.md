@@ -10,6 +10,8 @@ resonite-assets convert <input> <output> [--encoding plain|lz4|lzma|brotli]
 resonite-assets package tree <package> [<output>]
 resonite-assets package extract <package> <folder>
 resonite-assets package pack <folder> <package>
+resonite-assets unity package <file.unitypackage>
+resonite-assets unity documents <file> | unity meta <file.meta> | unity documents-each <list file>
 resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--fail-on ID[,ID]] [--expect-materials <file.json>] [--accept-strip NAME] [--accept-strips-below UNITS] [--blender <blender.exe>]
 ```
 
@@ -37,6 +39,8 @@ The file extension sets the format of both input and output:
 - JSON files use `\n` line endings on every platform.
 - Output is written to a temporary file and renamed when complete, so a failed command leaves no output file.
 - `info` prints a summary for people to read. The driver does not compare it.
+
+The `unity` commands print the Unity readers' JSON forms, described in [docs/formats/unity.md](../docs/formats/unity.md#command-line). The driver compares them with the fixture outlines in `fixtures/unity/` for every language, and checks that every malformed fixture exits 1.
 
 `package extract` writes `R-Main.record` and any other records, `Assets/<signature>`, `Metadata/<signature>.<kind>` and `Variants/<signature>/<identifier>`, plus `R-Main.tree.json` with the main tree as typed JSON.
 

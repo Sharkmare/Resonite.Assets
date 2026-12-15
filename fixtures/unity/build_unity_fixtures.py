@@ -1,0 +1,889 @@
+"""Writes the folder named by its argument (fixtures/unity) from Python trees, so no reader sets the outlines."""
+import gzip
+import hashlib
+import io
+import json
+import sys
+import tarfile
+from pathlib import Path
+
+TAG_DIRECTIVE = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
+FIXED_TIME = 0
+GZIP_LEVEL = 9
+
+
+class Flow(dict):
+    """A mapping Unity writes on one line: references, vectors, colours."""
+
+
+def ref(file_id, guid=None, type_=None):
+    flow = Flow(fileID=str(file_id))
+    if guid is not None:
+        flow["guid"] = guid
+        flow["type"] = str(type_)
+    return flow
+
+
+def vector3(x, y, z):
+    return Flow(x=str(x), y=str(y), z=str(z))
+
+
+def quaternion(x, y, z, w):
+    return Flow(x=str(x), y=str(y), z=str(z), w=str(w))
+
+
+PLAIN_UNSAFE_START = set("-?:,[]{}#&*!|>'\"%@` ")
+
+
+def scalar_text(value):
+    if value == "":
+        return ""
+    if value[0] in PLAIN_UNSAFE_START or ": " in value or " #" in value or value.endswith((" ", ":")) or "\n" in value:
+        return "'" + value.replace("'", "''") + "'"
+    return value
+
+
+def emit_flow(value):
+    if isinstance(value, dict):
+        return "{" + ", ".join("%s: %s" % (key, emit_flow(item)) for key, item in value.items()) + "}"
+    if isinstance(value, list):
+        return "[" + ", ".join(emit_flow(item) for item in value) + "]"
+    return scalar_text(value)
+
+
+def emit_value(key_prefix, value, indent, lines):
+    """One `key: value` (or `- value`) line and what nests under it, in Unity's block layout."""
+    pad = " " * indent
+    if isinstance(value, Flow) or (isinstance(value, (dict, list)) and not value):
+        lines.append("%s%s %s" % (pad, key_prefix, emit_flow(value)))
+    elif isinstance(value, dict):
+        lines.append("%s%s" % (pad, key_prefix))
+        emit_mapping(value, indent + 2, lines)
+    elif isinstance(value, list):
+        lines.append("%s%s" % (pad, key_prefix))
+        # Unity writes a sequence under a key at the key's own indent.
+        sequence_indent = indent if key_prefix.endswith(":") else indent + 2
+        for item in value:
+            emit_item(item, sequence_indent, lines)
+    else:
+        text = scalar_text(value)
+        lines.append(("%s%s %s" % (pad, key_prefix, text)).rstrip(" ") if text else "%s%s" % (pad, key_prefix))
+
+
+def emit_item(item, indent, lines):
+    pad = " " * indent
+    if isinstance(item, dict) and not isinstance(item, Flow) and item:
+        first = True
+        for key, value in item.items():
+            if first:
+                nested = []
+                emit_value(key + ":", value, indent + 2, nested)
+                nested[0] = pad + "- " + nested[0][indent + 2:]
+                lines.extend(nested)
+                first = False
+            else:
+                emit_value(key + ":", value, indent + 2, lines)
+    else:
+        emit_value("-", item, indent, lines)
+
+
+def emit_mapping(mapping, indent, lines):
+    for key, value in mapping.items():
+        emit_value(key + ":", value, indent, lines)
+
+
+def unity_file(documents):
+    """YAML text for [(class_id, file_id, stripped, type_name, fields)]."""
+    lines = []
+    for class_id, file_id, stripped, type_name, fields in documents:
+        lines.append("--- !u!%d &%s%s" % (class_id, file_id, " stripped" if stripped else ""))
+        emit_value(type_name + ":", fields, 0, lines)
+    return TAG_DIRECTIVE + "\n".join(lines) + "\n"
+
+
+def meta_file(fields):
+    lines = []
+    emit_mapping(fields, 0, lines)
+    return "\n".join(lines) + "\n"
+
+
+def plain_tree(value):
+    """The outline form of a tree: Flow mappings become ordinary ones."""
+    if isinstance(value, dict):
+        return {key: plain_tree(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [plain_tree(item) for item in value]
+    return value
+
+
+def documents_outline(documents):
+    return [{"class_id": class_id, "file_id": str(file_id), "stripped": stripped, "type": type_name,
+             "fields": plain_tree(fields)} for class_id, file_id, stripped, type_name, fields in documents]
+
+
+# Fixed, so the files and their outlines are stable.
+GUIDS = {
+    "Assets/Fixture": "0f000000000000000000000000000001",
+    "Assets/Fixture/Scenes/Main.unity": "0f000000000000000000000000000002",
+    "Assets/Fixture/Prefabs/Box.prefab": "0f000000000000000000000000000003",
+    "Assets/Fixture/Prefabs/Lid.prefab": "0f000000000000000000000000000004",
+    "Assets/Fixture/Prefabs/BoxVariant.prefab": "0f000000000000000000000000000005",
+    "Assets/Fixture/Materials/Red.mat": "0f000000000000000000000000000006",
+    "Assets/Fixture/Materials/RedVariant.mat": "0f000000000000000000000000000007",
+    "Assets/Fixture/Textures/Checker.png": "0f000000000000000000000000000008",
+    "Assets/Fixture/Animation/Door.controller": "0f000000000000000000000000000009",
+    "Assets/Fixture/Animation/Door.anim": "0f00000000000000000000000000000a",
+    "Assets/Fixture/Data/Strings.asset": "0f00000000000000000000000000000b",
+    "Assets/Fixture/Scripts/Spinner.cs": "0f00000000000000000000000000000c",
+    "Assets/Fixture/Models/Crate.fbx": "0f00000000000000000000000000000e",
+}
+# Unity's built-in resources: the Standard shader and the cube mesh.
+STANDARD_SHADER = ref(46, "0000000000000000f000000000000000", 0)
+CUBE_MESH = ref(10202, "0000000000000000e000000000000000", 0)
+
+
+def guid(path):
+    return GUIDS[path]
+
+
+def game_object(file_id, name, components, active="1"):
+    return (1, file_id, False, "GameObject", {
+        "m_ObjectHideFlags": "0", "m_CorrespondingSourceObject": ref(0), "m_PrefabInstance": ref(0),
+        "m_PrefabAsset": ref(0), "serializedVersion": "6",
+        "m_Component": [{"component": ref(component)} for component in components],
+        "m_Layer": "0", "m_Name": name, "m_TagString": "Untagged", "m_Icon": ref(0),
+        "m_NavMeshLayer": "0", "m_StaticEditorFlags": "0", "m_IsActive": active})
+
+
+def transform(file_id, owner, father, children, position=(0, 0, 0), rotation=(0, 0, 0, 1), scale=(1, 1, 1)):
+    return (4, file_id, False, "Transform", {
+        "m_ObjectHideFlags": "0", "m_CorrespondingSourceObject": ref(0), "m_PrefabInstance": ref(0),
+        "m_PrefabAsset": ref(0), "m_GameObject": ref(owner), "serializedVersion": "2",
+        "m_LocalRotation": quaternion(*rotation), "m_LocalPosition": vector3(*position),
+        "m_LocalScale": vector3(*scale), "m_ConstrainProportionsScale": "0",
+        "m_Children": [ref(child) for child in children], "m_Father": ref(father),
+        "m_LocalEulerAnglesHint": vector3(0, 0, 0)})
+
+
+def mesh_filter(file_id, owner, mesh):
+    return (33, file_id, False, "MeshFilter", {
+        "m_ObjectHideFlags": "0", "m_CorrespondingSourceObject": ref(0), "m_PrefabInstance": ref(0),
+        "m_PrefabAsset": ref(0), "m_GameObject": ref(owner), "m_Mesh": mesh})
+
+
+def mesh_renderer(file_id, owner, materials):
+    return (23, file_id, False, "MeshRenderer", {
+        "m_ObjectHideFlags": "0", "m_CorrespondingSourceObject": ref(0), "m_PrefabInstance": ref(0),
+        "m_PrefabAsset": ref(0), "m_GameObject": ref(owner), "m_Enabled": "1", "m_CastShadows": "1",
+        "m_Materials": materials, "m_SortingOrder": "0"})
+
+
+def stripped(class_id, file_id, type_name, source, instance):
+    return (class_id, file_id, True, type_name, {"m_CorrespondingSourceObject": source, "m_PrefabInstance": ref(instance),
+                                                  "m_PrefabAsset": ref(0)})
+
+
+def modification(target, property_path, value="", object_reference=None):
+    return {"target": target, "propertyPath": property_path, "value": value,
+            "objectReference": object_reference if object_reference is not None else ref(0)}
+
+
+def prefab_instance(file_id, parent, source_guid, modifications, removed_components=(), added_objects=(), added_components=()):
+    return (1001, file_id, False, "PrefabInstance", {
+        "m_ObjectHideFlags": "0", "serializedVersion": "2",
+        "m_Modification": {
+            "serializedVersion": "3", "m_TransformParent": ref(parent),
+            "m_Modifications": modifications,
+            "m_RemovedComponents": list(removed_components), "m_RemovedGameObjects": [],
+            "m_AddedGameObjects": list(added_objects), "m_AddedComponents": list(added_components)},
+        "m_SourcePrefab": ref(100100000, source_guid, 3)})
+
+
+def lid_prefab():
+    return [game_object(100, "Lid", [101]), transform(101, 100, 0, [], position=(0, 0.5, 0))]
+
+
+LID_IN_BOX = 5000
+
+
+def box_prefab():
+    lid = guid("Assets/Fixture/Prefabs/Lid.prefab")
+    # The nested Lid instance's objects, as Box.prefab addresses them: instance fileID XOR source fileID.
+    lid_transform = LID_IN_BOX ^ 101
+    return [
+        game_object(10, "Box", [11, 12, 13]),
+        transform(11, 10, 0, [lid_transform]),
+        mesh_filter(12, 10, CUBE_MESH),
+        mesh_renderer(13, 10, [ref(2100000, guid("Assets/Fixture/Materials/Red.mat"), 2)]),
+        prefab_instance(LID_IN_BOX, 11, lid, [
+            modification(ref(100, lid, 3), "m_Name", "Box Lid"),
+            modification(ref(101, lid, 3), "m_LocalPosition.y", "0.75")]),
+        stripped(4, lid_transform, "Transform", ref(101, lid, 3), LID_IN_BOX),
+    ]
+
+
+VARIANT_INSTANCE = 7000
+
+
+def box_variant_prefab():
+    box = guid("Assets/Fixture/Prefabs/Box.prefab")
+    return [
+        prefab_instance(VARIANT_INSTANCE, 0, box, [
+            modification(ref(10, box, 3), "m_Name", "Box Variant"),
+            modification(ref(13, box, 3), "m_Materials.Array.data[0]", "",
+                         ref(2100000, guid("Assets/Fixture/Materials/RedVariant.mat"), 2))]),
+    ]
+
+
+SCENE_BOX_INSTANCE = 900
+
+
+def main_scene():
+    box = guid("Assets/Fixture/Prefabs/Box.prefab")
+    variant = guid("Assets/Fixture/Prefabs/BoxVariant.prefab")
+    crate = guid("Assets/Fixture/Models/Crate.fbx")
+    # A scene gives a stripped stand-in an id of its own, unlike a prefab file: it is not the instance's nested address.
+    box_transform = 901
+    spinner = (114, 30, False, "MonoBehaviour", {
+        "m_ObjectHideFlags": "0", "m_CorrespondingSourceObject": ref(0), "m_PrefabInstance": ref(0),
+        "m_PrefabAsset": ref(0), "m_GameObject": ref(20), "m_Enabled": "1", "m_EditorHideFlags": "0",
+        "m_Script": ref(11500000, guid("Assets/Fixture/Scripts/Spinner.cs"), 3), "m_Name": "",
+        "m_EditorClassIdentifier": "", "speed": "90", "target": ref(box_transform)})
+    return [
+        (29, 1, False, "OcclusionCullingSettings", {"m_ObjectHideFlags": "0", "serializedVersion": "2"}),
+        game_object(20, "World", [21, 30]),
+        transform(21, 20, 0, [23, box_transform, CRATE_IN_SCENE ^ 400000], position=(0, 1, 0)),
+        game_object(22, "On", [23], active="0"),
+        transform(23, 22, 21, [], position=(-1.5, 0, 2), rotation=(0, 0.70710677, 0, 0.70710677), scale=(2, 2, 2)),
+        spinner,
+        prefab_instance(SCENE_BOX_INSTANCE, 21, box, [
+            modification(ref(11, box, 3), "m_LocalPosition.x", "3"),
+            modification(ref(10, box, 3), "m_IsActive", "1"),
+            modification(ref(999, box, 3), "m_Name", "Gone"),
+            # A material slot added past the source's one, then an index and a size past what the readers allocate.
+            modification(ref(13, box, 3), "m_Materials.Array.data[1]", "", ref(2100000, guid("Assets/Fixture/Materials/RedVariant.mat"), 2)),
+            modification(ref(13, box, 3), "m_Materials.Array.data[16777216]", "", ref(2100000, guid("Assets/Fixture/Materials/Red.mat"), 2)),
+            modification(ref(13, box, 3), "m_Materials.Array.size", "4000000000")],
+            removed_components=[ref(12, box, 3)]),
+        stripped(4, box_transform, "Transform", ref(11, box, 3), SCENE_BOX_INSTANCE),
+        prefab_instance(910, 0, variant, [modification(ref(7000 ^ 11, variant, 3), "m_LocalPosition.z", "-4")]),
+        prefab_instance(CRATE_IN_SCENE, 21, crate, [modification(ref(100000, crate, 3), "m_Name", "Crate One")]),
+        stripped(4, CRATE_IN_SCENE ^ 400000, "Transform", ref(400000, crate, 3), CRATE_IN_SCENE),
+        game_object(40, "Handle", [41]),
+        transform(41, 40, CRATE_IN_SCENE ^ 400000, [], position=(0, 0.25, 0)),
+    ]
+
+
+CRATE_IN_SCENE = 920
+# The scene graphs of Main.unity and BoxVariant.prefab, worked out by hand: objects depth first in child order.
+ORIGIN = {"x": "0", "y": "0", "z": "0"}
+RED_VARIANT = "0f000000000000000000000000000007"
+RED = "0f000000000000000000000000000006"
+PAST_ARRAY_BOUND = "the property path indexes or sizes an array past 16777216 items"
+BOX_VARIANT_OBJECTS = [
+    {"path": "Box Variant", "active": True, "components": ["Transform", "MeshFilter", "MeshRenderer"],
+     "position": ORIGIN, "materials": [RED_VARIANT]},
+    {"path": "Box Variant/Box Lid", "active": True, "components": ["Transform"],
+     "position": {"x": "0", "y": "0.75", "z": "0"}, "materials": []},
+]
+SCENE_OUTLINES = {
+    "Assets/Fixture/Scenes/Main.unity": {
+        "roots": ["World", "Box Variant"],
+        "objects": [
+            {"path": "World", "active": True, "components": ["Transform", "MonoBehaviour"],
+             "position": {"x": "0", "y": "1", "z": "0"}, "materials": []},
+            {"path": "World/On", "active": False, "components": ["Transform"],
+             "position": {"x": "-1.5", "y": "0", "z": "2"}, "materials": []},
+            {"path": "World/Box", "active": True, "components": ["Transform", "MeshRenderer"],
+             "position": {"x": "3", "y": "0", "z": "0"}, "materials": [RED, RED_VARIANT]},
+            {"path": "World/Box/Box Lid", "active": True, "components": ["Transform"],
+             "position": {"x": "0", "y": "0.75", "z": "0"}, "materials": []},
+            {"path": "Box Variant", "active": True, "components": ["Transform", "MeshFilter", "MeshRenderer"],
+             "position": {"x": "0", "y": "0", "z": "-4"}, "materials": [RED_VARIANT]},
+            {"path": "Box Variant/Box Lid", "active": True, "components": ["Transform"],
+             "position": {"x": "0", "y": "0.75", "z": "0"}, "materials": []},
+        ],
+        "spinner_target": "World/Box",
+        "model_instances": [{"model": "Assets/Fixture/Models/Crate.fbx", "parent": "World", "overrides": 1}],
+        "attached_to_models": [{"path": "Handle", "model": "Assets/Fixture/Models/Crate.fbx", "file_id": "400000"}],
+        "stale_overrides": [
+            {"property": "m_Name", "target_file_id": "999", "reason": "the source has no object with the target's fileID"},
+            {"property": "m_Materials.Array.data[16777216]", "target_file_id": "13", "reason": PAST_ARRAY_BOUND},
+            {"property": "m_Materials.Array.size", "target_file_id": "13", "reason": PAST_ARRAY_BOUND}],
+    },
+    "Assets/Fixture/Prefabs/BoxVariant.prefab": {
+        "roots": ["Box Variant"], "objects": BOX_VARIANT_OBJECTS, "spinner_target": None,
+        "model_instances": [], "attached_to_models": [], "stale_overrides": [],
+    },
+}
+
+
+def red_material():
+    return [(21, 2100000, False, "Material", {
+        "serializedVersion": "8", "m_ObjectHideFlags": "0", "m_CorrespondingSourceObject": ref(0),
+        "m_PrefabInstance": ref(0), "m_PrefabAsset": ref(0), "m_Name": "Red", "m_Shader": STANDARD_SHADER,
+        "m_Parent": ref(0), "m_ModifiedSerializedProperties": "0", "m_ValidKeywords": ["_EMISSION"],
+        "m_InvalidKeywords": [], "m_LightmapFlags": "4", "m_EnableInstancingVariants": "0",
+        "m_DoubleSidedGI": "0", "m_CustomRenderQueue": "-1", "stringTagMap": {}, "disabledShaderPasses": [],
+        "m_LockedProperties": "",
+        "m_SavedProperties": {
+            "serializedVersion": "3",
+            "m_TexEnvs": [{"_MainTex": {"m_Texture": ref(2800000, guid("Assets/Fixture/Textures/Checker.png"), 3),
+                                        "m_Scale": Flow(x="2", y="2"), "m_Offset": Flow(x="0", y="0")}},
+                          {"_BumpMap": {"m_Texture": ref(0), "m_Scale": Flow(x="1", y="1"), "m_Offset": Flow(x="0", y="0")}}],
+            "m_Ints": [],
+            "m_Floats": [{"_Glossiness": "0.25"}, {"_Metallic": "0"}],
+            "m_Colors": [{"_Color": Flow(r="1", g="0", b="0", a="1")}, {"_EmissionColor": Flow(r="0", g="0", b="0", a="1")}]},
+        "m_BuildTextureStacks": []})]
+
+
+def red_variant_material():
+    return [(21, 2100000, False, "Material", {
+        "serializedVersion": "8", "m_ObjectHideFlags": "0", "m_CorrespondingSourceObject": ref(0),
+        "m_PrefabInstance": ref(0), "m_PrefabAsset": ref(0), "m_Name": "RedVariant", "m_Shader": STANDARD_SHADER,
+        "m_Parent": ref(2100000, guid("Assets/Fixture/Materials/Red.mat"), 2), "m_ModifiedSerializedProperties": "0",
+        "m_ValidKeywords": [], "m_InvalidKeywords": [], "m_LightmapFlags": "4", "m_EnableInstancingVariants": "0",
+        "m_DoubleSidedGI": "0", "m_CustomRenderQueue": "-1", "stringTagMap": {}, "disabledShaderPasses": [],
+        "m_LockedProperties": "",
+        "m_SavedProperties": {"serializedVersion": "3", "m_TexEnvs": [], "m_Ints": [],
+                              "m_Floats": [{"_Glossiness": "0.75"}], "m_Colors": []},
+        "m_BuildTextureStacks": []})]
+
+
+def door_controller():
+    clip = ref(7400000, guid("Assets/Fixture/Animation/Door.anim"), 2)
+    return [
+        (91, 9100000, False, "AnimatorController", {
+            "m_ObjectHideFlags": "0", "m_CorrespondingSourceObject": ref(0), "m_PrefabInstance": ref(0),
+            "m_PrefabAsset": ref(0), "m_Name": "Door", "serializedVersion": "5",
+            "m_AnimatorParameters": [{"m_Name": "Open", "m_Type": "4", "m_DefaultFloat": "0", "m_DefaultInt": "0",
+                                      "m_DefaultBool": "0", "m_Controller": ref(0)}],
+            "m_AnimatorLayers": [{"serializedVersion": "5", "m_Name": "Base Layer", "m_StateMachine": ref(-4400000000000000001),
+                                  "m_Mask": ref(0), "m_Motions": [], "m_Behaviours": [], "m_BlendingMode": "0",
+                                  "m_SyncedLayerIndex": "-1", "m_DefaultWeight": "0", "m_IKPass": "0",
+                                  "m_SyncedLayerAffectsTiming": "0", "m_Controller": ref(9100000)}]}),
+        (1107, -4400000000000000001, False, "AnimatorStateMachine", {
+            "serializedVersion": "6", "m_ObjectHideFlags": "1", "m_CorrespondingSourceObject": ref(0),
+            "m_PrefabInstance": ref(0), "m_PrefabAsset": ref(0), "m_Name": "Base Layer",
+            "m_ChildStates": [{"serializedVersion": "1", "m_State": ref(1102000000000000002),
+                               "m_Position": Flow(x="200", y="0", z="0")}],
+            "m_ChildStateMachines": [], "m_AnyStateTransitions": [], "m_EntryTransitions": [],
+            "m_StateMachineTransitions": {}, "m_StateMachineBehaviours": [],
+            "m_DefaultState": ref(1102000000000000002)}),
+        (1102, 1102000000000000002, False, "AnimatorState", {
+            "serializedVersion": "6", "m_ObjectHideFlags": "1", "m_CorrespondingSourceObject": ref(0),
+            "m_PrefabInstance": ref(0), "m_PrefabAsset": ref(0), "m_Name": "Swing", "m_Speed": "1",
+            "m_Transitions": [], "m_StateMachineBehaviours": [], "m_Motion": clip, "m_Tag": ""}),
+    ]
+
+
+def door_clip():
+    return [(74, 7400000, False, "AnimationClip", {
+        "m_ObjectHideFlags": "0", "m_CorrespondingSourceObject": ref(0), "m_PrefabInstance": ref(0),
+        "m_PrefabAsset": ref(0), "m_Name": "Door", "serializedVersion": "7", "m_Legacy": "0",
+        "m_RotationCurves": [], "m_PositionCurves": [], "m_ScaleCurves": [],
+        "m_FloatCurves": [{"curve": {"serializedVersion": "2", "m_Curve": [
+            {"serializedVersion": "3", "time": "0", "value": "0", "inSlope": "0", "outSlope": "0", "tangentMode": "136",
+             "weightedMode": "0", "inWeight": "0.33333334", "outWeight": "0.33333334"},
+            {"serializedVersion": "3", "time": "1", "value": "90", "inSlope": "0", "outSlope": "0", "tangentMode": "136",
+             "weightedMode": "0", "inWeight": "0.33333334", "outWeight": "0.33333334"}],
+            "m_PreInfinity": "2", "m_PostInfinity": "2", "m_RotationOrder": "4"},
+            "attribute": "localEulerAnglesRaw.y", "path": "Hinge/Door", "classID": "4", "script": ref(0)}],
+        "m_SampleRate": "60", "m_WrapMode": "0", "m_Events": []})]
+
+
+# Written as text: the quoting and folding cases. Each value is what YAML 1.1 reads the text as.
+STRINGS_TEXT = """%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_Name: Strings
+  plainWithColon: a:b
+  plainFolded: first line
+    second line
+
+    after a blank line
+  singleQuoted: 'it''s # not a comment'
+  singleFolded: 'one
+    two'
+  doubleEscapes: "tab\\tquote\\" backslash\\\\ unicode\\u00e9 hex\\x41"
+  namedEscapes: "\\N\\_\\L\\P\\e\\0\\a\\b\\v\\f\\r\\/\\ \\U0001F600"
+  doubleJoined: "joined\\
+    together"
+  escapedBeforeBreak: "tab\\t
+    next"
+  spacesBeforeBreak: 'a   
+    b'
+  empty:
+  emptyQuoted: ''
+  onWord: On
+  nullWord: Null
+  numberText: 007
+  negativeKey:
+    -5: minus five
+  nestedFlow: {a: [1, 2, {b: c}], d: }
+  emptyFlow: {}
+  emptyList: []
+  list:
+  - one
+  - - nested
+    - pair
+  -
+    deep: value
+  trailingComment: value # a comment
+"""
+STRINGS_TREE = {
+    "m_ObjectHideFlags": "0", "m_Name": "Strings", "plainWithColon": "a:b",
+    "plainFolded": "first line second line\nafter a blank line",
+    "singleQuoted": "it's # not a comment", "singleFolded": "one two",
+    "doubleEscapes": "tab\tquote\" backslash\\ unicode\u00e9 hexA",
+    "namedEscapes": "\x85\xa0\u2028\u2029\x1b\0\a\b\v\f\r/ \U0001F600",
+    "doubleJoined": "joinedtogether", "escapedBeforeBreak": "tab\t next", "spacesBeforeBreak": "a b", "empty": "", "emptyQuoted": "", "onWord": "On", "nullWord": "Null",
+    "numberText": "007", "negativeKey": {"-5": "minus five"},
+    "nestedFlow": {"a": ["1", "2", {"b": "c"}], "d": ""}, "emptyFlow": {}, "emptyList": [],
+    "list": ["one", ["nested", "pair"], {"deep": "value"}], "trailingComment": "value",
+}
+
+
+# Unity 5's repeated `data:` keys: every entry is kept in order, where a general YAML loader keeps only the last.
+LEGACY_MATERIAL_TEXT = """%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 6
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_Name: Legacy
+  m_ShaderKeywords: 
+  m_SavedProperties:
+    serializedVersion: 2
+    m_Floats:
+      data:
+        first:
+          name: _Glossiness
+        second: 0.5
+      data:
+        first:
+          name: _Metallic
+        second: 0
+"""
+LEGACY_MATERIAL_TREE = {
+    "serializedVersion": "6", "m_PrefabParentObject": {"fileID": "0"}, "m_PrefabInternal": {"fileID": "0"},
+    "m_Name": "Legacy", "m_ShaderKeywords": "",
+    "m_SavedProperties": {"serializedVersion": "2", "m_Floats": {"$entries": [
+        ["data", {"first": {"name": "_Glossiness"}, "second": "0.5"}],
+        ["data", {"first": {"name": "_Metallic"}, "second": "0"}]]}},
+}
+# Unity writes a PluginImporter's empty key bare as ": Any"; YAML loaders refuse it, the readers take the key "".
+PLUGIN_META_TEXT = """fileFormatVersion: 2
+guid: 0f00000000000000000000000000000d
+PluginImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  platformData:
+  - first:
+      : Any
+    second:
+      enabled: 0
+      settings: {}
+  - first:
+      Any: 
+    second:
+      enabled: 1
+      settings: {}
+  userData: 
+"""
+PLUGIN_META_TREE = {
+    "fileFormatVersion": "2", "guid": "0f00000000000000000000000000000d",
+    "PluginImporter": {"externalObjects": {}, "serializedVersion": "2", "platformData": [
+        {"first": {"": "Any"}, "second": {"enabled": "0", "settings": {}}},
+        {"first": {"Any": ""}, "second": {"enabled": "1", "settings": {}}}], "userData": ""},
+}
+
+
+def folder_meta(asset_guid):
+    return {"fileFormatVersion": "2", "guid": asset_guid, "folderAsset": "yes", "DefaultImporter": {
+        "externalObjects": {}, "userData": "", "assetBundleName": "", "assetBundleVariant": ""}}
+
+
+def native_meta(asset_guid, main_object):
+    return {"fileFormatVersion": "2", "guid": asset_guid, "NativeFormatImporter": {
+        "externalObjects": {}, "mainObjectFileID": str(main_object), "userData": "", "assetBundleName": "",
+        "assetBundleVariant": ""}}
+
+
+def prefab_meta(asset_guid):
+    return {"fileFormatVersion": "2", "guid": asset_guid, "PrefabImporter": {
+        "externalObjects": {}, "userData": "", "assetBundleName": "", "assetBundleVariant": ""}}
+
+
+def texture_meta(asset_guid):
+    return {"fileFormatVersion": "2", "guid": asset_guid, "TextureImporter": {
+        "internalIDToNameTable": [], "externalObjects": {}, "serializedVersion": "12",
+        "mipmaps": {"mipMapMode": "0", "enableMipMap": "1", "sRGBTexture": "0", "linearTexture": "0"},
+        "isReadable": "0", "textureFormat": "1", "maxTextureSize": "2048",
+        "textureSettings": {"serializedVersion": "2", "filterMode": "0", "aniso": "1", "mipBias": "0",
+                            "wrapU": "1", "wrapV": "0", "wrapW": "0"},
+        "nPOTScale": "1", "lightmap": "0", "compressionQuality": "50", "spriteMode": "0",
+        "alphaUsage": "1", "alphaIsTransparency": "0", "textureType": "0", "textureShape": "1",
+        "userData": "", "assetBundleName": "", "assetBundleVariant": ""}}
+
+
+def model_meta(asset_guid):
+    return {"fileFormatVersion": "2", "guid": asset_guid, "ModelImporter": {
+        "serializedVersion": "22200", "internalIDToNameTable": [], "externalObjects": {},
+        "materials": {"materialImportMode": "2", "materialName": "0", "materialSearch": "1", "materialLocation": "1"},
+        "meshes": {"globalScale": "1", "useFileScale": "1"}, "importAnimation": "1",
+        "animationType": "2", "humanDescription": {"serializedVersion": "3", "human": [], "skeleton": []},
+        "userData": "", "assetBundleName": "", "assetBundleVariant": ""}}
+
+
+def script_meta(asset_guid):
+    return {"fileFormatVersion": "2", "guid": asset_guid, "MonoImporter": {
+        "externalObjects": {}, "serializedVersion": "2", "defaultReferences": [], "executionOrder": "0",
+        "icon": Flow(instanceID="0"), "userData": "", "assetBundleName": "", "assetBundleVariant": ""}}
+
+
+CHECKER_PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a73"
+    "0000001649444154789c63f8cfc0f01f0418fe3330fc070400f1d01fe1eb8d3ff0"
+    "0000000049454e44ae426082")
+SPINNER_CS = b"using UnityEngine;\n\npublic class Spinner : MonoBehaviour\n{\n    public float speed;\n    public Transform target;\n}\n"
+
+
+def project_assets():
+    """[(path, asset bytes or None for a folder, meta tree, outline of the asset's documents or None)]."""
+    yaml_assets = [
+        ("Assets/Fixture/Scenes/Main.unity", main_scene(), native_meta),
+        ("Assets/Fixture/Prefabs/Box.prefab", box_prefab(), None),
+        ("Assets/Fixture/Prefabs/Lid.prefab", lid_prefab(), None),
+        ("Assets/Fixture/Prefabs/BoxVariant.prefab", box_variant_prefab(), None),
+        ("Assets/Fixture/Materials/Red.mat", red_material(), 2100000),
+        ("Assets/Fixture/Materials/RedVariant.mat", red_variant_material(), 2100000),
+        ("Assets/Fixture/Animation/Door.controller", door_controller(), 9100000),
+        ("Assets/Fixture/Animation/Door.anim", door_clip(), 7400000),
+    ]
+    assets = [("Assets/Fixture", None, folder_meta(guid("Assets/Fixture")), None)]
+    for path, documents, main_object in yaml_assets:
+        if path.endswith(".prefab"):
+            meta = prefab_meta(guid(path))
+        elif path.endswith(".unity"):
+            meta = {"fileFormatVersion": "2", "guid": guid(path), "DefaultImporter": {
+                "externalObjects": {}, "userData": "", "assetBundleName": "", "assetBundleVariant": ""}}
+        else:
+            meta = native_meta(guid(path), main_object)
+        assets.append((path, unity_file(documents).encode("utf-8"), meta, documents_outline(documents)))
+    strings_outline = [{"class_id": 114, "file_id": "11400000", "stripped": False, "type": "MonoBehaviour", "fields": STRINGS_TREE}]
+    assets.append(("Assets/Fixture/Data/Strings.asset", STRINGS_TEXT.encode("utf-8"),
+                   native_meta(guid("Assets/Fixture/Data/Strings.asset"), 11400000), strings_outline))
+    assets.append(("Assets/Fixture/Textures/Checker.png", CHECKER_PNG, texture_meta(guid("Assets/Fixture/Textures/Checker.png")), None))
+    assets.append(("Assets/Fixture/Scripts/Spinner.cs", SPINNER_CS, script_meta(guid("Assets/Fixture/Scripts/Spinner.cs")), None))
+    # Any model file stands in: the scene graph keeps a model instance as a reference and does not read the model.
+    crate = Path(__file__).resolve().parent.parent / "fbx" / "ascii_7400.fbx"
+    assets.append(("Assets/Fixture/Models/Crate.fbx", crate.read_bytes(), model_meta(guid("Assets/Fixture/Models/Crate.fbx")), None))
+    return assets
+
+
+def tar_member(tar, name, data=None, directory=False, kind=None, pax_path=False):
+    # A PAX path record names the member; the ustar name field holds a placeholder no reader may use.
+    info = tarfile.TarInfo(PAX_PLACEHOLDER if pax_path else name)
+    if pax_path:
+        info.pax_headers = {"path": name,
+                            PAX_BINARY_ATTRIBUTE[0]: PAX_BINARY_ATTRIBUTE[1].decode("utf-8", "surrogateescape")}
+    info.mtime = FIXED_TIME
+    info.uid = info.gid = 0
+    info.uname = info.gname = ""
+    if directory:
+        info.type = tarfile.DIRTYPE
+        info.mode = 0o755
+        tar.addfile(info)
+        return
+    if kind is not None:
+        info.type = kind
+        info.linkname = "elsewhere"
+        tar.addfile(info)
+        return
+    info.mode = 0o644
+    info.size = len(data)
+    tar.addfile(info, io.BytesIO(data))
+
+
+def gzip_bytes(raw):
+    out = io.BytesIO()
+    with gzip.GzipFile(fileobj=out, mode="wb", compresslevel=GZIP_LEVEL, mtime=FIXED_TIME, filename="") as compressed:
+        compressed.write(raw)
+    return out.getvalue()
+
+
+PAX_PLACEHOLDER = "pax-names-this-member"
+
+
+def tar_bytes(write_members, tar_format=tarfile.GNU_FORMAT):
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w", format=tar_format) as tar:
+        write_members(tar)
+    return raw.getvalue()
+
+
+# An AppleDouble header (version 2, filler) with no entries; the readers check only the magic number.
+APPLE_DOUBLE_HEADER = b"\x00\x05\x16\x07" + b"\x00\x02\x00\x00" + b"Mac OS X        " + b"\x00\x00"
+
+
+def package_bytes(entries, name_prefix="", pax_paths=False, apple_double=None):
+    """Members in Unity's order (folder, asset, meta, pathname), each AppleDouble `._<member>` after its folder."""
+    apple_double = apple_double or {}
+
+    def members(tar):
+        for entry_guid, path, asset, meta in entries:
+            tar_member(tar, name_prefix + entry_guid, directory=True, pax_path=pax_paths)
+            for member, data in apple_double.get(entry_guid, []):
+                tar_member(tar, "%s%s/._%s" % (name_prefix, entry_guid, member), data, pax_path=pax_paths)
+            if asset is not None:
+                tar_member(tar, "%s%s/asset" % (name_prefix, entry_guid), asset, pax_path=pax_paths)
+            tar_member(tar, "%s%s/asset.meta" % (name_prefix, entry_guid), meta.encode("utf-8"), pax_path=pax_paths)
+            tar_member(tar, "%s%s/pathname" % (name_prefix, entry_guid), path.encode("utf-8"), pax_path=pax_paths)
+    return gzip_bytes(tar_bytes(members, tarfile.PAX_FORMAT if pax_paths else tarfile.GNU_FORMAT))
+
+
+# Binary, with a newline and a NUL: a reader that splits or decodes the PAX header as text fails here.
+PAX_BINARY_ATTRIBUTE = ("SCHILY.xattr.com.apple.metadata:kMDItemWhereFroms", b"bplist00\x80\xff\x00\n\x08")
+
+
+def pax_record(key, value):
+    body = b" " + key.encode("ascii") + b"=" + value + b"\n"
+    length = len(body) + 1
+    while len(str(length)) + len(body) != length:
+        length += 1
+    return str(length).encode("ascii") + body
+
+
+def raw_header(name, size, flag):
+    header = bytearray(tarfile.BLOCKSIZE)
+    header[:len(name)] = name
+    header[100:108] = b"0000644\0"
+    header[108:116] = header[116:124] = b"0000000\0"
+    header[124:136] = b"%011o\0" % size
+    header[136:148] = b"%011o\0" % FIXED_TIME
+    header[156:157] = flag
+    header[257:265] = b"ustar\x0000"
+    header[148:156] = b" " * 8
+    header[148:156] = b"%06o\0 " % sum(header)
+    return bytes(header)
+
+
+def padded_block(data):
+    return data + bytes(-len(data) % tarfile.BLOCKSIZE)
+
+
+def pax_sized_member(name, data, directory=False):
+    """A member named and sized by its PAX header alone: the ustar name is a placeholder and the size field 0."""
+    records = pax_record("path", name.encode("utf-8")) + pax_record(*PAX_BINARY_ATTRIBUTE)
+    if not directory:
+        records += pax_record("size", str(len(data)).encode("ascii"))
+    return (raw_header(b"PaxHeader/" + PAX_PLACEHOLDER.encode("ascii"), len(records), b"x") + padded_block(records)
+            + raw_header(PAX_PLACEHOLDER.encode("ascii"), 0, b"5" if directory else b"0") + padded_block(data))
+
+
+def pax_sized_package(entries):
+    archive = bytearray()
+    for entry_guid, path, asset, meta in entries:
+        archive += pax_sized_member(entry_guid + "/", b"", directory=True)
+        if asset is not None:
+            archive += pax_sized_member(entry_guid + "/asset", asset)
+        archive += pax_sized_member(entry_guid + "/asset.meta", meta.encode("utf-8"))
+        archive += pax_sized_member(entry_guid + "/pathname", path.encode("utf-8"))
+    archive += bytes(2 * tarfile.BLOCKSIZE)
+    return gzip_bytes(bytes(archive))
+
+
+def sha256(data):
+    return hashlib.sha256(data).hexdigest() if data is not None else None
+
+
+def package_outline(entries, apple_double=None):
+    return {"entries": [{"guid": entry_guid, "path": path, "pathname_extra_lines": [],
+                         "meta_sha256": sha256(meta.encode("utf-8")),
+                         "asset_length": len(asset) if asset is not None else None,
+                         "asset_sha256": sha256(asset), "preview": False,
+                         "apple_double": [{"member": member, "length": len(data), "sha256": sha256(data)}
+                                          for member, data in (apple_double or {}).get(entry_guid, [])]}
+                        for entry_guid, path, asset, meta in entries]}
+
+
+GZIP_TRAILER_LENGTH = 8
+
+
+def malformed_packages(entries):
+    good_guid, good_path, good_asset, good_meta = next(entry for entry in entries if entry[2] is not None)
+
+    def single(path, asset=b"x"):
+        return package_bytes([(good_guid, path, asset, good_meta)])
+
+    def custom(write):
+        return gzip_bytes(tar_bytes(write))
+
+    plain_tar = tar_bytes(lambda tar: tar_member(tar, good_guid + "/pathname", good_path.encode("utf-8")))
+    whole = package_bytes(entries)
+    return {
+        "path_traversal": single("Assets/../../outside.txt"),
+        "absolute_path": single("/Assets/outside.txt"),
+        "backslash_path": single("Assets\\outside.txt"),
+        "drive_path": single("C:/outside.txt"),
+        "empty_pathname": single(""),
+        "same_path_twice": package_bytes([(good_guid, good_path, b"a", good_meta),
+                                          ("0f0000000000000000000000000000ff", good_path, b"b", good_meta)]),
+        "asset_without_pathname": custom(lambda tar: tar_member(tar, good_guid + "/asset", b"x")),
+        "folder_not_a_guid": custom(lambda tar: tar_member(tar, "not-a-guid/pathname", b"Assets/x")),
+        "uppercase_guid": custom(lambda tar: tar_member(tar, good_guid.upper() + "/pathname", b"Assets/x")),
+        "member_too_deep": custom(lambda tar: tar_member(tar, good_guid + "/inner/asset", b"x")),
+        "unknown_member": custom(lambda tar: tar_member(tar, good_guid + "/readme.txt", b"x")),
+        "symbolic_link": custom(lambda tar: tar_member(tar, good_guid + "/asset", kind=tarfile.SYMTYPE)),
+        "apple_double_without_magic": custom(lambda tar: tar_member(tar, good_guid + "/._asset", b"not resource data")),
+        "apple_double_of_unknown_member": custom(lambda tar: tar_member(tar, good_guid + "/._readme.txt", APPLE_DOUBLE_HEADER)),
+        "apple_double_twice": custom(lambda tar: (tar_member(tar, good_guid + "/._asset", APPLE_DOUBLE_HEADER),
+                                                  tar_member(tar, good_guid + "/._asset", APPLE_DOUBLE_HEADER))),
+        "apple_double_without_pathname": custom(lambda tar: tar_member(tar, good_guid + "/._asset", APPLE_DOUBLE_HEADER)),
+        "two_pathnames": custom(lambda tar: (tar_member(tar, good_guid + "/pathname", b"Assets/a"),
+                                             tar_member(tar, good_guid + "/pathname", b"Assets/b"))),
+        "not_gzip": plain_tar,
+        "truncated": whole[: len(whole) // 2],
+        # The tar is whole in these; only the gzip trailer (RFC 1952 CRC-32 and length) shows the stream is broken.
+        "trailer_missing": whole[:-GZIP_TRAILER_LENGTH],
+        "trailer_cut": whole[:-3],
+        "trailer_wrong_crc": whole[:-GZIP_TRAILER_LENGTH] + bytes(byte ^ 0xFF for byte in whole[-8:-4]) + whole[-4:],
+        "trailer_wrong_length": whole[:-4] + ((int.from_bytes(whole[-4:], "little") + 1) & 0xFFFFFFFF).to_bytes(4, "little"),
+        "second_gzip_member": whole + gzip_bytes(bytes(tarfile.BLOCKSIZE)),
+        "data_after_trailer": whole + b"junk",
+    }
+
+
+MALFORMED_YAML = {
+    "block_scalar.asset": TAG_DIRECTIVE + "--- !u!114 &1\nMonoBehaviour:\n  text: |\n    literal\n",
+    "anchor.asset": TAG_DIRECTIVE + "--- !u!114 &1\nMonoBehaviour:\n  value: &name 1\n",
+    "alias.asset": TAG_DIRECTIVE + "--- !u!114 &1\nMonoBehaviour:\n  value: *name\n",
+    "local_tag.asset": TAG_DIRECTIVE + "--- !u!114 &1\nMonoBehaviour:\n  value: !!str 1\n",
+    "tab_indent.asset": TAG_DIRECTIVE + "--- !u!114 &1\nMonoBehaviour:\n\tvalue: 1\n",
+    "complex_key.asset": TAG_DIRECTIVE + "--- !u!114 &1\nMonoBehaviour:\n  ? value\n  : 1\n",
+    "bad_header.asset": TAG_DIRECTIVE + "--- !u!114 1\nMonoBehaviour:\n  value: 1\n",
+    "missing_tag_directive.asset": "%YAML 1.1\n--- !u!114 &1\nMonoBehaviour:\n  value: 1\n",
+    "unknown_directive.asset": TAG_DIRECTIVE + "%OTHER x\n--- !u!114 &1\nMonoBehaviour:\n  value: 1\n",
+    "duplicate_file_id.asset": TAG_DIRECTIVE + "--- !u!114 &1\nMonoBehaviour:\n  a: 1\n--- !u!114 &1\nMonoBehaviour:\n  a: 2\n",
+    "unclosed_flow.asset": TAG_DIRECTIVE + "--- !u!114 &1\nMonoBehaviour:\n  value: {fileID: 1\n",
+    "unclosed_quote.asset": TAG_DIRECTIVE + "--- !u!114 &1\nMonoBehaviour:\n  value: 'open\n",
+    "plain_with_mapping_indicator.asset": TAG_DIRECTIVE + "--- !u!114 &1\nMonoBehaviour:\n  value: a: b\n",
+    "two_types_in_one_document.asset": TAG_DIRECTIVE + "--- !u!114 &1\nMonoBehaviour:\n  a: 1\nOther:\n  b: 2\n",
+    "bad_indentation.asset": TAG_DIRECTIVE + "--- !u!114 &1\nMonoBehaviour:\n  a: 1\n    b: 2\n",
+    "binary_serialized_file.asset": None,
+    "deep_block_nesting.asset": None,
+    "deep_flow_nesting.asset": None,
+}
+# Every node counts as a level, from the type mapping down to the scalar at the bottom.
+NESTING_BOUND = 256
+
+
+def nested_block(levels):
+    """`levels` mappings nested under the type down to `a: 1`, so levels + 2 deep in all."""
+    lines = ["MonoBehaviour:"]
+    for level in range(levels):
+        lines.append("  " * (level + 1) + "a:" + (" 1" if level == levels - 1 else ""))
+    return TAG_DIRECTIVE + "--- !u!114 &1\n" + "\n".join(lines) + "\n"
+
+
+def nested_flow(levels):
+    return TAG_DIRECTIVE + "--- !u!114 &1\nMonoBehaviour:\n  a: " + "[" * levels + "]" * levels + "\n"
+
+
+MALFORMED_TEXT = {
+    "deep_block_nesting.asset": lambda: nested_block(NESTING_BOUND - 1),
+    # The type mapping, the fields mapping and the value make three levels before the first bracket.
+    "deep_flow_nesting.asset": lambda: nested_flow(NESTING_BOUND - 2),
+}
+# The first bytes of a binary SerializedFile (version 22 header): not text, so the document reader refuses it.
+BINARY_SERIALIZED_HEAD = bytes(8) + b"\x00\x00\x00\x16" + bytes(4) + b"2022.3.22f1\x00"
+
+
+def main(argv):
+    out = Path(argv[1])
+    (out / "malformed").mkdir(parents=True, exist_ok=True)
+    (out / "project").mkdir(parents=True, exist_ok=True)
+    assets = project_assets()
+    entries = [(guid(path), path, asset, meta_file(meta)) for path, asset, meta, _ in assets]
+    (out / "fixture_project.unitypackage").write_bytes(package_bytes(entries))
+    (out / "fixture_project.outline.json").write_text(json.dumps(package_outline(entries), indent=1) + "\n", encoding="utf-8")
+    # Older editors wrote members under "./" and a second pathname line; the same project in that form.
+    dotted = [(entry_guid, path + "\n00", asset, meta) for entry_guid, path, asset, meta in entries]
+    (out / "dotted_members.unitypackage").write_bytes(package_bytes(dotted, name_prefix="./"))
+    dotted_outline = package_outline(entries)
+    for item in dotted_outline["entries"]:
+        item["pathname_extra_lines"] = ["00"]
+    (out / "dotted_members.outline.json").write_text(json.dumps(dotted_outline, indent=1) + "\n", encoding="utf-8")
+    # The same project with every member named by a PAX path record.
+    (out / "pax_paths.unitypackage").write_bytes(package_bytes(entries, pax_paths=True))
+    # The same project with every member's size in its PAX header and 0 in the ustar size field.
+    (out / "pax_sizes.unitypackage").write_bytes(pax_sized_package(entries))
+    # The same project as packed on macOS: AppleDouble members beside two of its files, recorded and not kept.
+    first_guid = entries[0][0]
+    apple_double = {first_guid: [("asset", APPLE_DOUBLE_HEADER), ("asset.meta", APPLE_DOUBLE_HEADER + b"\x00" * 6)]}
+    (out / "apple_double.unitypackage").write_bytes(package_bytes(entries, apple_double=apple_double))
+    (out / "apple_double.outline.json").write_text(json.dumps(package_outline(entries, apple_double), indent=1) + "\n",
+                                                   encoding="utf-8")
+
+    yaml_cases = []
+    legacy = out / "legacy"
+    legacy.mkdir(exist_ok=True)
+    (legacy / "Legacy.mat").write_text(LEGACY_MATERIAL_TEXT, encoding="utf-8", newline="\n")
+    yaml_cases.append({"file": "legacy/Legacy.mat", "documents": [
+        {"class_id": 21, "file_id": "2100000", "stripped": False, "type": "Material", "fields": LEGACY_MATERIAL_TREE}]})
+    (legacy / "Plugin.dll.meta").write_text(PLUGIN_META_TEXT, encoding="utf-8", newline="\n")
+    yaml_cases.append({"file": "legacy/Plugin.dll.meta", "meta": PLUGIN_META_TREE})
+    # Recorded as a count of `a` keys because its outline is deeper than JSON readers take by default.
+    deep_levels = NESTING_BOUND - 2
+    (legacy / "Deep.asset").write_text(nested_block(deep_levels), encoding="utf-8", newline="\n")
+    for path, asset, meta, outline in assets:
+        stem = path.rsplit("/", 1)[-1]
+        target = out / "project" / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        meta_text = meta_file(meta)
+        (out / "project" / (path + ".meta")).write_text(meta_text, encoding="utf-8", newline="\n")
+        meta_outline = plain_tree(meta)
+        case = {"file": "project/" + path + ".meta", "meta": meta_outline}
+        yaml_cases.append(case)
+        if asset is None:
+            target.mkdir(exist_ok=True)
+            continue
+        target.write_bytes(asset)
+        if outline is not None:
+            yaml_cases.append({"file": "project/" + path, "documents": outline})
+        del stem
+    malformed = []
+    for name, data in malformed_packages(entries).items():
+        (out / "malformed" / (name + ".unitypackage")).write_bytes(data)
+        malformed.append("malformed/%s.unitypackage" % name)
+    malformed_yaml = []
+    for name, text in MALFORMED_YAML.items():
+        if name in MALFORMED_TEXT:
+            text = MALFORMED_TEXT[name]()
+        data = BINARY_SERIALIZED_HEAD if text is None else text.encode("utf-8")
+        (out / "malformed" / name).write_bytes(data)
+        malformed_yaml.append("malformed/" + name)
+    manifest = {
+        "packages": [{"input": "fixture_project.unitypackage", "outline": "fixture_project.outline.json"},
+                     {"input": "dotted_members.unitypackage", "outline": "dotted_members.outline.json"},
+                     {"input": "pax_paths.unitypackage", "outline": "fixture_project.outline.json"},
+                     {"input": "pax_sizes.unitypackage", "outline": "fixture_project.outline.json"},
+                     {"input": "apple_double.unitypackage", "outline": "apple_double.outline.json"}],
+        "yaml": yaml_cases,
+        "malformed_packages": malformed,
+        "malformed_yaml": malformed_yaml,
+        "deepest": {"file": "legacy/Deep.asset", "levels": deep_levels},
+        "scenes": [{"package": "fixture_project.unitypackage", "asset": asset, **outline} for asset, outline in SCENE_OUTLINES.items()],
+    }
+    (out / "cases.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=True) + "\n", encoding="utf-8")
+    print("%d YAML files, %d malformed packages, %d malformed YAML files"
+          % (len(yaml_cases), len(malformed), len(malformed_yaml)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -1,0 +1,47 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import TextIO
+
+from .binary import AssetFormatError
+from .model_check import UsageError
+from .unity import AssetBytes, UnityFile, UnityPackage, json_form
+
+USAGE = "unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | documents-each <list file>"
+
+
+def run(arguments: list[str], output: TextIO) -> int:
+    match arguments:
+        case ["package", package]:
+            _write(output, json_form.package(UnityPackage.read_file(package, AssetBytes.NONE)))
+        case ["documents", path]:
+            _write(output, json_form.documents(UnityFile.read_file(path)))
+        case ["meta", path]:
+            _write(output, json_form.node(UnityFile.read_meta(Path(path).read_bytes(), Path(path).name)))
+        case ["documents-each", listing]:
+            _documents_each(listing, output)
+        case _:
+            raise UsageError(USAGE)
+    return 0
+
+
+def _documents_each(listing: str, output: TextIO) -> None:
+    """One JSON line per file named in the list: its documents, or why it was refused."""
+    for path in Path(listing).read_text(encoding="utf-8").split("\n"):
+        path = path.rstrip("\r")
+        if not path:
+            continue
+        line = {"file": path}
+        try:
+            if path.lower().endswith(".meta"):
+                line["meta"] = json_form.node(UnityFile.read_meta(Path(path).read_bytes(), Path(path).name))
+            else:
+                line["documents"] = json_form.documents(UnityFile.read_file(path))
+        except AssetFormatError as error:
+            line["refused"] = str(error)
+        output.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+
+def _write(output: TextIO, value) -> None:
+    output.write(json.dumps(value, ensure_ascii=False, indent=2) + "\n")

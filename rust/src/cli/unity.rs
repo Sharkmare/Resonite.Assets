@@ -1,0 +1,62 @@
+//! The `unity` subcommands: the Unity readers as JSON on stdout.
+
+use std::io::Write;
+
+use super::asset_files::{file_name, CliError};
+use resonite_assets::json::Json;
+use resonite_assets::unity::{json_form, AssetBytes, UnityFile, UnityPackage};
+use resonite_assets::Error;
+
+const USAGE: &str =
+    "unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | documents-each <list file>";
+
+pub fn run(arguments: &[&str], output: &mut dyn Write) -> Result<(), CliError> {
+    match arguments {
+        ["package", package] => write(
+            output,
+            &json_form::package(&UnityPackage::read_file(package, AssetBytes::None)?),
+        ),
+        ["documents", path] => write(output, &json_form::documents(&UnityFile::read_file(path)?)),
+        ["meta", path] => write(output, &meta(path)?),
+        ["documents-each", listing] => documents_each(listing, output),
+        _ => Err(CliError::Usage(USAGE.into())),
+    }
+}
+
+fn meta(path: &str) -> Result<Json, Error> {
+    Ok(json_form::node(&UnityFile::read_meta(
+        &std::fs::read(path)?,
+        &file_name(path),
+    )?))
+}
+
+/// The run succeeds once every file was attempted, so a corpus compares file by file.
+fn documents_each(listing: &str, output: &mut dyn Write) -> Result<(), CliError> {
+    let text = std::fs::read_to_string(listing)?;
+    for path in text.split('\n').map(|line| line.trim_end_matches('\r')) {
+        if path.is_empty() {
+            continue;
+        }
+        let is_meta = path.to_ascii_lowercase().ends_with(".meta");
+        let read = if is_meta {
+            meta(path).map(|tree| ("meta", tree))
+        } else {
+            UnityFile::read_file(path).map(|file| ("documents", json_form::documents(&file)))
+        };
+        let mut line = vec![("file".to_owned(), Json::string(path))];
+        match read {
+            Ok((key, tree)) => line.push((key.to_owned(), tree)),
+            Err(Error::InvalidData(message)) => {
+                line.push(("refused".to_owned(), Json::String(message)))
+            }
+            Err(error) => return Err(error.into()),
+        }
+        writeln!(output, "{}", Json::Object(line).to_text(false))?;
+    }
+    Ok(())
+}
+
+fn write(output: &mut dyn Write, tree: &Json) -> Result<(), CliError> {
+    writeln!(output, "{}", tree.to_text(true))?;
+    Ok(())
+}

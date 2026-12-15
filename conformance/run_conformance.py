@@ -33,6 +33,8 @@ DATA_URI_PREFIX = "data:application/octet-stream;base64,"
 GLB_HEADER = struct.Struct("<4sII")
 GLB_CHUNK = struct.Struct("<I4s")
 BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+UNITY = "unity"
+UNITY_MANIFEST = "cases.json"
 # Any program that exits without writing the glb stands in for a Blender whose export failed.
 FAILING_BLENDER = sys.executable
 
@@ -187,6 +189,8 @@ def misuse_cases(fixtures: Path, scratch: Path) -> list[MisuseCase]:
         MisuseCase("encoding for raw BSON", ("convert", f"{out}/missing.brson", f"{out}/x.bson", "--encoding", "brotli"), MISUSED),
         MisuseCase("package tree to a mesh", ("package", "tree", f"{out}/missing.resonitepackage", f"{out}/x.meshx"), MISUSED),
         MisuseCase("check of a file that is no model", ("check", f"{out}/missing.txt"), MISUSED),
+        MisuseCase("unity with no command", ("unity",), MISUSED),
+        MisuseCase("unity with an unknown command", ("unity", "scene", f"{out}/missing.unity"), MISUSED),
         MisuseCase("check fixing an unknown finding", ("check", f"{out}/missing.glb", "--fixed", "no-such-finding"), MISUSED),
         MisuseCase("check of a glb given a Blender", ("check", model, "--blender", FAILING_BLENDER), MISUSED),
         MisuseCase("check failing on an unknown finding", ("check", model, "--fail-on", "no-such-finding"), MISUSED),
@@ -463,6 +467,61 @@ def _import_check_failure(case: ImportCheckCase, completed: subprocess.Completed
     return None
 
 
+def check_unity(language: Language, fixtures: Path, scratch: Path) -> Report:
+    """Every Unity reader's JSON against the fixture outlines, and every malformed fixture refused."""
+    report = Report()
+    folder = fixtures / UNITY
+    manifest = _json(folder / UNITY_MANIFEST)
+    check = f"unity {language.name}"
+    for case in manifest["packages"]:
+        completed = run_cli(language, ["unity", "package", str(folder / case["input"])])
+        report.record(check, _unity_json_failure(case["input"], completed, _json(folder / case["outline"])))
+    for name in manifest["malformed_packages"]:
+        completed = run_cli(language, ["unity", "package", str(folder / name)])
+        report.record(check, None if completed.returncode == FAILED else f"{name}: exit {completed.returncode}, expected {FAILED}")
+    first_documents = next(case for case in manifest["yaml"] if "documents" in case)
+    first_meta = next(case for case in manifest["yaml"] if "meta" in case)
+    for command, case, expected_key in (("documents", first_documents, "documents"), ("meta", first_meta, "meta")):
+        completed = run_cli(language, ["unity", command, str(folder / case["file"])])
+        report.record(check, _unity_json_failure(case["file"], completed, case[expected_key]))
+    malformed_one = manifest["malformed_yaml"][0]
+    completed = run_cli(language, ["unity", "documents", str(folder / malformed_one)])
+    report.record(check, None if completed.returncode == FAILED else f"{malformed_one}: exit {completed.returncode}, expected {FAILED}")
+    # documents-each reads the rest in one run: one line per file, its tree or its refusal.
+    listing = scratch / "unity_files.txt"
+    names = [case["file"] for case in manifest["yaml"]] + manifest["malformed_yaml"]
+    listing.write_text("".join(str(folder / name) + "\n" for name in names), encoding="utf-8")
+    completed = run_cli(language, ["unity", "documents-each", str(listing)])
+    if completed.returncode != SUCCEEDED:
+        report.record(check, f"documents-each: exit {completed.returncode}: {completed.stderr.strip()[:200]}")
+        return report
+    # str.splitlines also breaks at U+2028, U+2029 and U+0085, which JSON may carry raw.
+    lines = [json.loads(line) for line in completed.stdout.split("\n") if line]
+    if len(lines) != len(names):
+        report.record(check, f"documents-each: {len(lines)} lines for {len(names)} files")
+        return report
+    expected_trees = {case["file"]: case for case in manifest["yaml"]}
+    for name, line in zip(names, lines):
+        case = expected_trees.get(name)
+        if case is None:
+            failure = None if "refused" in line else f"{name}: read, expected a refusal"
+        else:
+            key = "meta" if "meta" in case else "documents"
+            failure = None if line.get(key) == case[key] else f"{name}: {key} differ from the outline"
+        report.record(check, failure)
+    return report
+
+
+def _unity_json_failure(label: str, completed: subprocess.CompletedProcess, expected) -> str | None:
+    if completed.returncode != SUCCEEDED:
+        return f"{label}: exit {completed.returncode}: {completed.stderr.strip()[:200]}"
+    try:
+        produced = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        return f"{label}: the output is not JSON"
+    return None if produced == expected else f"{label}: differs from the outline"
+
+
 def check_misuse(language: Language, fixtures: Path, scratch: Path) -> Report:
     report = Report()
     for case in misuse_cases(fixtures, scratch):
@@ -513,6 +572,7 @@ def run_all(languages: list[Language], fixtures: Path, keep_folder: Path | None)
             report.merge(check_writing(language, languages, fixtures, written, scratch))
             report.merge(check_packages(language, languages, fixtures, written, scratch))
             report.merge(check_import_checks(language, fixtures))
+            report.merge(check_unity(language, fixtures, scratch))
             report.merge(check_misuse(language, fixtures, scratch))
             report.merge(check_base64(language, fixtures, scratch))
             return report

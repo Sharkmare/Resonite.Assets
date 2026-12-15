@@ -1,0 +1,23 @@
+fileFormatVersion: 2
+guid: 0f00000000000000000000000000000e
+ModelImporter:
+  serializedVersion: 22200
+  internalIDToNameTable: []
+  externalObjects: {}
+  materials:
+    materialImportMode: 2
+    materialName: 0
+    materialSearch: 1
+    materialLocation: 1
+  meshes:
+    globalScale: 1
+    useFileScale: 1
+  importAnimation: 1
+  animationType: 2
+  humanDescription:
+    serializedVersion: 3
+    human: []
+    skeleton: []
+  userData:
+  assetBundleName:
+  assetBundleVariant:

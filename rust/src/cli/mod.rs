@@ -1,6 +1,7 @@
 mod asset_files;
 mod describe;
 mod model_check;
+mod unity;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -23,6 +24,8 @@ const USAGE: &str = "usage:
   resonite-assets package tree <package> [<output>]
   resonite-assets package extract <package> <folder>
   resonite-assets package pack <folder> <package>
+  resonite-assets unity package <file.unitypackage>
+  resonite-assets unity documents <file> | unity meta <file.meta> | unity documents-each <list file>
   resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--fail-on ID[,ID]] [--expect-materials <file.json>] [--accept-strip NAME] [--accept-strips-below UNITS] [--blender <blender.exe>]
 
 The extension names the format: .meshx, .animx, .animj, .bson, .json (data tree as typed JSON),
@@ -39,6 +42,7 @@ pub fn run(arguments: &[String], output: &mut dyn Write, errors: &mut dyn Write)
             Err(error) => Err(error),
         },
         ["info", path] => describe::file(path, output),
+        ["unity", unity_arguments @ ..] => unity::run(unity_arguments, output),
         ["convert", input, target, options @ ..] => encoding_option(options).and_then(|encoding| {
             check_convertible(input, target, encoding)?;
             write_whole(target, |staged| convert(input, staged, encoding))

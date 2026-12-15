@@ -123,6 +123,16 @@ impl<K, V> OrderedMap<K, V> {
     pub fn values(&self) -> impl DoubleEndedIterator<Item = &V> + ExactSizeIterator + '_ {
         self.entries.iter().map(|(_, value)| value)
     }
+
+    pub fn values_mut(
+        &mut self,
+    ) -> impl DoubleEndedIterator<Item = &mut V> + ExactSizeIterator + '_ {
+        self.entries.iter_mut().map(|(_, value)| value)
+    }
+
+    pub fn into_values(self) -> impl DoubleEndedIterator<Item = V> + ExactSizeIterator {
+        self.entries.into_iter().map(|(_, value)| value)
+    }
 }
 
 impl<K: Hash + Eq + Clone, V: PartialEq> PartialEq for OrderedMap<K, V> {
@@ -134,6 +144,8 @@ impl<K: Hash + Eq + Clone, V: PartialEq> PartialEq for OrderedMap<K, V> {
                 .all(|(key, value)| other.get(key) == Some(value))
     }
 }
+
+impl<K: Hash + Eq + Clone, V: Eq> Eq for OrderedMap<K, V> {}
 
 impl<K: fmt::Debug, V: fmt::Debug> fmt::Debug for OrderedMap<K, V> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -180,6 +192,17 @@ mod tests {
                 assert_eq!(Some(&index), map.get(format!("key {index}").as_str()));
             }
             assert!(!map.contains_key("missing"));
+        }
+    }
+
+    #[test]
+    fn values_change_in_place_and_come_out_in_order() {
+        for count in [3, 20] {
+            let mut map = numbered(count);
+            map.values_mut().for_each(|value| *value *= 2);
+            assert_eq!(Some(&4), map.get("key 2"));
+            let expected: Vec<usize> = (0..count).map(|index| index * 2).collect();
+            assert_eq!(expected, map.into_values().collect::<Vec<_>>());
         }
     }
 

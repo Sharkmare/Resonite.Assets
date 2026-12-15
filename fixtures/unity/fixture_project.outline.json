@@ -1,0 +1,134 @@
+{
+ "entries": [
+  {
+   "guid": "0f000000000000000000000000000001",
+   "path": "Assets/Fixture",
+   "pathname_extra_lines": [],
+   "meta_sha256": "bebecc6ef4d63efeefc55412f5ec8c7fa626f5b4a023ef4be63c856d91827cdb",
+   "asset_length": null,
+   "asset_sha256": null,
+   "preview": false,
+   "apple_double": []
+  },
+  {
+   "guid": "0f000000000000000000000000000002",
+   "path": "Assets/Fixture/Scenes/Main.unity",
+   "pathname_extra_lines": [],
+   "meta_sha256": "7375fc70ce3dda8d288829e3df0e167590a5d08b7f271664d513b704f0cae47c",
+   "asset_length": 6019,
+   "asset_sha256": "9fe5c69f1f8878587f788dfc785fe83e5d9bf6247d6d5b2607a9c7b734d02e69",
+   "preview": false,
+   "apple_double": []
+  },
+  {
+   "guid": "0f000000000000000000000000000003",
+   "path": "Assets/Fixture/Prefabs/Box.prefab",
+   "pathname_extra_lines": [],
+   "meta_sha256": "4ef59f31184f75aa10af6554fb793a23703fdc6cada4a3cd0d4c65e5ae3232cf",
+   "asset_length": 2383,
+   "asset_sha256": "76269d69a0b66b7cb69a9f31da1fe873080e5093af3ffaf082b22ce9e721947e",
+   "preview": false,
+   "apple_double": []
+  },
+  {
+   "guid": "0f000000000000000000000000000004",
+   "path": "Assets/Fixture/Prefabs/Lid.prefab",
+   "pathname_extra_lines": [],
+   "meta_sha256": "d032b9e7b6a7b1b2e9372e76b7885a6e2bb6465b87452b60b20d3ac8170d2451",
+   "asset_length": 838,
+   "asset_sha256": "5c1e6081c2b20afab53fcb9b17c7930398568c32c60fb56af1cf1483bb3b458e",
+   "preview": false,
+   "apple_double": []
+  },
+  {
+   "guid": "0f000000000000000000000000000005",
+   "path": "Assets/Fixture/Prefabs/BoxVariant.prefab",
+   "pathname_extra_lines": [],
+   "meta_sha256": "5d671ddcbf89caba896c66be94c5c1a16edc751dd54c304264464ab3e946a005",
+   "asset_length": 805,
+   "asset_sha256": "f135916104907a7a116cdb563dc85c17eac7b1cd6c5e797ec0879a909df598b4",
+   "preview": false,
+   "apple_double": []
+  },
+  {
+   "guid": "0f000000000000000000000000000006",
+   "path": "Assets/Fixture/Materials/Red.mat",
+   "pathname_extra_lines": [],
+   "meta_sha256": "45c1292ad4d2f7ced0d5e7ec6f48fbb87a3dc86dea9bda3afbf3de60f4c534e9",
+   "asset_length": 1126,
+   "asset_sha256": "ed59ded6a58ceefa756547e84bc9fc857e8a2db4fe1888e28c3e35d001a04a54",
+   "preview": false,
+   "apple_double": []
+  },
+  {
+   "guid": "0f000000000000000000000000000007",
+   "path": "Assets/Fixture/Materials/RedVariant.mat",
+   "pathname_extra_lines": [],
+   "meta_sha256": "cebdd643b7daab8835cb53b2d2671603327a5b4fb5f3c759044a689369ea61f2",
+   "asset_length": 807,
+   "asset_sha256": "8005ad450faef853c0eb588c076684630bbd602862a831b361d90b1faecaaeb1",
+   "preview": false,
+   "apple_double": []
+  },
+  {
+   "guid": "0f000000000000000000000000000009",
+   "path": "Assets/Fixture/Animation/Door.controller",
+   "pathname_extra_lines": [],
+   "meta_sha256": "677985ff1e110e404a51b46d378c57068504e4588a5a266f5e87924c6a2ff4f0",
+   "asset_length": 1643,
+   "asset_sha256": "364da8f535dd83554e22622c982de1fb17ae3222c874e90f5588120c7928d30f",
+   "preview": false,
+   "apple_double": []
+  },
+  {
+   "guid": "0f00000000000000000000000000000a",
+   "path": "Assets/Fixture/Animation/Door.anim",
+   "pathname_extra_lines": [],
+   "meta_sha256": "14a1a6b97fbe953bd6bddfebf0f686629b2d4da4c0d28f721f7b6e7d248b7b06",
+   "asset_length": 1028,
+   "asset_sha256": "d35f47e1c5ab92544a8adee8f763228dec25e545f180f939df03514f8648849c",
+   "preview": false,
+   "apple_double": []
+  },
+  {
+   "guid": "0f00000000000000000000000000000b",
+   "path": "Assets/Fixture/Data/Strings.asset",
+   "pathname_extra_lines": [],
+   "meta_sha256": "e224cb7bf3283d90f2624ebcced7827cdb13014283e668702f41b2009bf1a9e6",
+   "asset_length": 786,
+   "asset_sha256": "a53a36753e33991a417ff2c6dab11fd904a970076cbca2cb5a2bf17c5506fe37",
+   "preview": false,
+   "apple_double": []
+  },
+  {
+   "guid": "0f000000000000000000000000000008",
+   "path": "Assets/Fixture/Textures/Checker.png",
+   "pathname_extra_lines": [],
+   "meta_sha256": "5e3cca3b6c6ffb20db9a077c4d716c29ce2a1bf7b59f589bf7a86dfebd35b2cb",
+   "asset_length": 78,
+   "asset_sha256": "b1712c6ccfcaa64d7f1c401a79404390aea0960f6b4fe369d8a2eb831c176a46",
+   "preview": false,
+   "apple_double": []
+  },
+  {
+   "guid": "0f00000000000000000000000000000c",
+   "path": "Assets/Fixture/Scripts/Spinner.cs",
+   "pathname_extra_lines": [],
+   "meta_sha256": "7b7dc95f03ef8767a9a00a6c8e4ae6f56923f143c0b368cdf2403719cdda1beb",
+   "asset_length": 114,
+   "asset_sha256": "b7fb5378645d198e42a72a1a703845f4dea09e1b8e9580dc0a9761df013afd26",
+   "preview": false,
+   "apple_double": []
+  },
+  {
+   "guid": "0f00000000000000000000000000000e",
+   "path": "Assets/Fixture/Models/Crate.fbx",
+   "pathname_extra_lines": [],
+   "meta_sha256": "dbf927d2da4235bd25e9f54a2ec96c3314cfba9e127d8170c46bb76c509f331a",
+   "asset_length": 311,
+   "asset_sha256": "a277a5b168b94d2cf910ff0de4849c0b22add32ac1d02963cd935aa75e112762",
+   "preview": false,
+   "apple_double": []
+  }
+ ]
+}
