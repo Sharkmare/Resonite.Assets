@@ -1,0 +1,19 @@
+# Fixtures
+
+Golden files for the tests in every language. They are written by `dotnet/tests/Resonite.Assets.Tests/Fixtures/FixtureCatalog.cs` and checked against the installed Resonite assemblies by the engine tests.
+
+| Folder | Files | Expected result |
+|---|---|---|
+| `meshx/` | `NAME.plain.meshx`, `NAME.lz4.meshx`, `NAME.lzma.meshx` | Each file, read and written as plain, gives `NAME.plain.meshx` exactly. |
+| `animx/` | `NAME.plain.animx`, `NAME.lz4.animx`, `NAME.lzma.animx` | Same, with `NAME.plain.animx`. |
+| `animj/` | `NAME.animj`, `NAME.imported.plain.animx` | The AnimJ file, imported and written as plain AnimX, gives the `.animx` beside it exactly. |
+| `datatree/` | `NAME.bson`, `NAME.json`, `NAME.brson`, `NAME.lz4bson`, `NAME.7zbson` | Each file, read and written as BSON, gives `NAME.bson` exactly. |
+| `package/` | an extracted package: `R-Main.record`, `R-Main.tree.json`, `Assets/`, `Metadata/`, `Variants/` | Packed, its main tree is `datatree/every_value_kind.bson` and its assets and variants are these bytes. |
+
+Only .NET reproduces the compressed files byte for byte, since it uses the engine's LZMA coder and .NET's Brotli. Python and Rust compare after decoding.
+
+To regenerate the files after changing a format:
+
+```powershell
+$env:RESONITE_ASSETS_WRITE_FIXTURES = "1"; dotnet test dotnet/tests/Resonite.Assets.Tests; Remove-Item Env:RESONITE_ASSETS_WRITE_FIXTURES
+```

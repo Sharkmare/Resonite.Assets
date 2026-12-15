@@ -1,0 +1,37 @@
+{
+  "id": "R-Main",
+  "ownerId": null,
+  "assetUri": "packdb:///cbbb236869893f9a168919a5f13a0902f2deb771cc45ac32e7d022259e38645f",
+  "version": {
+    "globalVersion": 0,
+    "localVersion": 0,
+    "lastModifyingUserId": null,
+    "lastModifyingMachineId": null
+  },
+  "name": "Fixture",
+  "description": null,
+  "recordType": "object",
+  "ownerName": null,
+  "tags": null,
+  "path": null,
+  "thumbnailUri": null,
+  "lastModificationTime": "2026-12-15T00:00:00.0000000Z",
+  "creationTime": "2026-12-15T00:00:00.0000000Z",
+  "firstPublishTime": null,
+  "isDeleted": false,
+  "isPublic": false,
+  "isForPatrons": false,
+  "isListed": false,
+  "isReadOnly": false,
+  "visits": 0,
+  "rating": 0,
+  "randomOrder": 0,
+  "submissions": null,
+  "assetManifest": [
+    {
+      "hash": "226ff2971c5d67b75fbe3eab80b99f6fc0945eabf4d3629afd76d94fa4b9743e",
+      "bytes": 63
+    }
+  ],
+  "migrationMetadata": null
+}

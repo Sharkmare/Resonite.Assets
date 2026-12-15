@@ -1,0 +1,1030 @@
+{
+  "name": "Discrete tracks",
+  "globalDuration": 2.5,
+  "tracks": [
+    {
+      "trackType": "Discrete",
+      "valueType": "bool",
+      "data": {
+        "node": "bool Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": true
+          },
+          {
+            "time": 0.5,
+            "value": false
+          },
+          {
+            "time": 1,
+            "value": true
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "bool2",
+      "data": {
+        "node": "bool2 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": true,
+              "y": false
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": false,
+              "y": false
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": true,
+              "y": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "bool3",
+      "data": {
+        "node": "bool3 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": true,
+              "y": false,
+              "z": true
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": false,
+              "y": false,
+              "z": true
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": true,
+              "y": true,
+              "z": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "bool4",
+      "data": {
+        "node": "bool4 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": true,
+              "y": false,
+              "z": false,
+              "w": true
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": false,
+              "y": false,
+              "z": false,
+              "w": true
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": true,
+              "y": true,
+              "z": false,
+              "w": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "byte",
+      "data": {
+        "node": "byte Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": 40
+          },
+          {
+            "time": 0.5,
+            "value": 80
+          },
+          {
+            "time": 1,
+            "value": 120
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "ushort",
+      "data": {
+        "node": "ushort Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": 1000
+          },
+          {
+            "time": 0.5,
+            "value": 2000
+          },
+          {
+            "time": 1,
+            "value": 3000
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "uint",
+      "data": {
+        "node": "uint Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": 100000
+          },
+          {
+            "time": 0.5,
+            "value": 200000
+          },
+          {
+            "time": 1,
+            "value": 300000
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "ulong",
+      "data": {
+        "node": "ulong Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": 1099511627776
+          },
+          {
+            "time": 0.5,
+            "value": 2199023255552
+          },
+          {
+            "time": 1,
+            "value": 3298534883328
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "sbyte",
+      "data": {
+        "node": "sbyte Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": -20
+          },
+          {
+            "time": 0.5,
+            "value": -40
+          },
+          {
+            "time": 1,
+            "value": -60
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "short",
+      "data": {
+        "node": "short Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": -1000
+          },
+          {
+            "time": 0.5,
+            "value": -2000
+          },
+          {
+            "time": 1,
+            "value": -3000
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "int",
+      "data": {
+        "node": "int Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": -100000
+          },
+          {
+            "time": 0.5,
+            "value": -200000
+          },
+          {
+            "time": 1,
+            "value": -300000
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "long",
+      "data": {
+        "node": "long Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": -1099511627776
+          },
+          {
+            "time": 0.5,
+            "value": -2199023255552
+          },
+          {
+            "time": 1,
+            "value": -3298534883328
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "int2",
+      "data": {
+        "node": "int2 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 1,
+              "y": -1
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 2,
+              "y": -2
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 3,
+              "y": -3
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "int3",
+      "data": {
+        "node": "int3 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 1,
+              "y": -1,
+              "z": 7
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 2,
+              "y": -2,
+              "z": 14
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 3,
+              "y": -3,
+              "z": 21
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "int4",
+      "data": {
+        "node": "int4 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 1,
+              "y": -1,
+              "z": 7,
+              "w": -2147483647
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 2,
+              "y": -2,
+              "z": 14,
+              "w": -2147483646
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 3,
+              "y": -3,
+              "z": 21,
+              "w": -2147483645
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "uint2",
+      "data": {
+        "node": "uint2 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 1,
+              "y": 4294967294
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 2,
+              "y": 4294967293
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 3,
+              "y": 4294967292
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "uint3",
+      "data": {
+        "node": "uint3 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 1,
+              "y": 2,
+              "z": 3
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 2,
+              "y": 2,
+              "z": 3
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 3,
+              "y": 2,
+              "z": 3
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "uint4",
+      "data": {
+        "node": "uint4 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 1,
+              "y": 2,
+              "z": 3,
+              "w": 4
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 2,
+              "y": 2,
+              "z": 3,
+              "w": 4
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 3,
+              "y": 2,
+              "z": 3,
+              "w": 4
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "long2",
+      "data": {
+        "node": "long2 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 1,
+              "y": 9223372036854775806
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 2,
+              "y": 9223372036854775805
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 3,
+              "y": 9223372036854775804
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "long3",
+      "data": {
+        "node": "long3 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 1,
+              "y": -2,
+              "z": 3
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 2,
+              "y": -2,
+              "z": 3
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 3,
+              "y": -2,
+              "z": 3
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "long4",
+      "data": {
+        "node": "long4 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 1,
+              "y": -2,
+              "z": 3,
+              "w": -4
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 2,
+              "y": -2,
+              "z": 3,
+              "w": -4
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 3,
+              "y": -2,
+              "z": 3,
+              "w": -4
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "float",
+      "data": {
+        "node": "float Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": -0.75
+          },
+          {
+            "time": 0.5,
+            "value": 0
+          },
+          {
+            "time": 1,
+            "value": 0.75
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "float2",
+      "data": {
+        "node": "float2 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": -0.75,
+              "y": 0.75
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 0,
+              "y": -0
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 0.75,
+              "y": -0.75
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "float3",
+      "data": {
+        "node": "float3 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": -0.75,
+              "y": 0.1,
+              "z": 0.75
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 0,
+              "y": 0.1,
+              "z": -0
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 0.75,
+              "y": 0.1,
+              "z": -0.75
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "float4",
+      "data": {
+        "node": "float4 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": -0.75,
+              "y": 0.1,
+              "z": 0.75,
+              "w": 1E-06
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 0,
+              "y": 0.1,
+              "z": -0,
+              "w": 1E-06
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 0.75,
+              "y": 0.1,
+              "z": -0.75,
+              "w": 1E-06
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "floatQ",
+      "data": {
+        "node": "floatQ Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 0,
+              "y": -0.1875,
+              "z": 0,
+              "w": 1
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 0,
+              "y": 0.1875,
+              "z": 0,
+              "w": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "double",
+      "data": {
+        "node": "double Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": 0.3333333333333333
+          },
+          {
+            "time": 0.5,
+            "value": 0.6666666666666666
+          },
+          {
+            "time": 1,
+            "value": 1
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "double2",
+      "data": {
+        "node": "double2 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 0.3333333333333333,
+              "y": -1
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 0.6666666666666666,
+              "y": -2
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 1,
+              "y": -3
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "double3",
+      "data": {
+        "node": "double3 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 0.3333333333333333,
+              "y": -1,
+              "z": 0.1
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 0.6666666666666666,
+              "y": -2,
+              "z": 0.1
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 1,
+              "y": -3,
+              "z": 0.1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "double4",
+      "data": {
+        "node": "double4 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 0.3333333333333333,
+              "y": -1,
+              "z": 0.1,
+              "w": 1E-12
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 0.6666666666666666,
+              "y": -2,
+              "z": 0.1,
+              "w": 1E-12
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 1,
+              "y": -3,
+              "z": 0.1,
+              "w": 1E-12
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "doubleQ",
+      "data": {
+        "node": "doubleQ Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0.1111111111111111,
+              "w": 1
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0.2222222222222222,
+              "w": 1
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0.3333333333333333,
+              "w": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "color",
+      "data": {
+        "node": "color Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "r": -0.75,
+              "g": 0.5,
+              "b": 0.25,
+              "a": 1
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "r": 0,
+              "g": 0.5,
+              "b": 0.25,
+              "a": 1
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "r": 0.75,
+              "g": 0.5,
+              "b": 0.25,
+              "a": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "color32",
+      "data": {
+        "node": "color32 Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "r": 50,
+              "g": 128,
+              "b": 64,
+              "a": 255
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "r": 100,
+              "g": 128,
+              "b": 64,
+              "a": 255
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "r": 150,
+              "g": 128,
+              "b": 64,
+              "a": 255
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Discrete",
+      "valueType": "string",
+      "data": {
+        "node": "string Node",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": "Value 1 \u2713"
+          },
+          {
+            "time": 0.5,
+            "value": "Value 2 \u2713"
+          },
+          {
+            "time": 1,
+            "value": "Value 3 \u2713"
+          }
+        ]
+      }
+    }
+  ]
+}

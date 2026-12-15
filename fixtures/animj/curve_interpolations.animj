@@ -1,0 +1,147 @@
+{
+  "name": "Curve interpolations",
+  "globalDuration": 3.4028235E+38,
+  "tracks": [
+    {
+      "trackType": "Curve",
+      "valueType": "float",
+      "data": {
+        "node": "Shared",
+        "property": "Value",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": 0,
+            "interpolation": "Linear"
+          },
+          {
+            "time": 1,
+            "value": 1,
+            "interpolation": "Linear"
+          },
+          {
+            "time": 2,
+            "value": 0.5,
+            "interpolation": "Linear"
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Curve",
+      "valueType": "float3",
+      "data": {
+        "node": "Mixed",
+        "property": "Position",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "interpolation": "Linear",
+            "leftTangent": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rightTangent": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          },
+          {
+            "time": 0.5,
+            "value": {
+              "x": -1,
+              "y": 0,
+              "z": 1
+            },
+            "interpolation": "Hold",
+            "leftTangent": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "rightTangent": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 1,
+              "y": 2,
+              "z": 3
+            },
+            "interpolation": "Tangent",
+            "leftTangent": {
+              "x": 0.1,
+              "y": 0,
+              "z": 0
+            },
+            "rightTangent": {
+              "x": 0,
+              "y": 0.2,
+              "z": 0
+            }
+          },
+          {
+            "time": 1,
+            "value": {
+              "x": 4,
+              "y": 5,
+              "z": 6
+            },
+            "interpolation": "CubicBezier",
+            "leftTangent": {
+              "x": 1,
+              "y": 1,
+              "z": 1
+            },
+            "rightTangent": {
+              "x": -1,
+              "y": -1,
+              "z": -1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trackType": "Curve",
+      "valueType": "floatQ",
+      "data": {
+        "node": "Mixed",
+        "property": "Rotation",
+        "keyframes": [
+          {
+            "time": 0,
+            "value": {
+              "x": 0,
+              "y": 0,
+              "z": 0,
+              "w": 1
+            },
+            "interpolation": "Linear"
+          },
+          {
+            "time": 3,
+            "value": {
+              "x": 0,
+              "y": 0.70710677,
+              "z": 0,
+              "w": 0.70710677
+            },
+            "interpolation": "Linear"
+          }
+        ]
+      }
+    }
+  ]
+}

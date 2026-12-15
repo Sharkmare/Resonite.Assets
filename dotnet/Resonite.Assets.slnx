@@ -3,4 +3,7 @@
     <Project Path="src/Resonite.Assets/Resonite.Assets.csproj" />
     <Project Path="src/Resonite.Assets.Cli/Resonite.Assets.Cli.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj" />
+  </Folder>
 </Solution>

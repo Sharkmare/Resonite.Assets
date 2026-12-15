@@ -1,0 +1,24 @@
+{
+  "VersionNumber": "2026.12.15.1000",
+  "Int64": 1099511627776,
+  "Int32": {
+    "$int32": -7
+  },
+  "Double": 0.1,
+  "WholeDouble": 3.0,
+  "True": true,
+  "Null": null,
+  "Date": {
+    "$date": "2026-06-24T17:26:06.3260000Z"
+  },
+  "Unicode": "Schlüssel 鍵 \uD83D\uDD11",
+  "List": [
+    1,
+    "two",
+    {
+      "ID": "IDB9A700",
+      "Data": []
+    }
+  ],
+  "Empty": {}
+}
