@@ -55,3 +55,25 @@ python conformance/run_conformance.py --build
 ```
 
 `python checks/changed_tests.py` runs only the groups whose files changed.
+
+## Changelog
+
+[CHANGELOG.md](CHANGELOG.md) is written from the commit history by `python checks/changelog.py --write`, never by hand. Each commit on `main` is one line, its subject and short hash, under the newest version tag that contains it, or under Unreleased. So write the subject as the line a reader of the changelog should see.
+
+Authors do not touch CHANGELOG.md. Whoever merges into `main` regenerates it after the merge and commits it with the trailer `Changelog: skip`. The Changelog workflow fails on `main` when the file is missing any commit before HEAD.
+
+A trailer at the end of the commit message changes a commit's line:
+
+```text
+Changelog: skip
+```
+
+leaves the commit out: merges, typo fixes, banner changes. Any other text replaces the subject:
+
+```text
+Changelog: Refuse empty files instead of crashing on them
+```
+
+A release is one commit and one tag. `python checks/changelog.py --write --release v0.2.0` heads the untagged commits `v0.2.0`; commit that with `Changelog: skip`, then tag the commit `v0.2.0`. The Release workflow checks the changelog at the tag and publishes that section as the GitHub release notes.
+
+`python checks/tests/test_changelog.py` tests the generator, and `python checks/tests/sabotage_changelog.py` shows each test fails when the generator is broken.

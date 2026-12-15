@@ -57,7 +57,7 @@ A `.blend` is checked the way the engine imports it (`BlendImportCheck`, `check_
 | `conformance/` | command-line contract and cross-language test driver |
 | `catalog/` | every format and conversion, with what the installed engine imports, and every import finding |
 | `docs/` | [format pages](docs/formats/), [known asset bugs](docs/known-asset-bugs.md) and [benchmarks](docs/benchmarks.md) |
-| `checks/` | test groups: `python checks/changed_tests.py` runs the tests for what changed |
+| `checks/` | test groups: `python checks/changed_tests.py` runs the tests for what changed; `python checks/changelog.py --write` writes CHANGELOG.md |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is layered, [CONTRIBUTING.md](CONTRIBUTING.md) for how to change a format and [AI_POLICY.md](AI_POLICY.md) for using AI tools.
 

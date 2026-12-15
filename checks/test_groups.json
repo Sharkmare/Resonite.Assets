@@ -13,7 +13,8 @@
     "python/tests/test_*.py",
     "rust/tests/*.rs",
     "conformance/tests/test_*.py",
-    "catalog/tests/test_*.py"
+    "catalog/tests/test_*.py",
+    "checks/tests/test_*.py"
   ],
   "must_be_watched": [
     "dotnet/src/**/*.cs",
@@ -215,6 +216,51 @@
           "{python}",
           "{root}/conformance/run_conformance.py",
           "--build"
+        ]
+      ]
+    },
+    {
+      "id": "changelog",
+      "watch": [
+        "CHANGELOG.md",
+        "checks/changelog.py",
+        "checks/tests/**"
+      ],
+      "run": [
+        [
+          "{python}",
+          "{root}/checks/tests/test_changelog.py"
+        ],
+        [
+          "{python}",
+          "{root}/checks/changelog.py",
+          "--check"
+        ]
+      ],
+      "sabotage": [
+        [
+          "{python}",
+          "{root}/checks/tests/sabotage_changelog.py",
+          "--mutation",
+          "check-accepts-anything"
+        ],
+        [
+          "{python}",
+          "{root}/checks/tests/sabotage_changelog.py",
+          "--mutation",
+          "drop-commit"
+        ],
+        [
+          "{python}",
+          "{root}/checks/tests/sabotage_changelog.py",
+          "--mutation",
+          "ignore-skip"
+        ],
+        [
+          "{python}",
+          "{root}/checks/tests/sabotage_changelog.py",
+          "--mutation",
+          "oldest-first"
         ]
       ]
     }
