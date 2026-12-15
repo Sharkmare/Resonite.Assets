@@ -1,0 +1,20 @@
+[package]
+name = "resonite-assets"
+version = "0.1.0"
+edition = "2021"
+description = "Readers and writers for Resonite asset formats: MeshX, AnimX, AnimJ, data trees and packages."
+publish = false
+
+[dependencies]
+base64 = "0.22.1"
+brotli = "9.0.0"
+indexmap = "2.14"
+lz4_flex = { version = "0.11.6", default-features = false, features = ["safe-encode", "safe-decode", "std"] }
+lzma-rust2 = { version = "0.23.0", default-features = false, features = ["std", "encoder"] }
+sha2 = "0.10.9"
+thiserror = "2.0.18"
+zip = { version = "2.4.2", default-features = false, features = ["deflate"] }
+
+[[bench]]
+name = "formats"
+harness = false
