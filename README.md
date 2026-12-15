@@ -42,7 +42,7 @@ For Python, set `PYTHONPATH` to `python/src` and run `python -m resonite_assets`
 | `docs/` | [format pages](docs/formats/) and [benchmarks](docs/benchmarks.md) |
 | `checks/` | test groups: `python checks/changed_tests.py` runs the tests for what changed |
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is layered and [CONTRIBUTING.md](CONTRIBUTING.md) for how to change a format.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is layered, [CONTRIBUTING.md](CONTRIBUTING.md) for how to change a format and [AI_POLICY.md](AI_POLICY.md) for using AI tools.
 
 ## Requirements
 

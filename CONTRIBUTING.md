@@ -1,5 +1,7 @@
 # Contributing
 
+You may use AI tools, but you must review and understand every commit and pull request you submit. [AI_POLICY.md](AI_POLICY.md) sets out what that means.
+
 ## Changing a format
 
 1. Find the behaviour in the engine source and name the engine type in a code comment. A fact about the format itself belongs on its [Resonite wiki](https://wiki.resonite.com/Default_file_formats) page; `docs/formats/` holds only engine details the wiki does not cover.
