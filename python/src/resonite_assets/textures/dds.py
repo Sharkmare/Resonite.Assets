@@ -73,16 +73,39 @@ def image(width: int, height: int) -> np.ndarray:
     return np.zeros((height, width, CHANNELS), dtype=np.float32)
 
 
+# (byte)MathF.Round: a NaN converts to 0, as .NET's saturating cast does.
 def _to_bytes(values: np.ndarray) -> np.ndarray:
-    return np.round(clamped(values, np.float32(0), np.float32(1)) * np.float32(255)).astype(np.uint8)
+    with np.errstate(invalid="ignore"):
+        rounded = np.round(clamped(values, np.float32(0), np.float32(1)) * np.float32(255))
+    return np.where(np.isnan(rounded), np.float32(0), rounded).astype(np.uint8)
+
+
+# (Half)value: numpy rounds finite values as .NET does; a NaN keeps its sign and top payload bits and is made quiet.
+def _half_bits(values: np.ndarray) -> np.ndarray:
+    values = np.ascontiguousarray(values, dtype=np.float32)
+    with np.errstate(over="ignore"):
+        halves = values.astype(np.float16).view(np.uint16)
+    bits = values.view(np.uint32)
+    nan_bits = (((bits >> 16) & 0x8000) | 0x7E00 | ((bits & 0x7FFFFF) >> 13)).astype(np.uint16)
+    return np.where(np.isnan(values), nan_bits, halves)
+
+
+# (float)half: a NaN half becomes a quiet float NaN with the same sign and payload, as .NET converts it.
+def _from_half_bits(halves: np.ndarray) -> np.ndarray:
+    halves = np.ascontiguousarray(halves, dtype=np.uint16)
+    values = halves.view(np.float16).astype(np.float32)
+    wide = halves.astype(np.uint32)
+    nan = ((wide & 0x7C00) == 0x7C00) & ((wide & 0x3FF) != 0)
+    nan_values = (((wide & 0x8000) << 16) | 0x7FC00000 | ((wide & 0x3FF) << 13)).astype(np.uint32).view(np.float32)
+    return np.where(nan, nan_values, values)
 
 
 def quantize(pixels: np.ndarray, storage: DdsStorage) -> np.ndarray:
     pixels = np.asarray(pixels, dtype=np.float32)
     if storage is DdsStorage.BGRA8:
-        return (np.round(clamped(pixels, np.float32(0), np.float32(1)) * np.float32(255)) / np.float32(255)).astype(np.float32)
+        return (_to_bytes(pixels).astype(np.float32) / np.float32(255)).astype(np.float32)
     if storage is DdsStorage.RGBA16F:
-        return pixels.astype(np.float16).astype(np.float32)
+        return _from_half_bits(_half_bits(pixels))
     return pixels.copy()
 
 
@@ -90,8 +113,9 @@ def holds_exactly(pixels: np.ndarray, storage: DdsStorage) -> bool:
     if storage is DdsStorage.RGBA32F:
         return True
     pixels = np.asarray(pixels, dtype=np.float32)
-    held = quantize(pixels, storage)
-    return bool(np.all((held == pixels) | (np.isnan(held) & np.isnan(pixels))))
+    held = np.ascontiguousarray(quantize(pixels, storage))
+    # Bit for bit, so a NaN that bgra8 writes as 0, a -0 it writes as +0, or a NaN payload half changes is not held.
+    return bool(np.array_equal(held.view(np.uint32), np.ascontiguousarray(pixels).view(np.uint32)))
 
 
 # The smallest storage that holds every image exactly. A requested storage may be larger, never smaller.
@@ -157,7 +181,7 @@ def encode(storage: DdsStorage, levels) -> bytes:
         if storage is DdsStorage.BGRA8:
             parts.append(_to_bytes(level[..., [2, 1, 0, 3]]).tobytes())
         elif storage is DdsStorage.RGBA16F:
-            parts.append(level.astype("<f2").tobytes())
+            parts.append(_half_bits(level).astype("<u2").tobytes())
         else:
             parts.append(level.astype("<f4").tobytes())
     return b"".join(parts)
@@ -209,7 +233,7 @@ def decode(data: bytes) -> DdsImage:
             stored = np.frombuffer(payload.data, dtype=np.uint8).reshape(shape)[..., [2, 1, 0, 3]]
             levels.append((stored.astype(np.float32) / np.float32(255)).astype(np.float32))
         elif payloads.storage is DdsStorage.RGBA16F:
-            levels.append(np.frombuffer(payload.data, dtype="<f2").reshape(shape).astype(np.float32))
+            levels.append(_from_half_bits(np.frombuffer(payload.data, dtype="<u2").reshape(shape)))
         else:
             levels.append(np.frombuffer(payload.data, dtype="<f4").reshape(shape).astype(np.float32))
     return DdsImage(payloads.storage, levels)

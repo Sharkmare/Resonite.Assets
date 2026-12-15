@@ -14,6 +14,8 @@ Resonite imports `.dds` textures in `Elements.Assets.TextureDecoder.FromDDS`, wh
 - Reading a block-compressed (BCn) or DX10 file raises `NotSupportedException` (`NotImplementedError` in Python, `Error::NotSupported` in Rust).
 - A file holds the whole chain. Each level halves both sides with floor, never below 1, down to 1x1, as `Bitmap2DBase.MipmapLevels` does. The writer refuses anything shorter: a partial chain fails in `FromDDS` and the engine falls back to FreeImage, which keeps only the first level.
 - When no storage is given, the smallest one that holds level 0 and every supplied level exactly is used. A requested storage may be larger, never smaller.
+- A storage holds a value when it reads back with the same bits. `bgra8` writes a NaN as 0 and -0 as +0, so it holds neither. Half floats convert as .NET's `Half` does: a NaN keeps its sign and top payload bits and is made quiet each way, so a signalling NaN needs `rgba32f`.
+- A header whose level sizes would overflow is refused as invalid data, the same as a file that ends inside its mip chain.
 
 ## In Resonite
 

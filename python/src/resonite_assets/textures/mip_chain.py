@@ -215,14 +215,25 @@ def preserve_coverage(alpha: np.ndarray, cutoff: float, target_coverage: float) 
     return _scaled_alpha(alpha, low if low_error <= high_error else high)
 
 
+# Each channel's minimum and maximum as Math.Min and Math.Max fold them: a NaN wins, and -0 is below +0.
+def channel_extremes(pixels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    flat = np.asarray(pixels, dtype=np.float32).reshape(-1, CHANNELS)
+    zero = flat == 0
+    negative_zero = (zero & np.signbit(flat)).any(axis=0)
+    positive_zero = (zero & ~np.signbit(flat)).any(axis=0)
+    minimum = flat.min(axis=0).astype(np.float32)
+    maximum = flat.max(axis=0).astype(np.float32)
+    minimum = np.where((minimum == 0) & negative_zero, np.float32(-0.0), minimum).astype(np.float32)
+    maximum = np.where(maximum == 0, np.where(positive_zero, np.float32(0.0), np.float32(-0.0)), maximum).astype(np.float32)
+    return minimum, maximum
+
+
 class _PreparedSource:
     def __init__(self, level_zero: np.ndarray, settings: ChainSettings):
         self.settings = settings
         self.level_zero = level_zero
         self.converted = None
-        flat = level_zero.reshape(-1, CHANNELS)
-        self.minimum = flat.min(axis=0).astype(np.float32)
-        self.maximum = flat.max(axis=0).astype(np.float32)
+        self.minimum, self.maximum = channel_extremes(level_zero)
         self.coverage = alpha_coverage(level_zero[..., 3], settings.alpha_cutoff) if settings.alpha_cutoff is not None else None
 
     def _converted_source(self) -> np.ndarray:

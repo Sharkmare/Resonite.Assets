@@ -70,6 +70,49 @@ def test_the_smallest_exact_storage_is_chosen_and_a_smaller_request_is_refused()
         dds.choose_storage([halves], DdsStorage.BGRA8)
 
 
+# The bits .NET's Half gives: a NaN is made quiet both ways and keeps its sign and top payload bits.
+QUIET_NAN, SIGNALLING_NAN, NEGATIVE_ZERO, WIDENED_HALF_NAN = 0x7FC00000, 0x7F802000, 0x80000000, 0x7FC02000
+STORED_SIGNALLING_NAN, SIGNALLING_HALF_NAN = 0x7E01, 0x7C01
+PAYLOAD_OFFSET = 128
+
+
+def _pixel(bits: int) -> np.ndarray:
+    pixel = np.array([[[0, 0, 0, 1]]], dtype=np.float32)
+    pixel.view(np.uint32)[0, 0, 0] = bits
+    return pixel
+
+
+def test_a_storage_holds_a_value_only_bit_for_bit():
+    assert dds.choose_storage([_pixel(QUIET_NAN)]) is DdsStorage.RGBA16F
+    assert dds.choose_storage([_pixel(SIGNALLING_NAN)]) is DdsStorage.RGBA32F
+    assert dds.choose_storage([_pixel(NEGATIVE_ZERO)]) is DdsStorage.RGBA16F
+    assert dds.choose_storage([_pixel(0)]) is DdsStorage.BGRA8
+
+
+def test_half_nan_keeps_its_payload_and_is_made_quiet():
+    data = bytearray(dds.encode(DdsStorage.RGBA16F, [_pixel(SIGNALLING_NAN)]))
+    assert int.from_bytes(data[PAYLOAD_OFFSET:PAYLOAD_OFFSET + 2], "little") == STORED_SIGNALLING_NAN
+    data[PAYLOAD_OFFSET:PAYLOAD_OFFSET + 2] = SIGNALLING_HALF_NAN.to_bytes(2, "little")
+    assert int(dds.decode(bytes(data)).levels[0].view(np.uint32)[0, 0, 0]) == WIDENED_HALF_NAN
+
+
+def test_a_size_whose_payload_overflows_is_refused():
+    data = bytearray(dds.encode(DdsStorage.RGBA32F, [dds.image(1, 1)]))
+    data[12:20] = (0x7FFFFFFF).to_bytes(4, "little") * 2
+    with pytest.raises(AssetFormatError):
+        dds.decode(bytes(data))
+
+
+def test_channel_extremes_fold_as_math_min_and_max():
+    for first, second in ((-0.0, 0.0), (0.0, -0.0)):
+        minimum, maximum = mip_chain.channel_extremes(np.array([[[first] * 4, [second] * 4]], dtype=np.float32))
+        assert np.signbit(minimum).all() and not np.signbit(maximum).any()
+    minimum, maximum = mip_chain.channel_extremes(np.array([[[-0.0] * 4, [-0.0] * 4]], dtype=np.float32))
+    assert np.signbit(maximum).all()
+    minimum, maximum = mip_chain.channel_extremes(np.array([[[np.nan, 1, 1, 1], [0, 2, 2, 2]]], dtype=np.float32))
+    assert np.isnan(minimum[0]) and np.isnan(maximum[0]) and minimum[1] == 1 and maximum[1] == 2
+
+
 def test_compressed_and_dx10_layouts_are_refused_as_unsupported():
     data = dds.encode(DdsStorage.RGBA32F, [dds.image(1, 1)])
     for four_cc in (b"DXT1", b"DX10"):

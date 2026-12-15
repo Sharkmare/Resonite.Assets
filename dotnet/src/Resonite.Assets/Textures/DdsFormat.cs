@@ -47,7 +47,7 @@ public static class DdsStorages
 
     public static float Quantize(float value, DdsStorage storage) => storage switch
     {
-        DdsStorage.Bgra8 => MathF.Round(Math.Clamp(value, 0f, 1f) * 255f) / 255f,
+        DdsStorage.Bgra8 => DdsFormat.ToByte(value) / 255f,
         DdsStorage.Rgba16F => (float)(Half)value,
         _ => value,
     };
@@ -64,7 +64,8 @@ public static class DdsStorages
         if (storage == DdsStorage.Rgba32F) return true;
         foreach (float value in image.Pixels)
         {
-            if (!Quantize(value, storage).Equals(value)) return false;
+            // Bit for bit, so a NaN that bgra8 writes as 0, a -0 it writes as +0, or a NaN payload half changes is not held.
+            if (BitConverter.SingleToInt32Bits(Quantize(value, storage)) != BitConverter.SingleToInt32Bits(value)) return false;
         }
         return true;
     }
@@ -204,7 +205,8 @@ public static class DdsFormat
         }
     }
 
-    private static byte ToByte(float value) => (byte)MathF.Round(Math.Clamp(value, 0f, 1f) * 255f);
+    // .NET's float to byte conversion saturates, so a NaN becomes 0.
+    internal static byte ToByte(float value) => (byte)MathF.Round(Math.Clamp(value, 0f, 1f) * 255f);
 
     private static void WriteUInt32(Span<byte> target, int offset, uint value) =>
         BinaryPrimitives.WriteUInt32LittleEndian(target[offset..], value);
@@ -246,10 +248,10 @@ public static class DdsFormat
         var payloads = new List<DdsLevelPayload>();
         foreach (MipSize level in MipSizes((int)width, (int)height).Take((int)Math.Clamp(mipCount, 1u, 64u)))
         {
-            long length = level.Width * (long)level.Height * bytesPerTexel;
+            Int128 length = (Int128)level.Width * level.Height * bytesPerTexel;
             if (offset + length > file.Length) throw new InvalidDataException("The DDS file ends inside its mip chain.");
             payloads.Add(new DdsLevelPayload(level.Width, level.Height, file.Slice((int)offset, (int)length)));
-            offset += length;
+            offset += (long)length;
         }
         return new DdsPayloads(storage, payloads);
     }

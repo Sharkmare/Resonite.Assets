@@ -122,7 +122,7 @@ impl DdsStorage {
 
     pub fn quantize(self, value: f32) -> f32 {
         match self {
-            DdsStorage::Bgra8 => (clamp(value, 0.0, 1.0) * 255.0).round_ties_even() / 255.0,
+            DdsStorage::Bgra8 => f32::from(to_byte(value)) / 255.0,
             DdsStorage::Rgba16F => half::to_f32(half::from_f32(value)),
             DdsStorage::Rgba32F => value,
         }
@@ -140,13 +140,13 @@ impl DdsStorage {
         }
     }
 
-    // float.Equals: NaN equals NaN and the two zeros are equal.
+    // Bit for bit, so a NaN that bgra8 writes as 0, a -0 it writes as +0, or a NaN payload half changes is not held.
     pub fn holds_exactly(self, image: &RgbaImage) -> bool {
         self == DdsStorage::Rgba32F
-            || image.pixels.iter().all(|value| {
-                let held = self.quantize(*value);
-                held == *value || (held.is_nan() && value.is_nan())
-            })
+            || image
+                .pixels
+                .iter()
+                .all(|value| self.quantize(*value).to_bits() == value.to_bits())
     }
 
     // The smallest storage that holds every image exactly. A requested storage may be larger, never smaller.
@@ -355,10 +355,11 @@ pub fn level_payloads(file: &[u8]) -> Result<DdsPayloads<'_>> {
         .into_iter()
         .take(mip_count.clamp(1, MAXIMUM_LEVELS) as usize)
     {
-        let length = level_width * level_height * bytes_per_texel;
-        if offset + length > file.len() {
-            return Err(invalid_data("The DDS file ends inside its mip chain."));
-        }
+        let length = level_width
+            .checked_mul(level_height)
+            .and_then(|texels| texels.checked_mul(bytes_per_texel))
+            .filter(|&length| length <= file.len() - offset)
+            .ok_or_else(|| invalid_data("The DDS file ends inside its mip chain."))?;
         levels.push(DdsLevelPayload {
             width: level_width,
             height: level_height,

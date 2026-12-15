@@ -6,6 +6,10 @@ namespace Resonite.Assets.Tests;
 
 public class DdsTests
 {
+    private const uint QuietNaN = 0x7FC00000, SignallingNaN = 0x7F802000, NegativeZero = 0x80000000, WidenedHalfNaN = 0x7FC02000;
+    private const ushort StoredSignallingNaN = 0x7E01, SignallingHalfNaN = 0x7C01;
+    private const int PayloadOffset = 128;
+
     private static string Folder => Path.Combine(FixtureFiles.Root, "dds");
 
     public static TheoryData<string> CaseNames() =>
@@ -82,6 +86,35 @@ public class DdsTests
         Assert.Equal(DdsStorage.Rgba32F, DdsStorages.Choose([floats]));
         Assert.Equal(DdsStorage.Rgba32F, DdsStorages.Choose([bytes], DdsStorage.Rgba32F));
         Assert.Throws<ArgumentException>(() => DdsStorages.Choose([halves], DdsStorage.Bgra8));
+    }
+
+    [Fact]
+    public void A_storage_holds_a_value_only_bit_for_bit()
+    {
+        RgbaImage Pixel(uint bits) => new(1, 1, [BitConverter.UInt32BitsToSingle(bits), 0f, 0f, 1f]);
+        Assert.Equal(DdsStorage.Rgba16F, DdsStorages.Choose([Pixel(QuietNaN)]));
+        Assert.Equal(DdsStorage.Rgba32F, DdsStorages.Choose([Pixel(SignallingNaN)]));
+        Assert.Equal(DdsStorage.Rgba16F, DdsStorages.Choose([Pixel(NegativeZero)]));
+        Assert.Equal(DdsStorage.Bgra8, DdsStorages.Choose([Pixel(0)]));
+    }
+
+    [Fact]
+    public void Half_nan_keeps_its_payload_and_is_made_quiet()
+    {
+        var level = new RgbaImage(1, 1, [BitConverter.UInt32BitsToSingle(SignallingNaN), 0f, 0f, 1f]);
+        byte[] file = DdsFormat.Encode(DdsStorage.Rgba16F, [level]);
+        Assert.Equal(StoredSignallingNaN, BitConverter.ToUInt16(file, PayloadOffset));
+        BitConverter.TryWriteBytes(file.AsSpan(PayloadOffset), SignallingHalfNaN);
+        Assert.Equal(WidenedHalfNaN, BitConverter.SingleToUInt32Bits(DdsFormat.Decode(file).Levels[0].Pixels[0]));
+    }
+
+    [Fact]
+    public void A_size_whose_payload_overflows_is_refused()
+    {
+        byte[] file = DdsFormat.Encode(DdsStorage.Rgba32F, [new RgbaImage(1, 1)]);
+        BitConverter.TryWriteBytes(file.AsSpan(12), int.MaxValue);
+        BitConverter.TryWriteBytes(file.AsSpan(16), int.MaxValue);
+        Assert.Throws<InvalidDataException>(() => DdsFormat.Decode(file));
     }
 
     [Fact]

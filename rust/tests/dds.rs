@@ -188,6 +188,46 @@ fn the_smallest_exact_storage_is_chosen_and_a_smaller_request_is_refused() {
     ));
 }
 
+// The bits .NET's Half gives: a NaN is made quiet both ways and keeps its sign and top payload bits.
+const QUIET_NAN: u32 = 0x7fc0_0000;
+const SIGNALLING_NAN: u32 = 0x7f80_2000;
+const NEGATIVE_ZERO: u32 = 0x8000_0000;
+const WIDENED_HALF_NAN: u32 = 0x7fc0_2000;
+const STORED_SIGNALLING_NAN: u16 = 0x7e01;
+const SIGNALLING_HALF_NAN: u16 = 0x7c01;
+const PAYLOAD_OFFSET: usize = 128;
+
+fn pixel_of_bits(bits: u32) -> RgbaImage {
+    RgbaImage::from_pixels(1, 1, vec![f32::from_bits(bits), 0.0, 0.0, 1.0]).unwrap()
+}
+
+#[test]
+fn a_storage_holds_a_value_only_bit_for_bit() {
+    let chosen = |bits: u32| DdsStorage::choose(&[&pixel_of_bits(bits)], None).unwrap();
+    assert_eq!(chosen(QUIET_NAN), DdsStorage::Rgba16F);
+    assert_eq!(chosen(SIGNALLING_NAN), DdsStorage::Rgba32F);
+    assert_eq!(chosen(NEGATIVE_ZERO), DdsStorage::Rgba16F);
+    assert_eq!(chosen(0), DdsStorage::Bgra8);
+}
+
+#[test]
+fn half_nan_keeps_its_payload_and_is_made_quiet() {
+    let mut file = dds::encode(DdsStorage::Rgba16F, &[pixel_of_bits(SIGNALLING_NAN)]).unwrap();
+    let stored = u16::from_le_bytes([file[PAYLOAD_OFFSET], file[PAYLOAD_OFFSET + 1]]);
+    assert_eq!(stored, STORED_SIGNALLING_NAN);
+    file[PAYLOAD_OFFSET..PAYLOAD_OFFSET + 2].copy_from_slice(&SIGNALLING_HALF_NAN.to_le_bytes());
+    let decoded = dds::decode(&file).unwrap();
+    assert_eq!(decoded.levels[0].pixels[0].to_bits(), WIDENED_HALF_NAN);
+}
+
+#[test]
+fn a_size_whose_payload_overflows_is_refused() {
+    let mut file = dds::encode(DdsStorage::Rgba32F, &[RgbaImage::new(1, 1).unwrap()]).unwrap();
+    file[12..16].copy_from_slice(&i32::MAX.to_le_bytes());
+    file[16..20].copy_from_slice(&i32::MAX.to_le_bytes());
+    assert!(matches!(dds::decode(&file), Err(Error::InvalidData(_))));
+}
+
 #[test]
 fn compressed_and_dx10_layouts_are_refused_as_unsupported() {
     let file = dds::encode(DdsStorage::Rgba32F, &[RgbaImage::new(1, 1).unwrap()]).unwrap();

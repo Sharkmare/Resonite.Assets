@@ -43,7 +43,9 @@ pub fn to_f32(half: u16) -> f32 {
             let magnitude = mantissa as f32 * (1.0 / 16_777_216.0);
             f32::from_bits(sign | magnitude.to_bits())
         }
-        0x1f => f32::from_bits(sign | 0x7f80_0000 | (mantissa << 13)),
+        0x1f if mantissa == 0 => f32::from_bits(sign | 0x7f80_0000),
+        // .NET makes every NaN quiet as it widens it, keeping the sign and payload.
+        0x1f => f32::from_bits(sign | 0x7fc0_0000 | (mantissa << 13)),
         _ => f32::from_bits(sign | ((exponent + 112) << 23) | (mantissa << 13)),
     }
 }
