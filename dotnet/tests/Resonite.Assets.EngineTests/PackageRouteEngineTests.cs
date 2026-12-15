@@ -16,10 +16,13 @@ public class PackageRouteEngineTests
     private static readonly string[] StripCallers =
         ["FrooxEngine.ModelImporter", "FrooxEngine.StaticMesh", "FrooxEngine.SkinnedMeshRenderer", "FrooxEngine.MeshRenderer"];
 
-    private static EngineMeshX Loaded(string fixture)
+    // Without a colour profile the converter's default is what is loaded.
+    private static EngineMeshX Loaded(string fixture, Meshes.ColorProfile? colourProfile = null)
     {
-        GltfMeshConversion conversion = GltfToMesh.Convert(
-            Fixtures.PathOf($"import_checks/{fixture}.glb"), new GltfMeshOptions { AllowedLosses = GltfToMesh.LossNames });
+        var options = new GltfMeshOptions { AllowedLosses = GltfToMesh.LossNames };
+        if (colourProfile is Meshes.ColorProfile profile)
+            options = new GltfMeshOptions { AllowedLosses = GltfToMesh.LossNames, VertexColourProfile = profile };
+        GltfMeshConversion conversion = GltfToMesh.Convert(Fixtures.PathOf($"import_checks/{fixture}.glb"), options);
         string path = Path.Combine(Path.GetTempPath(), $"package_route_{fixture}_{Environment.ProcessId}.meshx");
         File.WriteAllBytes(path, OurMeshX.ToArray(conversion.Mesh, AssetEncoding.Plain));
         try
@@ -68,6 +71,36 @@ public class PackageRouteEngineTests
         EngineMeshX mesh = Loaded("skin_without_inverse_bind_matrices");
         Assert.True(mesh.BoneCount > 0);
         Assert.All(Enumerable.Range(0, mesh.BoneCount), index => Assert.Equal(Elements.Core.float4x4.Identity, mesh.GetBone(index).BindPose));
+    }
+
+    // What the renderer is given: FrooxEngine.Mesh uploads with target profile Linear, and MeshBufferGenerator.FillColors
+    // converts each colour from the mesh's profile with ConvertProfile.
+    private static Elements.Core.color[] RenderedColours(EngineMeshX mesh) =>
+        [.. mesh.RawColors.Take(mesh.VertexCount).Select(colour => Elements.Core.ColorProfileHelper.ConvertProfile(in colour, mesh.Profile, Renderite.Shared.ColorProfile.Linear))];
+
+    private static Elements.Core.color[] FileColours()
+    {
+        using GltfFile file = GltfFile.Read(Fixtures.PathOf("import_checks/vertex_colours.glb"));
+        Values.Color[] colours = GltfToMesh.Convert(file, new GltfMeshOptions { AllowedLosses = GltfToMesh.LossNames }).Mesh.Colors!;
+        return [.. colours.Select(colour => new Elements.Core.color(colour.R, colour.G, colour.B, colour.A))];
+    }
+
+    [Fact]
+    public void VertexColoursReachTheRendererAsTheFileHoldsThem()
+    {
+        EngineMeshX mesh = Loaded("vertex_colours");
+        Assert.Equal(Renderite.Shared.ColorProfile.Linear, mesh.Profile);
+        Assert.Equal(FileColours(), RenderedColours(mesh));
+    }
+
+    // The override gives what ModelImporter.ImportMesh stores, the file's value read as sRGB and linearised.
+    [Fact]
+    public void TheSrgbOptionGivesTheImportsDoubleConversion()
+    {
+        EngineMeshX mesh = Loaded("vertex_colours", Meshes.ColorProfile.sRGB);
+        Elements.Core.color[] imported = [.. FileColours().Select(colour => new Elements.Core.colorX(colour.r, colour.g, colour.b, colour.a).LinearColor)];
+        Assert.Equal(imported, RenderedColours(mesh));
+        Assert.NotEqual(FileColours(), imported);
     }
 
     [Fact]

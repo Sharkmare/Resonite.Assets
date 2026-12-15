@@ -17,9 +17,10 @@ CASES = json.loads(fixture_path("gltf/cases.json").read_text(encoding="utf-8"))
 CASES_BY_INPUT = {case["input"]: case for case in CASES["cases"]}
 
 
-def converted(name, allow=None, trim=BoneInfluenceTrim.RENORMALIZE):
+def converted(name, allow=None, trim=BoneInfluenceTrim.RENORMALIZE, colour_profile=ColorProfile.Linear):
     case = CASES_BY_INPUT[f"{name}.glb"]
-    options = GltfMeshOptions(mesh_name=case["mesh"], allowed_losses=case["allow"] if allow is None else allow, influence_trim=trim)
+    options = GltfMeshOptions(mesh_name=case["mesh"], allowed_losses=case["allow"] if allow is None else allow, influence_trim=trim,
+                              vertex_colour_profile=colour_profile)
     return to_mesh.convert(GltfFile.read(fixture_bytes(f"gltf/{name}.glb"), None), options)
 
 
@@ -96,11 +97,38 @@ def test_uv_flip_rounding_is_refused_unless_allowed():
     assert refused.value.losses == [ConversionLoss(to_mesh.UV_FLIP_ROUNDING, 2)]
 
 
-def test_colours_keep_their_values_under_the_srgb_profile():
+def test_colours_keep_their_values_under_the_linear_profile():
     mesh = converted("quad_attributes").mesh
+
+    assert mesh.color_profile == ColorProfile.Linear
+    assert mesh.colors[2].tolist() == [0, f32(0.04), f32(0.0031), 0.25]
+
+
+def test_the_srgb_option_keeps_the_values_under_the_profile_the_import_reads():
+    mesh = converted("quad_attributes", colour_profile=ColorProfile.sRGB).mesh
 
     assert mesh.color_profile == ColorProfile.sRGB
     assert mesh.colors[2].tolist() == [0, f32(0.04), f32(0.0031), 0.25]
+
+
+def test_srgb_alpha_is_refused_for_gltf_colours():
+    with pytest.raises(ValueError):
+        converted("quad_attributes", colour_profile=ColorProfile.sRGBAlpha)
+    with pytest.raises(ValueError):
+        from_mesh.convert(converted("quad_attributes").mesh, MeshGltfOptions(vertex_colour_profile=ColorProfile.sRGBAlpha))
+
+
+# Written for a file read as sRGB, linear colours are encoded and the rounding is reported; read back as sRGB they draw the same.
+def test_linear_colours_written_for_an_srgb_file_are_encoded():
+    mesh = converted("quad_attributes").mesh
+    written = from_mesh.convert(mesh, MeshGltfOptions(vertex_colour_profile=ColorProfile.sRGB,
+                                                      allowed_losses=[from_mesh.COLOUR_PROFILE_ROUNDING]))
+    read_back = to_mesh.convert(GltfFile.read(written.glb, None), GltfMeshOptions(vertex_colour_profile=ColorProfile.sRGB)).mesh
+
+    assert written.losses == [ConversionLoss(from_mesh.COLOUR_PROFILE_ROUNDING, mesh.vertex_count)]
+    assert read_back.color_profile == ColorProfile.sRGB
+    assert read_back.colors[2][1] == from_mesh.linear_to_srgb(np.array([0.04], np.float32))[0]
+    assert read_back.colors[2][3] == 0.25
 
 
 def test_skin_names_bones_mirrors_bind_poses_and_sorts_influences():

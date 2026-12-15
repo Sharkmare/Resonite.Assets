@@ -54,7 +54,7 @@ MeshToGltf.Write("body.glb", MeshXFormat.Read("body.meshx"));
 
 ## How a glTF mesh becomes a MeshX
 
-The converter makes what the engine's import makes, read from `ModelImporter.PreprocessScene` and `ModelImporter.ImportMesh`:
+The converter makes what the engine's import makes, read from `ModelImporter.PreprocessScene` and `ModelImporter.ImportMesh`, except for vertex colours, which keep the profile glTF gives them unless the options ask for the import's:
 
 | glTF | MeshX |
 |---|---|
@@ -64,7 +64,7 @@ The converter makes what the engine's import makes, read from `ModelImporter.Pre
 | points | A point submesh. |
 | primitives | One submesh per primitive, in file order. Primitives that use the same attribute accessors share their vertices. |
 | `TEXCOORD_n` | V becomes 1 - V. Normalized byte and short coordinates are scaled to 0..1. |
-| `COLOR_0` | The values as stored, with the MeshX colour profile set to sRGB. The importer converts them from sRGB to linear; the renderer converts an sRGB mesh at upload with the same function (`MeshBufferGenerator.FillColors`), so both draw the same. A vertex without a colour is white. |
+| `COLOR_0` | The values as stored, under the MeshX colour profile the vertex colour profile option names. Linear, the default, is what glTF says the values are: the renderer is given them unchanged (`MeshBufferGenerator.FillColors`), as the file's author meant. sRGB gives what the import gives: the importer reads the values as sRGB and converts them to linear (`vertex-colours-linearised-twice`), and the renderer converts an sRGB mesh at upload with the same function, so both draw the same. sRGB with alpha is refused. A vertex without a colour is white. |
 | skin | One bone per joint, in joint order, named after its node. An unnamed node is `nodes[N]`, the name Assimp gives it. The bind pose is the inverse bind matrix mirrored like the vertices (negate row 0 and column 0, except the corner). A skin without matrices binds with identity. |
 | `JOINTS_n`, `WEIGHTS_n` | Every set is read. Influences are taken in joint order with the engine's `BoneBinding.AddBone`, so the four largest are kept, then sorted largest first. A vertex with no influence is bound to bone 0 with weight 1. |
 | morph targets | One blendshape each, named from `extras.targetNames`, with a single frame at weight 1. A name the mesh already has gets `_` appended until it is free, as the import does: the engine's MeshX refuses to load two shapes of one name. Position, normal and tangent deltas are mirrored. |
@@ -107,7 +107,7 @@ MeshX to `.glb`:
 | Loss | Counted in | When allowed |
 |---|---|---|
 | `blendshape-frames` | blendshapes | A blendshape without exactly one frame at weight 1 is written as its last frame. |
-| `colour-profile-rounding` | vertices | Colours stored as linear or sRGB-with-alpha are converted to sRGB with the engine's `ColorProfileHelper` functions. |
+| `colour-profile-rounding` | vertices | Colours stored under another profile than the vertex colour profile option names (Linear by default, or sRGB for a file meant for the importer) are converted with the engine's `ColorProfileHelper` functions. |
 | `empty-submesh-slots` | slots | Empty topology slots are left out. |
 | `empty-uv-channels` | channels | An unused channel before a used one is written as zeros; a trailing one is left out. |
 | `uv-channels-3d-4d` | channels | Only the first two coordinates are written. |

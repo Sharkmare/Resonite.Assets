@@ -33,6 +33,9 @@ _ONE = np.float32(1)
 class MeshGltfOptions:
     allowed_losses: tuple[str, ...] | list[str] = ()
     mesh_name: str = "Mesh"
+    # What COLOR_0's values are, as GltfMeshOptions.vertex_colour_profile reads them: Linear as glTF defines them, or sRGB,
+    # the values that come out right through the importer's second conversion. Colours under another profile are converted.
+    vertex_colour_profile: ColorProfile = ColorProfile.Linear
 
 
 @dataclass
@@ -43,6 +46,8 @@ class MeshGltfConversion:
 
 def convert(mesh: Mesh, options: MeshGltfOptions | None = None) -> MeshGltfConversion:
     options = options or MeshGltfOptions()
+    if options.vertex_colour_profile not in (ColorProfile.Linear, ColorProfile.sRGB):
+        raise ValueError(f"Vertex colours are stored as Linear or sRGB, not {options.vertex_colour_profile.name}.")
     mesh.validate()
     ledger = LossLedger(LOSS_NAMES, options.allowed_losses)
     writer = _GlbWriter()
@@ -58,8 +63,8 @@ def convert(mesh: Mesh, options: MeshGltfOptions | None = None) -> MeshGltfConve
         attributes["TANGENT"] = writer.floats(tangents, "VEC4")
     _add_uv_channels(mesh, writer, attributes, ledger)
     if mesh.colors is not None:
-        attributes["COLOR_0"] = writer.floats(_gltf_colours(mesh.colors.astype(np.float32), mesh.color_profile), "VEC4")
-        if mesh.color_profile != ColorProfile.sRGB:
+        attributes["COLOR_0"] = writer.floats(_gltf_colours(mesh.colors.astype(np.float32), mesh.color_profile, options.vertex_colour_profile), "VEC4")
+        if mesh.color_profile != options.vertex_colour_profile:
             ledger.add(COLOUR_PROFILE_ROUNDING, vertex_count)
     if mesh.bone_indices is not None and mesh.bones:
         if len(mesh.bones) > MAX_JOINTS_IN_UNSIGNED_SHORT:
@@ -133,15 +138,21 @@ def _add_targets(mesh: Mesh, writer: _GlbWriter, ledger: LossLedger) -> list[dic
     return targets
 
 
-# glTF colours are what the importer reads as sRGB, so a colour stored under another profile is converted
-# with the engine's own functions (ColorProfileHelper.ConvertProfile).
-def _gltf_colours(colors: np.ndarray, profile: ColorProfile) -> np.ndarray:
+# A colour stored under another profile than the file's is converted with the engine's own functions
+# (ColorProfileHelper.ConvertProfile and ToLinear).
+def _gltf_colours(colors: np.ndarray, profile: ColorProfile, file_profile: ColorProfile) -> np.ndarray:
     converted = colors.copy()
-    if profile == ColorProfile.Linear:
+    if profile == file_profile:
+        return converted
+    if file_profile == ColorProfile.sRGB and profile == ColorProfile.Linear:
         converted[:, :3] = linear_to_srgb(colors[:, :3])
-    elif profile == ColorProfile.sRGBAlpha:
+    elif file_profile == ColorProfile.sRGB and profile == ColorProfile.sRGBAlpha:
         converted[:, 3] = linear_to_srgb(srgb_to_linear(colors[:, 3]))
-    elif profile != ColorProfile.sRGB:
+    elif file_profile == ColorProfile.Linear and profile == ColorProfile.sRGB:
+        converted[:, :3] = srgb_to_linear(colors[:, :3])
+    elif file_profile == ColorProfile.Linear and profile == ColorProfile.sRGBAlpha:
+        converted = srgb_to_linear(colors)
+    else:
         raise NotImplementedError(f"Colour profile {profile}.")
     return converted
 

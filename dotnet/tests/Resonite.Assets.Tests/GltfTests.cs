@@ -42,11 +42,15 @@ public class GltfTests
         Assert.Equal([new ConversionLoss(GltfToMesh.CustomAttributes, GltfFixtureCatalog.OddAttributeNames.Count)], conversion.Losses);
     }
 
-    private static GltfMeshConversion Converted(string name, BoneInfluenceTrim trim = BoneInfluenceTrim.Renormalize, string[]? allow = null)
+    private static GltfMeshConversion Converted(string name, BoneInfluenceTrim trim = BoneInfluenceTrim.Renormalize, string[]? allow = null,
+        ColorProfile colourProfile = ColorProfile.Linear)
     {
         GltfCase gltfCase = GltfFixtureCatalog.Cases.Single(candidate => candidate.Name == name);
         using GltfFile file = GltfFile.Read(new MemoryStream(gltfCase.Build().Glb()), baseDirectory: null);
-        return GltfToMesh.Convert(file, new GltfMeshOptions { MeshName = gltfCase.MeshName, AllowedLosses = allow ?? gltfCase.AllowedLosses, InfluenceTrim = trim });
+        return GltfToMesh.Convert(file, new GltfMeshOptions
+        {
+            MeshName = gltfCase.MeshName, AllowedLosses = allow ?? gltfCase.AllowedLosses, InfluenceTrim = trim, VertexColourProfile = colourProfile,
+        });
     }
 
     [Fact]
@@ -91,14 +95,46 @@ public class GltfTests
     }
 
     [Fact]
-    public void Colours_keep_their_values_under_the_srgb_profile()
+    public void Colours_keep_their_values_under_the_linear_profile()
     {
         Mesh quad = Converted("quad_attributes").Mesh;
         Mesh normalized = Converted("colours_normalized").Mesh;
 
-        Assert.Equal(ColorProfile.sRGB, quad.ColorProfile);
+        Assert.Equal(ColorProfile.Linear, quad.ColorProfile);
         Assert.Equal(new Color(0, 0.04f, 0.0031f, 0.25f), quad.Colors![2]);
         Assert.Equal(new Color(0, 128 / 255f, 0, 1), normalized.Colors![1]);
+    }
+
+    [Fact]
+    public void The_srgb_option_keeps_the_values_under_the_profile_the_import_reads()
+    {
+        Mesh quad = Converted("quad_attributes", colourProfile: ColorProfile.sRGB).Mesh;
+
+        Assert.Equal(ColorProfile.sRGB, quad.ColorProfile);
+        Assert.Equal(new Color(0, 0.04f, 0.0031f, 0.25f), quad.Colors![2]);
+    }
+
+    [Fact]
+    public void Srgb_alpha_is_refused_for_glTF_colours()
+    {
+        Assert.Throws<ArgumentException>(() => Converted("quad_attributes", colourProfile: ColorProfile.sRGBAlpha));
+        Assert.Throws<ArgumentException>(() => MeshToGltf.Convert(Converted("quad_attributes").Mesh, new MeshGltfOptions { VertexColourProfile = ColorProfile.sRGBAlpha }));
+    }
+
+    // Written for a file read as sRGB, linear colours are encoded and the rounding is reported; read back as sRGB they draw the same.
+    [Fact]
+    public void Linear_colours_written_for_an_srgb_file_are_encoded()
+    {
+        Mesh quad = Converted("quad_attributes").Mesh;
+        var options = new MeshGltfOptions { VertexColourProfile = ColorProfile.sRGB, AllowedLosses = [MeshToGltf.ColourProfileRounding] };
+        MeshGltfConversion written = MeshToGltf.Convert(quad, options);
+        using GltfFile file = GltfFile.Read(new MemoryStream(written.Glb), baseDirectory: null);
+        Mesh readBack = GltfToMesh.Convert(file, new GltfMeshOptions { VertexColourProfile = ColorProfile.sRGB }).Mesh;
+
+        Assert.Equal([new ConversionLoss(MeshToGltf.ColourProfileRounding, quad.VertexCount)], written.Losses);
+        Assert.Equal(ColorProfile.sRGB, readBack.ColorProfile);
+        Assert.Equal(MeshToGltf.LinearToSrgb(0.04f), readBack.Colors![2].G);
+        Assert.Equal(0.25f, readBack.Colors![2].A);
     }
 
     [Fact]

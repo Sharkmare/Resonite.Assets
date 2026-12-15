@@ -61,7 +61,7 @@ glTF COLOR_0 is linear, and the importer reads it as sRGB and converts it to lin
 - Proof: Read in the decompiled engine.
 - Fixed by the mod EX0EngineFix (setting `GltfVertexColourLinear`): pass `vertex-colours-linearised-twice` as a fixed finding to stop reporting it.
 - Workaround: Store sRGB-encoded values in COLOR_0 before export, so the second conversion gives the intended colour.
-- As a package (format-can): A MeshX can store the colours under the Linear profile; the converter stores them under sRGB today so its output matches the import. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`Elements.Assets.MeshX.Profile`; `Renderite.Shared.ColorProfile.Linear`).
+- As a package (avoids): The converter stores glTF colours under the MeshX Linear profile, so the renderer is given the file's values; the vertex colour profile option set to sRGB gives the import's colours instead. This library's MeshX conversion, loaded by the engine's own MeshX code, gives the right result today. Proof: engine test `VertexColoursReachTheRendererAsTheFileHoldsThem` (`Elements.Assets.MeshX.Profile`; `Elements.Assets.MeshBufferGenerator.FillColors: ConvertProfile(mesh.Profile, Linear)`; `FrooxEngine.Mesh: uploads with target profile Linear`).
 
 ### `accessor-without-buffer-view`
 

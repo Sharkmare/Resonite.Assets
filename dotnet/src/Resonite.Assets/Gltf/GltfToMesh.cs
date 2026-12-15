@@ -20,6 +20,10 @@ public sealed class GltfMeshOptions
     public string? MeshName { get; init; }
     public IReadOnlyCollection<string> AllowedLosses { get; init; } = [];
     public BoneInfluenceTrim InfluenceTrim { get; init; } = BoneInfluenceTrim.Renormalize;
+    // COLOR_0 is linear in glTF. Linear stores it as it is, so the package shows the colours the author meant. sRGB stores
+    // the same values under the sRGB profile, which the renderer linearises again: the colours the model importer gives
+    // (vertex-colours-linearised-twice). sRGBAlpha is refused.
+    public ColorProfile VertexColourProfile { get; init; } = ColorProfile.Linear;
 }
 
 public sealed record GltfMeshConversion(Mesh Mesh, IReadOnlyList<ConversionLoss> Losses, IReadOnlyList<string> Warnings);
@@ -28,6 +32,7 @@ public sealed record GltfMeshConversion(Mesh Mesh, IReadOnlyList<ConversionLoss>
 // X is negated to reach the engine's left-handed space, triangles are reversed, V becomes 1 - V, and the
 // inverse bind matrices are mirrored the same way. Vertex order and triangle order are kept as the file has them,
 // and so are values the importer would round or drop: blendshape deltas, weights of up to four influences, tiny weights.
+// Vertex colours keep the profile glTF gives them unless the options ask for the importer's double conversion.
 public static class GltfToMesh
 {
     public const string BoneInfluencesOver4 = "bone-influences-over-4";
@@ -56,6 +61,8 @@ public static class GltfToMesh
     public static GltfMeshConversion Convert(GltfFile file, GltfMeshOptions? options = null)
     {
         options ??= new GltfMeshOptions();
+        if (options.VertexColourProfile is not (ColorProfile.Linear or ColorProfile.sRGB))
+            throw new ArgumentException($"Vertex colours are stored as Linear or sRGB, not {options.VertexColourProfile}.", nameof(options));
         var ledger = new LossLedger(LossNames, options.AllowedLosses);
         int meshIndex = SelectMesh(file, options);
         JsonElement meshElement = file.Item("meshes", meshIndex);
@@ -65,6 +72,8 @@ public static class GltfToMesh
         foreach (JsonElement primitive in meshElement.GetProperty("primitives").EnumerateArray())
             builder.AddPrimitive(primitive);
         Mesh mesh = builder.Build(TargetNames(meshElement));
+        if (mesh.Colors is not null)
+            mesh.ColorProfile = options.VertexColourProfile;
         mesh.Validate();
 
         IReadOnlyList<ConversionLoss> losses = ledger.RequireAllowed();
@@ -350,10 +359,7 @@ public static class GltfToMesh
                 mesh.Tangents = [.. tangents.Select(tangent => tangent ?? default)];
             if (colors.Any(color => color is not null))
             {
-                // The importer reads glTF colours as sRGB (colorX's default profile) and linearises them; storing them unchanged
-                // under the sRGB profile gives the renderer the same linear values without rounding the stored ones.
-                mesh.Colors = [.. colors.Select(color => color ?? new Color(1f, 1f, 1f, 1f))];
-                mesh.ColorProfile = ColorProfile.sRGB;
+                                mesh.Colors = [.. colors.Select(color => color ?? new Color(1f, 1f, 1f, 1f))];
             }
             foreach (List<Float2?> channel in uvChannels)
             {

@@ -214,8 +214,31 @@ fn uv_flip_rounding_is_refused_unless_allowed() {
 }
 
 #[test]
-fn colours_keep_their_values_under_the_srgb_profile() {
+fn colours_keep_their_values_under_the_linear_profile() {
     let mesh = converted("quad_attributes");
+
+    assert_eq!(ColorProfile::Linear, mesh.color_profile);
+    let colour = mesh.colors.unwrap()[2];
+    assert_eq!(
+        [0.0, 0.04, 0.0031, 0.25],
+        [colour.r, colour.g, colour.b, colour.a]
+    );
+}
+
+fn converted_as(name: &str, profile: ColorProfile) -> Result<GltfMeshConversion, Error> {
+    let file = GltfFile::read(&read_fixture(&format!("gltf/{name}.glb")), None).unwrap();
+    let options = GltfMeshOptions {
+        vertex_colour_profile: profile,
+        ..options(&case(name), None, BoneInfluenceTrim::Renormalize)
+    };
+    to_mesh::convert(&file, &options)
+}
+
+#[test]
+fn the_srgb_option_keeps_the_values_under_the_profile_the_import_reads() {
+    let mesh = converted_as("quad_attributes", ColorProfile::SRgb)
+        .unwrap()
+        .mesh;
 
     assert_eq!(ColorProfile::SRgb, mesh.color_profile);
     let colour = mesh.colors.unwrap()[2];
@@ -223,6 +246,50 @@ fn colours_keep_their_values_under_the_srgb_profile() {
         [0.0, 0.04, 0.0031, 0.25],
         [colour.r, colour.g, colour.b, colour.a]
     );
+}
+
+#[test]
+fn srgb_alpha_is_refused_for_gltf_colours() {
+    assert!(converted_as("quad_attributes", ColorProfile::SRgbAlpha).is_err());
+    let options = MeshGltfOptions {
+        vertex_colour_profile: ColorProfile::SRgbAlpha,
+        ..MeshGltfOptions::default()
+    };
+    assert!(from_mesh::convert(&converted("quad_attributes"), &options).is_err());
+}
+
+// Written for a file read as sRGB, linear colours are encoded and the rounding is reported; read back as sRGB they draw the same.
+#[test]
+fn linear_colours_written_for_an_srgb_file_are_encoded() {
+    let mesh = converted("quad_attributes");
+    let written = from_mesh::convert(
+        &mesh,
+        &MeshGltfOptions {
+            vertex_colour_profile: ColorProfile::SRgb,
+            allowed_losses: vec![from_mesh::COLOUR_PROFILE_ROUNDING.into()],
+            ..MeshGltfOptions::default()
+        },
+    )
+    .unwrap();
+    let back_options = GltfMeshOptions {
+        vertex_colour_profile: ColorProfile::SRgb,
+        ..GltfMeshOptions::default()
+    };
+    let read_back = to_mesh::convert(&GltfFile::read(&written.glb, None).unwrap(), &back_options)
+        .unwrap()
+        .mesh;
+
+    assert_eq!(
+        vec![ConversionLoss {
+            name: from_mesh::COLOUR_PROFILE_ROUNDING.into(),
+            count: mesh.vertex_count(),
+        }],
+        written.losses
+    );
+    assert_eq!(ColorProfile::SRgb, read_back.color_profile);
+    let colour = read_back.colors.unwrap()[2];
+    assert_eq!(from_mesh::linear_to_srgb(0.04), colour.g);
+    assert_eq!(0.25, colour.a);
 }
 
 #[test]

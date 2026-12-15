@@ -2,6 +2,7 @@
 // X is negated to reach the engine's left-handed space, triangles are reversed, V becomes 1 - V, and the
 // inverse bind matrices are mirrored the same way. Vertex order and triangle order are kept as the file has them,
 // and so are values the importer would round or drop: blendshape deltas, weights of up to four influences, tiny weights.
+// Vertex colours keep the profile glTF gives them unless the options ask for the importer's double conversion.
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
@@ -55,6 +56,10 @@ pub struct GltfMeshOptions {
     pub mesh_name: Option<String>,
     pub allowed_losses: Vec<String>,
     pub influence_trim: BoneInfluenceTrim,
+    // COLOR_0 is linear in glTF. Linear stores it as it is, so the package shows the colours the author meant. sRGB stores
+    // the same values under the sRGB profile, which the renderer linearises again: the colours the model importer gives
+    // (vertex-colours-linearised-twice). sRGBAlpha is refused.
+    pub vertex_colour_profile: ColorProfile,
 }
 
 #[derive(Clone, Debug)]
@@ -72,6 +77,15 @@ pub fn convert_file(
 }
 
 pub fn convert(file: &GltfFile, options: &GltfMeshOptions) -> Result<GltfMeshConversion> {
+    if !matches!(
+        options.vertex_colour_profile,
+        ColorProfile::Linear | ColorProfile::SRgb
+    ) {
+        return Err(invalid_argument(format!(
+            "Vertex colours are stored as Linear or sRGB, not {}.",
+            options.vertex_colour_profile.name()
+        )));
+    }
     let mut ledger = LossLedger::new(&LOSS_NAMES, &options.allowed_losses)?;
     let mesh_index = select_mesh(file, options)?;
     let mesh_element = file.item("meshes", mesh_index)?;
@@ -86,7 +100,10 @@ pub fn convert(file: &GltfFile, options: &GltfMeshOptions) -> Result<GltfMeshCon
     for primitive in primitives {
         builder.add_primitive(primitive, &mut ledger)?;
     }
-    let mesh = builder.build(&target_names(mesh_element), &mut ledger)?;
+    let mut mesh = builder.build(&target_names(mesh_element), &mut ledger)?;
+    if mesh.colors.is_some() {
+        mesh.color_profile = options.vertex_colour_profile;
+    }
     mesh.validate()?;
 
     let losses = ledger.require_allowed()?;
@@ -749,15 +766,12 @@ impl<'file> MeshBuilder<'file> {
             );
         }
         if self.colors.iter().any(Option::is_some) {
-            // The importer reads glTF colours as sRGB (colorX's default profile) and linearises them; storing them unchanged
-            // under the sRGB profile gives the renderer the same linear values without rounding the stored ones.
             mesh.colors = Some(
                 self.colors
                     .iter()
                     .map(|color| color.unwrap_or(Color::new(1.0, 1.0, 1.0, 1.0)))
                     .collect(),
             );
-            mesh.color_profile = ColorProfile::SRgb;
         }
         for channel in &mut self.uv_channels {
             channel.resize(vertex_count, None);

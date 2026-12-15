@@ -12,6 +12,9 @@ public sealed class MeshGltfOptions
 {
     public IReadOnlyCollection<string> AllowedLosses { get; init; } = [];
     public string MeshName { get; init; } = "Mesh";
+    // What COLOR_0's values are, as GltfMeshOptions.VertexColourProfile reads them: Linear as glTF defines them, or sRGB,
+    // the values that come out right through the importer's second conversion. Colours under another profile are converted.
+    public ColorProfile VertexColourProfile { get; init; } = ColorProfile.Linear;
 }
 
 public sealed record MeshGltfConversion(byte[] Glb, IReadOnlyList<ConversionLoss> Losses);
@@ -38,6 +41,8 @@ public static class MeshToGltf
     public static MeshGltfConversion Convert(Mesh mesh, MeshGltfOptions? options = null)
     {
         options ??= new MeshGltfOptions();
+        if (options.VertexColourProfile is not (ColorProfile.Linear or ColorProfile.sRGB))
+            throw new ArgumentException($"Vertex colours are stored as Linear or sRGB, not {options.VertexColourProfile}.", nameof(options));
         mesh.Validate();
         var ledger = new LossLedger(LossNames, options.AllowedLosses);
         var writer = new GlbWriter();
@@ -51,8 +56,8 @@ public static class MeshToGltf
             attributes["TANGENT"] = writer.Floats([.. tangents.SelectMany(tangent => new[] { -tangent.X, tangent.Y, tangent.Z, tangent.W })], "VEC4");
         AddUvChannels(mesh, writer, attributes, ledger);
         if (mesh.Colors is Color[] colors)
-            attributes["COLOR_0"] = writer.Floats([.. colors.SelectMany(color => GltfColour(color, mesh.ColorProfile))], "VEC4");
-        if (mesh.Colors is not null && mesh.ColorProfile != ColorProfile.sRGB)
+            attributes["COLOR_0"] = writer.Floats([.. colors.SelectMany(color => GltfColour(color, mesh.ColorProfile, options.VertexColourProfile))], "VEC4");
+        if (mesh.Colors is not null && mesh.ColorProfile != options.VertexColourProfile)
             ledger.Add(ColourProfileRounding, vertexCount);
         if (mesh.BoneBindings is BoneBinding[] bindings && mesh.Bones.Count > 0)
         {
@@ -153,13 +158,15 @@ public static class MeshToGltf
         return reversed;
     }
 
-    // glTF colours are what the importer reads as sRGB, so a colour stored under another profile is converted
-    // with the engine's own functions (ColorProfileHelper.ConvertProfile).
-    private static float[] GltfColour(Color color, ColorProfile profile) => profile switch
+    // A colour stored under another profile than the file's is converted with the engine's own functions
+    // (ColorProfileHelper.ConvertProfile and ToLinear).
+    private static float[] GltfColour(Color color, ColorProfile profile, ColorProfile fileProfile) => (fileProfile, profile) switch
     {
-        ColorProfile.sRGB => [color.R, color.G, color.B, color.A],
-        ColorProfile.Linear => [LinearToSrgb(color.R), LinearToSrgb(color.G), LinearToSrgb(color.B), color.A],
-        ColorProfile.sRGBAlpha => [color.R, color.G, color.B, LinearToSrgb(SrgbToLinear(color.A))],
+        (_, _) when profile == fileProfile => [color.R, color.G, color.B, color.A],
+        (ColorProfile.sRGB, ColorProfile.Linear) => [LinearToSrgb(color.R), LinearToSrgb(color.G), LinearToSrgb(color.B), color.A],
+        (ColorProfile.sRGB, ColorProfile.sRGBAlpha) => [color.R, color.G, color.B, LinearToSrgb(SrgbToLinear(color.A))],
+        (ColorProfile.Linear, ColorProfile.sRGB) => [SrgbToLinear(color.R), SrgbToLinear(color.G), SrgbToLinear(color.B), color.A],
+        (ColorProfile.Linear, ColorProfile.sRGBAlpha) => [SrgbToLinear(color.R), SrgbToLinear(color.G), SrgbToLinear(color.B), SrgbToLinear(color.A)],
         _ => throw new NotSupportedException($"Colour profile {profile}."),
     };
 

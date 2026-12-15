@@ -51,8 +51,8 @@ public class ImportCheckEngineTests
     [Fact]
     public void ASkinWithoutInverseBindMatricesCrashesTheProcess()
     {
-        Assert.Equal(0, AssimpChild.ExitCodeOf(PathOf("influences_over_four")));
-        Assert.Equal(AccessViolation, AssimpChild.ExitCodeOf(PathOf("skin_without_inverse_bind_matrices")));
+        Assert.Equal(0, AssimpChild.ExitCodeOf(PathOf("influences_over_four"), GltfEngineTests.ImporterFlags));
+        Assert.Equal(AccessViolation, AssimpChild.ExitCodeOf(PathOf("skin_without_inverse_bind_matrices"), GltfEngineTests.ImporterFlags));
     }
 
     [Fact]

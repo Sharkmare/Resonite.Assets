@@ -127,7 +127,7 @@
       "setting": "import_vertex_colours on",
       "fixed_by": {"mod": "EX0EngineFix", "setting": "GltfVertexColourLinear"},
       "workaround": "Store sRGB-encoded values in COLOR_0 before export, so the second conversion gives the intended colour.",
-      "package": {"route": "format-can", "how": "A MeshX can store the colours under the Linear profile; the converter stores them under sRGB today so its output matches the import.", "proof": "decompile", "engine": ["Elements.Assets.MeshX.Profile", "Renderite.Shared.ColorProfile.Linear"]}
+      "package": {"route": "avoids", "how": "The converter stores glTF colours under the MeshX Linear profile, so the renderer is given the file's values; the vertex colour profile option set to sRGB gives the import's colours instead.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX.Profile", "Elements.Assets.MeshBufferGenerator.FillColors: ConvertProfile(mesh.Profile, Linear)", "FrooxEngine.Mesh: uploads with target profile Linear"], "test": "VertexColoursReachTheRendererAsTheFileHoldsThem"}
     },
     {
       "id": "neutral-bone-vertices",

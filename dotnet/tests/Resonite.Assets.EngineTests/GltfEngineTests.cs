@@ -330,7 +330,7 @@ public class GltfEngineTests
         return elements;
     }
 
-    // Converter colours are sRGB values and its weights stay unscaled; they are put through the engine's own conversions first.
+    // Converter colours are the file's values and its weights stay unscaled; they are put through the import's own conversions first.
     private static string VertexKey(Mesh mesh, int vertex, bool linearizeColours, bool normalizeWeights, bool zeroAlpha, bool compareTexcoords)
     {
         var parts = new List<string> { $"p{Bits(mesh.Positions[vertex].X)},{Bits(mesh.Positions[vertex].Y)},{Bits(mesh.Positions[vertex].Z)}" };

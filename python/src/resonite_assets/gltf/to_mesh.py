@@ -2,6 +2,7 @@
 # X is negated to reach the engine's left-handed space, triangles are reversed, V becomes 1 - V, and the
 # inverse bind matrices are mirrored the same way. Vertex order and triangle order are kept as the file has them,
 # and so are values the importer would round or drop: blendshape deltas, weights of up to four influences, tiny weights.
+# Vertex colours keep the profile glTF gives them unless the options ask for the importer's double conversion.
 from __future__ import annotations
 
 import enum
@@ -53,6 +54,10 @@ class GltfMeshOptions:
     mesh_name: str | None = None
     allowed_losses: tuple[str, ...] | list[str] = ()
     influence_trim: BoneInfluenceTrim = BoneInfluenceTrim.RENORMALIZE
+    # COLOR_0 is linear in glTF. Linear stores it as it is, so the package shows the colours the author meant. sRGB stores
+    # the same values under the sRGB profile, which the renderer linearises again: the colours the model importer gives
+    # (vertex-colours-linearised-twice). sRGBAlpha is refused.
+    vertex_colour_profile: ColorProfile = ColorProfile.Linear
 
 
 @dataclass
@@ -68,6 +73,8 @@ def convert_file(path: str | Path, options: GltfMeshOptions | None = None) -> Gl
 
 def convert(file: GltfFile, options: GltfMeshOptions | None = None) -> GltfMeshConversion:
     options = options or GltfMeshOptions()
+    if options.vertex_colour_profile not in (ColorProfile.Linear, ColorProfile.sRGB):
+        raise ValueError(f"Vertex colours are stored as Linear or sRGB, not {options.vertex_colour_profile.name}.")
     ledger = LossLedger(LOSS_NAMES, options.allowed_losses)
     mesh_index = _select_mesh(file, options)
     mesh_element = file.item("meshes", mesh_index)
@@ -77,6 +84,8 @@ def convert(file: GltfFile, options: GltfMeshOptions | None = None) -> GltfMeshC
     for primitive in mesh_element["primitives"]:
         builder.add_primitive(primitive)
     mesh = builder.build(target_names(mesh_element))
+    if mesh.colors is not None:
+        mesh.color_profile = options.vertex_colour_profile
     mesh.validate()
 
     losses = ledger.require_allowed()
@@ -417,10 +426,7 @@ class _MeshBuilder:
         if any(block.tangents is not None for block in self._blocks):
             mesh.tangents = self._stacked(lambda block: block.tangents, 4, 0.0)
         if any(block.colors is not None for block in self._blocks):
-            # The importer reads glTF colours as sRGB (colorX's default profile) and linearises them; storing them unchanged
-            # under the sRGB profile gives the renderer the same linear values without rounding the stored ones.
-            mesh.colors = self._stacked(lambda block: block.colors, 4, _WHITE)
-            mesh.color_profile = ColorProfile.sRGB
+                        mesh.colors = self._stacked(lambda block: block.colors, 4, _WHITE)
         for channel in range(max((len(block.uv_channels) for block in self._blocks), default=0)):
             values = self._stacked(lambda block: block.uv_channels[channel] if channel < len(block.uv_channels) else None, 2, 0.0)
             mesh.uv_channels.append(UvChannel(2, values.reshape(-1)))

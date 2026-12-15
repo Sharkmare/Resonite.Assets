@@ -2,7 +2,7 @@
 use std::path::Path;
 
 use crate::conversion::{ConversionLoss, LossLedger};
-use crate::error::{invalid_data, Result};
+use crate::error::{invalid_argument, invalid_data, Result};
 use crate::gltf::file::{component_type, BINARY_CHUNK, GLB_MAGIC, JSON_CHUNK};
 use crate::gltf::to_mesh::flip_reverses;
 use crate::json::Json;
@@ -32,6 +32,9 @@ const MAX_JOINTS_IN_UNSIGNED_SHORT: usize = 65536;
 pub struct MeshGltfOptions {
     pub allowed_losses: Vec<String>,
     pub mesh_name: String,
+    // What COLOR_0's values are, as GltfMeshOptions::vertex_colour_profile reads them: Linear as glTF defines them, or sRGB,
+    // the values that come out right through the importer's second conversion. Colours under another profile are converted.
+    pub vertex_colour_profile: ColorProfile,
 }
 
 impl Default for MeshGltfOptions {
@@ -39,6 +42,7 @@ impl Default for MeshGltfOptions {
         Self {
             allowed_losses: Vec::new(),
             mesh_name: "Mesh".to_owned(),
+            vertex_colour_profile: ColorProfile::Linear,
         }
     }
 }
@@ -54,6 +58,15 @@ type Attributes = Vec<(String, usize)>;
 
 pub fn convert(mesh: &Mesh, options: &MeshGltfOptions) -> Result<MeshGltfConversion> {
     mesh.validate()?;
+    if !matches!(
+        options.vertex_colour_profile,
+        ColorProfile::Linear | ColorProfile::SRgb
+    ) {
+        return Err(invalid_argument(format!(
+            "Vertex colours are stored as Linear or sRGB, not {}.",
+            options.vertex_colour_profile.name()
+        )));
+    }
     let mut ledger = LossLedger::new(&LOSS_NAMES, &options.allowed_losses)?;
     let mut writer = GlbWriter::default();
     let mut attributes: Attributes = Vec::new();
@@ -78,10 +91,12 @@ pub fn convert(mesh: &Mesh, options: &MeshGltfOptions) -> Result<MeshGltfConvers
     if let Some(colors) = &mesh.colors {
         let values = colors
             .iter()
-            .flat_map(|&color| gltf_colour(color, mesh.color_profile))
+            .flat_map(|&color| {
+                gltf_colour(color, mesh.color_profile, options.vertex_colour_profile)
+            })
             .collect::<Vec<f32>>();
         attributes.push(("COLOR_0".into(), writer.floats(&values, 4, false)?));
-        if mesh.color_profile != ColorProfile::SRgb {
+        if mesh.color_profile != options.vertex_colour_profile {
             ledger.add(COLOUR_PROFILE_ROUNDING, vertex_count)?;
         }
     }
@@ -232,22 +247,34 @@ fn add_targets(
     Ok(targets)
 }
 
-// glTF colours are what the importer reads as sRGB, so a colour stored under another profile is converted
-// with the engine's own functions (ColorProfileHelper.ConvertProfile).
-fn gltf_colour(color: Color, profile: ColorProfile) -> [f32; 4] {
-    match profile {
-        ColorProfile::SRgb => [color.r, color.g, color.b, color.a],
-        ColorProfile::Linear => [
+// A colour stored under another profile than the file's is converted with the engine's own functions
+// (ColorProfileHelper.ConvertProfile and ToLinear). The file profile is Linear or sRGB.
+fn gltf_colour(color: Color, profile: ColorProfile, file_profile: ColorProfile) -> [f32; 4] {
+    match (file_profile, profile) {
+        _ if profile == file_profile => [color.r, color.g, color.b, color.a],
+        (ColorProfile::SRgb, ColorProfile::Linear) => [
             linear_to_srgb(color.r),
             linear_to_srgb(color.g),
             linear_to_srgb(color.b),
             color.a,
         ],
-        ColorProfile::SRgbAlpha => [
+        (ColorProfile::SRgb, _) => [
             color.r,
             color.g,
             color.b,
             linear_to_srgb(srgb_to_linear(color.a)),
+        ],
+        (_, ColorProfile::SRgb) => [
+            srgb_to_linear(color.r),
+            srgb_to_linear(color.g),
+            srgb_to_linear(color.b),
+            color.a,
+        ],
+        _ => [
+            srgb_to_linear(color.r),
+            srgb_to_linear(color.g),
+            srgb_to_linear(color.b),
+            srgb_to_linear(color.a),
         ],
     }
 }
