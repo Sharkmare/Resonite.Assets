@@ -1,27 +1,54 @@
-use std::fmt::Display;
+use std::fmt::{self, Display};
 
 use crate::conversion::ConversionLoss;
 
 // The failure classes of the .NET reference: InvalidDataException, NotSupportedException, InvalidOperationException, EndOfStreamException, IO errors, ArgumentException and LossRefusedException.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum Error {
-    #[error("{0}")]
     InvalidData(String),
-    #[error("{0}")]
     NotSupported(String),
-    #[error("{0}")]
     InvalidOperation(String),
-    #[error("Unable to read beyond the end of the stream.")]
     EndOfStream,
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
-    #[error(transparent)]
-    Zip(#[from] zip::result::ZipError),
+    Io(std::io::Error),
     // ArgumentException: a caller's option names something that does not exist.
-    #[error("{0}")]
     InvalidArgument(String),
-    #[error("The output cannot hold everything in the input: {}.", listed_losses(.0))]
     LossRefused(Vec<ConversionLoss>),
+}
+
+impl Display for Error {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Error::InvalidData(message)
+            | Error::NotSupported(message)
+            | Error::InvalidOperation(message)
+            | Error::InvalidArgument(message) => formatter.write_str(message),
+            Error::EndOfStream => {
+                formatter.write_str("Unable to read beyond the end of the stream.")
+            }
+            Error::Io(error) => Display::fmt(error, formatter),
+            Error::LossRefused(losses) => write!(
+                formatter,
+                "The output cannot hold everything in the input: {}.",
+                listed_losses(losses)
+            ),
+        }
+    }
+}
+
+// An IO error stands in for itself: its message above and its cause here, as nothing wraps it.
+impl std::error::Error for Error {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Error::Io(error) => error.source(),
+            _ => None,
+        }
+    }
+}
+
+impl From<std::io::Error> for Error {
+    fn from(error: std::io::Error) -> Self {
+        Error::Io(error)
+    }
 }
 
 fn listed_losses(losses: &[ConversionLoss]) -> String {
@@ -48,4 +75,63 @@ pub fn invalid_operation(message: impl Display) -> Error {
 
 pub fn invalid_argument(message: impl Display) -> Error {
     Error::InvalidArgument(message.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::error::Error as _;
+
+    // The messages mirror the .NET exception texts, so each variant's text is pinned.
+    #[test]
+    fn each_variant_displays_its_message() {
+        assert_eq!("bad bytes", invalid_data("bad bytes").to_string());
+        assert_eq!("no codec", not_supported("no codec").to_string());
+        assert_eq!("twice", invalid_operation("twice").to_string());
+        assert_eq!("no option", invalid_argument("no option").to_string());
+        assert_eq!(
+            "Unable to read beyond the end of the stream.",
+            Error::EndOfStream.to_string()
+        );
+        let losses = vec![
+            ConversionLoss {
+                name: "blendshapes".into(),
+                count: 3,
+            },
+            ConversionLoss {
+                name: "UV channels".into(),
+                count: 1,
+            },
+        ];
+        assert_eq!(
+            "The output cannot hold everything in the input: blendshapes (3), UV channels (1).",
+            Error::LossRefused(losses).to_string()
+        );
+    }
+
+    #[derive(Debug)]
+    struct Unreadable(std::io::Error);
+
+    impl Display for Unreadable {
+        fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str("cannot read the package")
+        }
+    }
+
+    impl std::error::Error for Unreadable {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&self.0)
+        }
+    }
+
+    #[test]
+    fn an_io_error_keeps_its_message_and_cause() {
+        let root = std::io::Error::other("disk gone");
+        let io = std::io::Error::new(std::io::ErrorKind::NotFound, Unreadable(root));
+        let error = Error::from(io);
+        assert!(matches!(error, Error::Io(_)));
+        assert_eq!("cannot read the package", error.to_string());
+        assert_eq!("disk gone", error.source().unwrap().to_string());
+        assert!(invalid_data("x").source().is_none());
+    }
 }

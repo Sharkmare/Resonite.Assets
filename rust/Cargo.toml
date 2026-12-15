@@ -14,9 +14,6 @@ indexmap = "2.14"
 lz4_flex = { version = "0.11.6", default-features = false, features = ["safe-encode", "safe-decode", "std"] }
 lzma-rust2 = { version = "0.23.0", default-features = false, features = ["std", "encoder"] }
 sha2 = "0.10.9"
-thiserror = "2.0.18"
-# "deflate" would also compile zopfli, which serves only levels above 9; in 2.4.2 "deflate-flate2" needs "flate2" to turn the dependency on.
-zip = { version = "2.4.2", default-features = false, features = ["deflate-flate2", "flate2"] }
 
 [[bench]]
 name = "formats"

@@ -1,16 +1,16 @@
 pub mod folder;
+mod zip;
 
 use std::collections::HashSet;
 use std::io::{Cursor, Read, Seek, Write};
 use std::path::Path;
 
+use self::zip::{Method, ZipReader, ZipWriter};
 use indexmap::IndexMap;
 use sha2::{Digest, Sha256};
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::datatrees::{file as data_tree_file, DataTreeDictionary, UtcDateTime};
-use crate::error::{invalid_data, invalid_operation, Error, Result};
+use crate::error::{invalid_data, invalid_operation, Result};
 use crate::json::Json;
 
 pub const ASSET_SCHEME: &str = "packdb";
@@ -69,7 +69,7 @@ pub(crate) fn extension(name: &str) -> &str {
 }
 
 pub struct ResonitePackage<R> {
-    archive: ZipArchive<R>,
+    archive: ZipReader<R>,
     records: IndexMap<String, usize>,
     // Asset names match without case, and keep the spelling they were first seen with.
     assets: IndexMap<String, (String, usize)>,
@@ -85,7 +85,7 @@ impl ResonitePackage<std::fs::File> {
 
 impl<R: Read + Seek> ResonitePackage<R> {
     pub fn from_reader(reader: R) -> Result<Self> {
-        let archive = ZipArchive::new(reader)?;
+        let archive = ZipReader::new(reader)?;
         let mut package = Self {
             records: IndexMap::new(),
             assets: IndexMap::new(),
@@ -94,11 +94,7 @@ impl<R: Read + Seek> ResonitePackage<R> {
             archive,
         };
         for index in 0..package.archive.len() {
-            let name = package
-                .archive
-                .name_for_index(index)
-                .unwrap_or_default()
-                .to_owned();
+            let name = package.archive.name(index).to_owned();
             package.index(&name, index);
         }
         Ok(package)
@@ -240,10 +236,7 @@ impl<R: Read + Seek> ResonitePackage<R> {
     }
 
     fn read_entry(&mut self, entry: usize) -> Result<Vec<u8>> {
-        let mut file = self.archive.by_index(entry)?;
-        let mut bytes = Vec::with_capacity(file.size().min(1 << 30) as usize);
-        file.read_to_end(&mut bytes)?;
-        Ok(bytes)
+        self.archive.read(entry)
     }
 }
 
@@ -295,7 +288,7 @@ impl<W: Write + Seek> ResonitePackageWriter<W> {
             self.write_entry(
                 &format!("{ASSETS_FOLDER}/{signature}"),
                 bytes,
-                CompressionMethod::Stored,
+                Method::Stored,
             )?;
             self.manifest.push((signature.clone(), bytes.len() as u64));
         }
@@ -315,7 +308,7 @@ impl<W: Write + Seek> ResonitePackageWriter<W> {
         self.write_entry(
             &format!("{METADATA_FOLDER}/{signature}.{kind}"),
             text.as_bytes(),
-            CompressionMethod::Deflated,
+            Method::Deflated,
         )
     }
 
@@ -323,7 +316,7 @@ impl<W: Write + Seek> ResonitePackageWriter<W> {
         self.write_entry(
             &format!("{VARIANTS_FOLDER}/{signature}/{identifier}"),
             bytes,
-            CompressionMethod::Stored,
+            Method::Stored,
         )
     }
 
@@ -341,7 +334,7 @@ impl<W: Write + Seek> ResonitePackageWriter<W> {
         self.write_entry(
             &format!("{id}{RECORD_EXTENSION}"),
             text.as_bytes(),
-            CompressionMethod::Deflated,
+            Method::Deflated,
         )
     }
 
@@ -366,7 +359,7 @@ impl<W: Write + Seek> ResonitePackageWriter<W> {
             self.write_entry(
                 &format!("{ASSETS_FOLDER}/{signature}"),
                 bytes,
-                CompressionMethod::Stored,
+                Method::Stored,
             )?;
         }
         if !matches!(record, Json::Object(_)) {
@@ -390,15 +383,11 @@ impl<W: Write + Seek> ResonitePackageWriter<W> {
     }
 
     pub fn finish(self) -> Result<W> {
-        Ok(self.archive.finish()?)
+        self.archive.finish()
     }
 
-    fn write_entry(&mut self, name: &str, bytes: &[u8], method: CompressionMethod) -> Result<()> {
-        let options = SimpleFileOptions::default()
-            .compression_method(method)
-            .large_file(bytes.len() as u64 >= u64::from(u32::MAX));
-        self.archive.start_file(name, options)?;
-        self.archive.write_all(bytes).map_err(Error::from)
+    fn write_entry(&mut self, name: &str, bytes: &[u8], method: Method) -> Result<()> {
+        self.archive.write_entry(name, bytes, method)
     }
 }
 

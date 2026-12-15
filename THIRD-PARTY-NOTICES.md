@@ -33,8 +33,6 @@ The code in this repository is MIT licensed (see `LICENSE`). It contains no thir
 | lz4_flex | MIT |
 | lzma-rust2 | Apache-2.0 |
 | sha2 | MIT or Apache-2.0 |
-| thiserror | MIT or Apache-2.0 |
-| zip | MIT |
 
 `rust/Cargo.lock` lists the full dependency tree, including crates these pull in.
 
