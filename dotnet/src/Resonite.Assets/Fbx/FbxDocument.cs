@@ -5,9 +5,7 @@ using System.Text;
 
 namespace Resonite.Assets.Fbx;
 
-// One property of a node. Binary documents carry the type code they were written with: Y short, C bool, I int, F float,
-// D double, L long, S string, R byte[], and arrays f float[], d double[], l long[], i int[], b bool[]. ASCII documents
-// carry no types, so an integer is L, any other number D, quoted or bare text S, and an array l or d.
+/// One node property and its FBX type code; ASCII files carry no codes, so integers read as L, other numbers as D, arrays as l or d.
 public sealed record FbxProperty(char Type, object Value);
 
 public sealed record FbxNode(string Name, IReadOnlyList<FbxProperty> Properties, IReadOnlyList<FbxNode> Children)
@@ -15,8 +13,7 @@ public sealed record FbxNode(string Name, IReadOnlyList<FbxProperty> Properties,
     public FbxNode? Child(string name) => Children.FirstOrDefault(child => child.Name == name);
 }
 
-// The node tree of an FBX file, binary or ASCII, as Assimp's FBX tokenizers read it (code/AssetLib/FBX/FBXBinaryTokenizer.cpp
-// and FBXTokenizer.cpp). Nothing is interpreted: objects, connections and properties are left to the caller.
+/// The node tree of a binary or ASCII FBX file as Assimp's FBX tokenizers read it, with nothing interpreted.
 public sealed class FbxDocument
 {
     private const string BinaryMagic = "Kaydara FBX Binary  \0";
@@ -238,8 +235,7 @@ public sealed class FbxDocument
         }
     }
 
-    // Assimp's ASCII tokenizer: ';' starts a comment to the end of the line, text in double quotes has no escapes, and
-    // ',' ':' '{' '}' '*' separate tokens. A property list ends at a line break that does not follow a comma.
+    // Assimp's FBXTokenizer.cpp: quotes have no escapes, and a property list ends at a line break that does not follow a comma.
     private sealed class AsciiTokenizer(string text)
     {
         private int position;

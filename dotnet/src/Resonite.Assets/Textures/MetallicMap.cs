@@ -5,14 +5,11 @@ public sealed class GltfMetallicMapOptions
     // glTF's factors scale the texture's channels; 1 and 1 when the material leaves them out.
     public float MetallicFactor { get; init; } = 1f;
     public float RoughnessFactor { get; init; } = 1f;
-    // What Resonite's model import makes of the texture instead (metallic-roughness-texture-misread): no metallic, and
-    // smoothness from the red channel, where glTF keeps occlusion. The factors are ignored, as the import ignores them.
+    /// Gives what the import makes of the texture instead (metallic-roughness-texture-misread): no metallic, smoothness from red.
     public bool MatchImport { get; init; }
 }
 
-// A glTF metallicRoughnessTexture (roughness in green, metallic in blue) as the metallic map PBS_Metallic reads: the layout
-// ModelImportSettings.PBS builds when it combines metallic and roughness images, a linear bitmap with metallic in RGB and
-// smoothness, 1 - roughness, in alpha.
+/// A glTF metallicRoughnessTexture as the metallic map PBS_Metallic reads: metallic in RGB and smoothness, 1 - roughness, in alpha.
 public static class MetallicMap
 {
     private const int Red = 0;

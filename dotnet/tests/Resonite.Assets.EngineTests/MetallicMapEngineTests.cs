@@ -7,11 +7,8 @@ using Renderite.Shared;
 
 namespace Resonite.Assets.EngineTests;
 
-// The metallic map is compared with the engine's own composition: the pixel delegate ModelImportSettings.PBS hands to
-// Bitmap2D.ForEachPixelUV when it combines a metallic and a roughness image, run here by reflection on engine bitmaps.
-// The engine samples at i / (size - 1) of the image, so it resamples a texture with detail; on a uniform image every texel
-// is the same, and only the bilinear weights' rounding (about 1e-7) remains. The source channels are 0.3, 0.6 and 0.8,
-// so a tolerance of 1e-6 still tells every channel layout apart.
+/// Compares the metallic map with the pixel delegate ModelImportSettings.PBS gives Bitmap2D.ForEachPixelUV, run on engine bitmaps.
+// On a uniform image only bilinear rounding (about 1e-7) remains, and channels 0.3, 0.6 and 0.8 stay apart at 1e-6.
 public class MetallicMapEngineTests
 {
     private const int Size = 4;

@@ -87,9 +87,7 @@ def package_problems(name, package, routes, engine_tests, test_repositories):
     return problems
 
 
-# A cross-repository test is looked up in a checkout of that repository when one is found, and skipped with a notice
-# when not: public CI cannot see the other repository. The checkout comes from --checkout NAME=PATH, then the
-# environment variable checkout_variable(NAME), then a sibling folder of this repository named NAME.
+# Public CI cannot see the other repository, so its tests are looked up only when a checkout is found.
 def checkout_variable(repository):
     return "CHECKOUT_" + re.sub(r"[^A-Za-z0-9]", "_", repository).upper()
 
@@ -104,8 +102,7 @@ def find_checkout(repository, given=None, environment=None, sibling_root=ROOT.pa
     return sibling if sibling.is_dir() else None
 
 
-# The names at the checkout's origin/HEAD when it has one, since a public catalog cites only pushed tests; otherwise the
-# files on disk.
+# Read at origin/HEAD, because a public catalog cites only pushed tests.
 def checkout_test_names(checkout):
     checkout = Path(checkout)
     if (checkout / ".git").exists():

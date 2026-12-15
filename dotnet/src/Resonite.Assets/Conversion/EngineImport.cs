@@ -8,8 +8,8 @@ internal static class EngineImport
 {
     public const int SlotCount = 4;
 
-    // BoneBinding.AddBone, Sort and FillInEmpty(0), as ModelImporter.ImportMesh leaves every vertex. The engine also
-    // normalizes every vertex and drops influences under 0.0001; here only a vertex that lost influences is rescaled.
+    /// The binding ModelImporter.ImportMesh leaves a vertex: BoneBinding.AddBone, Sort and FillInEmpty(0).
+    // The engine also renormalizes every vertex and drops weights under 0.0001; here only a trimmed vertex is rescaled.
     public static BoneBinding Binding(List<(int Joint, float Weight)> vertexInfluences, bool normalize)
     {
         int[] bones = [-1, -1, -1, -1];
@@ -49,8 +49,7 @@ internal static class EngineImport
         return bones.All(bone => bone < 0) ? binding with { BoneIndex0 = 0, Weight0 = 1f } : binding;
     }
 
-    // glTF and FBX store matrices column by column; the engine's mirror is conjugation by diag(-1, 1, 1, 1), which negates
-    // every element in row 0 or column 0 except the corner.
+    /// The engine's X mirror of a column-major matrix: diag(-1, 1, 1, 1) negates row 0 and column 0, not the corner.
     public static Float4x4 MirroredColumnMajor(float[] columnMajor, int index)
     {
         float Element(int row, int column)

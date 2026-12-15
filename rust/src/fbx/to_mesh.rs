@@ -1,7 +1,4 @@
-// One FBX mesh as the MeshX Resonite's model import builds of it: Assimp's FBX reader (FBXMeshGeometry.cpp and
-// FBXConverter.cpp, behaviour measured with the engine's own Assimp), the engine's mirror of X, Assimp's
-// FlipWindingOrder and ModelImporter.ImportMesh's fan of every polygon. One submesh per material the mesh uses, in
-// ascending material index, as Assimp splits it.
+//! One FBX mesh as the MeshX Resonite's model import builds of it, matched against the engine's own Assimp.
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
@@ -30,11 +27,10 @@ const HUNDRED: f64 = 100.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FbxBlendShapeLayout {
-    // One blendshape per channel, named after it; the channel's in-between shapes are its frames at their full weights.
+    /// One blendshape per channel, named after it; the channel's in-between shapes are its frames at their full weights.
     #[default]
     PerChannel,
-    // One single-frame blendshape per shape, named "channel.shape", as the model import makes them. For matching the
-    // drivers of an imported model; the in-between weighting is lost, as it is in the import.
+    /// One single-frame blendshape per shape, named "channel.shape" as the import names them, for matching an imported model's drivers.
     PerShapeAsImported,
 }
 
@@ -232,8 +228,7 @@ fn integers(node: Option<&FbxNode>, what: &str) -> Result<Option<Vec<i32>>> {
     }))
 }
 
-// The objects of an FBX document and the connections between them. An object is a child of Objects whose first
-// property is its id; a connection "C" names a child id, then a parent id, and children keep the order the file lists.
+/// The objects of an FBX document by id, and their children in the order the file's connections list them.
 pub(crate) struct Scene<'document> {
     pub(crate) objects: &'document [FbxNode],
     by_id: HashMap<i64, &'document FbxNode>,
@@ -440,8 +435,7 @@ fn engine_tangent(normal: Float3, tangent: Float3, bitangent: Float3) -> Float4 
     )
 }
 
-// A polygon corner's values in every layer the import reads; corners of one material that agree on all of them
-// become one vertex, as Assimp's JoinIdenticalVertices leaves them.
+/// Corners of one material that agree on every layer index are one vertex, as JoinIdenticalVertices leaves them.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Corner {
     control_point: usize,
@@ -718,8 +712,7 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
         Ok(())
     }
 
-    // Assimp reads the elements each Layer names, in file order: the first normal, tangent, binormal and material
-    // element, every UV element (at most 8) and every colour element (at most 8, of which the engine keeps the first).
+    // Assimp keeps the first normal, tangent, binormal and material element a Layer names, and up to 8 UV and 8 colour sets (the engine keeps the first colour set).
     fn read_layers(&mut self, ledger: &mut LossLedger, warnings: &mut Vec<String>) -> Result<()> {
         let geometry = self.geometry;
         let counts = self.counts();
@@ -831,8 +824,7 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
             let transform = doubles(cluster.child("Transform"), "Transform")?
                 .filter(|values| values.len() == 16)
                 .ok_or_else(|| invalid_data(format!("Cluster '{name}' has no 4x4 Transform.")))?;
-            // Measured on the engine's Assimp: the bone offset is the cluster's Transform alone; TransformLink and the
-            // mesh node's own transform do not enter it.
+            // Measured: the bone offset is the cluster's Transform alone; TransformLink and the mesh node's transform do not enter it.
             let bone_index = mesh.bones.len();
             let transform: Vec<f32> = transform.iter().map(|&value| value as f32).collect();
             mesh.bones.push(Bone {
@@ -866,9 +858,7 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
         Ok(())
     }
 
-    // PerChannel: a channel is one blendshape, named as the author named it, and each shape in it is a frame at its
-    // full weight. PerShapeAsImported: Assimp makes an anim mesh of every shape named "channel.shape", and
-    // ModelImporter.ImportMesh makes each one a blendshape with a single frame at weight 1.
+    // The import makes every shape a blendshape "channel.shape" with one frame at weight 1 (ModelImporter.ImportMesh).
     fn add_blend_shapes(&self, mesh: &mut Mesh, vertex_control_points: &[usize]) -> Result<()> {
         let mut taken = HashSet::new();
         for deformer in self

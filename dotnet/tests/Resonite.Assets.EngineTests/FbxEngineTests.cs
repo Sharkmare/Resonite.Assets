@@ -9,9 +9,7 @@ using Mesh = Resonite.Assets.Meshes.Mesh;
 
 namespace Resonite.Assets.EngineTests;
 
-// Imports each FBX that Blender exported the way FrooxEngine.ModelImporter does (see GltfEngineTests) and compares it,
-// corner by corner, with the conversion FbxToMesh gives in its PerShapeAsImported layout, which splits and names the
-// blendshapes as the import does. The fixtures hold the PerChannel conversion; the two differ only in their blendshapes.
+/// Compares each FBX fixture's engine import with its PerShapeAsImported conversion, which splits blendshapes as the import does.
 public class FbxEngineTests
 {
     // The import drops this file's only blendshape (see The_import_drops_a_shape_without_normals); the rest is compared.
@@ -48,8 +46,7 @@ public class FbxEngineTests
         Assert.Equal(converted.Tangents is not null, engine.Tangents is not null);
     }
 
-    // Blender writes colours as sRGB, the converter keeps them under that profile, and the engine turns them into the
-    // linear colours its own import stores: the renderer gets the same colours by either route.
+    // Blender writes sRGB colours: kept under that profile, the renderer gets what the import stores.
     [Fact]
     public void The_renderer_gets_the_colours_the_import_gives()
     {
@@ -67,8 +64,7 @@ public class FbxEngineTests
         Assert.Equal(imported, rendered);
     }
 
-    // The import makes a blendshape of every shape in a channel, each a single frame at weight 1, so a channel's
-    // in-between shape becomes a shape of its own and the channel's weight no longer passes through it.
+    // Each shape becomes a single-frame blendshape, so an in-between no longer follows its channel's weight.
     [Fact]
     public void The_import_splits_an_in_between_shape_into_a_shape_of_its_own()
     {
@@ -100,8 +96,7 @@ public class FbxEngineTests
         Assert.Equal(-0.5f, shape[0].GetPositionDelta(2).y);
     }
 
-    // The converted MeshX keeps the channel as one blendshape, and the engine hands every frame with its weight to the
-    // renderer.
+    // The converted channel keeps its in-between frames, and the engine hands each to the renderer with its weight.
     [Fact]
     public void In_between_frames_reach_the_renderer_with_their_weights()
     {

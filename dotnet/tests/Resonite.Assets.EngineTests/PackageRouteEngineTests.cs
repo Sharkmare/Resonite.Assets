@@ -73,8 +73,7 @@ public class PackageRouteEngineTests
         Assert.All(Enumerable.Range(0, mesh.BoneCount), index => Assert.Equal(Elements.Core.float4x4.Identity, mesh.GetBone(index).BindPose));
     }
 
-    // What the renderer is given: FrooxEngine.Mesh uploads with target profile Linear, and MeshBufferGenerator.FillColors
-    // converts each colour from the mesh's profile with ConvertProfile.
+    // FrooxEngine.Mesh uploads with target profile Linear, and MeshBufferGenerator.FillColors converts from the mesh's profile.
     private static Elements.Core.color[] RenderedColours(EngineMeshX mesh) =>
         [.. mesh.RawColors.Take(mesh.VertexCount).Select(colour => Elements.Core.ColorProfileHelper.ConvertProfile(in colour, mesh.Profile, Renderite.Shared.ColorProfile.Linear))];
 

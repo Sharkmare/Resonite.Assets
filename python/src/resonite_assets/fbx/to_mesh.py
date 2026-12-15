@@ -1,7 +1,4 @@
-# One FBX mesh as the MeshX Resonite's model import builds of it: Assimp's FBX reader (FBXMeshGeometry.cpp and
-# FBXConverter.cpp, behaviour measured with the engine's own Assimp), the engine's mirror of X, Assimp's
-# FlipWindingOrder and ModelImporter.ImportMesh's fan of every polygon. One submesh per material the mesh uses, in
-# ascending material index, as Assimp splits it.
+"""One FBX mesh as the MeshX Resonite's model import builds of it, matched against the engine's own Assimp."""
 from __future__ import annotations
 
 import enum
@@ -33,8 +30,7 @@ _HUNDRED = 100.0
 class FbxBlendShapeLayout(enum.Enum):
     # One blendshape per channel, named after it; the channel's in-between shapes are its frames at their full weights.
     PER_CHANNEL = "per-channel"
-    # One single-frame blendshape per shape, named "channel.shape", as the model import makes them. For matching the
-    # drivers of an imported model; the in-between weighting is lost, as it is in the import.
+    # One single-frame blendshape per shape, named "channel.shape" as the import names them, for matching an imported model's drivers.
     PER_SHAPE_AS_IMPORTED = "per-shape-as-imported"
 
 
@@ -323,8 +319,7 @@ class _MeshBuilder:
         if current:
             raise AssetFormatError("The last polygon has no end marker (a negative index).")
 
-    # Assimp reads the elements each Layer names, in file order: the first normal, tangent, binormal and material
-    # element, every UV element (at most 8) and every colour element (at most 8, of which the engine keeps the first).
+    # Assimp keeps the first normal, tangent, binormal and material element a Layer names, and up to 8 UV and 8 colour sets (the engine keeps the first colour set).
     def _read_layers(self) -> None:
         colour_sets = 0
         for layer in (child for child in self._geometry.children if child.name == "Layer"):
@@ -389,8 +384,7 @@ class _MeshBuilder:
             transform = _doubles(cluster.child("Transform"), "Transform")
             if transform is None or transform.size != 16:
                 raise AssetFormatError(f"Cluster '{name}' has no 4x4 Transform.")
-            # Measured on the engine's Assimp: the bone offset is the cluster's Transform alone; TransformLink and the
-            # mesh node's own transform do not enter it.
+            # Measured: the bone offset is the cluster's Transform alone; TransformLink and the mesh node's transform do not enter it.
             bone_index = len(mesh.bones)
             mesh.bones.append(Bone(object_name(bones[0]), mirrored_column_major(transform.astype(np.float32), 0)))
             for index, weight in zip(indices.tolist(), weights.tolist()):
@@ -403,9 +397,7 @@ class _MeshBuilder:
         mesh.bone_indices, mesh.bone_weights, trimmed = engine_bindings(per_vertex, self._influence_trim == BoneInfluenceTrim.RENORMALIZE)
         self._ledger.add(BONE_INFLUENCES_OVER_4, trimmed)
 
-    # PER_CHANNEL: a channel is one blendshape, named as the author named it, and each shape in it is a frame at its
-    # full weight. PER_SHAPE_AS_IMPORTED: Assimp makes an anim mesh of every shape named "channel.shape", and
-    # ModelImporter.ImportMesh makes each one a blendshape with a single frame at weight 1.
+    # The import makes every shape a blendshape "channel.shape" with one frame at weight 1 (ModelImporter.ImportMesh).
     def _add_blend_shapes(self, mesh: Mesh, vertex_control_points: list[int]) -> None:
         taken: set[str] = set()
         for deformer in self._children(self._geometry, "Deformer", "BlendShape"):

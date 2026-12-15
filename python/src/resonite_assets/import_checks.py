@@ -1,3 +1,4 @@
+"""What Resonite's model import does to a glTF, glb or FBX file, found from the file alone (catalog/import_findings.json)."""
 from __future__ import annotations
 
 import json
@@ -16,8 +17,6 @@ from .fbx.scene import FbxScene, object_kind, object_name
 from .gltf import GltfFile, GltfMeshOptions, to_mesh
 from .meshes import BlendShape, Mesh
 
-# What Resonite's model import does to a glTF, glb or FBX file, found from the file alone. Every finding is described,
-# with its engine source and who is responsible, in catalog/import_findings.json.
 
 NEGATIVE_TEXCOORD = "negative-texcoord"
 SKIN_WITHOUT_INVERSE_BIND_MATRICES = "skin-without-inverse-bind-matrices"

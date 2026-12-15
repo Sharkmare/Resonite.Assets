@@ -1,8 +1,4 @@
-# One glTF mesh as the MeshX Resonite's model importer makes of it (FrooxEngine.ModelImporter with Assimp):
-# X is negated to reach the engine's left-handed space, triangles are reversed, V becomes 1 - V, and the
-# inverse bind matrices are mirrored the same way. Vertex order and triangle order are kept as the file has them,
-# and so are values the importer would round or drop: blendshape deltas, weights of up to four influences, tiny weights.
-# Vertex colours keep the profile glTF gives them unless the options ask for the importer's double conversion.
+"""One glTF mesh as the MeshX Resonite's model import makes of it, keeping the values and orders the import would change."""
 from __future__ import annotations
 
 import enum
@@ -53,9 +49,7 @@ class GltfMeshOptions:
     mesh_name: str | None = None
     allowed_losses: tuple[str, ...] | list[str] = ()
     influence_trim: BoneInfluenceTrim = BoneInfluenceTrim.RENORMALIZE
-    # COLOR_0 is linear in glTF. Linear stores it as it is, so the package shows the colours the author meant. sRGB stores
-    # the same values under the sRGB profile, which the renderer linearises again: the colours the model importer gives
-    # (vertex-colours-linearised-twice). sRGBAlpha is refused.
+    # Linear keeps glTF's linear colours as the author meant; sRGB gives the import's twice-linearised ones.
     vertex_colour_profile: ColorProfile = ColorProfile.Linear
 
 

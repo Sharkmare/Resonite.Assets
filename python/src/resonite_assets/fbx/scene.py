@@ -1,5 +1,4 @@
-# The objects of an FBX document, their names and kinds, and the connections between them, as Assimp's
-# FBXDocument reads them. Shared by the mesh converter and the import check.
+"""The objects of an FBX document, their names and kinds, and their connections, as Assimp's FBXDocument reads them."""
 from __future__ import annotations
 
 import numpy as np
@@ -24,8 +23,7 @@ def as_integer(value) -> int | None:
     return int(value) if isinstance(value, (int, np.integer)) and not isinstance(value, bool) else None
 
 
-# The objects of an FBX document and the connections between them. An object is a child of Objects whose first
-# property is its id; a connection "C" names a child id, then a parent id, and children keep the order the file lists.
+# Children keep the order the file's connections list them in.
 class FbxScene:
     def __init__(self, document: FbxDocument):
         objects_node = document.node("Objects")

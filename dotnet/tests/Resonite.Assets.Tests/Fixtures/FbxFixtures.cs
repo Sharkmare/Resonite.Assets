@@ -7,8 +7,7 @@ using Resonite.Assets.Meshes;
 
 namespace Resonite.Assets.Tests.Fixtures;
 
-// The meshes FbxToMesh makes of the files Blender exported (fixtures/fbx/export_blender_fixtures.py) and of the ASCII
-// file written by hand. The inputs are kept as committed; only the converted meshes and their manifest are written here.
+/// The meshes FbxToMesh makes of the committed FBX inputs; only the converted meshes and their manifest are written here.
 public static class FbxFixtures
 {
     public const string ManifestName = "conversions.json";

@@ -1,8 +1,8 @@
-# Writes the FBX fixtures that Blender's own exporter makes. Run inside Blender, from the repository root:
-#   blender --background --factory-startup --python fixtures/fbx/export_blender_fixtures.py -- fixtures/fbx
-# The exporter writes a creation time into each file, so the files are kept as committed and not rebuilt by the tests.
-# Every export uses the exporter's defaults, which is what a user who presses Export gets, except that the tangent
-# fixture turns on tangent space, which is off by default.
+"""Exports the FBX fixtures with Blender's exporter at its defaults, except tangent space on the tangent fixture.
+
+From the repository root: blender --background --factory-startup --python fixtures/fbx/export_blender_fixtures.py -- fixtures/fbx
+"""
+# The exporter stamps a creation time into each file, so the files are committed and never rebuilt by the tests.
 import sys
 from pathlib import Path
 

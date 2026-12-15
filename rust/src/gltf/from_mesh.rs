@@ -32,8 +32,7 @@ const MAX_JOINTS_IN_UNSIGNED_SHORT: usize = 65536;
 pub struct MeshGltfOptions {
     pub allowed_losses: Vec<String>,
     pub mesh_name: String,
-    // What COLOR_0's values are, as GltfMeshOptions::vertex_colour_profile reads them: Linear as glTF defines them, or sRGB,
-    // the values that come out right through the importer's second conversion. Colours under another profile are converted.
+    /// Linear, as glTF defines COLOR_0, or sRGB, which comes out right through the import's second conversion.
     pub vertex_colour_profile: ColorProfile,
 }
 
@@ -247,8 +246,7 @@ fn add_targets(
     Ok(targets)
 }
 
-// A colour stored under another profile than the file's is converted with the engine's own functions
-// (ColorProfileHelper.ConvertProfile and ToLinear). The file profile is Linear or sRGB.
+// Converted with the engine's own ColorProfileHelper.ConvertProfile and ToLinear; the file profile is Linear or sRGB.
 fn gltf_colour(color: Color, profile: ColorProfile, file_profile: ColorProfile) -> [f32; 4] {
     match (file_profile, profile) {
         _ if profile == file_profile => [color.r, color.g, color.b, color.a],

@@ -1,5 +1,4 @@
-// What Resonite's model import does to a glTF, glb or FBX file, found from the file alone. Every finding is described,
-// with its engine source and who is responsible, in catalog/import_findings.json.
+//! What Resonite's model import does to a glTF, glb or FBX file, found from the file alone (catalog/import_findings.json).
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};

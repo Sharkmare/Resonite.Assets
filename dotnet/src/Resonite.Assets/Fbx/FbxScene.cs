@@ -1,7 +1,6 @@
 namespace Resonite.Assets.Fbx;
 
-// The objects of an FBX document and the connections between them. An object is a child of Objects whose first
-// property is its id; a connection "C" names a child id, then a parent id, and children keep the order the file lists.
+/// The objects of an FBX document by id, and their children in the order the file's connections list them.
 internal sealed class FbxScene
 {
     private readonly Dictionary<long, FbxNode> byId = [];

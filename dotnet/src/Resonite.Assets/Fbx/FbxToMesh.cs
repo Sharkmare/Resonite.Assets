@@ -18,19 +18,15 @@ public sealed class FbxMeshOptions
 
 public enum FbxBlendShapeLayout
 {
-    // One blendshape per channel, named after it; the channel's in-between shapes are its frames at their full weights.
+    /// One blendshape per channel, named after it; the channel's in-between shapes are its frames at their full weights.
     PerChannel,
-    // One single-frame blendshape per shape, named "channel.shape", as the model import makes them. For matching the
-    // drivers of an imported model; the in-between weighting is lost, as it is in the import.
+    /// One single-frame blendshape per shape, named "channel.shape" as the import names them, for matching an imported model's drivers.
     PerShapeAsImported,
 }
 
 public sealed record FbxMeshConversion(Mesh Mesh, IReadOnlyList<ConversionLoss> Losses, IReadOnlyList<string> Warnings);
 
-// Converts one FBX mesh to a MeshX the way Resonite's model import builds it: Assimp's FBX reader
-// (code/AssetLib/FBX/FBXMeshGeometry.cpp and FBXConverter.cpp, behaviour measured with the engine's own Assimp),
-// the engine's mirror of X, Assimp's FlipWindingOrder and ModelImporter.ImportMesh's fan of every polygon.
-// One submesh per material the mesh uses, in ascending material index, as Assimp splits it.
+/// One FBX mesh as the MeshX Resonite's model import builds of it, matched against the engine's own Assimp.
 public static class FbxToMesh
 {
     public const string BoneInfluencesOver4 = "bone-influences-over-4";
@@ -75,8 +71,7 @@ public static class FbxToMesh
         };
     }
 
-    // A polygon corner's values in every layer the import reads; corners of one material that agree on all of them
-    // become one vertex, as Assimp's JoinIdenticalVertices leaves them.
+    // Corners of one material that agree on every layer index are one vertex, as JoinIdenticalVertices leaves them.
     private readonly record struct Corner(int ControlPoint, int Normal, int Tangent, int Binormal, int Colour, string Uvs);
 
     private sealed class MeshBuilder(FbxScene scene, FbxNode geometry, LossLedger ledger, BoneInfluenceTrim influenceTrim, FbxBlendShapeLayout blendShapeLayout, List<string> warnings)
@@ -229,8 +224,7 @@ public static class FbxToMesh
                 throw new InvalidDataException("The last polygon has no end marker (a negative index).");
         }
 
-        // Assimp reads the elements each Layer names, in file order: the first normal, tangent, binormal and material
-        // element, every UV element (at most 8) and every colour element (at most 8, of which the engine keeps the first).
+        // Assimp keeps the first normal, tangent, binormal and material element a Layer names, and up to 8 UV and 8 colour sets (the engine keeps the first colour set).
         private void ReadLayers()
         {
             int colourSets = 0;
@@ -309,8 +303,7 @@ public static class FbxToMesh
                     ?? throw new InvalidDataException($"Cluster '{FbxScene.ObjectName(cluster)}' names no bone.");
                 double[] transform = FbxScene.Doubles(cluster.Child("Transform"), "Transform") is { Length: 16 } values
                     ? values : throw new InvalidDataException($"Cluster '{FbxScene.ObjectName(cluster)}' has no 4x4 Transform.");
-                // Measured on the engine's Assimp: the bone offset is the cluster's Transform alone; TransformLink and the
-                // mesh node's own transform do not enter it.
+                // Measured: the bone offset is the cluster's Transform alone; TransformLink and the mesh node's transform do not enter it.
                 int boneIndex = mesh.Bones.Count;
                 mesh.Bones.Add(new Bone(FbxScene.ObjectName(bone), EngineImport.MirroredColumnMajor([.. transform.Select(value => (float)value)], 0)));
                 for (int index = 0; index < indices.Length; index++)
@@ -331,9 +324,7 @@ public static class FbxToMesh
             })];
         }
 
-        // PerChannel: a channel is one blendshape, named as the author named it, and each shape in it is a frame at its
-        // full weight. PerShapeAsImported: Assimp makes an anim mesh of every shape named "channel.shape", and
-        // ModelImporter.ImportMesh makes each one a blendshape with a single frame at weight 1.
+        // The import makes every shape a blendshape "channel.shape" with one frame at weight 1 (ModelImporter.ImportMesh).
         private void AddBlendShapes(Mesh mesh, List<int> vertexControlPoints)
         {
             var taken = new HashSet<string>(StringComparer.Ordinal);

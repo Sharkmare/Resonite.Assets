@@ -1,10 +1,4 @@
-"""The node tree of an FBX file, binary or ASCII, as Assimp's FBX tokenizers read it (code/AssetLib/FBX/FBXBinaryTokenizer.cpp
-and FBXTokenizer.cpp). Nothing is interpreted: objects, connections and properties are left to the caller.
-
-A property carries its type code. Binary documents keep the code they were written with: Y short, C bool, I int, F float,
-D double, L long, S str, R bytes, and arrays f float32, d float64, l int64, i int32, b bool (numpy arrays). ASCII documents
-carry no types, so an integer is L, any other number D, quoted or bare text S, and an array l or d.
-"""
+"""The node tree of a binary or ASCII FBX file as Assimp's FBX tokenizers read it, each property with its FBX type code."""
 from __future__ import annotations
 
 import struct
@@ -212,8 +206,7 @@ def _inflate(payload: bytes, expected: int) -> bytes:
 
 
 class _AsciiTokenizer:
-    """Assimp's ASCII tokenizer: ';' starts a comment to the end of the line, text in double quotes has no escapes, and
-    ',' ':' '{' '}' '*' separate tokens. A property list ends at a line break that does not follow a comma."""
+    """Assimp's FBXTokenizer.cpp: quotes have no escapes, and a property list ends at a line break that does not follow a comma."""
 
     def __init__(self, text: str):
         self._text = text

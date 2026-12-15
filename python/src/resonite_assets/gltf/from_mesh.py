@@ -33,8 +33,7 @@ _ONE = np.float32(1)
 class MeshGltfOptions:
     allowed_losses: tuple[str, ...] | list[str] = ()
     mesh_name: str = "Mesh"
-    # What COLOR_0's values are, as GltfMeshOptions.vertex_colour_profile reads them: Linear as glTF defines them, or sRGB,
-    # the values that come out right through the importer's second conversion. Colours under another profile are converted.
+    # Linear, as glTF defines COLOR_0, or sRGB, which comes out right through the import's second conversion.
     vertex_colour_profile: ColorProfile = ColorProfile.Linear
 
 
@@ -138,8 +137,7 @@ def _add_targets(mesh: Mesh, writer: _GlbWriter, ledger: LossLedger) -> list[dic
     return targets
 
 
-# A colour stored under another profile than the file's is converted with the engine's own functions
-# (ColorProfileHelper.ConvertProfile and ToLinear).
+# Converted with the engine's own ColorProfileHelper.ConvertProfile and ToLinear.
 def _gltf_colours(colors: np.ndarray, profile: ColorProfile, file_profile: ColorProfile) -> np.ndarray:
     converted = colors.copy()
     if profile == file_profile:

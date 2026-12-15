@@ -8,8 +8,7 @@ from .meshes import normalized_weights
 SLOT_COUNT = 4
 
 
-# BoneBinding.AddBone, Sort and FillInEmpty(0), as ModelImporter.ImportMesh leaves every vertex. The engine also
-# normalizes every vertex and drops influences under 0.0001; here only a vertex that lost influences is rescaled.
+# BoneBinding.AddBone, Sort and FillInEmpty(0) as ImportMesh leaves a vertex; unlike the engine, only a trimmed vertex is rescaled.
 def _engine_binding(influences: list[tuple[int, float]]) -> tuple[list[int], list[float]]:
     bones = [-1] * SLOT_COUNT
     weights = [0.0] * SLOT_COUNT
@@ -45,8 +44,7 @@ def engine_bindings(influences: list[list[tuple[int, float]]], renormalize_trimm
     return indices, weights, int(trimmed.sum())
 
 
-# glTF and FBX store matrices column by column; the engine's mirror is conjugation by diag(-1, 1, 1, 1), which negates
-# every element in row 0 or column 0 except the corner.
+# The engine's X mirror of a column-major matrix: diag(-1, 1, 1, 1) negates row 0 and column 0, not the corner.
 def mirrored_column_major(column_major: np.ndarray, index: int) -> tuple:
     elements = []
     for row in range(4):

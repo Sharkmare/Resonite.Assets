@@ -12,8 +12,7 @@ public sealed class MeshGltfOptions
 {
     public IReadOnlyCollection<string> AllowedLosses { get; init; } = [];
     public string MeshName { get; init; } = "Mesh";
-    // What COLOR_0's values are, as GltfMeshOptions.VertexColourProfile reads them: Linear as glTF defines them, or sRGB,
-    // the values that come out right through the importer's second conversion. Colours under another profile are converted.
+    /// Linear, as glTF defines COLOR_0, or sRGB, which comes out right through the import's second conversion.
     public ColorProfile VertexColourProfile { get; init; } = ColorProfile.Linear;
 }
 
@@ -158,8 +157,7 @@ public static class MeshToGltf
         return reversed;
     }
 
-    // A colour stored under another profile than the file's is converted with the engine's own functions
-    // (ColorProfileHelper.ConvertProfile and ToLinear).
+    // Converted with the engine's own ColorProfileHelper.ConvertProfile and ToLinear.
     private static float[] GltfColour(Color color, ColorProfile profile, ColorProfile fileProfile) => (fileProfile, profile) switch
     {
         (_, _) when profile == fileProfile => [color.R, color.G, color.B, color.A],

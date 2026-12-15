@@ -2,8 +2,7 @@ using Resonite.Assets.Fbx;
 
 namespace Resonite.Assets.ImportChecks;
 
-// What Resonite's model import does to the blendshapes of an FBX file, found from the file alone. Every finding is
-// described, with its engine source and who is responsible, in catalog/import_findings.json.
+/// What Resonite's model import does to the blendshapes of an FBX file, by finding id (catalog/import_findings.json).
 public static class FbxImportCheck
 {
     public const string InBetweenShapesSplit = "fbx-in-between-shapes-split";

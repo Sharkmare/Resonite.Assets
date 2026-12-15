@@ -1,5 +1,4 @@
-// The node tree of an FBX file, binary or ASCII, as Assimp's FBX tokenizers read it (code/AssetLib/FBX/FBXBinaryTokenizer.cpp
-// and FBXTokenizer.cpp). Nothing is interpreted: objects, connections and properties are left to the caller.
+//! The node tree of a binary or ASCII FBX file as Assimp's FBX tokenizers read it, with nothing interpreted.
 use std::io::Read;
 use std::path::Path;
 
@@ -20,8 +19,7 @@ const MAXIMUM_ARRAY_BYTES: u64 = 0x7FFF_FFC7;
 const MAXIMUM_DEFLATE_RATIO: u64 = 1032;
 const DEFLATE_SLACK: u64 = 64;
 
-// Binary documents keep the type each property was written with. ASCII documents carry no types, so an integer is Long,
-// any other number Double, quoted or bare text String, and an array LongArray or DoubleArray.
+/// One node property; ASCII files carry no types, so integers read as Long, other numbers as Double, arrays as LongArray or DoubleArray.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FbxProperty {
     Short(i16),
@@ -366,8 +364,7 @@ fn inflate(payload: &[u8], expected: u64) -> Result<Vec<u8>> {
     Ok(output)
 }
 
-// Assimp's ASCII tokenizer: ';' starts a comment to the end of the line, text in double quotes has no escapes, and
-// ',' ':' '{' '}' '*' separate tokens. A property list ends at a line break that does not follow a comma.
+// Assimp's FBXTokenizer.cpp: quotes have no escapes, and a property list ends at a line break that does not follow a comma.
 struct AsciiTokenizer<'text> {
     text: &'text str,
     position: usize,

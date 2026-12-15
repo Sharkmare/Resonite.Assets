@@ -3,8 +3,7 @@ using System.Globalization;
 
 namespace Resonite.Assets.EngineTests;
 
-// The test assembly run as a program imports one file through the engine's Assimp, set up as ModelImporter.ImportModelAsync
-// sets it up, and exits 0, so an import that crashes the process can be observed from outside it.
+/// Imports one file through the engine's Assimp in a process of its own, so an import that crashes it can be observed.
 public static class AssimpChild
 {
     private const string Verb = "import-child";
