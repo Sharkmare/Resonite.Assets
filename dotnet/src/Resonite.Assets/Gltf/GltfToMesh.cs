@@ -166,7 +166,7 @@ public static class GltfToMesh
                 return;
             }
             JsonElement attributes = primitive.GetProperty("attributes");
-            string vertexKey = attributes.GetRawText() + (primitive.TryGetProperty("targets", out JsonElement targetList) ? targetList.GetRawText() : "");
+            string vertexKey = VertexKey(primitive);
             if (!sharedVertexBase.TryGetValue(vertexKey, out int vertexBase))
             {
                 vertexBase = positions.Count;
@@ -183,6 +183,15 @@ public static class GltfToMesh
             submeshes.Add(mode == PointsMode
                 ? new Submesh(SubmeshTopology.Points, [.. indices.Select(index => vertexBase + (int)index)])
                 : new Submesh(SubmeshTopology.Triangles, EngineTriangles(Triangles(indices, mode), vertexBase)));
+        }
+
+        // Primitives that name the same accessor for every attribute and morph target share their vertices.
+        private static string VertexKey(JsonElement primitive)
+        {
+            static string Pairs(JsonElement attributes) =>
+                string.Join(",", attributes.EnumerateObject().Select(attribute => $"{attribute.Name}={attribute.Value.GetInt32()}").Order(StringComparer.Ordinal));
+            string targets = primitive.TryGetProperty("targets", out JsonElement list) ? string.Join("|", list.EnumerateArray().Select(Pairs)) : "";
+            return Pairs(primitive.GetProperty("attributes")) + ";" + targets;
         }
 
         private void AddVertices(JsonElement attributes)
