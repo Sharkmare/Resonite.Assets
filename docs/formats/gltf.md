@@ -52,6 +52,8 @@ To write a MeshX as `.glb`:
 MeshToGltf.Write("body.glb", MeshXFormat.Read("body.meshx"));
 ```
 
+COLOR_0 is written as linear values, which is what glTF says the attribute holds: a mesh under the Linear profile is written as it is, and one under another profile is converted (`colour-profile-rounding`). A `.glb` written this way and then imported by Resonite's model import with vertex colours on still comes in darker, because the importer converts the values a second time; the import check reports it as `vertex-colours-linearised-twice`. The vertex colour profile option set to sRGB writes values encoded for that importer instead.
+
 ## How a glTF mesh becomes a MeshX
 
 The converter makes what the engine's import makes, read from `ModelImporter.PreprocessScene` and `ModelImporter.ImportMesh`, except for vertex colours, which keep the profile glTF gives them unless the options ask for the import's:
