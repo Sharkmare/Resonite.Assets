@@ -1,4 +1,5 @@
 pub mod animations;
+mod base64;
 pub mod binary;
 pub mod compression;
 pub mod conversion;

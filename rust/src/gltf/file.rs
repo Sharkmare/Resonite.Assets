@@ -1,8 +1,6 @@
 // A glTF 2.0 asset, from a .glb container or a .gltf file with its buffers beside it or embedded as data URIs.
 use std::path::{Path, PathBuf};
 
-use base64::Engine as _;
-
 use crate::error::{invalid_data, not_supported, Result};
 use crate::json::Json;
 
@@ -500,11 +498,9 @@ fn load_uri(uri: &str, base_directory: Option<&Path>) -> Result<Vec<u8>> {
         let marker = uri
             .find(BASE64_MARKER)
             .ok_or_else(|| not_supported("A data URI buffer that is not base64."))?;
-        return base64::engine::general_purpose::STANDARD
-            .decode(&uri[marker + BASE64_MARKER.len()..])
-            .map_err(|error| {
-                invalid_data(format!("A data URI buffer is not valid base64: {error}"))
-            });
+        return crate::base64::decode(&uri[marker + BASE64_MARKER.len()..]).map_err(|error| {
+            invalid_data(format!("A data URI buffer is not valid base64: {error}"))
+        });
     }
     let directory = base_directory.ok_or_else(|| {
         invalid_data(format!(

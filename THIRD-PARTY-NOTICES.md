@@ -26,7 +26,6 @@ The code in this repository is MIT licensed (see `LICENSE`). It contains no thir
 
 | Crate | License |
 |---|---|
-| base64 | MIT or Apache-2.0 |
 | brotli | BSD-3-Clause and MIT |
 | flate2 | MIT or Apache-2.0 |
 | lz4_flex | MIT |

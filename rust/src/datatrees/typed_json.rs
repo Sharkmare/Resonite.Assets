@@ -1,5 +1,3 @@
-use base64::Engine;
-
 use crate::datatrees::{DataTreeDictionary, DataTreeNode, UtcDateTime};
 use crate::error::{invalid_data, Result};
 use crate::json::Json;
@@ -25,10 +23,9 @@ pub fn to_json(node: &DataTreeNode) -> Json {
         DataTreeNode::Double(number) => tagged(DOUBLE_TAG, Json::string(non_finite_name(*number))),
         DataTreeNode::String(text) => Json::string(text.as_str()),
         DataTreeNode::DateTime(time) => tagged(DATE_TAG, Json::string(time.to_string())),
-        DataTreeNode::Binary(bytes) => tagged(
-            BINARY_TAG,
-            Json::string(base64::engine::general_purpose::STANDARD.encode(bytes)),
-        ),
+        DataTreeNode::Binary(bytes) => {
+            tagged(BINARY_TAG, Json::string(crate::base64::encode(bytes)))
+        }
     }
 }
 
@@ -123,8 +120,7 @@ fn read_tagged(properties: &[(String, Json)]) -> Result<Option<DataTreeNode>> {
         },
         DATE_TAG => DataTreeNode::DateTime(UtcDateTime::parse_iso8601(&text_of(value)?)?),
         BINARY_TAG => DataTreeNode::Binary(
-            base64::engine::general_purpose::STANDARD
-                .decode(text_of(value)?)
+            crate::base64::decode(&text_of(value)?)
                 .map_err(|error| invalid_data(format!("$binary is not base64: {error}.")))?,
         ),
         DOUBLE_TAG => DataTreeNode::Double(parse_double_name(&text_of(value)?)?),
@@ -161,6 +157,20 @@ fn parse_double_name(text: &str) -> Result<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn binary_is_standard_base64() {
+        let node = DataTreeNode::Binary(vec![0, 1, 2, 0xfb, 0xff]);
+        assert_eq!(r#"{"$binary":"AAEC+/8="}"#, to_text(&node, false));
+        assert_eq!(node, parse(br#"{"$binary": "AAEC+/8="}"#).unwrap());
+        match parse(br#"{"$binary": "AAEC-_8="}"#) {
+            Err(crate::error::Error::InvalidData(message)) => assert_eq!(
+                "$binary is not base64: symbol '-' at position 4 is not in the base64 alphabet.",
+                message
+            ),
+            other => panic!("expected InvalidData, got {other:?}"),
+        }
+    }
 
     #[test]
     fn wrappers_round_trip_and_whole_doubles_stay_doubles() {
