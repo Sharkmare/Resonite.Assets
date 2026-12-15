@@ -131,12 +131,11 @@ public static class GltfFixtureCatalog
         int joints = gltf.Integers(TestGltf.UnsignedByte, [0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 2, 1, 0, 0], "VEC4");
         int weights = gltf.Floats([1, 0, 0, 0, 0.5f, 0.5f, 0, 0, 0.2f, 0.3f, 0.5f, 0, 0.6f, 0.4f, 0, 0], "VEC4");
         int indices = gltf.Integers(TestGltf.UnsignedShort, [0, 1, 2, 1, 3, 2], "SCALAR");
-        float angle = MathF.PI / 6;
         int inverseBindMatrices = gltf.Floats(
         [
             .. Translation(0, 0, 0),
             .. Translation(0, -1, 0),
-            .. RotationYThenTranslation(angle, -0.25f, -1.5f, 0.5f),
+            .. RotationYThenTranslation(ThirtyDegreesCosine, ThirtyDegreesSine, -0.25f, -1.5f, 0.5f),
         ], "MAT4");
         int hips = gltf.Add("nodes", new JsonObject { ["name"] = "Hips", ["children"] = new JsonArray(1) });
         gltf.Add("nodes", new JsonObject { ["name"] = "Spine", ["translation"] = new JsonArray(0, 1, 0), ["children"] = new JsonArray(2) });
@@ -279,10 +278,13 @@ public static class GltfFixtureCatalog
 
     private static float[] Translation(float x, float y, float z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1];
 
+    // Written out, since MathF.Cos and MathF.Sin can differ in the last bit between platforms.
+    private const float ThirtyDegreesCosine = 0.8660254f;
+    private const float ThirtyDegreesSine = 0.5f;
+
     // Column-major: the rotation about Y applied first, then the translation.
-    private static float[] RotationYThenTranslation(float angle, float x, float y, float z)
+    private static float[] RotationYThenTranslation(float cosine, float sine, float x, float y, float z)
     {
-        float cosine = MathF.Cos(angle), sine = MathF.Sin(angle);
         return [cosine, 0, -sine, 0, 0, 1, 0, 0, sine, 0, cosine, 0, x, y, z, 1];
     }
 }

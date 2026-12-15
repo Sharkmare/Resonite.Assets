@@ -13,12 +13,13 @@ public static class Lz4Fixtures
     [
         ("text", () => Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(0, 4000)
             .Select(index => $"vertex {index} at {(index * 0.25).ToString(System.Globalization.CultureInfo.InvariantCulture)} weight {index % 7}\n")))),
-        ("floats", () => [.. Enumerable.Range(0, 8000).SelectMany(index => BitConverter.GetBytes(MathF.Sin(index * 0.01f) * (index % 13)))]),
+        ("floats", () => [.. Enumerable.Range(0, 8000)
+            .SelectMany(index => BitConverter.GetBytes(Triangle(index, 628, 157) / 64f * (index % 13)))]),
         ("noise", () => Noise(4096)),
         ("runs", () => [.. Enumerable.Range(0, 200_000).Select(index => (byte)(index / 300 % 5))]),
         ("triangle", () => MeshXFormat.ToArray(FixtureCatalog.Meshes["triangle"](), AssetEncoding.Plain)),
         ("two_chunks", () => [.. Enumerable.Range(0, (Lz4Chunks.ChunkBytes >> 2) + 1024)
-            .SelectMany(index => BitConverter.GetBytes((float)Math.Round(MathF.Cos(index * 0.003f) * 100) / 4))]),
+            .SelectMany(index => BitConverter.GetBytes(Triangle(index, 2094, 100) / 4f))]),
     ];
 
     public static IEnumerable<(string RelativePath, byte[] Bytes)> Generate()
@@ -29,6 +30,14 @@ public static class Lz4Fixtures
             Lz4Chunks.Compress(build(), packed);
             yield return ($"{name}.lz4", packed.ToArray());
         }
+    }
+
+    // Integers and quarters are exact on every runtime, where MathF.Sin and MathF.Cos differ by platform.
+    private static int Triangle(int index, int period, int amplitude)
+    {
+        int phase = index % period;
+        int rising = phase < period / 2 ? phase : period - phase;
+        return rising * 2 * amplitude / period * 2 - amplitude;
     }
 
     private static byte[] Noise(int length)
