@@ -122,6 +122,9 @@ public static partial class PngFormat
     private static readonly uint SrgbType = ChunkType("sRGB");
     private static readonly uint IccpType = ChunkType("iCCP");
     private static readonly uint CgbiType = ChunkType("CgBI");
+    private static readonly uint ActlType = ChunkType("acTL");
+    private static readonly uint FctlType = ChunkType("fcTL");
+    private static readonly uint FdatType = ChunkType("fdAT");
 
     /// <summary>Bit 5 of a chunk name's first letter is clear (upper case) on a chunk a reader must understand.</summary>
     private static bool IsCritical(uint type) => (type & 0x20000000) == 0;

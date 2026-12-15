@@ -5,6 +5,7 @@ const string Usage = """
     usage:
       image-oracle write-png-corpus --out DIR [--seed N]
       image-oracle self-check JPEG_FIXTURES
+      image-oracle compare-apng [--tolerance N] [--detail N] ROOT...
       image-oracle compare --format png|jpeg [--glb | --glb-only] [--stride N] [--limit N] [--report FILE] ROOT...
       image-oracle time --format png|jpeg [--glb | --glb-only] [--stride N] [--limit N] [--rounds N] ROOT...
     --format picks the file extensions collected (.png, or .jpg and .jpeg) and the decoders timed; compare decodes each
@@ -57,6 +58,10 @@ switch (command)
             if (Directory.Exists(scratch)) Directory.Delete(scratch, recursive: true);
         }
     }
+    case "compare-apng":
+        if (roots.Count == 0) break;
+        IEnumerable<string> apngFiles = roots.SelectMany(root => File.Exists(root) ? [root] : Directory.EnumerateFiles(root, "*.png", SearchOption.AllDirectories));
+        return ApngComparison.Run(apngFiles, Number("--tolerance", 0), Number("--detail", 0));
     case "compare":
     case "time":
         string format = options.GetValueOrDefault("--format", "png");

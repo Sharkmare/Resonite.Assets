@@ -16,6 +16,20 @@ public static partial class PngFormat
     /// <summary>Like libpng, a damaged ancillary chunk is dropped and named in DamagedChunks, other damage refuses.</summary>
     public static PngImage Read(byte[] file)
     {
+        ParsedPng parsed = ParseChunks(file);
+        return new PngImage(Reconstruct(parsed.Header, file, parsed.ImageData, parsed.Palette, parsed.PaletteAlpha), parsed.Info);
+    }
+
+    /// <summary>Everything both readers need from one pass over the chunks, image data left compressed.</summary>
+    private sealed record ParsedPng(
+        Header Header, PngInfo Info, byte[] Palette, byte[]? PaletteAlpha,
+        List<(int Offset, int Length)> ImageData, List<AnimationChunk> AnimationChunks);
+
+    /// <summary>An animation chunk where it lies in the file, left for the animated reader to interpret.</summary>
+    private readonly record struct AnimationChunk(uint Type, int DataStart, int Length, bool AfterImageData);
+
+    private static ParsedPng ParseChunks(byte[] file)
+    {
         ReadOnlySpan<byte> bytes = file;
         if (!bytes.StartsWith(Signature)) throw new InvalidDataException("Not a PNG file: the 8-byte signature does not match.");
         var header = default(Header);
@@ -30,6 +44,7 @@ public static partial class PngFormat
         var skipped = new List<string>();
         var damaged = new List<string>();
         var idatRanges = new List<(int Offset, int Length)>();
+        var animationChunks = new List<AnimationChunk>();
 
         int position = Signature.Length;
         while (!endSeen)
@@ -98,6 +113,11 @@ public static partial class PngFormat
             {
                 throw new NotSupportedException("The file has a CgBI chunk: it is Apple's iPhone-optimised PNG variant (raw deflate, BGRA, premultiplied alpha), which is not PNG.");
             }
+            else if (type == ActlType || type == FctlType || type == FdatType)
+            {
+                skipped.Add(name);
+                animationChunks.Add(new AnimationChunk(type, dataStart, (int)length, idatSeen));
+            }
             else if (IsCritical(type))
             {
                 throw new NotSupportedException($"The file has the critical chunk {name}, which this reader does not know.");
@@ -157,7 +177,6 @@ public static partial class PngFormat
         if (!idatSeen) throw new InvalidDataException("The file has no IDAT chunk.");
         if (header.ColourType == PngColourType.Palette && !paletteSeen) throw new InvalidDataException("A palette image has no PLTE chunk.");
 
-        PixelImage pixels = Reconstruct(header, file, idatRanges, palette, paletteAlpha);
         var info = new PngInfo
         {
             ColourType = header.ColourType,
@@ -172,7 +191,7 @@ public static partial class PngFormat
             SkippedChunks = skipped,
             DamagedChunks = damaged,
         };
-        return new PngImage(pixels, info);
+        return new ParsedPng(header, info, palette, paletteAlpha, idatRanges, animationChunks);
     }
 
     private readonly record struct Header(int Width, int Height, int BitDepth, PngColourType ColourType, bool Interlaced)

@@ -1,0 +1,29 @@
+{
+  "command": ["dotnet", "test", "{root}/dotnet/tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj", "--filter", "FullyQualifiedName~ApngTests|FullyQualifiedName~AnimationAtlasTests"],
+  "mutations": [
+    {"name": "sequence numbers not checked", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Animation.cs",
+     "find": "            if (sequence != expectedSequence)", "replace": "            if (sequence != expectedSequence && false)"},
+    {"name": "zero delay denominator read as given", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Animation.cs",
+     "find": "control.DelayDenominator == 0 ? ImplicitDelayDenominator : control.DelayDenominator", "replace": "control.DelayDenominator == 0 ? 1000 : control.DelayDenominator"},
+    {"name": "over alpha truncates", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Animation.cs",
+     "find": "(int)((2 * alphaScaled + max) / (2 * max))", "replace": "(int)((2 * alphaScaled) / (2 * max))"},
+    {"name": "over colour truncates", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Animation.cs",
+     "find": "(int)((2 * numerator + alphaScaled) / (2 * alphaScaled))", "replace": "(int)((2 * numerator) / (2 * alphaScaled))"},
+    {"name": "background dispose leaves the region", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Animation.cs",
+     "find": "            if (frameControl.Dispose == ApngDispose.Background) canvas.Clear(frameControl);", "replace": "            if (frameControl.Dispose == ApngDispose.Background) { }"},
+    {"name": "previous dispose does not restore", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Animation.cs",
+     "find": "            else if (before != null) canvas.Restore(frameControl, before);", "replace": ""},
+    {"name": "colour key ignored in frames", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Animation.cs",
+     "find": "new PngImage(decoded, parsed.Info).WithTransparentColourAsAlpha().ToRgba();", "replace": "decoded.ToRgba();"},
+    {"name": "frame may reach one pixel past the canvas", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Animation.cs",
+     "find": "(ulong)x + width > (ulong)header.Width", "replace": "(ulong)x + width > (ulong)header.Width + 1"},
+    {"name": "atlas rows counted from the bottom", "file": "dotnet/src/Resonite.Assets/Textures/AnimationAtlas.cs",
+     "find": "top = index / columns * frameHeight;", "replace": "top = (rows - 1 - index / columns) * frameHeight;"},
+    {"name": "zero-delay frames keep a step", "file": "dotnet/src/Resonite.Assets/Textures/AnimationAtlas.cs",
+     "find": "Timing.Frames.Where(frame => frame.Delay.Numerator != 0);", "replace": "Timing.Frames;"},
+    {"name": "grid ties go to more columns", "file": "dotnet/src/Resonite.Assets/Textures/AnimationAtlas.cs",
+     "find": "side == bestSide && empty >= bestEmpty", "replace": "side == bestSide && empty > bestEmpty"},
+    {"name": "width limit off by one", "file": "dotnet/src/Resonite.Assets/Textures/AnimationAtlas.cs",
+     "find": "if (width > maxSide || height > maxSide) continue;", "replace": "if (width > maxSide + 1 || height > maxSide) continue;"}
+  ]
+}

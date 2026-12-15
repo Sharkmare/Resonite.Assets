@@ -38,9 +38,10 @@ The library reads and writes the uncompressed DDS layouts the engine decodes wit
 
 ## Image codecs
 
-The library reads PNG and JPEG and writes PNG in .NET, with no imaging library, for glTF and package textures; [docs/formats/png.md](docs/formats/png.md) and [docs/formats/jpeg.md](docs/formats/jpeg.md) describe them. Left to do:
+The library reads PNG, APNG and JPEG and writes PNG in .NET, with no imaging library, for glTF and package textures; [docs/formats/png.md](docs/formats/png.md) and [docs/formats/jpeg.md](docs/formats/jpeg.md) describe them. Animated images pack into one atlas texture with an exact timing table ([docs/animation-atlas.md](docs/animation-atlas.md)). Left to do:
 
-- Port the PNG reader and writer, the JPEG reader and `PixelImage` with its float conversions to Python and Rust, and let conformance compare the three languages' pixels on the fixtures: PNG exactly, JPEG exactly between the languages, since they share the transform.
+- Read GIF and WebP into the same `AnimatedImage`.
+- Port the PNG and APNG readers, the PNG writer, the JPEG reader, the atlas packer and `PixelImage` with its float conversions to Python and Rust, and let conformance compare the three languages' pixels on the fixtures: PNG exactly, JPEG exactly between the languages, since they share the transform.
 - Read the image a glTF material's `metallicRoughnessTexture` names out of the file, so the repack needs no caller to find its bytes. In .NET the pixels already go from `PngFormat.Read` or `JpegFormat` through `ToRgbaImage`, the repack and `PixelImage.FromRgbaImage` to `PngFormat.Write`.
 
 ## Unity animation clips

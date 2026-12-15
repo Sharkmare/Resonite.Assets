@@ -20,10 +20,30 @@ Every colour type and bit depth the specification allows: gray at 1, 2, 4, 8 and
 - **Palette** images expand to RGB, or to RGBA when the file has a `tRNS` chunk. Entries past the end of `tRNS` are opaque. An index past the end of the palette is refused.
 - **A colour key** (`tRNS` on a gray or RGB image) is kept in `PngInfo.TransparentColour` and not applied. `PngImage.WithTransparentColourAsAlpha()` adds the alpha channel it defines.
 - **Metadata only:** `gAMA`, `sRGB` and `iCCP` (name and inflated profile) are read into `PngInfo`. The samples are not converted by them.
-- Every chunk's CRC is checked. A damaged critical chunk (`IHDR`, `PLTE`, `IDAT`, `IEND`) refuses the file. A damaged ancillary chunk is dropped and named in `PngInfo.DamagedChunks`, as libpng does. An unknown ancillary chunk is skipped and named in `SkippedChunks`. An APNG's animation chunks are ancillary, so an APNG reads as its default image.
+- Every chunk's CRC is checked. A damaged critical chunk (`IHDR`, `PLTE`, `IDAT`, `IEND`) refuses the file. A damaged ancillary chunk is dropped and named in `PngInfo.DamagedChunks`, as libpng does. An unknown ancillary chunk is skipped and named in `SkippedChunks`. An APNG's animation chunks are ancillary, so `Read` returns an APNG's default image and names the chunks in `SkippedChunks`; `ReadAnimated` reads the animation.
 - The zlib stream is read to its end, so its Adler-32 is checked. A stream that inflates to fewer bytes than the image needs is refused.
 
 A broken file is refused with `InvalidDataException` naming the cause: a bad signature, an `IHDR` with an impossible colour type, bit depth, size, compression, filter or interlace method, chunks out of order or repeated, a `tRNS` or `PLTE` that does not fit the image, a filter type past 4, and missing `IDAT`, `PLTE` or `IEND`. A file this reader does not handle is refused with `NotSupportedException`: an unknown critical chunk, and Apple's `CgBI` variant, which is not PNG (raw deflate, BGRA, premultiplied alpha).
+
+## Animated PNG
+
+`PngFormat.IsAnimated` is true when an `acTL` chunk comes before the image data. `PngFormat.ReadAnimated` returns an `ApngImage`: the `AnimatedImage` (shared with the GIF and WebP readers), the file's `PngInfo`, every frame's `fcTL` as `ApngFrameControl`, and the play count.
+
+```csharp
+ApngImage apng = PngFormat.ReadAnimated("sparkle.png");
+foreach (AnimationFrame frame in apng.Animation.Frames)
+    Show(frame.Canvas, frame.Delay);            // full canvas, RGBA, the file's bit depth; delay exact
+```
+
+- **Every frame is the whole composited canvas**, the output buffer the APNG specification defines: it starts transparent black, each frame is drawn into its region by `Source` (replace) or `Over`, and after it is shown its region is kept, cleared (`Background`) or put back as it was (`Previous`). `Previous` on the first frame puts back the transparent start, which is the `Background` the specification asks for.
+- **Nothing is narrowed.** Frames are RGBA at the file's depth: 16-bit files composite at 16 bits. A palette expands with its `tRNS`, and a gray or RGB colour key becomes alpha before compositing.
+- **`Over` is exact.** Colour and alpha are computed in integers scaled by the largest sample squared and rounded to nearest once, so no intermediate step loses precision. A fully opaque source pixel replaces, a fully transparent one leaves the canvas alone.
+- **Delays are exact fractions**: `delay_num / delay_den` seconds, reduced, with a denominator of 0 read as 100. A zero delay stays zero.
+- When the `fcTL` comes after `IDAT`, the default image is not part of the animation and is returned as `StillFallback`. When it comes before, `IDAT` is frame 0.
+
+The animation is refused with `InvalidDataException` naming the fault: no `acTL` before `IDAT`, a second `acTL`, a damaged `acTL`, `fcTL` or `fdAT` (the still reader drops them and reads on), sequence numbers that are not 0, 1, 2 in order, a frame count other than `acTL` declares, a frame with no data, a frame outside the canvas, a default-image frame that does not cover the whole canvas, `fdAT` before `IDAT` or before any `fcTL`, and dispose or blend values past those APNG defines.
+
+[docs/animation-atlas.md](../animation-atlas.md) packs the frames into one texture for `UVAtlasAnimator`.
 
 ## Writing
 
@@ -41,6 +61,10 @@ A broken file is refused with `InvalidDataException` naming the cause: a bad sig
 ## Tests
 
 - `PngTests` (.NET): CRC-32's check value, round trips, the low-depth scaling, palettes with partial `tRNS`, colour keys, Adam7 images too small to fill some passes, damaged critical and ancillary chunks, a zlib checksum hidden behind extra data, and the Paeth tie order on 1, 3 and 4 byte pixels, filtered by hand so the writer cannot hide a reader fault.
+- `ApngTests` (.NET): every frame of every file in `fixtures/apng` against its expected canvas, exactly, plus the refusals above on files edited one field at a time with the CRC repaired, so each refusal is the one under test.
+- `fixtures/apng/build_apng_fixtures.py` writes the fixtures. Pillow 12.1 writes and decodes four of them (RGBA with every dispose, a default image apart from the animation, RGB, palette). Its reader blends `Over` by pasting through the frame's alpha, which also mixes alpha, so its cases blend by `Source` only. The script writes the other three chunk by chunk (16-bit RGBA, 8-bit RGBA with a still fallback, 16-bit gray with a colour key; every dispose and blend, fractional delays, a zero `delay_den`, frames split over two `fdAT` each) and composites them exactly in Python fractions.
+- `compare-apng` in the oracle compares every frame and delay with ImageSharp 3.1.12, colour where both sides are fully transparent counted apart. On the seven fixtures: the 8-bit files match exactly; the 16-bit RGBA file differs in one sample by one step (ImageSharp composites in floats); the 16-bit gray file differs because ImageSharp ignores a 16-bit gray colour key, in a still PNG as well, where Skia agrees with this reader.
+- `checks/mutations/apng.json`: twelve faults in the APNG reader and the atlas packer, from unchecked sequence numbers to a grid counted from the bottom.
 - `checks/mutations/png.json`: twelve faults, from a skipped CRC check to a wrong Paeth tie; `python checks/mutate.py checks/mutations/png.json` puts each one in and shows the tests fail.
 - The oracle (`dotnet/tests/Resonite.Assets.ImageOracle`) decodes with ImageSharp 3.1.12 and with SkiaSharp 2.88.9 (libpng) and compares. A PNG must match exactly. `self-check` runs it on a generated corpus of 180 files covering every colour type, bit depth, filter and interlace; the `dotnet-image-oracle` test group runs that. On the generated corpus ImageSharp misreads or writes invalid files for some tiny Adam7 images; those are classed `OracleDisputed` when Skia agrees with this reader, and Pillow agrees as well.
 - Skia cannot return 16 bits a channel, so 16-bit files are compared with Skia at 8 bits, within one step, and with ImageSharp exactly.

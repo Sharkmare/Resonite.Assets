@@ -1,0 +1,210 @@
+{
+  "cases": [
+    {
+      "file": "rgba_disposal_blend.png",
+      "expected": "rgba_disposal_blend.expected",
+      "width": 16,
+      "height": 12,
+      "bit_depth": 8,
+      "frames": 5,
+      "delays": [
+        [
+          1,
+          10
+        ],
+        [
+          1,
+          25
+        ],
+        [
+          1,
+          1
+        ],
+        [
+          3,
+          100
+        ],
+        [
+          7,
+          100
+        ]
+      ],
+      "plays": 0,
+      "default_image_is_frame": true,
+      "source": "Pillow",
+      "tolerance": 0
+    },
+    {
+      "file": "rgba_default_image_apart.png",
+      "expected": "rgba_default_image_apart.expected",
+      "width": 10,
+      "height": 9,
+      "bit_depth": 8,
+      "frames": 3,
+      "delays": [
+        [
+          1,
+          20
+        ],
+        [
+          3,
+          50
+        ],
+        [
+          7,
+          100
+        ]
+      ],
+      "plays": 0,
+      "default_image_is_frame": false,
+      "source": "Pillow",
+      "tolerance": 0
+    },
+    {
+      "file": "rgb_three_frames.png",
+      "expected": "rgb_three_frames.expected",
+      "width": 13,
+      "height": 7,
+      "bit_depth": 8,
+      "frames": 3,
+      "delays": [
+        [
+          1,
+          50
+        ],
+        [
+          1,
+          25
+        ],
+        [
+          3,
+          50
+        ]
+      ],
+      "plays": 0,
+      "default_image_is_frame": true,
+      "source": "Pillow",
+      "tolerance": 0
+    },
+    {
+      "file": "palette_frames.png",
+      "expected": "palette_frames.expected",
+      "width": 11,
+      "height": 8,
+      "bit_depth": 8,
+      "frames": 3,
+      "delays": [
+        [
+          1,
+          10
+        ],
+        [
+          1,
+          10
+        ],
+        [
+          1,
+          5
+        ]
+      ],
+      "plays": 0,
+      "default_image_is_frame": true,
+      "source": "Pillow",
+      "tolerance": 0
+    },
+    {
+      "file": "rgba16_every_operation.png",
+      "expected": "rgba16_every_operation.expected",
+      "width": 12,
+      "height": 10,
+      "bit_depth": 16,
+      "frames": 5,
+      "delays": [
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          100
+        ],
+        [
+          7,
+          100
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          250,
+          1000
+        ]
+      ],
+      "plays": 3,
+      "default_image_is_frame": true,
+      "source": "exact composite in fractions",
+      "tolerance": 0
+    },
+    {
+      "file": "rgba8_every_operation_fallback.png",
+      "expected": "rgba8_every_operation_fallback.expected",
+      "width": 12,
+      "height": 10,
+      "bit_depth": 8,
+      "frames": 5,
+      "delays": [
+        [
+          1,
+          3
+        ],
+        [
+          1,
+          100
+        ],
+        [
+          7,
+          100
+        ],
+        [
+          0,
+          1
+        ],
+        [
+          250,
+          1000
+        ]
+      ],
+      "plays": 0,
+      "default_image_is_frame": false,
+      "source": "exact composite in fractions",
+      "tolerance": 0
+    },
+    {
+      "file": "gray16_colour_key.png",
+      "expected": "gray16_colour_key.expected",
+      "width": 9,
+      "height": 7,
+      "bit_depth": 16,
+      "frames": 3,
+      "delays": [
+        [
+          1,
+          30
+        ],
+        [
+          1,
+          30
+        ],
+        [
+          2,
+          30
+        ]
+      ],
+      "plays": 0,
+      "default_image_is_frame": true,
+      "source": "exact composite in fractions",
+      "tolerance": 0
+    }
+  ]
+}
