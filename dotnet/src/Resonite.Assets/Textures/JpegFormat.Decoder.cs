@@ -86,7 +86,7 @@ public static partial class JpegFormat
             if (_scans == 0) throw new InvalidDataException("The file has no scan.");
         }
 
-        /// The next marker's code, skipping fill bytes; 0 at the end of the file.
+        /// <summary>The next marker's code past any fill bytes, or 0 at the end of the file.</summary>
         private byte NextMarker()
         {
             while (_position < file.Length && file[_position] != MarkerPrefix) _position++;
@@ -225,7 +225,7 @@ public static partial class JpegFormat
             return new JpegImage(pixels, info);
         }
 
-        /// libjpeg's order: the Adobe transform flag, then JFIF means YCbCr, then ids 'R', 'G', 'B' mean RGB, else YCbCr.
+        /// <summary>libjpeg's order: the Adobe flag, then JFIF means YCbCr, then ids 'R', 'G', 'B' mean RGB, else YCbCr.</summary>
         private JpegColourTransform ChooseTransform()
         {
             if (_adobeSeen) return _adobeTransform == 0 ? JpegColourTransform.Rgb : JpegColourTransform.YCbCr;

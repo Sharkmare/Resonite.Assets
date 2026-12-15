@@ -5,36 +5,36 @@ namespace Resonite.Assets.Textures;
 public enum JpegColourTransform
 {
     None,
-    /// Three components converted from YCbCr with the JFIF equations.
+    /// <summary>Three components converted from YCbCr with the JFIF equations.</summary>
     YCbCr,
-    /// Three components already RGB: an Adobe APP14 transform of 0, or components named 'R', 'G', 'B'.
+    /// <summary>Three components already RGB: an Adobe APP14 transform of 0, or components named 'R', 'G', 'B'.</summary>
     Rgb,
 }
 
-/// What the file said besides its samples. The EXIF orientation and the ICC profile are read and kept, never applied.
+/// <summary>What the file said besides its samples, the EXIF orientation and ICC profile kept but never applied.</summary>
 public sealed class JpegInfo
 {
     public required bool Progressive { get; init; }
     public required int Components { get; init; }
-    /// Each component's horizontal and vertical sampling factors, in frame order: "2x2,1x1,1x1" is 4:2:0.
+    /// <summary>Each component's horizontal and vertical sampling factors, in frame order: "2x2,1x1,1x1" is 4:2:0.</summary>
     public required string Sampling { get; init; }
     public required JpegColourTransform ColourTransform { get; init; }
     public int RestartInterval { get; init; }
     public int Scans { get; init; }
-    /// EXIF tag 0x0112, 1 to 8, when the file has one: how a viewer should turn the stored image before showing it.
+    /// <summary>EXIF tag 0x0112, 1 to 8, telling a viewer how to turn the stored image before showing it.</summary>
     public int? Orientation { get; init; }
-    /// APP2 ICC_PROFILE chunks joined in sequence order.
+    /// <summary>APP2 ICC_PROFILE chunks joined in sequence order.</summary>
     public byte[]? IccProfile { get; init; }
-    /// Markers this reader does not interpret, as two hex digits, in file order.
+    /// <summary>Markers this reader does not interpret, as two hex digits, in file order.</summary>
     public IReadOnlyList<string> SkippedMarkers { get; init; } = [];
 }
 
 public sealed record JpegImage(PixelImage Pixels, JpegInfo Info);
 
-/// Huffman-coded JPEG (ITU-T T.81), sequential and progressive, 8-bit gray or three components.
+/// <summary>Huffman-coded JPEG (ITU-T T.81), sequential and progressive, 8-bit gray or three components.</summary>
 public static partial class JpegFormat
 {
-    /// What this reader refuses, by name, with NotSupportedException.
+    /// <summary>What this reader refuses, by name, with NotSupportedException.</summary>
     public static IReadOnlyList<string> Unsupported { get; } =
     [
         "arithmetic coding (SOF9 to SOF15, DAC)",
@@ -67,7 +67,7 @@ public static partial class JpegFormat
     private const int MaxBlocksInMcu = 10;
     private const int ExifOrientationTag = 0x0112;
 
-    /// The zig-zag scan: entry k is the natural (row-major) position of the k-th coefficient in a scan.
+    /// <summary>The zig-zag scan: entry k is the natural (row-major) position of the k-th coefficient in a scan.</summary>
     private static readonly byte[] ZigZag =
     [
         0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28,
@@ -79,7 +79,7 @@ public static partial class JpegFormat
 
     public static JpegImage Read(string path) => Read(File.ReadAllBytes(path));
 
-    /// Corrupt or truncated data raises InvalidDataException; anything in Unsupported raises NotSupportedException.
+    /// <summary>Corrupt or truncated data raises InvalidDataException, Unsupported features NotSupportedException.</summary>
     public static JpegImage Read(byte[] file)
     {
         var decoder = new Decoder(file);
@@ -93,16 +93,16 @@ public static partial class JpegFormat
         public required int Horizontal { get; init; }
         public required int Vertical { get; init; }
         public required int QuantTable { get; init; }
-        /// Blocks across and down that hold image data, and the padded counts an interleaved MCU grid covers.
+        /// <summary>Blocks across and down that hold image data, and the padded counts an interleaved MCU grid covers.</summary>
         public int BlocksWide { get; set; }
         public int BlocksHigh { get; set; }
         public int BlocksPerLine { get; set; }
         public int BlocksPerColumn { get; set; }
-        /// The component's own size in samples, before upsampling: ceil(image size * factor / largest factor).
+        /// <summary>The component's own size in samples, before upsampling: ceil(image size * factor / largest factor).</summary>
         public int SampleWidth { get; set; }
         public int SampleHeight { get; set; }
         public short[] Coefficients { get; set; } = [];
-        /// The quantisation table as it was when the component's first scan began, in natural order.
+        /// <summary>The quantisation table as it was when the component's first scan began, in natural order.</summary>
         public ushort[]? LatchedQuant { get; set; }
         public int DcPredictor { get; set; }
         public int DcTable { get; set; }
@@ -114,7 +114,7 @@ public static partial class JpegFormat
     private static int Read16(ReadOnlySpan<byte> bytes, int offset, bool littleEndian) =>
         littleEndian ? BinaryPrimitives.ReadUInt16LittleEndian(bytes[offset..]) : BinaryPrimitives.ReadUInt16BigEndian(bytes[offset..]);
 
-    /// Tag 0x0112 of IFD0 in an APP1 "Exif\0\0" segment, in either TIFF byte order; null when absent or malformed.
+    /// <summary>Tag 0x0112 of IFD0 in an APP1 "Exif\0\0" segment, either byte order, or null if absent or malformed.</summary>
     private static int? ExifOrientation(ReadOnlySpan<byte> segment)
     {
         if (!segment.StartsWith("Exif\0\0"u8)) return null;

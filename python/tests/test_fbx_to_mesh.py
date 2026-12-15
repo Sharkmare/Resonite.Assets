@@ -12,7 +12,7 @@ from resonite_assets.fbx import FbxBlendShapeLayout, FbxDocument, FbxMeshOptions
 from resonite_assets.fbx import to_mesh
 from resonite_assets.meshes import ColorProfile
 
-# The .NET engine tests compare these conversions with Resonite's own import; these hold the converter to its fixtures.
+# The .NET engine tests compare these fixtures with Resonite's own import.
 CONVERSIONS = json.loads(fixture_path("fbx/conversions.json").read_text(encoding="utf-8"))
 
 

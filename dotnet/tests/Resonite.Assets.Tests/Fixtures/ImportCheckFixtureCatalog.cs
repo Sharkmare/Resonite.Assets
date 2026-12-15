@@ -2,15 +2,14 @@ using System.Text.Json.Nodes;
 
 namespace Resonite.Assets.Tests.Fixtures;
 
-// A file that breaks one import rule each, with the findings the import check must report for it with vertex colours off,
-// under the case's options, and the names it must give.
+// A file breaking one import rule, with the findings and names the check reports, vertex colours off.
 public sealed record ImportCheckCase(string Name, Func<TestGltf> Build, IReadOnlyDictionary<string, int> Findings)
 {
     public ImportCheckCaseOptions Options { get; init; } = new();
     public IReadOnlyDictionary<string, string[]> Names { get; init; } = new Dictionary<string, string[]>();
 }
 
-// The caller's side of a case: what the check is told to require or accept, and which findings fail the command.
+// What the check is told to require or accept, and which findings fail the command.
 public sealed record ImportCheckCaseOptions
 {
     public string[] AcceptedStrips { get; init; } = [];
@@ -155,7 +154,7 @@ public static class ImportCheckFixtureCatalog
         return gltf;
     }
 
-    // Mirrored by its scale and by its matrix; Turned flips two axes, a rotation; Unplaced is in no scene, so never imported.
+    // Mirrored by scale and by matrix, Turned flips two axes (a rotation), Unplaced is in no scene.
     private static TestGltf NegativeScaleNode()
     {
         var gltf = new TestGltf();
@@ -194,7 +193,7 @@ public static class ImportCheckFixtureCatalog
         return gltf;
     }
 
-    // MeshX.IsValidBlendshapeValue keeps a shape only if some delta component reaches 0.001: Faint stays under it, Edge sits on it.
+    // MeshX.IsValidBlendshapeValue keeps a shape with a 0.001 delta: Faint is under it, Edge on it.
     private static TestGltf FaintBlendshape() => MorphTriangle(
         [[0, 0.0009f, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0.001f, 0, 0, 0, 0]],
         ["Faint", "Edge"]);
@@ -207,7 +206,7 @@ public static class ImportCheckFixtureCatalog
         [[0, 0.25f, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0.25f, 0, 0, 0, 0, 0]],
         ["Open", "Closed"], weights: [0.5f, 0f]);
 
-    // Blender writes the NORMAL of a shape key that leaves every normal unchanged as an accessor holding no data.
+    // Blender writes an unchanged shape key NORMAL as an accessor holding no data.
     private static TestGltf MorphNormalsWithoutBufferView()
     {
         var gltf = new TestGltf();
@@ -240,8 +239,7 @@ public static class ImportCheckFixtureCatalog
         return gltf;
     }
 
-    // A material the engine's PBS mapper imports exactly as glTF means it: metallic 0 and roughness 0.75, which are
-    // PBS_Metallic's own defaults, opaque, one-sided, with no other setting.
+    // Imported exactly as glTF means it: metallic 0 and roughness 0.75 are PBS_Metallic's defaults.
     private static JsonObject Neutral(JsonObject? extra = null) => Neutral(pbr: null, extra);
 
     private static JsonObject Neutral(JsonObject? pbr, JsonObject? extra = null)
@@ -292,7 +290,7 @@ public static class ImportCheckFixtureCatalog
         return gltf;
     }
 
-    // glTF requires every extension a file uses to be listed in extensionsUsed, and Assimp reads none that is not.
+    // glTF requires each used extension in extensionsUsed, and Assimp reads none that is missing.
     private static void DeclareExtensions(TestGltf gltf)
     {
         string[] used = [.. ExtensionNames(gltf.Root["materials"]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
@@ -309,8 +307,7 @@ public static class ImportCheckFixtureCatalog
         _ => [],
     };
 
-    // A used material the engine imports as the file means it, beside an unused one that would break every material rule:
-    // the engine imports only the materials a mesh uses.
+    // The engine imports only materials a mesh uses, so the unused one breaking every rule is ignored.
     private static TestGltf EngineDefaultMaterial()
     {
         TestGltf gltf = MaterialTriangle(gltf => Neutral(pbr: new JsonObject { ["baseColorTexture"] = TextureInfo(gltf, sampler: new JsonObject { ["wrapS"] = 10497 }) },
@@ -330,7 +327,7 @@ public static class ImportCheckFixtureCatalog
         [Neutral(new JsonObject { ["alphaMode"] = "BLEND" }), Neutral(new JsonObject { ["alphaMode"] = "MASK", ["alphaCutoff"] = 0.25 }),
             Neutral(new JsonObject { ["alphaMode"] = "OPAQUE" })]);
 
-    // Spine carries no weight on any vertex. The engine's Assimp still makes a bone for it, so nothing is reported.
+    // Spine has no weights, but the engine's Assimp still makes a bone for it, so nothing is reported.
     private static TestGltf JointWithoutWeights() => SkinnedTriangle(
         ["Hips", "Spine", "Head"],
         [0, 0, 0, 0, 0, 2, 0, 0, 2, 0, 0, 0],
@@ -342,8 +339,7 @@ public static class ImportCheckFixtureCatalog
         [0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
         [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
 
-    // Blender writes JOINTS_0 and WEIGHTS_0 on a prop that hangs in the armature without being skinned to it: its node
-    // has no skin, so the import makes it rigid and nothing names neutral_bone.
+    // Blender writes JOINTS_0 and WEIGHTS_0 on an unskinned prop, which the import makes rigid.
     private static TestGltf NeutralBoneOnUnskinnedMesh()
     {
         TestGltf gltf = NeutralBoneVertices();

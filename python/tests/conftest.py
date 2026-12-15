@@ -8,7 +8,7 @@ PYTHON_ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY_ROOT = PYTHON_ROOT.parent
 sys.path.insert(0, str(PYTHON_ROOT / "src"))
 
-# Set RESONITE_ASSETS_FIXTURES to run the suite against another copy of the golden files, such as a deliberately damaged one.
+# RESONITE_ASSETS_FIXTURES points the suite at another copy of the golden files.
 FIXTURES = Path(os.environ.get("RESONITE_ASSETS_FIXTURES", REPOSITORY_ROOT / "fixtures"))
 
 

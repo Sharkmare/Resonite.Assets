@@ -7,8 +7,8 @@ using Renderite.Shared;
 
 namespace Resonite.Assets.EngineTests;
 
-/// Compares the metallic map with the pixel delegate ModelImportSettings.PBS gives Bitmap2D.ForEachPixelUV, run on engine bitmaps.
-// On a uniform image only bilinear rounding (about 1e-7) remains, and channels 0.3, 0.6 and 0.8 stay apart at 1e-6.
+/// <summary>Compares the metallic map with ModelImportSettings.PBS's pixel delegate run on engine bitmaps.</summary>
+// Only bilinear rounding (about 1e-7) remains on a uniform image, so 1e-6 tells channels apart.
 public class MetallicMapEngineTests
 {
     private const int Size = 4;
@@ -16,7 +16,7 @@ public class MetallicMapEngineTests
     private const float Roughness = 0.6f;
     private const float Metallic = 0.8f;
 
-    // The closure is generic over the material types; ModelImportSettings.PBS() closes it with PBS_Metallic and PBS_Specular.
+    // `ModelImportSettings.PBS()` closes the generic closure with PBS_Metallic and PBS_Specular.
     private static Type CompositionClosure()
     {
         Type open = Nested(EngineLibraries.FrooxEngine.GetType("FrooxEngine.ModelImportSettings")!)
@@ -73,7 +73,7 @@ public class MetallicMapEngineTests
     private static RgbaImage GltfPacked() =>
         new(Size, Size, [.. Enumerable.Repeat(new[] { Occlusion, Roughness, Metallic, 1f }, Size * Size).SelectMany(texel => texel)]);
 
-    // Metallic in its own image, roughness in the red channel of its own: the inputs the engine's composition was written for.
+    // Metallic in its own image, roughness in red of its own: what the engine's composition expects.
     [Fact]
     public void TheMapHasTheLayoutTheEngineBuildsFromSeparateImages()
     {
@@ -82,7 +82,7 @@ public class MetallicMapEngineTests
         AssertSameLayout(Pixels(engine), MetallicMap.FromGltfMetallicRoughness(GltfPacked()).Pixels);
     }
 
-    // The import loads only the roughness slot's image, the packed texture itself, and leaves the metallic image null.
+    // The import loads only the roughness slot's image, the packed texture, and leaves metallic null.
     [Fact]
     public void MatchingTheImportGivesWhatTheImportBuilds()
     {

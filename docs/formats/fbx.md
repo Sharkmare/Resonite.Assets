@@ -50,6 +50,7 @@ Assimp's ASCII tokenizer carries no types, so the reader gives them as Assimp's 
 
 - `;` starts a comment that runs to the end of the line.
 - A quoted string runs to the next `"`. There are no escapes.
+- A line break ends a property list unless it follows a comma (`FBXTokenizer.cpp`).
 - A bare word that is an integer is `L`, any other number is `D`, and anything else is `S`. A number is an optional sign, digits with at most one point, and an optional exponent; `nan` and `inf` are words.
 - `*N { a: ... }` is an array: `l` when every value is an integer, `d` otherwise. A count that differs from the values given is refused.
 - The version is `FBXHeaderExtension/FBXVersion`, or 0 when the file has none.

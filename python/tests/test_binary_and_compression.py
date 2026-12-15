@@ -126,7 +126,7 @@ def test_lzma_envelope_round_trips_and_records_both_lengths():
     assert lzma_decompress(Reader(packed)) == data
 
 
-# The engine's coder writes no end marker; this body was written by .NET with the engine's own LZMA.
+# This body was written by .NET with the engine's own LZMA coder, which writes no end marker.
 def test_lzma_written_by_the_engine_coder_decodes():
     engine_file = fixture_bytes("animx/curve_interpolations.lzma.animx")
     plain_file = fixture_bytes("animx/curve_interpolations.plain.animx")

@@ -1,4 +1,3 @@
-# What FrooxEngine.ModelImporter does to every imported mesh, shared by the converters that match it.
 from __future__ import annotations
 
 import numpy as np
@@ -8,7 +7,7 @@ from .meshes import normalized_weights
 SLOT_COUNT = 4
 
 
-# BoneBinding.AddBone, Sort and FillInEmpty(0) as ImportMesh leaves a vertex; unlike the engine, only a trimmed vertex is rescaled.
+# BoneBinding.AddBone, Sort and FillInEmpty(0) as ImportMesh, rescaling only a trimmed vertex.
 def _engine_binding(influences: list[tuple[int, float]]) -> tuple[list[int], list[float]]:
     bones = [-1] * SLOT_COUNT
     weights = [0.0] * SLOT_COUNT
@@ -44,7 +43,7 @@ def engine_bindings(influences: list[list[tuple[int, float]]], renormalize_trimm
     return indices, weights, int(trimmed.sum())
 
 
-# The engine's X mirror of a column-major matrix: diag(-1, 1, 1, 1) negates row 0 and column 0, not the corner.
+# The engine's X mirror diag(-1, 1, 1, 1) negates row 0 and column 0, leaving the corner.
 def mirrored_column_major(column_major: np.ndarray, index: int) -> tuple:
     elements = []
     for row in range(4):

@@ -29,7 +29,7 @@ internal static class Fixtures
         return buffer.ToArray();
     }
 
-    // DataTreeConverter reads every BSON integer as long, so a tree the engine saves again has no int32 left.
+    // DataTreeConverter reads every BSON integer as long, so an engine-resaved tree has no int32 left.
     public static DataTreeNode AsEngineResaves(DataTreeNode node)
     {
         switch (node)

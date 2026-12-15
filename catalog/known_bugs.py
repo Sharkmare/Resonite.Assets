@@ -8,7 +8,7 @@ FINDINGS = ROOT / "catalog" / "import_findings.json"
 KNOWN_BUGS_DOC = ROOT / "docs" / "known-asset-bugs.md"
 ENGINE_TESTS = ROOT / "dotnet" / "tests" / "Resonite.Assets.EngineTests"
 ENGINE_TEST_PATTERN = re.compile(r"public void (\w+)\(")
-# A test in another repository is held to the shape of a C# method here, and looked up only when a checkout is found.
+# Another repository's test is looked up only when checked out, so here only its name shape is held.
 TEST_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 PROOFS = {
@@ -18,12 +18,12 @@ PROOFS = {
     "live": "Imported in a running Resonite client",
 }
 ISSUE_STATES = {"open", "closed"}
-# Findings about the file itself, or about what the caller expects of it, have no upstream to report to.
+# File and expectation findings have no upstream to report to.
 UNOWNED_KINDS = {"file", "expectation"}
 ID_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 REQUIRED = ("id", "formats", "effect", "kind", "counted_in", "summary", "responsible", "engine", "proof", "workaround", "package")
-# A route that claims a package avoids the finding today is proved by an engine test that loads what the package holds.
+# An "avoids" route is proved by an engine test that loads what the package holds.
 PROVED_ROUTES = {"avoids"}
 PUSHED_REF = "origin/HEAD"
 

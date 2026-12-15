@@ -15,7 +15,7 @@ _PER_KEYFRAME_INTERPOLATION_FLAG = 1
 _TANGENTS_FLAG = 2
 
 
-# TrackType in Elements.Assets. Bezier exists in the enum, but AnimX.GetTrackType refuses it.
+# Elements.Assets.TrackType, where Bezier exists in the enum although AnimX.GetTrackType refuses it.
 class TrackKind(enum.IntEnum):
     Raw = 0
     Discrete = 1
@@ -62,7 +62,7 @@ class AnimationTrack:
     def codec(self) -> ValueCodec:
         return self.element_type.codec
 
-    # Raw and discrete tracks store strings as nullable; every other element type is coded the same in all kinds.
+    # Raw and discrete tracks store strings as nullable, unlike curve tracks.
     @property
     def nullable_codec(self) -> ValueCodec:
         return NULLABLE_STRING if self.element_type == ElementType.STRING else self.element_type.codec
@@ -109,7 +109,7 @@ class RawTrack(AnimationTrack):
         self.frames = [codec.read(reader) for _ in range(count)]
 
 
-# KeyframeOrder.InsertionIndex: at or past the last key appends, otherwise before the first key not earlier.
+# KeyframeOrder.InsertionIndex appends at or past the last key, else before the first key not earlier.
 def insertion_index(keyframes: list[Keyframe], time: float) -> int:
     if not keyframes or time >= keyframes[-1].time:
         return len(keyframes)
@@ -179,7 +179,7 @@ class CurveTrack(AnimationTrack):
     def interpolation_at(self, index: int) -> KeyframeInterpolation:
         return self.interpolations[index] if self.interpolations is not None else self.shared_interpolation
 
-    # CurveAnimationTrack.InsertKeyFrame with its EnsureArrays: the first keyframe sets the shared interpolation, a different one later switches to per-keyframe interpolations, and one that needs tangents adds them.
+    # Follows CurveAnimationTrack.InsertKeyFrame and its EnsureArrays (docs/formats/animj.md).
     def insert(self, time: float, value, interpolation: KeyframeInterpolation = KeyframeInterpolation.Linear,
                left_tangent=None, right_tangent=None) -> int:
         _require_non_negative(time)
@@ -242,7 +242,7 @@ class CurveTrack(AnimationTrack):
                 raise ValueError(f"Track {self.node}.{self.property_name} has {len(values)} {name} for {len(self.keyframes)} keyframes.")
 
 
-# The engine casts the stored byte without checking it, so an unknown interpolation survives a round trip.
+# The engine casts the stored byte unchecked, so an unknown interpolation survives a round trip.
 def _interpolation(value: int) -> KeyframeInterpolation | int:
     return KeyframeInterpolation(value) if value in KeyframeInterpolation._value2member_map_ else value
 

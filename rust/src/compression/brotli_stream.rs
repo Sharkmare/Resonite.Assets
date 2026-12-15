@@ -2,7 +2,7 @@ use std::io::{Read, Write};
 
 use crate::error::Result;
 
-// Elements.Core DataTreeConverter.ToBRSON: quality 9 through .NET's BrotliStream, whose window is 22 bits.
+// Elements.Core DataTreeConverter.ToBRSON: quality 9 through .NET's BrotliStream (22-bit window).
 pub const QUALITY: u32 = 9;
 const WINDOW_BITS: u32 = 22;
 const BUFFER_BYTES: usize = 1 << 16;

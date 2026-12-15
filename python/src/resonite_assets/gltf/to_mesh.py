@@ -1,4 +1,3 @@
-"""One glTF mesh as the MeshX Resonite's model import makes of it, keeping the values and orders the import would change."""
 from __future__ import annotations
 
 import enum
@@ -49,7 +48,7 @@ class GltfMeshOptions:
     mesh_name: str | None = None
     allowed_losses: tuple[str, ...] | list[str] = ()
     influence_trim: BoneInfluenceTrim = BoneInfluenceTrim.RENORMALIZE
-    # Linear keeps glTF's linear colours as the author meant; sRGB gives the import's twice-linearised ones.
+    # Linear keeps glTF's colours as authored, and sRGB gives the import's twice-linearised ones.
     vertex_colour_profile: ColorProfile = ColorProfile.Linear
 
 
@@ -113,7 +112,7 @@ def _find_skin(file: GltfFile, mesh_index: int) -> tuple[int | None, bool]:
     return next((skin for skin in skins if skin is not None), None), len(set(skins)) > 1
 
 
-# ModelImporter.ImportMesh appends "_" to a blendshape name until the mesh has no shape of that name, and the engine's MeshX refuses to load two shapes of one name.
+# ModelImporter.ImportMesh appends "_" until the name is free, as MeshX refuses duplicate shapes.
 def _unique_name(name: str, taken: set[str]) -> str:
     while name in taken:
         name += "_"
@@ -172,7 +171,7 @@ def _cross(a: np.ndarray, b: np.ndarray) -> np.ndarray:
                      a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]], axis=1)
 
 
-# Assimp stores the bitangent as cross(N, T) * w; the engine mirrors all three and recovers w from them.
+# Assimp stores the bitangent as `cross(N, T) * w`, which the engine mirrors and recovers w from.
 def _engine_tangents(normals: np.ndarray, tangents: np.ndarray) -> np.ndarray:
     normal = normals.reshape(-1, 3)
     tangent = tangents.reshape(-1, 4)
@@ -184,7 +183,7 @@ def _engine_tangents(normals: np.ndarray, tangents: np.ndarray) -> np.ndarray:
     return np.concatenate([_mirror(tangent[:, :3]), np.where(dot <= 0, _ONE, -_ONE).astype(np.float32)[:, None]], axis=1)
 
 
-# The importer stores V as 1 - V. Below 0.5 a float is finer than it is near 1, so some values do not come back.
+# The importer stores 1 - V, and floats near 1 are coarser, so some V values do not come back.
 def flip_reverses(original: np.ndarray, flipped: np.ndarray) -> np.ndarray:
     return (_ONE - flipped).view(np.int32) == original.view(np.int32)
 
@@ -228,8 +227,7 @@ def _vertex_key(primitive: dict) -> str:
     return pairs(primitive["attributes"]) + ";" + "|".join(pairs(target) for target in primitive.get("targets", ()))
 
 
-# BoneBinding.AddBone, Sort and FillInEmpty(0), as ModelImporter.ImportMesh leaves every vertex. The engine also
-# normalizes every vertex and drops influences under 0.0001; here only a vertex that lost influences is rescaled.
+# BoneBinding.AddBone, Sort, FillInEmpty(0), rescaling only a trimmed vertex (docs/formats/gltf.md).
 @dataclass
 class _VertexBlock:
     positions: np.ndarray
@@ -287,7 +285,7 @@ class _MeshBuilder:
             reversed_triangles = _triangles(indices, mode)[:, ::-1]
             self._submeshes.append(Submesh(SubmeshTopology.Triangles, (vertex_base + reversed_triangles).reshape(-1).astype(np.int32)))
 
-    # Every attribute is read for each of the primitive's vertices, so a shorter or wider accessor is refused rather than read past.
+    # An accessor shorter or wider than the primitive's vertices is refused instead of read past.
     def _read(self, attributes: dict, name: str, vertex_count: int, *components: int) -> np.ndarray | None:
         if name not in attributes:
             return None
@@ -357,7 +355,7 @@ class _MeshBuilder:
             elif name.startswith("_") or not _known_attribute(name, texcoord_count, skin_set_count):
                 self._ledger.add(CUSTOM_ATTRIBUTES)
 
-    # Assimp adds every positive influence bone by bone, in joint order, and the engine keeps four by BoneBinding.AddBone.
+    # Assimp adds every positive influence in joint order, and BoneBinding.AddBone keeps four.
     @staticmethod
     def _influences(skin_sets: list[tuple[np.ndarray, np.ndarray]], vertex: int) -> list[tuple[int, float]]:
         found = []

@@ -1,4 +1,3 @@
-"""A glTF metallicRoughnessTexture as the metallic map PBS_Metallic reads; images are float32 (height, width, 4), top row first."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -10,10 +9,10 @@ _RED, _GREEN, _BLUE, _ALPHA = 0, 1, 2, 3
 
 @dataclass
 class GltfMetallicMapOptions:
-    # glTF's factors scale the texture's channels; 1 and 1 when the material leaves them out.
+    # glTF's factors scale the texture's channels and are 1 when the material leaves them out.
     metallic_factor: float = 1.0
     roughness_factor: float = 1.0
-    # What the import makes of the texture instead (metallic-roughness-texture-misread): no metallic, smoothness from red.
+    # The import's own reading (metallic-roughness-texture-misread): no metallic, smoothness from red.
     match_import: bool = False
 
 

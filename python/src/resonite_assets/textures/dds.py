@@ -25,7 +25,7 @@ BGRA8_BIT_COUNT = 32
 MAXIMUM_LEVELS = 64
 
 
-# The uncompressed layouts the engine decodes without loss. All use the legacy header: the engine's Pfim refuses the DX10 header for half floats.
+# Legacy header only, because the engine's Pfim refuses the DX10 header for half floats.
 class DdsStorage(enum.Enum):
     BGRA8 = "bgra8"
     RGBA16F = "rgba16f"
@@ -63,7 +63,7 @@ class DdsImage:
 
 
 def clamped(values: np.ndarray, low, high) -> np.ndarray:
-    # Math.Clamp: below low gives low, above high gives high, anything else (NaN, a signed zero) passes unchanged.
+    # Math.Clamp passes NaN and a signed zero through unchanged.
     return np.where(values < low, low, np.where(values > high, high, values)).astype(np.float32)
 
 
@@ -80,7 +80,7 @@ def _to_bytes(values: np.ndarray) -> np.ndarray:
     return np.where(np.isnan(rounded), np.float32(0), rounded).astype(np.uint8)
 
 
-# (Half)value: numpy rounds finite values as .NET does; a NaN keeps its sign and top payload bits and is made quiet.
+# `(Half)value`, where a NaN keeps its sign and top payload bits and is made quiet.
 def _half_bits(values: np.ndarray) -> np.ndarray:
     values = np.ascontiguousarray(values, dtype=np.float32)
     with np.errstate(over="ignore"):
@@ -90,7 +90,7 @@ def _half_bits(values: np.ndarray) -> np.ndarray:
     return np.where(np.isnan(values), nan_bits, halves)
 
 
-# (float)half: a NaN half becomes a quiet float NaN with the same sign and payload, as .NET converts it.
+# (float)half keeps a NaN's sign and payload and makes it quiet, as .NET converts it.
 def _from_half_bits(halves: np.ndarray) -> np.ndarray:
     halves = np.ascontiguousarray(halves, dtype=np.uint16)
     values = halves.view(np.float16).astype(np.float32)
@@ -114,11 +114,11 @@ def holds_exactly(pixels: np.ndarray, storage: DdsStorage) -> bool:
         return True
     pixels = np.asarray(pixels, dtype=np.float32)
     held = np.ascontiguousarray(quantize(pixels, storage))
-    # Bit for bit, so a NaN that bgra8 writes as 0, a -0 it writes as +0, or a NaN payload half changes is not held.
+    # Bit for bit, so a NaN or -0 that bgra8 changes, or a NaN payload half changes, is not held.
     return bool(np.array_equal(held.view(np.uint32), np.ascontiguousarray(pixels).view(np.uint32)))
 
 
-# The smallest storage that holds every image exactly. A requested storage may be larger, never smaller.
+# The smallest storage that holds every image exactly, or a requested storage when it is larger.
 def choose_storage(images, requested: DdsStorage | None = None) -> DdsStorage:
     images = list(images)
     exact = next(storage for storage in SMALLEST_FIRST if all(holds_exactly(each, storage) for each in images))
@@ -140,7 +140,7 @@ def mip_sizes(width: int, height: int) -> list[tuple[int, int]]:
     return sizes
 
 
-# The whole chain down to 1x1. A partial chain makes the engine fall back to FreeImage, which keeps only the first level.
+# A partial chain makes the engine fall back to FreeImage, which keeps only the first level.
 def validate_chain(levels) -> None:
     if not levels:
         raise ValueError("A DDS needs at least one level.")

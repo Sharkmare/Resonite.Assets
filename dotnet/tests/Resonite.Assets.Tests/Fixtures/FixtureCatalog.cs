@@ -8,7 +8,7 @@ using Resonite.Assets.Values;
 
 namespace Resonite.Assets.Tests.Fixtures;
 
-// FixtureTests regenerates fixtures/ from this catalog when RESONITE_ASSETS_WRITE_FIXTURES=1 and otherwise checks it is current.
+// FixtureTests regenerates fixtures/ when RESONITE_ASSETS_WRITE_FIXTURES=1, else checks them.
 public static class FixtureCatalog
 {
     public static IReadOnlyDictionary<string, Func<Mesh>> Meshes { get; } = new Dictionary<string, Func<Mesh>>
@@ -187,7 +187,7 @@ public static class FixtureCatalog
                     return discrete;
                 default:
                     var curve = new CurveTrack<T> { Node = node, Property = "Value" };
-                    // The first keyframe needs tangents so every keyframe keeps the ones it is given; a tangent filled in by default is a null string, which neither this writer nor the engine can store.
+                    // A default tangent is a null string nothing can store, so the first keyframe carries tangents.
                     curve.Insert(0, values[0], KeyframeInterpolation.Tangent, values[1], values[2]);
                     curve.Insert(1, values[1], KeyframeInterpolation.Linear, values[2], values[0]);
                     curve.Insert(2, values[2], KeyframeInterpolation.Hold, values[0], values[1]);

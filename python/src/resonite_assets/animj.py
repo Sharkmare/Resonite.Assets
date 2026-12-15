@@ -1,4 +1,3 @@
-# Follows Elements.Assets.AnimJImporter, including its fixed track property order: trackType, valueType, data.
 from __future__ import annotations
 
 from pathlib import Path
@@ -122,7 +121,7 @@ def _value_of(keyframe: JsonObject, name: str, codec):
     return codec.default if value is None else codec.from_json(value)
 
 
-# JsonStringEnumConverter: names in any case, or the number. A keyframe without one holds.
+# JsonStringEnumConverter takes a name in any case or the number.
 def _interpolation_of(keyframe: JsonObject) -> KeyframeInterpolation:
     if "interpolation" not in keyframe:
         return KeyframeInterpolation.Hold

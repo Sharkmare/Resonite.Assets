@@ -29,8 +29,7 @@ RECORD_SEPARATOR = "\x1e"
 HEADER = (
     "# Changelog\n"
     "\n"
-    "Written from the commit history by `python checks/changelog.py --write`.\n"
-    "Do not edit it by hand: [CONTRIBUTING.md](CONTRIBUTING.md#changelog) says how a commit changes its line.\n"
+    "Written from the commit history by `python checks/changelog.py --write`, never by hand: [CONTRIBUTING.md](CONTRIBUTING.md#changelog) says how a commit changes its line.\n"
 )
 
 
@@ -71,7 +70,7 @@ def version_tags_by_commit(repository, revision):
 
 
 def read_commits(repository, revision):
-    """First-parent commits from revision back to the root, newest first, as (hash, subject, trailer values)."""
+    """First-parent commits back to the root, newest first, as (hash, subject, trailer values)."""
     log_format = FIELD_SEPARATOR.join(["%H", "%s", "%(trailers:key=" + TRAILER_KEY + ",valueonly,separator=%x1f)"]) + RECORD_SEPARATOR
     output = run_git(repository, "log", "--first-parent", "--format=" + log_format, revision, "--")
     commits = []
@@ -139,7 +138,7 @@ def has_parent(repository, revision):
 
 
 def check(repository, changelog_path, revision):
-    """Return a list of problems; empty when the file matches revision or its parent."""
+    """The ways the file differs from what revision or its parent would write, none when it matches."""
     if not os.path.exists(changelog_path):
         return ["%s does not exist; run python checks/changelog.py --write" % changelog_path]
     with open(changelog_path, encoding="utf-8") as changelog_file:

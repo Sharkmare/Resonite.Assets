@@ -4,7 +4,7 @@ using Resonite.Assets.Meshes;
 
 namespace Resonite.Assets.Tests.Fixtures;
 
-/// <summary>Buffers whose LZ4 chunks every language must write byte for byte; the engine tests hold them to LZ4Stream.</summary>
+/// <summary>LZ4 chunks every language must write byte for byte, held to LZ4Stream by the engine tests.</summary>
 public static class Lz4Fixtures
 {
     public const string Directory = "lz4";

@@ -41,7 +41,7 @@ class LossLedger:
     def losses(self) -> list[ConversionLoss]:
         return [ConversionLoss(name, self._counts[name]) for name in sorted(self._counts)]
 
-    # Every loss is returned; the conversion is refused when any of them was not allowed.
+    # Refuses the conversion when any loss was not allowed, so the caller sees every loss either way.
     def require_allowed(self) -> list[ConversionLoss]:
         losses = self.losses
         if any(loss.name not in self._allowed for loss in losses):

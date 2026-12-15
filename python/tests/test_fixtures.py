@@ -40,7 +40,7 @@ def test_animx_written_in_every_encoding_reads_back_to_the_plain_fixture(name, e
     assert animx.to_bytes(animx.read(written), AssetEncoding.PLAIN) == plain
 
 
-# Not part of the contract, which lets compressed bytes differ: python-lz4 at HC level 9 happens to give the same chunks as K4os for these files. A failure here alone means the encoders drifted, not that a file broke.
+# Outside the contract: python-lz4 at HC level 9 happens to match K4os on these files.
 @pytest.mark.parametrize("name", fixture_names("meshx", "*.lz4.meshx") + fixture_names("animx", "*.lz4.animx"))
 def test_lz4_output_matches_the_dotnet_bytes(name):
     folder = "meshx" if name.endswith(".meshx") else "animx"
@@ -89,7 +89,7 @@ def test_typed_json_text_matches_the_dotnet_text():
     assert datatrees.json_dumps(tree).encode("utf-8") == fixture_bytes("datatree/every_value_kind.json")
 
 
-# Outside the contract as the LZ4 check above is: the brotli module at quality 9 matches .NET's encoder here.
+# Outside the contract like the LZ4 check: brotli at quality 9 matches .NET's encoder here.
 def test_brotli_output_matches_the_dotnet_bytes():
     tree = datatrees.bson_read(fixture_bytes("datatree/every_value_kind.bson"))
     assert datatrees.to_bytes(tree, datatrees.DataTreeCompression.BROTLI) == fixture_bytes("datatree/every_value_kind.brson")

@@ -1,4 +1,3 @@
-# Int32 and int64 stay apart so a tree rewrites to the same BSON; the engine reads both as long.
 from __future__ import annotations
 
 import base64
@@ -21,9 +20,9 @@ FRDT_MAGIC = b"FrDT"
 FRDT_VERSION = 0
 BROTLI_QUALITY = 9
 INT64_MIN, INT64_MAX = -(1 << 63), (1 << 63) - 1
-# DataTreeJson.MaxDepth: typed JSON nests at most this deep, reading or writing. The contract asks for 256.
+# DataTreeJson.MaxDepth, above the 256 levels the contract asks for.
 JSON_MAX_DEPTH = 1024
-# The engine reads BSON with no depth limit; this port goes as deep as its stack allows past the JSON limit.
+# The engine reads BSON with no depth limit, so this goes as deep as the stack allows.
 BSON_MAX_DEPTH = 2 * JSON_MAX_DEPTH
 
 
@@ -43,7 +42,7 @@ _UNIX_EPOCH_TICKS = 621_355_968_000_000_000
 _MAX_TICKS = 3_155_378_975_999_999_999
 
 
-# System.DateTime in UTC at its own resolution: 100 ns ticks since 0001-01-01. Python's datetime stops at microseconds, which would lose the seventh fraction digit the engine writes.
+# System.DateTime ticks, since Python's datetime would lose the seventh fraction digit.
 @dataclass(frozen=True, order=True)
 class Timestamp:
     ticks: int
@@ -56,7 +55,7 @@ class Timestamp:
     def from_unix_milliseconds(cls, milliseconds: int) -> Timestamp:
         return cls(_UNIX_EPOCH_TICKS + milliseconds * _TICKS_PER_MILLISECOND)
 
-    # Newtonsoft's BSON writer: (long)(time - UnixEpoch).TotalMilliseconds. TotalMilliseconds converts the ticks to a double before dividing, which rounds past 2^53 ticks, and the cast then truncates toward zero.
+    # Newtonsoft's BSON writer turns ticks into a double before dividing, then truncates toward zero.
     @property
     def unix_milliseconds(self) -> int:
         return int(float(self.ticks - _UNIX_EPOCH_TICKS) / _TICKS_PER_MILLISECOND)
@@ -67,7 +66,7 @@ class Timestamp:
         moment = dt.datetime(1, 1, 1) + dt.timedelta(seconds=seconds)
         return f"{moment:%Y-%m-%dT%H:%M:%S}.{fraction:07d}Z"
 
-    # DateTime.Parse with AssumeUniversal and AdjustToUniversal: an offset is applied and a time with no zone is UTC.
+    # DateTime.Parse with AssumeUniversal and AdjustToUniversal reads a time with no zone as UTC.
     @classmethod
     def parse(cls, text: str) -> Timestamp:
         match = _ISO_TIME.fullmatch(text.strip())
@@ -298,7 +297,7 @@ def _compression_name(compression: int) -> str:
     return DataTreeCompression(compression).name if compression in DataTreeCompression._value2member_map_ else str(compression)
 
 
-# The BSON document opens with its own length; anything the Brotli stream holds after it is not read.
+# BSON opens with its own length, so anything the Brotli stream holds after it is not read.
 def _decompress_brotli(stored: bytes) -> bytes:
     try:
         raw = brotli.decompress(stored)
@@ -352,7 +351,7 @@ def write_file(path: str | Path, root: dict, compression: DataTreeCompression = 
     Path(path).write_bytes(to_bytes(root, compression, lz4_not_engine_identical=lz4_not_engine_identical))
 
 
-# A data tree as editable JSON that converts back to identical BSON. The values JSON cannot tell apart are wrapped: {"$int32": n}, {"$date": "ISO 8601"}, {"$binary": "base64"}, {"$double": "NaN"}. A bare integer is int64, the width the engine writes; a double always carries a fraction or an exponent.
+# Tags for values JSON cannot tell apart, so the JSON form converts back to identical BSON.
 _INT32_TAG, _DATE_TAG, _BINARY_TAG, _DOUBLE_TAG = "$int32", "$date", "$binary", "$double"
 _NON_FINITE = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf}
 

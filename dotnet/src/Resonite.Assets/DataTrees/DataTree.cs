@@ -24,7 +24,7 @@ public sealed class DataTreeList : DataTreeNode
     public void Add(DataTreeNode value) => Children.Add(value);
 }
 
-// int and long stay apart so a tree rewrites to the same BSON; the engine reads every integer as long.
+// int and long stay apart so a tree rewrites to the same BSON, though the engine reads both as long.
 public sealed class DataTreeValue : DataTreeNode
 {
     public DataTreeValue(object? value)

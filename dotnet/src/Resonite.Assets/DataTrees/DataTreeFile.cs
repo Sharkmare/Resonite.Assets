@@ -6,7 +6,7 @@ using Resonite.Assets.Compression;
 
 namespace Resonite.Assets.DataTrees;
 
-// Elements.Core DataTreeConverter.Compression. None is part of the enum but the engine reads no such file.
+// Elements.Core DataTreeConverter.Compression, whose None member names no file the engine reads.
 public enum DataTreeCompression
 {
     None,
@@ -118,7 +118,7 @@ public static class DataTreeFile
         return true;
     }
 
-    // Brotli carries no raw length, but the BSON document opens with its own, so the buffer is allocated once at its final size. A saved world's tree runs to a gigabyte; growing a MemoryStream to that costs three.
+    // Brotli stores no length, but BSON opens with its own, so the buffer is allocated once.
     private static byte[] DecompressBrotli(Stream input)
     {
         using var brotli = new BrotliStream(input, CompressionMode.Decompress, leaveOpen: true);

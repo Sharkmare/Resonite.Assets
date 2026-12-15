@@ -1,6 +1,6 @@
 namespace Resonite.Assets.Values;
 
-// Index order of the Elements.Assets.AnimX table; files store the index.
+// Index order of the Elements.Assets.AnimX table, since files store the index.
 public enum ElementType : byte
 {
     Bool, Bool2, Bool3, Bool4,
@@ -18,7 +18,7 @@ public interface IElementVisitor<out TResult>
 
 public static class ElementTypes
 {
-    // Elements.Core GetNiceName: C# keyword aliases for primitives, the engine type name otherwise. AnimJ files use these.
+    // AnimJ names from Elements.Core GetNiceName: keyword aliases for primitives, else engine type names.
     private static readonly string[] Names =
     [
         "bool", "bool2", "bool3", "bool4",

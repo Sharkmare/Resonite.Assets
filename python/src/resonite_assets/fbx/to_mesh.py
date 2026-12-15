@@ -1,4 +1,3 @@
-"""One FBX mesh as the MeshX Resonite's model import builds of it, matched against the engine's own Assimp."""
 from __future__ import annotations
 
 import enum
@@ -28,19 +27,19 @@ _HUNDRED = 100.0
 
 
 class FbxBlendShapeLayout(enum.Enum):
-    # One blendshape per channel, named after it; the channel's in-between shapes are its frames at their full weights.
+    # One blendshape per channel, with its in-between shapes as frames at their full weights.
     PER_CHANNEL = "per-channel"
-    # One single-frame blendshape per shape, named "channel.shape" as the import names them, for matching an imported model's drivers.
+    # One single-frame blendshape per shape, named "channel.shape" as the import names it.
     PER_SHAPE_AS_IMPORTED = "per-shape-as-imported"
 
 
 @dataclass
 class FbxMeshOptions:
-    # The name of the mesh's model node, as the import names its slot. Needed when the file has more than one mesh.
+    # The model node's name, as the import names the slot, needed when the file holds several meshes.
     mesh_name: str | None = None
     allowed_losses: tuple[str, ...] | list[str] = ()
     influence_trim: BoneInfluenceTrim = BoneInfluenceTrim.RENORMALIZE
-    # Blender's FBX exporter writes vertex colours as sRGB unless told otherwise, so sRGB keeps what the author painted.
+    # Blender's FBX exporter writes vertex colours as sRGB unless told otherwise.
     vertex_colour_profile: ColorProfile = ColorProfile.sRGB
     blend_shape_layout: FbxBlendShapeLayout = FbxBlendShapeLayout.PER_CHANNEL
 
@@ -274,7 +273,7 @@ class _MeshBuilder:
                 if triangles is None:
                     triangles, triangles_at = [], len(submeshes)
                     submeshes.append(Submesh(SubmeshTopology.Triangles, np.zeros(0, np.int32)))
-                # FlipWindingOrder reverses the polygon; ImportMesh then fans it from its first corner.
+                # FlipWindingOrder reverses the polygon before ImportMesh fans it from its first corner.
                 corners.reverse()
                 for fan in range(1, len(corners) - 1):
                     triangles.extend((corners[0], corners[fan], corners[fan + 1]))
@@ -322,7 +321,7 @@ class _MeshBuilder:
         if current:
             raise AssetFormatError("The last polygon has no end marker (a negative index).")
 
-    # Assimp keeps the first normal, tangent, binormal and material element a Layer names, and up to 8 UV and 8 colour sets (the engine keeps the first colour set).
+    # What Assimp keeps of each Layer and what the engine then keeps (docs/formats/fbx.md).
     def _read_layers(self) -> None:
         colour_sets = 0
         for layer in (child for child in self._geometry.children if child.name == "Layer"):
@@ -387,7 +386,7 @@ class _MeshBuilder:
             transform = _doubles(cluster.child("Transform"), "Transform")
             if transform is None or transform.size != 16:
                 raise AssetFormatError(f"Cluster '{name}' has no 4x4 Transform.")
-            # Measured: the bone offset is the cluster's Transform alone; TransformLink and the mesh node's transform do not enter it.
+            # Measured: the bone offset is the cluster's Transform alone, not TransformLink or the node's.
             bone_index = len(mesh.bones)
             mesh.bones.append(Bone(object_name(bones[0]), mirrored_column_major(transform.astype(np.float32), 0)))
             for index, weight in zip(indices.tolist(), weights.tolist()):
@@ -400,7 +399,7 @@ class _MeshBuilder:
         mesh.bone_indices, mesh.bone_weights, trimmed = engine_bindings(per_vertex, self._influence_trim == BoneInfluenceTrim.RENORMALIZE)
         self._ledger.add(BONE_INFLUENCES_OVER_4, trimmed)
 
-    # The import makes every shape a blendshape "channel.shape" with one frame at weight 1 (ModelImporter.ImportMesh).
+    # ModelImporter.ImportMesh makes every shape a blendshape "channel.shape" with one frame at 1.
     def _add_blend_shapes(self, mesh: Mesh, vertex_control_points: list[int]) -> None:
         taken: set[str] = set()
         for deformer in self._children(self._geometry, "Deformer", "BlendShape"):

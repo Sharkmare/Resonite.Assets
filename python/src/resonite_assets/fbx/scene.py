@@ -1,4 +1,3 @@
-"""The objects of an FBX document, their names and kinds, and their connections, as Assimp's FBXDocument reads them."""
 from __future__ import annotations
 
 import numpy as np
@@ -6,7 +5,7 @@ import numpy as np
 from ..binary import AssetFormatError
 from .document import FbxDocument, FbxNode
 
-# Binary files write "Name\0\x01Class", ASCII files "Class::Name"; the import names a node by the Name part.
+# The import names a node by the Name of `Name\0\x01Class` (binary) or `Class::Name` (ASCII).
 def object_name(node: FbxNode) -> str:
     full = node.properties[1].value if len(node.properties) > 1 and isinstance(node.properties[1].value, str) else ""
     if "\x00\x01" in full:

@@ -61,14 +61,14 @@ def test_repeated_keys_and_out_of_range_int32_are_refused():
         datatrees.json_loads('{"A":{"$int32":2147483648}}')
 
 
-# DateTime.Parse with RoundtripKind then ToUniversalTime keeps all seven fraction digits and applies an offset.
+# DateTime.Parse with RoundtripKind keeps all seven fraction digits and applies an offset.
 def test_dates_parse_to_utc_ticks():
     assert Timestamp.parse("2026-06-24T17:26:06.3260001Z").isoformat() == "2026-06-24T17:26:06.3260001Z"
     assert Timestamp.parse("2026-06-24T19:26:06.326+02:00").isoformat() == "2026-06-24T17:26:06.3260000Z"
     assert Timestamp.parse("2026-06-24T17:26:06.326").isoformat() == "2026-06-24T17:26:06.3260000Z"
 
 
-# (long)TimeSpan.TotalMilliseconds: the ticks become a double first, then the milliseconds truncate toward zero.
+# (long)TimeSpan.TotalMilliseconds turns ticks into a double, then truncates toward zero.
 @pytest.mark.parametrize("written, read", [
     ("2026-06-24T17:26:06.3265000Z", "2026-06-24T17:26:06.3260000Z"),
     ("2026-06-24T17:26:06.3269999Z", "2026-06-24T17:26:06.3270000Z"),
@@ -128,7 +128,7 @@ def test_escaping_matches_both_dotnet_encoders():
 
 
 def test_json_single_rounds_the_text_once():
-    # 16777217.000000001 rounds up in one step; read as a double first it becomes 16777217 and ties down.
+    # Rounds up in one step, but read as a double first it becomes 16777217 and ties down.
     assert jsontext.single(jsontext.JsonNumber("16777217.000000001")) == 16777218.0
     assert jsontext.single(jsontext.JsonNumber("16777217")) == 16777216.0
 

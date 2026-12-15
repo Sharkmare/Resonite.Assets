@@ -6,7 +6,7 @@ import numpy as np
 
 INT32_MAX = 0x7FFF_FFFF
 UINT64_MASK = 0xFFFF_FFFF_FFFF_FFFF
-# BinaryReader.Read7BitEncodedInt stops after five bytes; a string length never needs more.
+# BinaryReader.Read7BitEncodedInt stops after five bytes, which any string length fits in.
 STRING_LENGTH_MAX_BYTES = 5
 
 
@@ -78,7 +78,7 @@ class Reader:
             raise AssetFormatError(f"Count {value} does not fit a 32-bit index.")
         return value
 
-    # A signed int the engine stores as (ulong)value: -1 becomes a ten-byte varint and (int) truncates it back.
+    # The engine writes (ulong)value, so -1 is a ten-byte varint that (int) truncates back.
     def var_int32(self) -> int:
         return to_int32(self.var_uint())
 

@@ -1,4 +1,4 @@
-//! Insertion-ordered map without removal; equality ignores order, as indexmap's did.
+//! Insertion-ordered map without removal whose equality ignores order, as indexmap's did.
 use std::borrow::Borrow;
 use std::collections::HashMap;
 use std::fmt;

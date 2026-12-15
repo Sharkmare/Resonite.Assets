@@ -7,34 +7,34 @@ public enum Outcome
 {
     Matched,
     Mismatched,
-    /// ImageSharp disagrees past the tolerance, and Skia, decoding independently, agrees with this library within it.
+    /// <summary>ImageSharp disagrees past the tolerance, and Skia, decoding independently, agrees with us.</summary>
     OracleDisputed,
     RefusedByUs,
     RefusedByOracle,
     RefusedByBoth,
 }
 
-/// Samples differing at all, and the largest difference, in 8-bit steps for 8-bit images and 16-bit steps for 16-bit ones.
+/// <summary>Differences count in 8-bit steps for 8-bit images and 16-bit steps for 16-bit ones.</summary>
 public sealed record Agreement(long Samples, long Differing, int Largest);
 
 public sealed record ItemResult(string Name, string Kind, Outcome Outcome, int ToleranceSteps, string? OurError, string? OracleError,
     Agreement? ImageSharp, Agreement? Skia, string? SkiaNote);
 
-/// What this library made of a file, and how many steps it may differ from another decoder by.
+/// <summary>What this library made of a file, and how many steps it may differ from another decoder by.</summary>
 public sealed record OurDecode(PixelImage Image, string Kind, int ToleranceSteps);
 
-/// An item ImageSharp decodes differently passes only when Skia agrees with this library.
+/// <summary>An item ImageSharp decodes differently passes only when Skia agrees with this library.</summary>
 public static class CorpusComparison
 {
     private const int EightBitStep = 257;
 
-    /// T.83 allows 1 step of IDCT error; the JFIF equations carry it to up to 1 + 1.772 in colour, 3 once rounded.
+    /// <summary>T.83 allows 1 IDCT step, which JFIF carries to up to 1 + 1.772 in colour, 3 once rounded.</summary>
     public const int JpegGrayTolerance = 1;
     public const int JpegColourTolerance = 3;
 
     public delegate OurDecode OurDecoder(byte[] file);
 
-    /// By content, as ImageFile.Read decides, so a PNG named .jpg is compared as the PNG it is.
+    /// <summary>By content, as ImageFile.Read decides, so a PNG named .jpg is compared as the PNG it is.</summary>
     public static OurDecode Decode(byte[] file)
     {
         DecodedImageFile decoded = ImageFile.Read(file);

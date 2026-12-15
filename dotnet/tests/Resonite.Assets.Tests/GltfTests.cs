@@ -15,7 +15,7 @@ public class GltfTests
     public static TheoryData<string> MalformedInputs() =>
         [.. Manifest()["malformed"]!.AsArray().Select(entry => entry!["input"]!.GetValue<string>())];
 
-    // The binary chunk cut out of the file by hand: header, JSON chunk header and JSON, then BIN's own 8-byte header.
+    // Cut by hand: header, JSON chunk header and JSON, then BIN's own 8-byte header.
     [Fact]
     public void A_buffer_is_the_glb_binary_chunk()
     {
@@ -121,7 +121,7 @@ public class GltfTests
         Assert.Throws<ArgumentException>(() => MeshToGltf.Convert(Converted("quad_attributes").Mesh, new MeshGltfOptions { VertexColourProfile = ColorProfile.sRGBAlpha }));
     }
 
-    // Written for a file read as sRGB, linear colours are encoded and the rounding is reported; read back as sRGB they draw the same.
+    // Linear colours written for an sRGB file are encoded with the rounding reported and draw the same.
     [Fact]
     public void Linear_colours_written_for_an_srgb_file_are_encoded()
     {
@@ -313,7 +313,7 @@ public class GltfTests
         Assert.Equal(mesh.Bones, readBack.Bones);
     }
 
-    // MeshX to glb and back gives the same MeshX bytes; the only allowed difference is UV rounding the writer reports.
+    // MeshX to glb and back gives the same MeshX bytes, apart from the UV rounding the writer reports.
     [Theory]
     [MemberData(nameof(CaseNames))]
     public void Converted_meshes_survive_glb_and_back(string name)

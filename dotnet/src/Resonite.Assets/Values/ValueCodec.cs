@@ -66,7 +66,7 @@ internal static class ValueCodecs
         return codecs;
     }
 
-    // BinaryWriterExtensions.WriteNullable: a bool, then the string when it is not null. Raw and discrete string tracks use it; curve string tracks write plain strings.
+    // BinaryWriterExtensions.WriteNullable, used by raw and discrete string tracks but not curve tracks.
     public static readonly ValueCodec<string?> NullableString = new()
     {
         Read = reader => reader.ReadBoolean() ? reader.ReadString() : null,
@@ -179,7 +179,7 @@ internal static class ValueCodecs
             throw new NotSupportedException($"{typeof(TSelf).Name} has no JSON form the engine can read.");
     }
 
-    // color and color32 default a missing alpha to opaque in their JSON constructors; every other component defaults to zero.
+    // color and color32 default a missing alpha to opaque in their JSON constructors, others to 0.
     private static TComponent OpaqueAlpha<TComponent>() where TComponent : unmanaged
         => typeof(TComponent) == typeof(byte) ? (TComponent)(object)byte.MaxValue : (TComponent)(object)1f;
 }

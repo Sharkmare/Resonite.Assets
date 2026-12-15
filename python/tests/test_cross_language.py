@@ -1,4 +1,3 @@
-# Skipped unless the .NET command line is built; RESONITE_ASSETS_DOTNET_CLI names another build.
 import io
 import json
 import os
@@ -96,7 +95,7 @@ def test_animj_numbers_and_escapes_match_dotnet(scratch):
         assert python_bytes == dotnet_bytes, target
 
 
-# Every BMP code point as a value, through both writers: UnsafeRelaxedJsonEscaping keeps or escapes each the same.
+# Every BMP code point through both writers' UnsafeRelaxedJsonEscaping.
 def test_relaxed_escaping_of_every_bmp_code_point_matches_dotnet(scratch):
     values = {f"K{code:04X}": chr(code) for code in range(0x20, 0x10000) if not 0xD800 <= code <= 0xDFFF}
     source = scratch / "every_code_point.json"
@@ -105,7 +104,7 @@ def test_relaxed_escaping_of_every_bmp_code_point_matches_dotnet(scratch):
     assert python_bytes == dotnet_bytes
 
 
-# A tree 300 levels deep, past System.Text.Json's default limit, through every data tree format of both tools.
+# 300 levels deep, past System.Text.Json's default limit, through every data tree format.
 def test_a_deep_tree_converts_the_same_in_both_languages(scratch):
     levels = 300
     source = scratch / "deep.json"

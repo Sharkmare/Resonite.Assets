@@ -33,7 +33,7 @@ struct CheckArguments {
     expected_materials: BTreeMap<String, Vec<String>>,
 }
 
-/// resonite-assets check; arguments are validated before the model opens, so a bad one exits 2.
+/// resonite-assets check, with arguments validated before the model opens so a bad one exits 2.
 pub fn run(model: &str, arguments: &[&str], output: &mut dyn Write) -> Result<i32, CliError> {
     let kind = kind_of(model)?;
     let parsed = parse_arguments(arguments, kind)?;

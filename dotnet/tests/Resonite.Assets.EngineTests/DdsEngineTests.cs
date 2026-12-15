@@ -38,7 +38,7 @@ public class DdsEngineTests
         Assert.Empty(Mismatches(path));
     }
 
-    // The comparison can fail: a chain cut short goes through the engine's FreeImage fallback, which keeps one level.
+    // A chain cut short goes through the engine's FreeImage fallback, which keeps one level.
     [Fact]
     public void A_partial_chain_loses_its_mips_in_the_engine()
     {

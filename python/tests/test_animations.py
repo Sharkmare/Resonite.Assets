@@ -20,7 +20,7 @@ def test_curve_insert_follows_the_engine_order_and_array_rules():
     assert animation.tracks[2].interpolations is None
 
 
-# KeyframeOrder.InsertionIndex: a time at or past the last key appends; any other goes before the first key that is not earlier, so it lands ahead of keys with the same time.
+# KeyframeOrder.InsertionIndex puts a time before equal times unless it is at or past the last key.
 def test_insert_appends_at_the_end_and_otherwise_goes_before_equal_times():
     track = DiscreteTrack(ElementType.INT)
     for time, value in ((1, 10), (3, 30), (1, 11), (2, 20), (0, 0), (3, 31)):

@@ -3,7 +3,7 @@ use resonite_assets::textures::metallic_map::{
 };
 use resonite_assets::textures::RgbaImage;
 
-// Occlusion, roughness, metallic as glTF packs them; the second texel is fully rough and not metal.
+// Packed as glTF packs them, the second texel fully rough and not metal.
 fn packed() -> RgbaImage {
     RgbaImage::from_pixels(2, 1, vec![0.3, 0.6, 0.8, 1.0, 0.9, 1.0, 0.0, 1.0]).unwrap()
 }

@@ -5,7 +5,7 @@ using System.Text;
 
 namespace Resonite.Assets.Fbx;
 
-/// One node property and its FBX type code; ASCII files carry no codes, so integers read as L, other numbers as D, arrays as l or d.
+/// <summary>One node property and its FBX type code, inferred for ASCII files as L, D, l or d.</summary>
 public sealed record FbxProperty(char Type, object Value);
 
 public sealed record FbxNode(string Name, IReadOnlyList<FbxProperty> Properties, IReadOnlyList<FbxNode> Children)
@@ -13,7 +13,7 @@ public sealed record FbxNode(string Name, IReadOnlyList<FbxProperty> Properties,
     public FbxNode? Child(string name) => Children.FirstOrDefault(child => child.Name == name);
 }
 
-/// The node tree of a binary or ASCII FBX file as Assimp's FBX tokenizers read it, with nothing interpreted.
+/// <summary>The node tree of a binary or ASCII FBX file as Assimp's FBX tokenizers read it, uninterpreted.</summary>
 public sealed class FbxDocument
 {
     private const string BinaryMagic = "Kaydara FBX Binary  \0";
@@ -25,13 +25,13 @@ public sealed class FbxDocument
     private const uint DeflateEncoding = 1;
     // The most elements one array may claim, so a hostile count is refused before anything is allocated.
     private const long MaximumArrayBytes = 0x7FFFFFC7;
-    // Deflate cannot expand data by more than 1032 to 1, so a count beyond that is refused before its buffer is made.
+    // Deflate cannot expand data by more than 1032 to 1, so a larger count is refused before allocation.
     private const long MaximumDeflateRatio = 1032;
     private const long DeflateSlack = 64;
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     public bool IsBinary { get; }
-    // The binary header's version; for ASCII, FBXHeaderExtension/FBXVersion, or 0 when the file has none.
+    // The binary header's version, for ASCII the FBXHeaderExtension/FBXVersion, or 0 when there is none.
     public int Version { get; }
     public IReadOnlyList<FbxNode> Nodes { get; }
 
@@ -91,7 +91,7 @@ public sealed class FbxDocument
             return new FbxDocument(true, version, nodes);
         }
 
-        // Null at the zero record that ends a list, or at the end of the file for the top level of a file with no footer.
+        // Null at the zero record ending a list, or at the end of a file with no footer for the top level.
         private FbxNode? ReadRecord(ref long offset, long limit, int depth)
         {
             if (depth == 0 && offset == bytes.Length)
@@ -215,7 +215,7 @@ public sealed class FbxDocument
             return convert(data);
         }
 
-        // At most one byte past what the count promises is read, so a mismatch is seen without inflating a bomb.
+        // Reads at most one byte past the promised count, so a mismatch shows without inflating a bomb.
         private static byte[] Inflate(byte[] compressed, long expected)
         {
             using var input = new ZLibStream(new MemoryStream(compressed), CompressionMode.Decompress);
@@ -235,7 +235,7 @@ public sealed class FbxDocument
         }
     }
 
-    // Assimp's FBXTokenizer.cpp: quotes have no escapes, and a property list ends at a line break that does not follow a comma.
+    // Assimp's FBXTokenizer.cpp: quotes have no escapes, and a line break not after a comma ends a list.
     private sealed class AsciiTokenizer(string text)
     {
         private int position;
@@ -364,7 +364,7 @@ public sealed class FbxDocument
         private double ParseDouble(string word) =>
             IsDecimal(word) && double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : throw Error($"'{word}' is not a number");
 
-        // An optional sign, digits with at most one point, and an optional exponent: no NaN, Infinity or separators.
+        // An optional sign, digits with at most one point and an optional exponent, so no NaN or Infinity.
         private static bool IsDecimal(string word)
         {
             string body = word.StartsWith('-') || word.StartsWith('+') ? word[1..] : word;

@@ -1,4 +1,3 @@
-"""The node tree of a binary or ASCII FBX file as Assimp's FBX tokenizers read it, each property with its FBX type code."""
 from __future__ import annotations
 
 import struct
@@ -19,7 +18,7 @@ _RAW_ENCODING = 0
 _DEFLATE_ENCODING = 1
 # The most bytes one array may claim, so a hostile count is refused before anything is allocated.
 _MAXIMUM_ARRAY_BYTES = 0x7FFFFFC7
-# Deflate cannot expand data by more than 1032 to 1, so a count beyond that is refused before its buffer is made.
+# Deflate cannot expand data past 1032 to 1, so a larger count is refused before allocating.
 _MAXIMUM_DEFLATE_RATIO = 1032
 _DEFLATE_SLACK = 64
 _SCALARS = {"Y": "<h", "C": "<?", "I": "<i", "F": "<f", "D": "<d", "L": "<q"}
@@ -46,7 +45,7 @@ class FbxNode:
 @dataclass
 class FbxDocument:
     is_binary: bool
-    # The binary header's version; for ASCII, FBXHeaderExtension/FBXVersion, or 0 when the file has none.
+    # The binary header's version, or in ASCII FBXHeaderExtension/FBXVersion, or 0 when the file has none.
     version: int
     nodes: list[FbxNode]
 
@@ -106,7 +105,7 @@ class _BinaryTokenizer:
     def _count(self, at: int) -> int:
         return struct.unpack_from("<Q" if self._wide else "<I", self._data, at)[0]
 
-    # None at the zero record that ends a list, or at the end of the file for the top level of a file with no footer.
+    # None at the zero record ending a list, or at the end of a file with no footer.
     def _record(self, offset: int, limit: int, depth: int) -> tuple[FbxNode | None, int]:
         data = self._data
         if depth == 0 and offset == len(data):
@@ -197,7 +196,7 @@ class _BinaryTokenizer:
         return FbxProperty(code, values), offset + stored
 
 
-# At most one byte past what the count promises is read, so a mismatch is seen without inflating a bomb.
+# Reads at most one byte past the count, so a mismatch shows without inflating a bomb.
 def _inflate(payload: bytes, expected: int) -> bytes:
     try:
         return zlib.decompressobj().decompress(payload, expected + 1)
@@ -206,7 +205,7 @@ def _inflate(payload: bytes, expected: int) -> bytes:
 
 
 class _AsciiTokenizer:
-    """Assimp's FBXTokenizer.cpp: quotes have no escapes, and a property list ends at a line break that does not follow a comma."""
+    """Assimp's FBXTokenizer.cpp, where a property list ends at a line break not after a comma."""
 
     def __init__(self, text: str):
         self._text = text
@@ -353,7 +352,7 @@ def _is_integer(word: str) -> bool:
     return bool(digits) and digits.isascii() and digits.isdigit()
 
 
-# .NET's double.TryParse with NumberStyles.Float: optional sign, digits with one point, optional exponent; no inf, nan or '_'.
+# .NET's double.TryParse with NumberStyles.Float, which accepts no inf, nan or '_'.
 def _float_or_none(word: str) -> float | None:
     body = word[1:] if word[:1] in ("-", "+") else word
     mantissa, _, exponent = body.lower().partition("e")

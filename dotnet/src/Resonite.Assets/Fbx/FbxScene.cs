@@ -1,6 +1,6 @@
 namespace Resonite.Assets.Fbx;
 
-/// The objects of an FBX document by id, and their children in the order the file's connections list them.
+/// <summary>The objects of an FBX document by id, with children in the order the file's connections list them.</summary>
 internal sealed class FbxScene
 {
     private readonly Dictionary<long, FbxNode> byId = [];
@@ -40,7 +40,7 @@ internal sealed class FbxScene
             ? children.Where(byId.ContainsKey).Select(child => byId[child])
             : [];
 
-    // Binary files write "Name\0\x01Class", ASCII files "Class::Name"; the import names a node by the Name part.
+    // Binary files write "Name\0\x01Class", ASCII "Class::Name", and the import uses the Name part.
     public static string ObjectName(FbxNode node)
     {
         string full = node.Properties.Count > 1 ? Text(node.Properties[1]) ?? "" : "";

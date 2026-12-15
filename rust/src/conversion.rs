@@ -73,7 +73,7 @@ impl LossLedger {
             .collect()
     }
 
-    // Every loss is returned; the conversion is refused when any of them was not allowed.
+    // Returns every loss, and refuses the conversion when any of them was not allowed.
     pub fn require_allowed(&self) -> Result<Vec<ConversionLoss>> {
         let losses = self.losses();
         if losses.iter().any(|loss| !self.allowed.contains(&loss.name)) {

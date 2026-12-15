@@ -9,7 +9,7 @@ use resonite_assets::fbx::{FbxBlendShapeLayout, FbxDocument, FbxMeshOptions};
 use resonite_assets::json::Json;
 use resonite_assets::meshes::{meshx, ColorProfile, Mesh};
 
-// The .NET engine tests compare these conversions with Resonite's own import; these hold the converter to its fixtures.
+// The .NET engine tests compare with Resonite's own import, while these hold the fixtures.
 fn text(value: &Json) -> String {
     value.as_str().unwrap().to_owned()
 }
@@ -41,7 +41,7 @@ fn converted(name: &str) -> Mesh {
     .mesh
 }
 
-// One geometry: a quad's four corners, the given polygon indices, then the given objects and connections.
+// One geometry: a quad's corners, the given polygon indices, then the given objects and connections.
 fn ascii_document(
     polygon_indices: &str,
     extra_objects: &str,

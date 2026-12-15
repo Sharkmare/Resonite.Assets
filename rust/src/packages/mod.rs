@@ -62,7 +62,7 @@ pub(crate) fn file_stem(name: &str) -> &str {
         .map_or(file_name, |dot| &file_name[..dot])
 }
 
-// Path.GetExtension without its dot; a trailing dot is no extension.
+// Path.GetExtension without its dot, where a trailing dot is no extension.
 pub(crate) fn extension(name: &str) -> &str {
     let file_name = name.rsplit('/').next().unwrap_or(name);
     file_name.rfind('.').map_or("", |dot| &file_name[dot + 1..])
@@ -100,7 +100,7 @@ impl<R: Read + Seek> ResonitePackage<R> {
         Ok(package)
     }
 
-    // RecordPackage.Decode: folders match case-insensitively; anything else in the archive is ignored.
+    // As in RecordPackage.Decode, folders match case-insensitively and anything else is ignored.
     fn index(&mut self, name: &str, entry: usize) {
         if name.ends_with('/') {
             return;
@@ -245,7 +245,7 @@ fn ends_with_ignore_case(text: &str, suffix: &str) -> bool {
         && text[text.len() - suffix.len()..].eq_ignore_ascii_case(suffix)
 }
 
-// Writes a package the way FrooxEngine.PackageCreator does: assets stored, records and metadata deflated.
+// Writes as FrooxEngine.PackageCreator does: assets stored, records and metadata deflated.
 pub struct ResonitePackageWriter<W: Write + Seek> {
     archive: ZipWriter<W>,
     assets: HashSet<String>,

@@ -126,7 +126,7 @@ internal static class AssetFiles
         _ => throw new UsageException("A data tree file is stored lz4, lzma or brotli; write .bson for the plain tree."),
     };
 
-    // Checked before the input is opened, so a bad argument exits 2 even when the input is missing or broken.
+    // Checked before the input is opened, so a bad argument exits 2 even when the input is broken.
     public static void CheckEncodingFits(string path, Encoding? encoding)
     {
         if (encoding is not { } chosen)

@@ -21,7 +21,7 @@ internal static class ModelCheck
         Blend,
     }
 
-    // Arguments are checked before the model is opened, so a bad one exits 2 even when the model is missing.
+    // Arguments are checked before the model is opened, so a bad one exits 2 even if it is missing.
     public static int Run(string model, string[] arguments, TextWriter output)
     {
         ModelKind kind = KindOf(model);

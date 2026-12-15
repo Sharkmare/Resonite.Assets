@@ -1,4 +1,4 @@
-//! What Resonite's model import does to a glTF, glb or FBX file, found from the file alone (catalog/import_findings.json).
+//! What Resonite's model import does to a glTF, glb or FBX file (catalog/import_findings.json).
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
@@ -90,7 +90,7 @@ pub const BLOCKING: [&str; 3] = [
     ACCESSOR_WITHOUT_BUFFER_VIEW,
 ];
 
-// MeshX.IsValidBlendshapeValue: a blendshape survives when some delta component reaches this, in mesh units.
+// MeshX.IsValidBlendshapeValue keeps a blendshape when some delta component reaches this.
 const BLENDSHAPE_KEEP_THRESHOLD: f32 = 0.001;
 
 // The joint Blender's glTF exporter adds at the armature root for vertices with no usable weight.
@@ -98,7 +98,7 @@ const NEUTRAL_BONE_NAME: &str = "neutral_bone";
 
 const SLOT_COUNT: usize = 4;
 
-// PBS_Metallic.OnAwake sets Metallic 0 and Smoothness 0.25, and the engine's PBS material mapper never changes them.
+// PBS_Metallic.OnAwake sets these, and the engine's PBS material mapper never changes them.
 const ENGINE_METALLIC: f32 = 0.0;
 const ENGINE_ROUGHNESS: f32 = 0.75;
 
@@ -108,24 +108,22 @@ const UNLIT_EXTENSION: &str = "KHR_materials_unlit";
 const EMISSIVE_STRENGTH_EXTENSION: &str = "KHR_materials_emissive_strength";
 const TEXTURE_TRANSFORM_EXTENSION: &str = "KHR_texture_transform";
 
-// The import settings a check is made against, where one decides whether a defect shows. A loss that follows only from a
-// setting the user chose is not a finding.
+// A loss that follows only from a setting the user chose is not a finding.
 #[derive(Clone, Debug, Default)]
 pub struct ImportCheckOptions {
-    // Off, as in the PBS preset (ModelImportSettings.PBS); only with it on are vertex colours linearised twice.
+    // Off as in ModelImportSettings.PBS, and only with it on are vertex colours linearised twice.
     pub import_vertex_colours: bool,
-    // Findings a client no longer has, because a mod there fixes them; each must be a known finding id.
+    // Findings a client no longer has because a mod there fixes them, each a known finding id.
     pub fixed_findings: Vec<String>,
-    // What the caller requires of the file, not anything the import does: each material named here must exist, with a
-    // texture in each of its slots (TEXTURE_SLOTS).
+    // Required by the caller rather than the import, each with a texture in each of its slots.
     pub expected_materials: BTreeMap<String, Vec<String>>,
     // Blendshapes the caller agreed to lose to the import's strip, each a shape name or "mesh/shape".
     pub accepted_strips: Vec<String>,
-    // A stripped blendshape whose largest delta component is under this, in mesh units, is accepted as well.
+    // A stripped blendshape whose largest delta component is under this is accepted as well.
     pub accept_strips_below: f32,
 }
 
-// The expected-materials file: a JSON object from material name to the array of texture slots it must have.
+// A JSON object from material name to the array of texture slots it must have.
 pub fn read_expected_materials(path: &Path) -> Result<BTreeMap<String, Vec<String>>> {
     let shape = || {
         invalid_data(format!(
@@ -279,7 +277,7 @@ fn indices(array: Option<&Json>, key: &str) -> Result<Vec<usize>> {
     }
 }
 
-// float4x4.Decompose rebuilds the X axis from Y and Z, so a transform whose 3x3 part has a negative determinant loses its mirror.
+// float4x4.Decompose rebuilds X from Y and Z, so a negative-determinant transform loses its mirror.
 fn mirrors(node: &Json) -> bool {
     let values = |key: &str| match node.get(key) {
         Some(Json::Array(items)) => Some(
@@ -335,8 +333,7 @@ fn primitive_accessors(file: &GltfFile) -> Result<BTreeSet<usize>> {
     Ok(accessors)
 }
 
-// Every texture reference in a material, its extensions included, is an object holding "index"; one with a negative
-// texCoord makes Assimp refuse the file.
+// A negative texCoord in any texture reference, extensions included, makes Assimp refuse the file.
 fn negative_texcoords(element: &Json) -> usize {
     match element {
         Json::Object(properties) => properties
@@ -437,7 +434,7 @@ fn texture_of<'a>(material: &'a Json, slot: &str) -> Option<&'a Json> {
         .filter(|info| matches!(info, Json::Object(_)))
 }
 
-// A texture with no source leaves the import nothing to load (glTF allows it only when an extension supplies the image).
+// A texture with no source leaves the import nothing to load.
 fn has_image(file: &GltfFile, info: &Json) -> Result<bool> {
     let Some(index) = info.get("index") else {
         return Ok(false);
@@ -455,7 +452,7 @@ fn label(element: &Json, index: usize) -> String {
     }
 }
 
-// The engine imports a material only when a mesh uses it (ModelImporter.ImportMaterial per mesh MaterialIndex).
+// ModelImporter.ImportMaterial runs per mesh MaterialIndex, so an unused material is never imported.
 fn used_materials(file: &GltfFile) -> Result<BTreeSet<usize>> {
     let mut materials = BTreeSet::new();
     for mesh in file.items("meshes") {
@@ -470,8 +467,7 @@ fn used_materials(file: &GltfFile) -> Result<BTreeSet<usize>> {
     Ok(materials)
 }
 
-// What ModelImportSettings.PBS, the import dialog's default material, does with a glTF material: it reads the base
-// and emissive colours and maps the texture slots by type, and reads nothing else Assimp hands it.
+// ModelImportSettings.PBS reads only the base and emissive colours and the typed texture slots.
 fn check_material(
     file: &GltfFile,
     material: &Json,
@@ -585,8 +581,7 @@ fn single(parent: Option<&Json>, name: &str, fallback: f32) -> f32 {
         .map_or(fallback, |value| value as f32)
 }
 
-// Every texture reference in a material: an object under a key ending in "Texture" that holds an index, at any depth,
-// so the textures of material extensions count too.
+// Searches every depth for "...Texture" keys, so the textures of material extensions count too.
 fn texture_infos<'a>(element: &'a Json, found: &mut Vec<&'a Json>) {
     if let Json::Object(properties) = element {
         for (name, value) in properties {
@@ -677,7 +672,7 @@ fn check_mesh(
         .iter()
         .filter(|shape| shape.name.is_empty())
         .count();
-    // The conversion renames a duplicate as the import does, so a shape whose name changed had a duplicate name in the file.
+    // The conversion renames a duplicate as the import does, so a renamed shape was a duplicate.
     let file_names = to_mesh::target_names(mesh_element);
     *counts.get_mut(DUPLICATE_BLENDSHAPE_NAME).unwrap() += mesh
         .blend_shapes
@@ -714,8 +709,7 @@ fn neutral_bone_weighted_vertices(
         .count())
 }
 
-// The joint index of neutral_bone in the skin of each node that places this mesh. Assimp makes bones only from a node's
-// skin, so a mesh no skinned node places imports rigid, whatever its JOINTS_0 names.
+// Assimp makes bones only from a node's skin, so a mesh no skinned node places imports rigid.
 fn neutral_joints(file: &GltfFile, mesh_index: usize) -> Result<BTreeSet<usize>> {
     let mut found = BTreeSet::new();
     for node in file.items("nodes") {
@@ -739,9 +733,7 @@ fn neutral_joints(file: &GltfFile, mesh_index: usize) -> Result<BTreeSet<usize>>
     Ok(found)
 }
 
-// The largest delta component MeshX.StripEmptyBlendshapes measures, on the deltas ModelImporter.ImportMesh computes:
-// Assimp stores each morphed position and normal as base plus delta; the importer subtracts the base position, and takes
-// the difference of the two normals each normalized. Assimp drops TANGENT targets, so tangents never count.
+// The largest delta component MeshX.StripEmptyBlendshapes measures (docs/formats/gltf.md).
 fn largest_delta(mesh: &Mesh, shape: &BlendShape) -> f32 {
     let count = mesh.vertex_count();
     let mut largest = 0.0f32;
@@ -795,7 +787,7 @@ pub const BLEND_WITHOUT_BLENDER: &str = "blend-without-blender";
 pub const BLEND_EXPORT_FAILED: &str = "blend-export-failed";
 pub const BLEND_FINDING_IDS: [&str; 2] = [BLEND_WITHOUT_BLENDER, BLEND_EXPORT_FAILED];
 
-// Where Elements.Assets.BlenderInterface looks for Blender, after Tools\Blender in the client's folder.
+// Where Elements.Assets.BlenderInterface looks for Blender after the client's Tools\Blender.
 pub const ENGINE_SEARCH_LOCATIONS: [&str; 3] = [
     r"C:\Program Files",
     r"C:\Program Files (x86)",
@@ -816,9 +808,7 @@ pub fn all_finding_ids() -> Vec<&'static str> {
         .collect()
 }
 
-// Finds Blender where BlenderInterface does: Tools\Blender\blender.exe in the client's folder, then the first
-// "Blender Foundation\*\blender.exe" in directory order under each search location, then blender.exe directly in a
-// location whose path says Blender. Directory order is the file system's, not sorted, as the engine sees it.
+// Finds Blender where BlenderInterface does, in the file system's unsorted directory order.
 pub fn find_blender(client_directory: &Path, search_locations: &[PathBuf]) -> Option<PathBuf> {
     let local = client_directory
         .join("Tools")
@@ -875,12 +865,12 @@ pub fn engine_search_locations() -> Vec<PathBuf> {
 #[derive(Clone, Debug)]
 pub struct BlendCheckOptions {
     pub import: ImportCheckOptions,
-    // The Blender to export with. Left out, it is found the way the engine finds it.
+    // The Blender to export with, found the way the engine finds it when left out.
     pub blender: Option<PathBuf>,
     // The folder the client runs from, whose Tools\Blender the engine looks in first.
     pub client_directory: PathBuf,
     pub search_locations: Vec<PathBuf>,
-    // The engine waits for Blender without a limit; a check gives up after this and fails.
+    // The engine waits for Blender without a limit, but a check gives up after this and fails.
     pub export_timeout: Duration,
 }
 
@@ -906,8 +896,7 @@ pub struct BlendImportReport {
     pub report: ImportCheckReport,
 }
 
-// BlenderInterface.ExportToGLTF: the output path with every slash made a doubled backslash and every character above
-// U+007F written as \uXXXX (one per UTF-16 unit, as .NET strings hold them), in a two-line script.
+// The two-line script of BlenderInterface.ExportToGLTF, with its path escaping.
 pub fn export_script(output: &str) -> String {
     let escaped = output.replace('/', "\\").replace('\\', "\\\\");
     let text: String = escaped
@@ -920,7 +909,7 @@ pub fn export_script(output: &str) -> String {
     format!("import bpy\nbpy.ops.export_scene.gltf(filepath=u\"{text}\")")
 }
 
-// Runs the engine's export of one .blend to glb and returns Blender's exit code; the glb exists only if it worked.
+// Returns Blender's exit code, and the glb exists only if the export worked.
 pub fn export_to_glb(
     blender: &Path,
     blend_path: &Path,

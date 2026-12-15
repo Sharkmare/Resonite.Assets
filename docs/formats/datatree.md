@@ -22,3 +22,13 @@ This library's editable text form, used by `convert` and `package extract`. The 
 | `{"$binary": "AAEC"}` | bytes, base64 |
 
 Key order is kept. Converting typed JSON to BSON and back gives the same bytes.
+
+Typed JSON is read with a maximum depth of 1024: `DataTreeConverter` reads BSON with no depth limit, and System.Text.Json's default depth of 64 stops at about 30 nested slots. Every implementation reads and writes at least 256 levels.
+
+Numbers are written as .NET's round-trip text, measured against `Utf8JsonWriter.WriteNumberValue` and `double.ToString("R")`: the shortest digits that read back to the same value, in positional notation unless the decimal point would sit more than max(digit count, 9 for float or 17 for double) places right of the first digit or more than three places left of it, and otherwise as `d.dddE+XX` with at least two exponent digits.
+
+Strings are written with .NET's relaxed escaping (`JavaScriptEncoder.UnsafeRelaxedJsonEscaping`), which still escapes controls, separators other than the space, surrogates, private use, U+FEFF and code points the .NET Unicode tables call unassigned, measured over every BMP code point against the .NET 11 tool. Other format characters, such as U+00AD and U+200B, are written raw.
+
+## Engine tests
+
+The corpus engine tests skip an asset stored larger than `RESONITE_ASSETS_CORPUS_MAX_MB` (default 32): a saved world's tree decodes to tens of millions of nodes, and holding the engine's copy beside this library's runs to tens of gigabytes.

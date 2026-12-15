@@ -1,4 +1,3 @@
-# Per-vertex arrays are numpy float32 (int32 for bone indices), one row per vertex.
 from __future__ import annotations
 
 import enum
@@ -20,7 +19,7 @@ _BIND_POSE = ElementType.FLOAT4X4.codec
 _WEIGHTS = struct.Struct("<4f")
 
 
-# Renderite.Shared.ColorProfile; MeshX stores it by name.
+# Renderite.Shared.ColorProfile, which MeshX stores by name.
 class ColorProfile(enum.IntEnum):
     Linear = 0
     sRGB = 1
@@ -51,7 +50,7 @@ class Submesh:
         return len(self.indices) // self.indices_per_element
 
 
-# Only dimensions 2, 3 and 4 store data; 0 marks an unused channel.
+# Only dimensions 2, 3 and 4 store data, and 0 marks an unused channel.
 @dataclass
 class UvChannel:
     dimension: int
@@ -68,7 +67,7 @@ class Bone:
     bind_pose: tuple
 
 
-# IntegerRangeList<int>.RangeItem: length vertices from start_vertex take their offsets from data_index onwards.
+# IntegerRangeList<int>.RangeItem: length vertices from start_vertex read offsets from data_index.
 @dataclass(frozen=True)
 class SparseRange:
     data_index: int
@@ -118,7 +117,7 @@ class Mesh:
     submeshes: list[Submesh | None] = field(default_factory=list)
     bones: list[Bone] = field(default_factory=list)
     blend_shapes: list[BlendShape] = field(default_factory=list)
-    # A new engine MeshX starts Linear, the enum's zero; files before version 7 read as sRGB.
+    # A new engine MeshX starts Linear, the enum's zero, while files before version 7 read as sRGB.
     color_profile: ColorProfile = ColorProfile.Linear
 
     @property
@@ -163,7 +162,7 @@ def _validate_blend_shape(shape: BlendShape, vertex_count: int) -> None:
                 raise ValueError(f"Blendshape '{shape.name}' has a range outside its data or the mesh.")
 
 
-# Elements.Assets.BoneBinding.Normalize multiplies by the reciprocal in float32; dividing rounds differently.
+# Elements.Assets.BoneBinding.Normalize multiplies by the float32 reciprocal instead of dividing.
 def normalized_weights(weights: np.ndarray) -> np.ndarray:
     weights = weights.astype(np.float32)
     total = ((weights[:, 0] + weights[:, 1]) + weights[:, 2]) + weights[:, 3]
@@ -272,7 +271,7 @@ def _read_body(reader: Reader, mesh: Mesh, version: int, vertex_count: int,
         mesh.colors = reader.array(np.float32, vertex_count, 4)
     if has_bone_bindings:
         indices, weights = _read_bone_bindings(reader, vertex_count)
-        # Weights were not normalized on write before version 5; MeshX.Decode normalizes them on read.
+        # Weights were not normalized on write before version 5, so MeshX.Decode normalizes them on read.
         mesh.bone_indices = indices
         mesh.bone_weights = normalized_weights(weights) if version < 5 else weights
     for dimension in uv_dimensions:
@@ -332,7 +331,7 @@ def _read_legacy_triangles(reader: Reader, mesh: Mesh, triangle_count: int, mate
         mesh.submeshes.append(Submesh(SubmeshTopology.Triangles, triangles[materials == material].reshape(-1).copy()))
 
 
-# The engine casts the stored value without checking it; anything but Sparse reads as dense and is kept.
+# The engine casts the stored value unchecked, so anything but Sparse reads as dense and is kept.
 def _storage(value: int) -> BlendShapeStorage | int:
     return BlendShapeStorage(value) if value in BlendShapeStorage._value2member_map_ else value
 

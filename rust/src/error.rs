@@ -2,7 +2,7 @@ use std::fmt::{self, Display};
 
 use crate::conversion::ConversionLoss;
 
-// The failure classes of the .NET reference: InvalidDataException, NotSupportedException, InvalidOperationException, EndOfStreamException, IO errors, ArgumentException and LossRefusedException.
+// The failure classes of the .NET reference's exceptions (docs/formats/README.md).
 #[derive(Debug)]
 pub enum Error {
     InvalidData(String),

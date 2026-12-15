@@ -2,14 +2,14 @@ namespace Resonite.Assets.Textures;
 
 public sealed class GltfMetallicMapOptions
 {
-    // glTF's factors scale the texture's channels; 1 and 1 when the material leaves them out.
+    // glTF's factors scale the texture's channels and are both 1 when the material leaves them out.
     public float MetallicFactor { get; init; } = 1f;
     public float RoughnessFactor { get; init; } = 1f;
-    /// Gives what the import makes of the texture instead (metallic-roughness-texture-misread): no metallic, smoothness from red.
+    /// <summary>Gives the import's reading (metallic-roughness-texture-misread): no metallic, smoothness from red.</summary>
     public bool MatchImport { get; init; }
 }
 
-/// A glTF metallicRoughnessTexture as the metallic map PBS_Metallic reads: metallic in RGB and smoothness, 1 - roughness, in alpha.
+/// <summary>A glTF metallicRoughnessTexture as PBS_Metallic's map: metallic in RGB, 1 - roughness in alpha.</summary>
 public static class MetallicMap
 {
     private const int Red = 0;

@@ -8,8 +8,7 @@ import numpy as np
 
 from .dds import CHANNELS, DdsImage, DdsStorage, choose_storage, clamped, mip_sizes, quantize
 
-# Every sum below is taken in the same order as the .NET reference, in float64 where it uses double and float32 where it
-# uses float, so the three languages write the same bytes.
+# Every sum follows the .NET reference's order and precision so all three write the same bytes.
 
 LANCZOS_LOBES = 3
 KAISER_HALF_WIDTH = 3.0
@@ -23,7 +22,7 @@ NORMAL_LENGTH_FLOOR = 1e-8
 BESSEL_SERIES_TOLERANCE = 1e-17
 
 
-# The cubics are Mitchell-Netravali (B,C) = (0,1/2), (1/3,1/3), (1,0). Every kernel but box and nearest is widened by the downsampling ratio.
+# The cubics are Mitchell-Netravali (B,C) = (0,1/2), (1/3,1/3), (1,0).
 class MipFilter(enum.Enum):
     BOX = "box"
     LINEAR = "linear"
@@ -41,7 +40,7 @@ class EdgeMode(enum.Enum):
     CLAMP = "clamp"
 
 
-# SRGB averages colour channels in linear light; LINEAR averages the stored values as they are (masks, roughness, HDR).
+# SRGB averages colour in linear light, LINEAR the stored values (masks, roughness, HDR).
 class ColourSpace(enum.Enum):
     SRGB = "srgb"
     LINEAR = "linear"
@@ -161,7 +160,7 @@ def resample_taps(source_length: int, target_length: int, mip_filter: MipFilter,
 
 
 def _padded(taps):
-    # Taps as (sources, weights, counts) arrays; rows shorter than the longest are never read past their count.
+    # Rows shorter than the longest are zero padded, which is safe because no row is read past its count.
     longest = max(len(row) for row in taps)
     sources = np.zeros((len(taps), longest), dtype=np.int64)
     weights = np.zeros((len(taps), longest), dtype=np.float64)
@@ -200,7 +199,7 @@ def _scaled_alpha(alpha: np.ndarray, scale: np.float32) -> np.ndarray:
     return clamped(alpha * scale, np.float32(0), np.float32(1))
 
 
-# Scales alpha so the share of texels at or above the cutoff matches the target, by bisection on the scale (Castano's coverage method).
+# Castano's coverage method, bisecting an alpha scale until the share above the cutoff matches.
 def preserve_coverage(alpha: np.ndarray, cutoff: float, target_coverage: float) -> np.ndarray:
     alpha = np.asarray(alpha, dtype=np.float32)
     low, high = np.float32(0), COVERAGE_SCALE_CEILING
@@ -215,7 +214,7 @@ def preserve_coverage(alpha: np.ndarray, cutoff: float, target_coverage: float) 
     return _scaled_alpha(alpha, low if low_error <= high_error else high)
 
 
-# Each channel's minimum and maximum as Math.Min and Math.Max fold them: a NaN wins, and -0 is below +0.
+# Folded as Math.Min and Math.Max do, where a NaN wins and -0 is below +0.
 def channel_extremes(pixels: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     flat = np.asarray(pixels, dtype=np.float32).reshape(-1, CHANNELS)
     zero = flat == 0
@@ -248,7 +247,7 @@ class _PreparedSource:
         return self.converted
 
     def level(self, width: int, height: int, mip_filter: MipFilter) -> np.ndarray:
-        # Nearest averages nothing, so it skips conversion: a round trip through linear light would drift the exact values it keeps.
+        # Nearest skips conversion, since a linear-light round trip would drift the exact values it keeps.
         converts = mip_filter is not MipFilter.NEAREST
         pixels = resample(self._converted_source() if converts else self.level_zero, width, height, mip_filter, self.settings.edge)
         first_clamped = 0
@@ -262,14 +261,14 @@ class _PreparedSource:
             first_clamped = 3
         elif converts and self.settings.colour_space is ColourSpace.SRGB:
             pixels[..., :3] = linear_to_srgb(pixels[..., :3]).astype(np.float32)
-        # Negative-lobe kernels ring past level 0's range, so clamp to it. A renormalised normal is skipped: clamping would shorten it.
+        # Negative-lobe kernels ring past level 0's range, so clamp to it, except a renormalised normal.
         pixels[..., first_clamped:] = clamped(pixels[..., first_clamped:], self.minimum[first_clamped:], self.maximum[first_clamped:])
         if self.coverage is not None:
             pixels[..., 3] = preserve_coverage(pixels[..., 3], self.settings.alpha_cutoff, self.coverage)
         return pixels
 
 
-# Each generated level is resampled from level 0 directly, so a supplied level changes exactly the level it names.
+# Each level is resampled from level 0, so a supplied level changes exactly the level it names.
 def build(level_zero: np.ndarray, settings: ChainSettings | None = None) -> list[np.ndarray]:
     settings = settings or ChainSettings()
     level_zero = np.asarray(level_zero, dtype=np.float32)
@@ -301,7 +300,7 @@ def build(level_zero: np.ndarray, settings: ChainSettings | None = None) -> list
     return chain
 
 
-# The chain, each level rounded to the storage, ready for dds.encode. The storage is the smallest that holds level 0 and the supplied levels exactly.
+# Each level rounded to the smallest storage holding level 0 and the supplied levels exactly.
 def build_dds(level_zero: np.ndarray, settings: ChainSettings | None = None, requested: DdsStorage | None = None) -> DdsImage:
     settings = settings or ChainSettings()
     storage = choose_storage([level_zero, *settings.supplied_levels.values()], requested)

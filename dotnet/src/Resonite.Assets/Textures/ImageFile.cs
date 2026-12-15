@@ -10,7 +10,7 @@ public enum ImageFileFormat
 
 public sealed record DecodedImageFile(PixelImage Pixels, ImageFileFormat Format, PngInfo? Png, JpegInfo? Jpeg);
 
-/// Sniffs the bytes, not the name or MIME type: textures named .jpg that hold a PNG are common.
+/// <summary>Sniffs the bytes, not the name or MIME type: textures named .jpg that hold a PNG are common.</summary>
 public static class ImageFile
 {
     private static readonly (string Name, byte[] Signature)[] OtherFormats =
@@ -26,7 +26,7 @@ public static class ImageFile
 
     public static DecodedImageFile Read(string path) => Read(File.ReadAllBytes(path));
 
-    /// A PNG comes back with its tRNS colour, if any, left as metadata; PngImage.WithTransparentColourAsAlpha applies it.
+    /// <summary>A PNG keeps its tRNS colour as metadata for PngImage.WithTransparentColourAsAlpha to apply.</summary>
     public static DecodedImageFile Read(byte[] file)
     {
         if (PngFormat.IsPng(file))

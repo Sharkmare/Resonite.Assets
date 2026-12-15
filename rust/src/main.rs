@@ -1,6 +1,6 @@
 mod cli;
 
-// Readers and writers recurse once per nesting level; conformance/README.md requires 256 levels and the library reads up to 1024, deeper than the default main-thread stack allows in every build.
+// Readers recurse per nesting level, and 1024 levels overflow the default main-thread stack.
 const WORKER_STACK_BYTES: usize = 256 << 20;
 
 fn main() {

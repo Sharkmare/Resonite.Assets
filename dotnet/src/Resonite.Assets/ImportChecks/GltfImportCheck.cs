@@ -5,27 +5,25 @@ using Resonite.Assets.Values;
 
 namespace Resonite.Assets.ImportChecks;
 
-// The import settings a check is made against, where one decides whether a defect shows. A loss that follows only from a
-// setting the user chose is not a finding.
+// The import settings a check is made against, as a loss following from a user's choice is no finding.
 public sealed record ImportCheckOptions
 {
-    // Off, as in the PBS preset (ModelImportSettings.PBS); only with it on are vertex colours linearised twice.
+    // Off as in ModelImportSettings.PBS, and only with it on are vertex colours linearised twice.
     public bool ImportVertexColours { get; init; }
 
-    // Findings a client no longer has, because a mod there fixes them; each must be a known finding id.
+    // Findings a client no longer has because a mod there fixes them, each a known finding id.
     public IReadOnlyCollection<string> FixedFindings { get; init; } = [];
 
-    // What the caller requires of the file, not anything the import does: each material named here must exist, with a
-    // texture in each of its slots (GltfImportCheck.TextureSlots).
+    // Materials the caller requires, with a texture in each slot named (GltfImportCheck.TextureSlots).
     public IReadOnlyDictionary<string, IReadOnlyCollection<string>> ExpectedMaterials { get; init; } = new Dictionary<string, IReadOnlyCollection<string>>();
 
     // Blendshapes the caller agreed to lose to the import's strip, each a shape name or "mesh/shape".
     public IReadOnlyCollection<string> AcceptedStrips { get; init; } = [];
 
-    // A stripped blendshape whose largest delta component is under this, in mesh units, is accepted as well.
+    // A stripped blendshape whose largest delta component is under this, in mesh units, is also accepted.
     public float AcceptStripsBelow { get; init; }
 
-    // The expected-materials file: a JSON object from material name to the array of texture slots it must have.
+    // The expected-materials file, a JSON object from material name to the texture slots it must have.
     public static IReadOnlyDictionary<string, IReadOnlyCollection<string>> ReadExpectedMaterials(string path)
     {
         using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
@@ -53,8 +51,7 @@ public sealed record ImportCheckReport(IReadOnlyList<ImportFinding> Findings)
     public bool ImportsAtAll => !Findings.Any(finding => GltfImportCheck.Blocking.Contains(finding.Id) || BlendImportCheck.FindingIds.Contains(finding.Id));
 }
 
-// What Resonite's model import does to a glTF or glb file, found from the file alone. Every finding is described,
-// with its engine source and who is responsible, in catalog/import_findings.json.
+// What Resonite's model import does to a glTF or glb file, findings in catalog/import_findings.json.
 public static class GltfImportCheck
 {
     public const string NegativeTexcoord = "negative-texcoord";
@@ -100,7 +97,7 @@ public static class GltfImportCheck
 
     public static IReadOnlySet<string> Blocking { get; } = new HashSet<string> { NegativeTexcoord, SkinWithoutInverseBindMatrices, AccessorWithoutBufferView };
 
-    // MeshX.IsValidBlendshapeValue: a blendshape survives when some delta component reaches this, in mesh units.
+    // MeshX.IsValidBlendshapeValue keeps a blendshape when a delta component reaches this, in mesh units.
     internal const float BlendshapeKeepThreshold = 0.001f;
 
     // The joint Blender's glTF exporter adds at the armature root for vertices with no usable weight.
@@ -108,7 +105,7 @@ public static class GltfImportCheck
 
     private const int SlotCount = 4;
 
-    // PBS_Metallic.OnAwake sets Metallic 0 and Smoothness 0.25, and the engine's PBS material mapper never changes them.
+    // PBS_Metallic.OnAwake sets Metallic 0 and Smoothness 0.25, which the PBS mapper never changes.
     private const float EngineMetallic = 0f;
     private const float EngineRoughness = 0.75f;
 
@@ -209,7 +206,7 @@ public static class GltfImportCheck
     private static IEnumerable<int> Indices(JsonElement? array) =>
         array is { ValueKind: JsonValueKind.Array } items ? items.EnumerateArray().Select(item => item.GetInt32()) : [];
 
-    // float4x4.Decompose rebuilds the X axis from Y and Z, so a transform whose 3x3 part has a negative determinant loses its mirror.
+    // float4x4.Decompose rebuilds X from Y and Z, so a 3x3 part with negative determinant loses a mirror.
     private static bool Mirrors(JsonElement node)
     {
         if (Child(node, "matrix") is { ValueKind: JsonValueKind.Array } matrix)
@@ -228,7 +225,7 @@ public static class GltfImportCheck
         return owner.TryGetProperty(slot + "Texture", out JsonElement info) && info.ValueKind == JsonValueKind.Object ? info : null;
     }
 
-    // A texture with no source leaves the import nothing to load (glTF allows it only when an extension supplies the image).
+    // A texture with no source leaves the import nothing to load, which glTF allows only via an extension.
     private static bool HasImage(GltfFile file, JsonElement info) =>
         info.TryGetProperty("index", out JsonElement index) && file.Item("textures", index.GetInt32()).TryGetProperty("source", out _);
 
@@ -256,8 +253,7 @@ public static class GltfImportCheck
         return accessors;
     }
 
-    // Every texture reference in a material, its extensions included, is an object holding "index"; one with a
-    // negative texCoord makes Assimp refuse the file.
+    // A texture reference with a negative texCoord, extensions included, makes Assimp refuse the file.
     private static int NegativeTexcoords(JsonElement element) => element.ValueKind switch
     {
         JsonValueKind.Object => element.EnumerateObject().Sum(property =>
@@ -268,7 +264,7 @@ public static class GltfImportCheck
         _ => 0,
     };
 
-    // The engine imports a material only when a mesh uses it (ModelImporter.ImportMaterial per mesh MaterialIndex).
+    // The engine imports a material only when a mesh uses it (ModelImporter.ImportMaterial per mesh).
     private static SortedSet<int> UsedMaterials(GltfFile file)
     {
         var materials = new SortedSet<int>();
@@ -279,8 +275,7 @@ public static class GltfImportCheck
         return materials;
     }
 
-    // What ModelImportSettings.PBS, the import dialog's default material, does with a glTF material: it reads the base
-    // and emissive colours and maps the texture slots by type, and reads nothing else Assimp hands it.
+    // ModelImportSettings.PBS reads only a glTF material's base and emissive colours and texture slots.
     private static void CheckMaterial(GltfFile file, JsonElement material, Dictionary<string, int> counts)
     {
         JsonElement? pbr = Child(material, "pbrMetallicRoughness");
@@ -322,8 +317,7 @@ public static class GltfImportCheck
     private static float Number(JsonElement? parent, string name, float fallback) =>
         Child(parent, name) is { ValueKind: JsonValueKind.Number } number ? (float)number.GetDouble() : fallback;
 
-    // Every texture reference in a material: an object under a key ending in "Texture" that holds an index, at any depth,
-    // so the textures of material extensions count too.
+    // Texture references at any depth under keys ending in "Texture", so material extensions count too.
     private static IEnumerable<JsonElement> TextureInfos(JsonElement element)
     {
         if (element.ValueKind != JsonValueKind.Object)
@@ -363,7 +357,7 @@ public static class GltfImportCheck
                 Name(counts, names, EmptyBlendshapeStripped, $"{meshLabel}/{shape.Name}");
         }
         counts[UnnamedBlendshape] += conversion.Mesh.BlendShapes.Count(shape => shape.Name.Length == 0);
-        // The conversion renames a duplicate as the import does, so a shape whose name changed had a duplicate name in the file.
+        // The conversion renames duplicates as the import does, so a changed name was a duplicate in the file.
         string[] fileNames = GltfToMesh.TargetNames(mesh);
         counts[DuplicateBlendshapeName] += conversion.Mesh.BlendShapes
             .Where((shape, index) => shape.Name != (index < fileNames.Length ? fileNames[index] : "")).Count();
@@ -382,8 +376,7 @@ public static class GltfImportCheck
         return found;
     }
 
-    // The joint index of neutral_bone in the skin of each node that places this mesh. Assimp makes bones only from a node's
-    // skin, so a mesh no skinned node places imports rigid, whatever its JOINTS_0 names.
+    // Joint indices of neutral_bone in the skins of the nodes placing this mesh (docs/formats/gltf.md).
     private static HashSet<int> NeutralJoints(GltfFile file, int meshIndex)
     {
         var found = new HashSet<int>();
@@ -400,9 +393,7 @@ public static class GltfImportCheck
         return found;
     }
 
-    // The largest delta component MeshX.StripEmptyBlendshapes measures, on the deltas ModelImporter.ImportMesh computes:
-    // Assimp stores each morphed position and normal as base plus delta; the importer subtracts the base position, and
-    // takes the difference of the two normals each normalized. Assimp drops TANGENT targets, so tangents never count.
+    // The largest delta MeshX.StripEmptyBlendshapes measures on import deltas (docs/formats/gltf.md).
     internal static float LargestDelta(Mesh mesh, BlendShape shape)
     {
         float largest = 0f;

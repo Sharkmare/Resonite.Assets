@@ -6,7 +6,7 @@ mod scan;
 
 use scan::ValueStart;
 
-// JSON as System.Text.Json reads it for these formats: numbers keep their text so each value type parses it at its own width, objects keep their order and may repeat a key (lookups take the last, as JsonElement.TryGetProperty does).
+// JSON as System.Text.Json reads it, numbers kept as text so each type parses its own width.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Json {
     Null,
@@ -80,7 +80,7 @@ impl Json {
         Json::Number(value.into().to_string())
     }
 
-    // Shortest text that parses back to the same float, as Utf8JsonWriter writes it. JSON has no spelling for NaN or infinities, and the writer refuses them.
+    // Shortest text that parses back to the same float, as Utf8JsonWriter writes it.
     pub fn float32(value: f32) -> Result<Json> {
         if !value.is_finite() {
             return Err(not_supported(format!(
@@ -191,7 +191,7 @@ fn write_string(output: &mut String, text: &str) {
     output.push('"');
 }
 
-// The reference reads typed JSON up to this depth (DataTreeJson.MaxDepth) and conformance/README.md requires at least 256. Deeper input is refused so it cannot exhaust the stack.
+// DataTreeJson.MaxDepth, and deeper input is refused so it cannot exhaust the stack.
 pub const MAX_NESTING_DEPTH: usize = 1024;
 
 struct Parser<'a> {

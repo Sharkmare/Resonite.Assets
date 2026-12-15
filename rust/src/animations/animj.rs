@@ -7,7 +7,7 @@ use crate::error::{invalid_data, not_supported, Result};
 use crate::json::Json;
 use crate::values::{Element, ElementType};
 
-// Follows Elements.Assets.AnimJImporter, including its fixed track property order: trackType, valueType, data.
+// Elements.Assets.AnimJImporter reads the track properties in this fixed order.
 const TRACK_PROPERTIES: [&str; 3] = ["trackType", "valueType", "data"];
 
 pub fn parse(utf8_json: &[u8]) -> Result<Animation> {
@@ -227,7 +227,7 @@ fn value_of<T: Element>(keyframe: &Json, name: &str) -> Result<T> {
     }
 }
 
-// JsonStringEnumConverter: names in any case, or the number. A keyframe without one holds.
+// Read as JsonStringEnumConverter reads it: a name in any case, or the number.
 fn interpolation_of(keyframe: &Json) -> Result<KeyframeInterpolation> {
     let Some(interpolation) = keyframe.get("interpolation") else {
         return Ok(KeyframeInterpolation::HOLD);

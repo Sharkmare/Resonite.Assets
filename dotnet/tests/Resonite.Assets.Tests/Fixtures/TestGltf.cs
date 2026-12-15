@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 
 namespace Resonite.Assets.Tests.Fixtures;
 
-// Assembles glTF files for fixtures by hand, apart from the library's writer, so a writer defect cannot hide in its own input.
+// Built by hand, apart from the library's writer, so a writer defect cannot hide in its own input.
 public sealed class TestGltf
 {
     public const int Byte = 5120;
@@ -50,7 +50,7 @@ public sealed class TestGltf
         return Add("accessors", accessor);
     }
 
-    // Several float attributes in one buffer view with a byte stride; returns one accessor per attribute.
+    // Several float attributes in one buffer view with a byte stride, one accessor per attribute.
     public int[] Interleaved(int count, params (float[] Values, string Type)[] attributes)
     {
         int stride = attributes.Sum(attribute => Components(attribute.Type) * 4);
@@ -79,8 +79,7 @@ public sealed class TestGltf
         return accessors;
     }
 
-    // An accessor with no buffer view: zeros everywhere except the listed elements.
-    // An accessor with neither bufferView nor sparse: glTF reads every element as zero.
+    // An accessor with neither bufferView nor sparse, which glTF reads as zero in every element.
     public int Zeros(int count, string type) =>
         Add("accessors", new JsonObject { ["componentType"] = Float, ["count"] = count, ["type"] = type });
 

@@ -7,17 +7,17 @@ public static partial class JpegFormat
 {
     private const int FastBits = 9;
 
-    /// A DHT table as codes (T.81 Annex C): codes up to FastBits long are found with one lookup, longer ones by length.
+    /// <summary>A DHT table (T.81 Annex C) where codes up to FastBits long take one lookup, longer ones by length.</summary>
     private sealed class HuffmanTable
     {
-        /// Entry = code length << 8 | symbol; 0 where the code is longer than FastBits.
+        /// <summary>Entry = code length &lt;&lt; 8 | symbol, or 0 where the code is longer than FastBits.</summary>
         public readonly ushort[] Fast = new ushort[1 << FastBits];
-        /// The largest code of each length, -1 for a length with no codes.
+        /// <summary>The largest code of each length, -1 for a length with no codes.</summary>
         public readonly int[] MaxCode = new int[17];
-        /// Added to a code of a length to give its index into Symbols.
+        /// <summary>Added to a code of a length to give its index into Symbols.</summary>
         public readonly int[] ValueOffset = new int[17];
         public readonly byte[] Symbols;
-        /// value << 8 | run << 4 | bits used where code and magnitude fit FastBits; 0 otherwise and for EOB and ZRL.
+        /// <summary>value &lt;&lt; 8 | run &lt;&lt; 4 | bits used where code and magnitude fit FastBits, else 0 as for EOB and ZRL.</summary>
         public readonly int[] FastAc = new int[1 << FastBits];
 
         public HuffmanTable(ReadOnlySpan<byte> counts, ReadOnlySpan<byte> symbols)
@@ -64,7 +64,7 @@ public static partial class JpegFormat
         private ulong _bitBuffer;
         private int _bitCount;
         private int _paddedBytes;
-        /// The entropy-coded data has ended at a marker, with _position on its first 0xFF, or at the end of the file.
+        /// <summary>The entropy-coded data ended at a marker, _position on its first 0xFF, or at the end of the file.</summary>
         private bool _atMarker;
         private int _endOfBandRun;
 
@@ -76,7 +76,7 @@ public static partial class JpegFormat
             _atMarker = false;
         }
 
-        /// At a marker or the file's end zero bytes are fed and counted, so CheckNotPastData catches reading into them.
+        /// <summary>At a marker or the file's end, zero bytes are fed and counted so CheckNotPastData catches them.</summary>
         private void Fill()
         {
             while (_bitCount <= 56)
@@ -153,7 +153,7 @@ public static partial class JpegFormat
             throw new InvalidDataException($"The entropy-coded data holds a code its Huffman table does not have (near byte {_position}).");
         }
 
-        /// RECEIVE then EXTEND (T.81 F.2.2.1): count bits read as a signed magnitude.
+        /// <summary>RECEIVE then EXTEND (T.81 F.2.2.1): count bits read as a signed magnitude.</summary>
         private int Signed(int count)
         {
             if (count == 0) return 0;
@@ -261,7 +261,7 @@ public static partial class JpegFormat
             ResetBits();
         }
 
-        /// After the last MCU of a scan or interval: leaves _position on the first 0xFF of the next marker, past leftover bits.
+        /// <summary>After a scan or interval's last MCU, leaves _position on the next marker's first 0xFF.</summary>
         private void SkipToMarker()
         {
             while (_position < file.Length)
@@ -293,7 +293,7 @@ public static partial class JpegFormat
             }
         }
 
-        /// Refilled below 32 bits: the longest code (16) plus its magnitude (15).
+        /// <summary>Refilled below 32 bits: the longest code (16) plus its magnitude (15).</summary>
         private void DecodeSequential(Component component, Span<short> block)
         {
             HuffmanTable dc = _dcTables[component.DcTable]!, ac = _acTables[component.AcTable]!;
@@ -348,7 +348,7 @@ public static partial class JpegFormat
             count = _bitCount;
         }
 
-        /// Needs at least 16 bits in the buffer.
+        /// <summary>Needs at least 16 bits in the buffer.</summary>
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private int DecodeLocal(HuffmanTable table, ref ulong buffer, ref int count)
         {
@@ -420,7 +420,7 @@ public static partial class JpegFormat
             }
         }
 
-        /// T.81 G.1.2.3: one more bit for every coefficient already non-zero, and new coefficients of magnitude 1 << low.
+        /// <summary>T.81 G.1.2.3: one more bit per coefficient already non-zero, and new ones of magnitude 1 &lt;&lt; low.</summary>
         private void DecodeAcRefine(Component component, Span<short> block, int start, int end, int low)
         {
             HuffmanTable ac = _acTables[component.AcTable]!;

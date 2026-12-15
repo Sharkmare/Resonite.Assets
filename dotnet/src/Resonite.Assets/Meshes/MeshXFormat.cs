@@ -169,7 +169,7 @@ public static class MeshXFormat
             var bindings = new BoneBinding[vertexCount];
             for (int vertex = 0; vertex < vertexCount; vertex++)
                 bindings[vertex] = ReadBoneBinding(reader);
-            // Weights were not normalized on write before version 5; MeshX.Decode normalizes them on read.
+            // Weights were not normalized on write before version 5, so MeshX.Decode normalizes them on read.
             if (version < 5)
             {
                 for (int vertex = 0; vertex < vertexCount; vertex++)

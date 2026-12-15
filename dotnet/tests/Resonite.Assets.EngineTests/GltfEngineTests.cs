@@ -105,7 +105,7 @@ public class GltfEngineTests
         }
     }
 
-    // Assimp names a glTF primitive's mesh after the glTF mesh, with "-N" added when the mesh has several primitives.
+    // Assimp names a primitive's mesh after the glTF mesh, adding "-N" when the mesh has several.
     private static Node? FindHolder(Node node, Scene scene, string meshName)
     {
         if (node.MeshCount > 0 && node.MeshIndices.All(index => scene.Meshes[index].Name == meshName || scene.Meshes[index].Name.StartsWith(meshName + "-", StringComparison.Ordinal)))
@@ -113,7 +113,7 @@ public class GltfEngineTests
         return node.Children.Select(child => FindHolder(child, scene, meshName)).FirstOrDefault(found => found is not null);
     }
 
-    // ModelImporter.ImportMesh, with ImportBones and ImportVertexColors on, every optional mesh step off and the default winding.
+    // ModelImporter.ImportMesh with ImportBones and ImportVertexColors on and every optional step off.
     internal static EngineMeshX ImportMesh(List<int> indices, Scene scene)
     {
         Assimp.Mesh[] meshes = [.. indices.Select(index => scene.Meshes[index])];
@@ -185,8 +185,7 @@ public class GltfEngineTests
             {
                 if (face.IndexCount == 1)
                 {
-                    // ImportMesh adds points without the mesh's vertex offset, misplacing them after the first mesh;
-                    // the offset is added here so the comparison measures the converter.
+                    // ImportMesh adds points without the mesh's vertex offset, so it is added here to test the converter.
                     points ??= meshx.AddSubmesh<PointSubmesh>();
                     points.AddPoint(vertexIndex + face.Indices[0]);
                 }
@@ -275,7 +274,7 @@ public class GltfEngineTests
 
     private static float3 Engine(Vector3D vector) => new(vector.X, vector.Y, vector.Z);
 
-    // A corner is the exact text of its vertex's attributes; triangles compare as rotation-free multisets per submesh.
+    // Triangles compare as rotation-free multisets of corners, each the exact text of its attributes.
     internal static void AssertSameCorners(Mesh converted, Mesh engine, bool engineAlphaIsZero, bool compareTexcoords)
     {
         Assert.Equal(converted.Submeshes.Count, engine.Submeshes.Count);
@@ -305,8 +304,7 @@ public class GltfEngineTests
         }
     }
 
-    // The importer stores (base + delta) - base and differences of normalized vectors; the converter keeps the file's deltas.
-    // Both reach the same vertex at full weight, which is what is compared.
+    // The importer stores its deltas differently from the file, so the vertex at full weight is compared.
     private static void AssertSameFullWeightShape(Mesh converted, int vertex, Mesh engine, int engineVertex, int shape)
     {
         BlendShapeFrame ours = converted.BlendShapes[shape].Frames.Single();
@@ -333,7 +331,7 @@ public class GltfEngineTests
         return elements;
     }
 
-    // Converter colours are the file's values and its weights stay unscaled; they are put through the import's own conversions first.
+    // Converter values go through the import's own colour and weight conversions before comparing.
     private static string VertexKey(Mesh mesh, int vertex, bool linearizeColours, bool normalizeWeights, bool zeroAlpha, bool compareTexcoords)
     {
         var parts = new List<string> { $"p{Bits(mesh.Positions[vertex].X)},{Bits(mesh.Positions[vertex].Y)},{Bits(mesh.Positions[vertex].Z)}" };

@@ -17,7 +17,7 @@ public class PngTests
         return image;
     }
 
-    /// A PNG put together chunk by chunk, so a test can say exactly what the file holds, including what a writer would refuse.
+    /// <summary>Built chunk by chunk, so a test says exactly what the file holds, even what a writer refuses.</summary>
     private static byte[] BuildPng(int width, int height, int bitDepth, PngColourType colourType, byte[] filteredRows, bool interlaced = false, params (string Type, byte[] Data)[] beforeData)
     {
         using var file = new MemoryStream();
@@ -240,12 +240,12 @@ public class PngTests
     [Fact]
     public void Paeth_breaks_a_tie_between_above_and_upper_left_towards_above()
     {
-        // At (1, 1) above and upper left tie at distance 1 and the spec takes above; filtered by hand so the writer cannot mask it.
+        // At (1, 1) above and upper left tie and the spec takes above, filtered by hand so no writer masks it.
         byte[] file = BuildPng(2, 2, 8, PngColourType.Gray, [0, 10, 8, 4, 1, 0]);
         Assert.Equal(new byte[] { 10, 8, 11, 8 }, PngFormat.Read(file).Pixels.Samples);
     }
 
-    /// Three pixels wide so a 3-byte pixel's tie is still inside the whole-pixel path.
+    /// <summary>Three pixels wide so a 3-byte pixel's tie is still inside the whole-pixel path.</summary>
     [Theory]
     [InlineData(PngColourType.Rgb, 3)]
     [InlineData(PngColourType.Rgba, 4)]

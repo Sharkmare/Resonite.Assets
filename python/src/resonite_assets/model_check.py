@@ -33,7 +33,7 @@ class CheckArguments:
 
 
 def run(model: str, arguments: list[str], output: TextIO) -> int:
-    """resonite-assets check; arguments are validated before the model opens, so a bad one exits 2."""
+    """resonite-assets check, which validates arguments before the model opens so a bad one exits 2."""
     kind = _kind(model)
     parsed = parse_arguments(arguments, kind)
     known = {GLTF: import_checks.FINDING_IDS, FBX: import_checks.FBX_CHECK_FINDING_IDS, BLEND: import_checks.ALL_FINDING_IDS}[kind]

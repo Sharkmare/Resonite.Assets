@@ -175,7 +175,7 @@ fn measure<T>(label: &str, bytes: usize, mut case: impl FnMut() -> T) {
 }
 
 fn main() {
-    // cargo bench passes --bench; a filter argument narrows the cases by label.
+    // A filter argument narrows the cases by label, skipping the --bench flag cargo bench passes.
     let filter = std::env::args()
         .skip(1)
         .find(|argument| !argument.starts_with("--"))

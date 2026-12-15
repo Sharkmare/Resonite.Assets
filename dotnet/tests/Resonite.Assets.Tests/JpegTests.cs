@@ -6,7 +6,7 @@ namespace Resonite.Assets.Tests;
 
 public class JpegTests
 {
-    /// T.83's 1 step of IDCT error grows to 3 through the colour equations (1 + 1.772 for blue).
+    /// <summary>T.83's 1 step of IDCT error grows to 3 through the colour equations (1 + 1.772 for blue).</summary>
     private const int GrayTolerance = 1;
     private const int ColourTolerance = 3;
 
@@ -132,7 +132,7 @@ public class JpegTests
         Assert.Throws<InvalidDataException>(() => JpegFormat.Read(file));
     }
 
-    /// Values within 0.01 of a half are skipped: the 16-bit fixed point may round them either way.
+    /// <summary>Values within 0.01 of a half are skipped: the 16-bit fixed point may round them either way.</summary>
     [Fact]
     public void YCbCr_converts_by_the_jfif_equations()
     {
@@ -165,7 +165,7 @@ public class JpegTests
         Assert.True(checkedSamples > 49_000_000, $"only {checkedSamples} samples were away from a tie");
     }
 
-    /// A stride wider than the block, and coefficients that clamp at both ends.
+    /// <summary>A stride wider than the block, and coefficients that clamp at both ends.</summary>
     [Fact]
     public void The_vector_inverse_dct_gives_the_scalar_bytes()
     {
@@ -191,7 +191,7 @@ public class JpegTests
         }
     }
 
-    /// IEEE 1180-1990, the accuracy test T.83 points to.
+    /// <summary>IEEE 1180-1990, the accuracy test T.83 points to.</summary>
     [Theory]
     [InlineData(-128, 127, 1)]
     [InlineData(-5, 5, 2)]

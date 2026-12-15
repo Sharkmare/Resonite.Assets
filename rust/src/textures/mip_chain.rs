@@ -3,8 +3,7 @@ use std::collections::BTreeMap;
 use super::dds::{clamp, mip_sizes, DdsImage, DdsStorage, RgbaImage, CHANNELS};
 use crate::error::{invalid_argument, Result};
 
-// Every sum below is taken in the same order as the .NET reference, in f64 where it uses double and f32 where it uses
-// float, so the three languages write the same bytes.
+// Sums follow the .NET reference's order and precision, so the three languages write the same bytes.
 
 pub const LANCZOS_LOBES: f64 = 3.0;
 pub const KAISER_HALF_WIDTH: f64 = 3.0;
@@ -17,7 +16,7 @@ const COVERAGE_SCALE_CEILING: f32 = 64.0;
 const NORMAL_LENGTH_FLOOR: f64 = 1e-8;
 const BESSEL_SERIES_TOLERANCE: f64 = 1e-17;
 
-// The cubics are Mitchell-Netravali (B,C) = (0,1/2), (1/3,1/3), (1,0). Every kernel but box and nearest is widened by the downsampling ratio.
+// The cubics are Mitchell-Netravali (B,C) = (0,1/2), (1/3,1/3), (1,0) (docs/formats/dds.md).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum MipFilter {
     #[default]
@@ -74,7 +73,7 @@ pub enum EdgeMode {
     Clamp,
 }
 
-// Srgb averages colour channels in linear light; Linear averages the stored values as they are (masks, roughness, HDR).
+// Srgb averages colour in linear light, Linear the stored values (masks, roughness, HDR).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum ColourSpace {
     #[default]
@@ -337,7 +336,7 @@ fn scaled_alpha(alpha: &[f32], scale: f32) -> Vec<f32> {
         .collect()
 }
 
-// Scales alpha so the share of texels at or above the cutoff matches the target, by bisection on the scale (Castano's coverage method).
+// Bisects an alpha scale so coverage at the cutoff matches the target (Castano's method).
 pub fn preserve_coverage(alpha: &[f32], cutoff: f32, target_coverage: f64) -> Vec<f32> {
     let (mut low, mut high) = (0.0f32, COVERAGE_SCALE_CEILING);
     for _ in 0..COVERAGE_SCALE_SEARCH_STEPS {
@@ -425,7 +424,7 @@ impl<'a> PreparedSource<'a> {
     }
 
     fn level(&mut self, width: usize, height: usize, filter: MipFilter) -> RgbaImage {
-        // Nearest averages nothing, so it skips conversion: a round trip through linear light would drift the exact values it keeps.
+        // Nearest averages nothing, and a round trip through linear light would drift its exact values.
         let converts = filter != MipFilter::Nearest;
         let edge = self.settings.edge;
         let mut resampled = if converts {
@@ -455,7 +454,7 @@ impl<'a> PreparedSource<'a> {
                     *value = linear_to_srgb(f64::from(*value)) as f32;
                 }
             }
-            // Negative-lobe kernels ring past level 0's range, so clamp to it. A renormalised normal is skipped: clamping would shorten it.
+            // Negative lobes ring past level 0's range, but clamping would shorten a renormalised normal.
             let first_clamped = if renormalises { 3 } else { 0 };
             let limits = self.minimum.iter().zip(&self.maximum).skip(first_clamped);
             for (value, (low, high)) in texel[first_clamped..].iter_mut().zip(limits) {
@@ -472,7 +471,7 @@ impl<'a> PreparedSource<'a> {
     }
 }
 
-// Each generated level is resampled from level 0 directly, so a supplied level changes exactly the level it names.
+// Each level is resampled from level 0, so a supplied level changes only the level it names.
 pub fn build(level_zero: &RgbaImage, settings: &ChainSettings) -> Result<Vec<RgbaImage>> {
     if let Some(cutoff) = settings.alpha_cutoff {
         if !(cutoff > 0.0 && cutoff < 1.0) {
@@ -528,7 +527,7 @@ pub fn build(level_zero: &RgbaImage, settings: &ChainSettings) -> Result<Vec<Rgb
     Ok(chain)
 }
 
-// The chain, each level rounded to the storage, ready for dds::encode. The storage is the smallest that holds level 0 and the supplied levels exactly.
+// Uses the smallest storage that holds level 0 and the supplied levels exactly.
 pub fn build_dds(
     level_zero: &RgbaImage,
     settings: &ChainSettings,

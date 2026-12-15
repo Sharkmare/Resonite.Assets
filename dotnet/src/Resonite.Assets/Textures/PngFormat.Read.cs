@@ -13,7 +13,7 @@ public static partial class PngFormat
 {
     public static PngImage Read(string path) => Read(File.ReadAllBytes(path));
 
-    /// A damaged ancillary chunk is dropped and named in DamagedChunks, as libpng does; anything else damaged refuses the file.
+    /// <summary>Like libpng, a damaged ancillary chunk is dropped and named in DamagedChunks, other damage refuses.</summary>
     public static PngImage Read(byte[] file)
     {
         ReadOnlySpan<byte> bytes = file;
@@ -50,7 +50,7 @@ public static partial class PngFormat
             position = dataStart + (int)length + ChunkCrcBytes;
             if (storedCrc != actualCrc)
             {
-                // libpng's default too: a damaged ancillary chunk is dropped and the image kept; a damaged critical one is not.
+                // libpng's default: a damaged ancillary chunk is dropped and the image kept, a critical one refuses.
                 if (headerSeen && !IsCritical(type))
                 {
                     damaged.Add(name);
@@ -104,7 +104,7 @@ public static partial class PngFormat
             }
             else if (idatSeen && (type == TrnsType || type == GamaType || type == SrgbType || type == IccpType))
             {
-                // The specification puts these before IDAT; one after it does not describe the image, so it is not applied.
+                // The specification puts these before IDAT, so one after it does not describe the image.
                 skipped.Add(name);
             }
             else if (type == TrnsType)
@@ -179,7 +179,7 @@ public static partial class PngFormat
     {
         public int Channels => ChannelsOf(ColourType);
         public int BitsPerPixel => Channels * BitDepth;
-        /// The byte distance the filters compare across: one pixel, or one byte below 8 bits a pixel.
+        /// <summary>The byte distance the filters compare across: one pixel, or one byte below 8 bits a pixel.</summary>
         public int FilterStep => Math.Max(1, BitsPerPixel / 8);
         public int RowBytes(int width) => (int)(((long)width * BitsPerPixel + 7) / 8);
     }
@@ -243,7 +243,7 @@ public static partial class PngFormat
         return total;
     }
 
-    /// Read to the end of the zlib stream so its Adler-32 is checked; trailing data is ignored, as libpng does.
+    /// <summary>Reads to the zlib stream's end so its Adler-32 is checked, ignoring trailing data as libpng does.</summary>
     private static PixelImage Reconstruct(Header header, byte[] file, List<(int Offset, int Length)> ranges, byte[] palette, byte[]? paletteAlpha)
     {
         PixelLayout layout = header.ColourType switch
@@ -323,7 +323,7 @@ public static partial class PngFormat
         return image;
     }
 
-    /// Each palette entry as the output pixel it becomes: RGB, or RGBA with alpha from tRNS (255 past its end).
+    /// <summary>Each palette entry as its output pixel, RGB or RGBA with alpha from tRNS (255 past its end).</summary>
     private static byte[] PaletteTable(byte[] palette, byte[]? paletteAlpha, int pixelBytes)
     {
         var table = new byte[256 * pixelBytes];
@@ -339,7 +339,7 @@ public static partial class PngFormat
         return table;
     }
 
-    /// The loops index through references, so the JIT checks no bounds inside them; the spans' lengths are checked here.
+    /// <summary>The loops index through references without bounds checks, so the spans' lengths are checked here.</summary>
     private static void Unfilter(byte filter, Span<byte> current, ReadOnlySpan<byte> prior, int step, long offset)
     {
         int length = current.Length;
@@ -403,7 +403,7 @@ public static partial class PngFormat
         }
     }
 
-    /// Each pixel needs the one before, so the gain is a whole pixel per vector with the left pixel kept in a register.
+    /// <summary>Each pixel needs the one before, so a vector gains one pixel with the left pixel kept in a register.</summary>
     private static int UnfilterPixels(ref byte here, ref byte above, int length, int step, bool paeth)
     {
         if (!Vector128.IsHardwareAccelerated || (step != 3 && step != 4 && step != 6 && step != 8)) return 0;
@@ -443,7 +443,7 @@ public static partial class PngFormat
         ? Vector128.WidenLower(Vector128.CreateScalarUnsafe(Unsafe.ReadUnaligned<uint>(ref source)).AsByte()).AsInt16()
         : Vector128.WidenLower(Vector128.CreateScalarUnsafe(Unsafe.ReadUnaligned<ulong>(ref source)).AsByte()).AsInt16();
 
-    /// Writes only the pixel's own bytes: a wider store would overwrite the next pixel's filtered bytes.
+    /// <summary>Writes only the pixel's own bytes: a wider store would overwrite the next pixel's filtered bytes.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static void StorePixel(ref byte target, ulong packed, int step)
     {
@@ -477,7 +477,7 @@ public static partial class PngFormat
         for (; index < current.Length; index++) current[index] += prior[index];
     }
 
-    /// The spec's tie order as strict comparisons, which the JIT turns into conditional moves.
+    /// <summary>The spec's tie order as strict comparisons, which the JIT turns into conditional moves.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static byte Paeth(int left, int above, int upperLeft)
     {
@@ -520,7 +520,7 @@ public static partial class PngFormat
         }
     }
 
-    /// The data of consecutive IDAT chunks read as one stream, without copying them together.
+    /// <summary>The data of consecutive IDAT chunks read as one stream, without copying them together.</summary>
     private sealed class ChunkSequenceStream(byte[] file, List<(int Offset, int Length)> ranges) : Stream
     {
         private int _range;

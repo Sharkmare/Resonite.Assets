@@ -11,7 +11,7 @@ public static class ImportCheckFixtures
     public const string ManifestName = "cases.json";
     public const string ExpectedMaterialsSuffix = ".expected_materials.json";
 
-    // The command's exit codes a case can expect beside 0: the engine refuses the file, or a --fail-on finding was reported.
+    // Exit codes beside 0: the engine refuses the file, or a --fail-on finding was reported.
     private const int Refused = 3;
     private const int Flagged = 4;
 

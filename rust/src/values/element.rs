@@ -14,7 +14,7 @@ pub trait Element: Clone + Debug + Default + PartialEq + 'static {
     fn from_json(json: &Json) -> Result<Self>;
     fn to_json(&self) -> Result<Json>;
 
-    // Raw and discrete tracks store strings as nullable; every other element type is coded the same in all kinds.
+    // Raw and discrete tracks store strings as nullable, and other types code the same in all kinds.
     fn read_nullable(reader: &mut ByteReader) -> Result<Self> {
         Self::read(reader)
     }
@@ -178,7 +178,7 @@ impl Component for bool {
     }
 }
 
-// The engine's string may be null. Plain coding refuses null, as BinaryWriter does; nullable coding (BinaryWriterExtensions.WriteNullable) writes a bool, then the string when there is one.
+// Plain coding refuses null as BinaryWriter does, nullable coding follows WriteNullable.
 impl Element for Option<String> {
     const ELEMENT_TYPE: ElementType = ElementType::String;
 
@@ -249,7 +249,7 @@ impl Layout {
         has_json_form: true,
         opaque_alpha: true,
     };
-    // Matrices have no JSON constructor in Elements.Core, so System.Text.Json cannot read them in an AnimJ file.
+    // Elements.Core matrices have no JSON constructor, so System.Text.Json cannot read them in AnimJ.
     pub const MATRIX2: Layout = Layout::matrix(&["m00", "m01", "m10", "m11"]);
     pub const MATRIX3: Layout = Layout::matrix(&[
         "m00", "m01", "m02", "m10", "m11", "m12", "m20", "m21", "m22",

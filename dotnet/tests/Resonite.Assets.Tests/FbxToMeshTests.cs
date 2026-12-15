@@ -8,7 +8,7 @@ using Resonite.Assets.Tests.Fixtures;
 
 namespace Resonite.Assets.Tests;
 
-// The engine tests compare these conversions with Resonite's own import; these hold the converter to its fixtures and options.
+// These hold the converter to its fixtures, and the engine tests compare it with Resonite's import.
 public class FbxToMeshTests
 {
     private static JsonNode Manifest() => JsonNode.Parse(File.ReadAllText(FixtureFiles.PathOf("fbx/conversions.json")))!;

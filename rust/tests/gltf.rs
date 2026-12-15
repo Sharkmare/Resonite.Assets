@@ -13,7 +13,7 @@ use resonite_assets::json::Json;
 use resonite_assets::meshes::{meshx, BoneBinding, ColorProfile, Mesh, SubmeshTopology};
 use resonite_assets::values::{Float3, Float4, Float4x4};
 
-// The binary chunk cut out of the file by hand: header, JSON chunk header and JSON, then BIN's own 8-byte header.
+// Header, JSON chunk header and JSON, then BIN's own 8-byte header.
 #[test]
 fn a_buffer_is_the_glb_binary_chunk() {
     let glb = read_fixture("gltf/colours_normalized.glb");
@@ -321,7 +321,7 @@ fn srgb_alpha_is_refused_for_gltf_colours() {
     assert!(from_mesh::convert(&converted("quad_attributes"), &options).is_err());
 }
 
-// Written for a file read as sRGB, linear colours are encoded and the rounding is reported; read back as sRGB they draw the same.
+// Linear colours written for an sRGB file are encoded, with the rounding reported.
 #[test]
 fn linear_colours_written_for_an_srgb_file_are_encoded() {
     let mesh = converted("quad_attributes");
@@ -540,7 +540,7 @@ fn an_unknown_loss_name_is_refused() {
     ));
 }
 
-// MeshX to glb and back gives the same MeshX bytes; the only allowed difference is UV rounding the writer reports.
+// MeshX to glb and back gives the same MeshX bytes, except for UV rounding the writer reports.
 #[test]
 fn converted_meshes_survive_glb_and_back() {
     for case in cases() {
@@ -614,7 +614,7 @@ fn a_plain_meshx_survives_glb_and_back_exactly() {
     );
 }
 
-// The file holds one empty UV channel between used ones; MeshX drops the trailing empty channel on write.
+// MeshX drops a trailing empty UV channel on write, so this one sits between used ones.
 #[test]
 fn meshx_parts_glb_cannot_hold_are_counted() {
     let refused_losses = |name: &str| match from_mesh::convert(

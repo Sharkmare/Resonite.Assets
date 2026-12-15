@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace Resonite.Assets.EngineTests;
 
-/// Imports one file through the engine's Assimp in a process of its own, so an import that crashes it can be observed.
+/// <summary>Imports one file through the engine's Assimp in its own process, so a crash can be observed.</summary>
 public static class AssimpChild
 {
     private const string Verb = "import-child";

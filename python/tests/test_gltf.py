@@ -63,7 +63,7 @@ def test_attribute_numbers_are_plain_ascii_digits(case):
     assert {loss.name: loss.count for loss in conversion.losses} == case["losses"]
 
 
-# The binary chunk cut out of the file by hand: header, JSON chunk header and JSON, then BIN's own 8-byte header.
+# The binary chunk cut by hand past the header, the JSON chunk and BIN's own 8-byte header.
 def test_a_buffer_is_the_glb_binary_chunk():
     glb = fixture_bytes("gltf/colours_normalized.glb")
     json_length = int.from_bytes(glb[12:16], "little")
@@ -119,7 +119,7 @@ def test_srgb_alpha_is_refused_for_gltf_colours():
         from_mesh.convert(converted("quad_attributes").mesh, MeshGltfOptions(vertex_colour_profile=ColorProfile.sRGBAlpha))
 
 
-# Written for a file read as sRGB, linear colours are encoded and the rounding is reported; read back as sRGB they draw the same.
+# Linear colours written for an sRGB file are encoded, rounding reported, and draw the same.
 def test_linear_colours_written_for_an_srgb_file_are_encoded():
     mesh = converted("quad_attributes").mesh
     written = from_mesh.convert(mesh, MeshGltfOptions(vertex_colour_profile=ColorProfile.sRGB,
@@ -243,7 +243,7 @@ def test_an_unknown_loss_name_is_refused():
         converted("skinned", allow=["no-such-loss"])
 
 
-# MeshX to glb and back gives the same MeshX bytes; the only allowed difference is UV rounding the writer reports.
+# MeshX to glb and back gives the same MeshX bytes but for the UV rounding the writer reports.
 @pytest.mark.parametrize("case", CASES["cases"], ids=lambda case: case["input"])
 def test_converted_meshes_survive_glb_and_back(case):
     original = to_mesh.convert_file(fixture_path(f"gltf/{case['input']}"), GltfMeshOptions(mesh_name=case["mesh"], allowed_losses=case["allow"])).mesh
@@ -287,7 +287,7 @@ def test_a_plain_meshx_survives_glb_and_back_exactly():
     assert plain(to_mesh.convert(GltfFile.read(glb, None)).mesh) == fixture_bytes("meshx/triangle.plain.meshx")
 
 
-# The file holds one empty UV channel between used ones; MeshX drops the trailing empty channel on write.
+# One empty UV channel sits between used ones, and MeshX drops a trailing empty channel.
 def test_meshx_parts_glb_cannot_hold_are_counted():
     with pytest.raises(LossRefusedError) as full_static:
         from_mesh.convert(meshes.read(fixture_bytes("meshx/full_static.plain.meshx")))

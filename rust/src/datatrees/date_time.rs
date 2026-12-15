@@ -43,7 +43,7 @@ impl UtcDateTime {
             .and_then(Self::from_ticks)
     }
 
-    // (long)(time - DateTime.UnixEpoch).TotalMilliseconds: TimeSpan.TotalMilliseconds divides the ticks as a double, so dates far from 1970 round through the double exactly as the engine's do.
+    // TimeSpan.TotalMilliseconds divides ticks as a double, so far dates round as the engine's do.
     pub fn to_unix_milliseconds(self) -> i64 {
         ((self.ticks - UNIX_EPOCH_TICKS) as f64 / TICKS_PER_MILLISECOND as f64) as i64
     }
@@ -63,7 +63,7 @@ impl UtcDateTime {
         Self::from_ticks(ticks)
     }
 
-    // The round-trip ("O") text of DateTime.ParseExact with an offset or a Z. A text without either is taken as UTC; .NET would take it as the machine's local time.
+    // A text without an offset or Z is taken as UTC, where .NET would take it as local time.
     pub fn parse_iso8601(text: &str) -> Result<Self> {
         let failure = || invalid_data(format!("'{text}' is not an ISO 8601 date and time."));
         let bytes = text.trim().as_bytes();

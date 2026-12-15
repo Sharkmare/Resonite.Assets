@@ -1,4 +1,3 @@
-# Scalars are bool, int, float or str; a composite is a tuple of its components in storage order.
 from __future__ import annotations
 
 import enum
@@ -10,7 +9,7 @@ from . import jsontext
 from .binary import AssetFormatError, Reader, Writer
 
 
-# Index order of the Elements.Assets.AnimX table; files store the index.
+# Index order of the Elements.Assets.AnimX table, since files store the index.
 class ElementType(enum.IntEnum):
     BOOL = 0
     BOOL2 = enum.auto()
@@ -147,7 +146,7 @@ def _bool_from_json(value) -> bool:
 _BOOL = ValueCodec(Reader.boolean, Writer.boolean, _bool_from_json, bool, False)
 _STRING = ValueCodec(_read_string, Writer.string, _string_from_json, lambda value: value, None)
 
-# BinaryWriterExtensions.WriteNullable: a bool, then the string when it is not null. Raw and discrete string tracks use it; curve string tracks write plain strings.
+# BinaryWriterExtensions.WriteNullable writes a bool, then the string when it is not null.
 def _read_nullable_string(reader: Reader) -> str | None:
     return reader.string() if reader.boolean() else None
 
@@ -209,7 +208,7 @@ _COMPOSITES = {
 def _composite_codec(element: ElementType, composite: _Composite, component: ValueCodec) -> ValueCodec:
     count = len(composite.names)
     default = (component.default,) * count
-    # color and color32 default a missing alpha to opaque in their JSON constructors; every other part to zero.
+    # The color and color32 JSON constructors default a missing alpha to opaque.
     opaque_alpha = {ElementType.COLOR: 1.0, ElementType.COLOR32: 0xFF}.get(element)
 
     if composite.component == ElementType.BOOL:

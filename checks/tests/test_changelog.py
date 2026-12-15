@@ -1,5 +1,3 @@
-"""Tests for checks/changelog.py, on throwaway repositories and on this repository's own history."""
-
 import importlib.util
 import os
 import re
@@ -10,7 +8,7 @@ import tempfile
 import unittest
 
 CHECKS = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-# sabotage_changelog.py runs these tests on a broken copy of the generator outside the repository, so it names the history to read.
+# sabotage_changelog.py runs these tests outside the repository, so it names the history to read.
 REPOSITORY = os.environ.get("CHANGELOG_REPOSITORY") or os.path.normpath(os.path.join(CHECKS, ".."))
 
 spec = importlib.util.spec_from_file_location("changelog", os.path.join(CHECKS, "changelog.py"))
@@ -178,11 +176,7 @@ class ReleaseTests(ScratchRepository):
 
 
 def expected_history(repository, revision="HEAD"):
-    """(short hash, subject) of every first-parent commit without a skip trailer, newest first.
-
-    Read through git interpret-trailers on each full message, not through the generator's own log format,
-    so a mistake in how the generator reads trailers does not cancel out here.
-    """
+    """Read through git interpret-trailers, so a trailer bug in the generator cannot cancel out here."""
     hashes = git(repository, "rev-list", "--first-parent", revision).split()
     expected = []
     for commit_hash in hashes:

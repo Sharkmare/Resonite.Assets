@@ -111,7 +111,7 @@ mod tests {
         assert_eq!(every_byte, decode(&encode(&every_byte)).unwrap());
     }
 
-    // Outcomes of .NET 11 Convert.FromBase64String and JsonElement.GetBytesFromBase64, which agree on all of them.
+    // Outcomes of .NET 11 Convert.FromBase64String and JsonElement.GetBytesFromBase64, which agree.
     #[test]
     fn accepts_and_refuses_what_dotnet_does() {
         let accepted: [(&str, &[u8]); 11] = [

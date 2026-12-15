@@ -11,7 +11,7 @@ using Mesh = Resonite.Assets.Meshes.Mesh;
 
 namespace Resonite.Assets.EngineTests;
 
-/// How the engine places a node whose transform mirrors: Assimp, PreprocessScene, then ModelImporter.ImportNode's Decompose.
+/// <summary>How the engine places a mirroring node: Assimp, PreprocessScene, then ImportNode's Decompose.</summary>
 public class NegativeScaleEngineTests
 {
     private const string Fixture = "negative_scale_node";
@@ -133,7 +133,7 @@ public class NegativeScaleEngineTests
         return path;
     }
 
-    // Each bone's slot as ImportNode places it, times its bind pose as ImportMesh sets it: at rest this is the mesh slot.
+    // Each bone's slot from ImportNode times its bind pose from ImportMesh, the mesh slot at rest.
     private static IEnumerable<(string Bone, float4x4 MeshSlot, float4x4 Skinned)> RestPoses(string path)
     {
         using var context = new AssimpContext { Scale = 1f };

@@ -1,4 +1,3 @@
-# Numbers keep their source text, so 3 and 3.0 stay apart and float32 values round once, as System.Text.Json does.
 from __future__ import annotations
 
 import enum
@@ -16,11 +15,11 @@ from .binary import AssetFormatError
 INDENT = "  "
 # Every JSON file is written with "\n" on every platform (conformance/README.md).
 NEWLINE = "\n"
-# Python frames each nesting level costs at most, across the parser and the recursive readers and writers.
+# Python frames one nesting level costs at most, across the parser, readers and writers.
 _FRAMES_PER_LEVEL = 4
 
 
-# Lets a recursive reader or writer go `levels` deep. The C stack, not this limit, is what finally overflows, so the allowance is kept to what the deepest supported tree needs.
+# Kept to what the deepest supported tree needs, because past it the C stack overflows.
 @contextmanager
 def recursion_allowance(levels: int):
     previous = sys.getrecursionlimit()
@@ -55,7 +54,7 @@ class JsonRaw(str):
     pass
 
 
-# A number read into a JsonNode-like tree: compares as the float it holds, writes back as the text it was read from, as JsonNode does.
+# Compares as the float it holds and writes back as its source text, as JsonNode does.
 class JsonDecimal(float):
     def __new__(cls, text: str):
         instance = super().__new__(cls, float(text))
@@ -77,7 +76,7 @@ def loads(text: str | bytes):
         raise AssetFormatError(f"JSON is not valid UTF-8: {error}") from error
 
 
-# JsonNode.Parse: objects become dicts and a repeated property name is refused. An integer written in its canonical form becomes an int; any other number keeps its text in a JsonDecimal.
+# JsonNode.Parse, refusing a repeated property name and keeping non-canonical numbers as text.
 def loads_nodes(text: str | bytes):
     return _as_nodes(loads(text))
 
@@ -121,7 +120,7 @@ def double(value) -> float:
     return float(value)
 
 
-# Utf8JsonReader.GetSingle rounds the decimal text to float32 once. Going through a double rounds twice, which differs exactly when the double lands on the midpoint between two float32 values.
+# Utf8JsonReader.GetSingle rounds the text to float32 once, where a double first rounds twice.
 def single(value) -> float:
     require_kind(value, JsonNumber, "a number")
     as_double = float(value)
@@ -139,7 +138,7 @@ def single(value) -> float:
     return float(nearest)
 
 
-# .NET's round-trip number text, measured against Utf8JsonWriter.WriteNumberValue and double.ToString("R"): the shortest digits that read back to the same value, written positionally unless the decimal point would sit more than max(digit count, 9 for float or 17 for double) places right of the first digit, or more than three places left of it; then d.dddE+XX with at least two exponent digits.
+# .NET's round-trip number text, measured on Utf8JsonWriter (docs/formats/datatree.md).
 _SINGLE_POSITIONAL_DIGITS = 9
 _DOUBLE_POSITIONAL_DIGITS = 17
 _SMALLEST_POSITIONAL_POINT = -3
@@ -174,7 +173,7 @@ def double_text(number: float) -> str:
     return ("-" if number < 0 else "") + _layout(digits, shortest.adjusted() + 1, _DOUBLE_POSITIONAL_DIGITS)
 
 
-# numpy's own shortest float32 text leaves out the boundary values that round-half-even reads back, so 1234567890f prints as 1.2345679E+09 there and 1.234568E+09 in .NET. This searches the way .NET does.
+# numpy's shortest float32 text misses boundary values round-half-even reads back, unlike .NET.
 def _shortest_single_digits(value: np.float32) -> tuple[str, int]:
     exact = Fraction(float(value))
     below = Fraction(float(np.nextafter(value, np.float32(0))))
@@ -220,10 +219,10 @@ class Escaping(enum.Enum):
 
 _SHORT_ESCAPES = {"\b": "\\b", "\f": "\\f", "\n": "\\n", "\r": "\\r", "\t": "\\t"}
 _HTML_SENSITIVE = set("\"&'+<>`")
-# The relaxed encoder still escapes what its allowed-code-point bitmap leaves out. Measured against the .NET 11 tool over every BMP code point: controls, separators other than the space, surrogates, private use, U+FEFF and code points the .NET Unicode tables call unassigned. Other format characters (U+00AD, U+200B) stay raw.
+# What the relaxed encoder still escapes, measured on .NET 11 (docs/formats/datatree.md).
 _RELAXED_FORBIDDEN_CATEGORIES = {"Cc", "Cn", "Co", "Cs", "Zl", "Zp", "Zs"}
 _RELAXED_FORBIDDEN_CODE_POINTS = {0xFEFF}
-# Code points Python's unicodedata 13.0 still calls unassigned that the .NET tables define, so .NET keeps them.
+# Unassigned in Python's unicodedata 13.0 but defined in the .NET tables, so .NET keeps them raw.
 _ASSIGNED_SINCE_UNICODE_13 = (
     (0x061D, 0x061D), (0x0870, 0x088E), (0x0890, 0x0891), (0x0897, 0x089F), (0x08B5, 0x08B5), (0x08C8, 0x08D2),
     (0x0C3C, 0x0C3C), (0x0C5D, 0x0C5D), (0x0CDD, 0x0CDD), (0x0CF3, 0x0CF3), (0x0ECE, 0x0ECE), (0x170D, 0x170D),

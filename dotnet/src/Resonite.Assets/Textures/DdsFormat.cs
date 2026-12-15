@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 
 namespace Resonite.Assets.Textures;
 
-// The uncompressed layouts the engine decodes without loss. All use the legacy header: the engine's Pfim refuses the DX10 header for half floats.
+// Uncompressed layouts with the legacy header, as the engine's Pfim refuses DX10 for half floats.
 public enum DdsStorage
 {
     Bgra8,
@@ -64,13 +64,13 @@ public static class DdsStorages
         if (storage == DdsStorage.Rgba32F) return true;
         foreach (float value in image.Pixels)
         {
-            // Bit for bit, so a NaN that bgra8 writes as 0, a -0 it writes as +0, or a NaN payload half changes is not held.
+            // Bit for bit, so a NaN or -0 that bgra8 alters, or a NaN payload half changes, is not held.
             if (BitConverter.SingleToInt32Bits(Quantize(value, storage)) != BitConverter.SingleToInt32Bits(value)) return false;
         }
         return true;
     }
 
-    // The smallest storage that holds every image exactly. A requested storage may be larger, never smaller.
+    // The smallest storage holding every image exactly, or a requested one that is larger, never smaller.
     public static DdsStorage Choose(IEnumerable<RgbaImage> images, DdsStorage? requested = null)
     {
         var all = images.ToList();
@@ -121,7 +121,7 @@ public static class DdsFormat
         return sizes;
     }
 
-    // The whole chain down to 1x1. A partial chain makes the engine fall back to FreeImage, which keeps only the first level.
+    // A partial chain makes the engine fall back to FreeImage, which keeps only the first level.
     public static void ValidateChain(IReadOnlyList<RgbaImage> levels)
     {
         if (levels.Count == 0) throw new ArgumentException("A DDS needs at least one level.", nameof(levels));

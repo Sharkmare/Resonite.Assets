@@ -1,4 +1,4 @@
-//! The node tree of a binary or ASCII FBX file as Assimp's FBX tokenizers read it, with nothing interpreted.
+//! The node tree of a binary or ASCII FBX file as Assimp's FBX tokenizers read it, uninterpreted.
 use std::io::Read;
 use std::path::Path;
 
@@ -15,11 +15,11 @@ const RAW_ENCODING: u32 = 0;
 const DEFLATE_ENCODING: u32 = 1;
 // The most bytes one array may claim, so a hostile count is refused before anything is allocated.
 const MAXIMUM_ARRAY_BYTES: u64 = 0x7FFF_FFC7;
-// Deflate cannot expand data by more than 1032 to 1, so a count beyond that is refused before its buffer is made.
+// Deflate cannot expand data by more than 1032 to 1, so a larger count is refused before allocating.
 const MAXIMUM_DEFLATE_RATIO: u64 = 1032;
 const DEFLATE_SLACK: u64 = 64;
 
-/// One node property; ASCII files carry no types, so integers read as Long, other numbers as Double, arrays as LongArray or DoubleArray.
+/// ASCII files carry no types, so integers read as Long and other numbers as Double.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FbxProperty {
     Short(i16),
@@ -74,7 +74,7 @@ impl FbxNode {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FbxDocument {
     pub is_binary: bool,
-    // The binary header's version; for ASCII, FBXHeaderExtension/FBXVersion, or 0 when the file has none.
+    // For ASCII, FBXHeaderExtension/FBXVersion, or 0 when the file has none.
     pub version: i32,
     pub nodes: Vec<FbxNode>,
 }
@@ -178,7 +178,7 @@ impl BinaryTokenizer<'_> {
         }
     }
 
-    // None at the zero record that ends a list, or at the end of the file for the top level of a file with no footer.
+    // None at the zero record ending a list, or at the end of a file that has no footer.
     fn record(&self, offset: &mut u64, limit: u64, depth: usize) -> Result<Option<FbxNode>> {
         if depth == 0 && *offset == self.data.len() as u64 {
             return Ok(None);
@@ -354,7 +354,7 @@ impl BinaryTokenizer<'_> {
     }
 }
 
-// At most one byte past what the count promises is read, so a mismatch is seen without inflating a bomb.
+// Reads at most one byte past the count, so a mismatch shows without inflating a bomb.
 fn inflate(payload: &[u8], expected: u64) -> Result<Vec<u8>> {
     let mut output = Vec::new();
     ZlibDecoder::new(payload)
@@ -364,7 +364,7 @@ fn inflate(payload: &[u8], expected: u64) -> Result<Vec<u8>> {
     Ok(output)
 }
 
-// Assimp's FBXTokenizer.cpp: quotes have no escapes, and a property list ends at a line break that does not follow a comma.
+// Assimp's FBXTokenizer.cpp, where quotes have no escapes (docs/formats/fbx.md).
 struct AsciiTokenizer<'text> {
     text: &'text str,
     position: usize,
@@ -573,7 +573,7 @@ fn is_integer(word: &str) -> bool {
     !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-// An optional sign, digits with at most one point, and an optional exponent: no NaN, Infinity or separators.
+// An optional sign, digits with at most one point and an optional exponent, never NaN or Infinity.
 fn is_decimal(word: &str) -> bool {
     let body = word.strip_prefix(['-', '+']).unwrap_or(word);
     let (mantissa, exponent) = match body.find(['e', 'E']) {

@@ -1,4 +1,4 @@
-//! LZ4 high compression as the engine writes it: a port of lz4net's LZ4ps.LZ4Codec.Encode32HC (BSD-2-Clause).
+//! LZ4 high compression as the engine writes it, ported from lz4net's LZ4Codec.Encode32HC (BSD-2).
 
 pub const DEFAULT_MAX_ATTEMPTS: u32 = 256;
 
@@ -175,7 +175,7 @@ impl<'a> Encoder<'a> {
         longest
     }
 
-    /// Writes one sequence and moves `position` past it; false when the output would pass its limit.
+    /// Returns false when the output would pass its limit.
     fn encode_sequence(
         &mut self,
         position: &mut i64,

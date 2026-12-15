@@ -101,7 +101,7 @@ public static class Program
         return timing;
     }
 
-    // Twice the spinning must read as about twice the time, and with three runs in four slow, the median must be a slow run.
+    // Twice the spinning must read as about twice the time, and the median of 3 slow in 4 must be slow.
     private static int CheckTheHarness()
     {
         TimeSpan budget = TimeSpan.FromMilliseconds(300);

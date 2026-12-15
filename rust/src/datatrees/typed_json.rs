@@ -190,7 +190,7 @@ mod tests {
         assert_eq!(root.get("Bytes"), parsed.get("Bytes"));
     }
 
-    // The minimum depth in conformance/README.md: a root with 256 nested dictionaries below it, on the default test-thread stack.
+    // The minimum depth in `conformance/README.md`, on the default test-thread stack.
     #[test]
     fn a_tree_256_levels_deep_round_trips_through_typed_json_and_bson() {
         let mut deepest = DataTreeDictionary::new();

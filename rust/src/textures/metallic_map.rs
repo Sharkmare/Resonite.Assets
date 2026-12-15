@@ -1,4 +1,4 @@
-//! A glTF metallicRoughnessTexture as the metallic map PBS_Metallic reads: metallic in RGB and smoothness, 1 - roughness, in alpha.
+//! A glTF metallicRoughnessTexture as PBS_Metallic reads it: metallic in RGB, smoothness in alpha.
 use crate::error::{invalid_argument, Result};
 use crate::textures::dds::{RgbaImage, CHANNELS};
 
@@ -9,10 +9,10 @@ const ALPHA: usize = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GltfMetallicMapOptions {
-    // glTF's factors scale the texture's channels; 1 and 1 when the material leaves them out.
+    // glTF's factors scale the texture's channels, both 1 when the material leaves them out.
     pub metallic_factor: f32,
     pub roughness_factor: f32,
-    /// What the import makes of the texture instead (metallic-roughness-texture-misread): no metallic, smoothness from red.
+    /// What the import makes of it instead (metallic-roughness-texture-misread).
     pub match_import: bool,
 }
 

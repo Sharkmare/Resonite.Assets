@@ -10,17 +10,17 @@ public static partial class JpegFormat
     private const int ScaleBits = 16;
     private const int OneHalf = 1 << (ScaleBits - 1);
 
-    /// The constants of the AAN butterfly, shared by the scalar and the vector transform so both compute the same thing.
+    /// <summary>The AAN butterfly constants, shared by the scalar and vector transforms so both compute the same.</summary>
     private const float SquareRootOfTwo = 1.414213562f;
     private const float OddRotation = 1.847759065f;
     private const float OddRotationLow = 1.082392200f;
     private const float OddRotationHigh = -2.613125930f;
 
-    /// The scale factors of the Arai, Agui and Nakajima IDCT: 1 for frequency 0, cos(k pi / 16) * sqrt(2) above.
+    /// <summary>The Arai, Agui and Nakajima IDCT scale factors: 1 for frequency 0, cos(k pi / 16) * sqrt(2) above.</summary>
     private static readonly float[] AanScale = Enumerable.Range(0, 8)
         .Select(frequency => frequency == 0 ? 1f : (float)(Math.Cos(frequency * Math.PI / 16) * Math.Sqrt(2))).ToArray();
 
-    /// YCbCr to RGB as JFIF defines it, in the 16-bit fixed point libjpeg uses, so each term is rounded to nearest.
+    /// <summary>YCbCr to RGB as JFIF defines it, in libjpeg's 16-bit fixed point so each term rounds to nearest.</summary>
     private static readonly int[] RedFromCr = ColourTable(1.40200, OneHalf);
     private static readonly int[] BlueFromCb = ColourTable(1.77200, OneHalf);
     private static readonly int[] GreenFromCr = Enumerable.Range(0, 256).Select(value => -Fixed(0.71414) * (value - 128)).ToArray();
@@ -29,7 +29,7 @@ public static partial class JpegFormat
     internal static void YCbCrToRgb(int luma, int blue, int red, Span<byte> rgb) =>
         YCbCrRowToRgb([(byte)luma], [(byte)blue], [(byte)red], rgb);
 
-    /// One row of the decoder's colour conversion; every span holds at least as many pixels as the luma row.
+    /// <summary>One row of the decoder's colour conversion, each span holding at least the luma row's pixels.</summary>
     internal static void YCbCrRowToRgb(ReadOnlySpan<byte> luma, ReadOnlySpan<byte> blue, ReadOnlySpan<byte> red, Span<byte> rgb)
     {
         int width = luma.Length;
@@ -121,7 +121,7 @@ public static partial class JpegFormat
             return plane;
         }
 
-        /// libjpeg's fancy upsampling and rounding for 2x1, 1x2 and 2x2; other ratios repeat samples; edges repeat.
+        /// <summary>libjpeg's fancy upsampling for 2x1, 1x2 and 2x2, with other ratios and the edges repeating samples.</summary>
         private ReadOnlySpan<byte> UpsampleRow(Component component, byte[] plane, int y, byte[] output)
         {
             int stride = component.BlocksWide * 8;
@@ -188,7 +188,7 @@ public static partial class JpegFormat
 
     internal static bool VectorTransformAvailable => Avx2.IsSupported;
 
-    /// Test entry: one block through dequantisation and the chosen inverse DCT.
+    /// <summary>Test entry: one block through dequantisation and the chosen inverse DCT.</summary>
     internal static void TransformBlock(ReadOnlySpan<short> coefficients, ReadOnlySpan<ushort> quant, Span<byte> output, int stride, bool vectorised)
     {
         float[] scaled = ScaledQuant(quant);
@@ -196,7 +196,7 @@ public static partial class JpegFormat
         else InverseDct(coefficients, scaled, stackalloc float[BlockSize], output, stride);
     }
 
-    /// libjpeg's jidctflt; the AAN scale and the 1/8 are folded into the table.
+    /// <summary>libjpeg's jidctflt, with the AAN scale and the 1/8 folded into the table.</summary>
     private static void InverseDct(ReadOnlySpan<short> coefficients, float[] scaled, Span<float> workspace, Span<byte> output, int stride)
     {
         for (int column = 0; column < 8; column++)
@@ -233,7 +233,7 @@ public static partial class JpegFormat
         }
     }
 
-    /// One 8-point inverse DCT; inputs already scaled by the AAN factors.
+    /// <summary>One 8-point inverse DCT on inputs already scaled by the AAN factors.</summary>
     private static void Butterfly(float in0, float in1, float in2, float in3, float in4, float in5, float in6, float in7, Span<float> output, int start, int step)
     {
         float even10 = in0 + in4, even11 = in0 - in4;
@@ -262,7 +262,7 @@ public static partial class JpegFormat
         output[start + 3 * step] = even3 - odd4;
     }
 
-    /// Same operations in the same order with no fused multiply-add, so the bytes equal the scalar transform's.
+    /// <summary>Same operations in the same order with no fused multiply-add, so the bytes equal the scalar ones.</summary>
     private static void InverseDctVector(ReadOnlySpan<short> coefficients, float[] scaled, Span<byte> output, int stride)
     {
         if (coefficients.Length < BlockSize || scaled.Length < BlockSize || output.Length < 7 * stride + 8)

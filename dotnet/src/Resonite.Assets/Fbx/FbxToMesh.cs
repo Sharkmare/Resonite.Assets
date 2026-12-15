@@ -7,26 +7,26 @@ namespace Resonite.Assets.Fbx;
 
 public sealed class FbxMeshOptions
 {
-    // The name of the mesh's model node, as the import names its slot. Needed when the file has more than one mesh.
+    // The mesh's model node name as the import names its slot, needed when the file has several meshes.
     public string? MeshName { get; init; }
     public IReadOnlyCollection<string> AllowedLosses { get; init; } = [];
     public BoneInfluenceTrim InfluenceTrim { get; init; } = BoneInfluenceTrim.Renormalize;
-    // Blender's FBX exporter writes vertex colours as sRGB unless told otherwise, so sRGB keeps what the author painted.
+    // Blender's FBX exporter writes vertex colours as sRGB by default, so sRGB keeps what was painted.
     public ColorProfile VertexColourProfile { get; init; } = ColorProfile.sRGB;
     public FbxBlendShapeLayout BlendShapeLayout { get; init; } = FbxBlendShapeLayout.PerChannel;
 }
 
 public enum FbxBlendShapeLayout
 {
-    /// One blendshape per channel, named after it; the channel's in-between shapes are its frames at their full weights.
+    /// <summary>One blendshape per channel, with its in-between shapes as frames at their full weights.</summary>
     PerChannel,
-    /// One single-frame blendshape per shape, named "channel.shape" as the import names them, for matching an imported model's drivers.
+    /// <summary>One single-frame blendshape per shape named "channel.shape" as the import does, to match drivers.</summary>
     PerShapeAsImported,
 }
 
 public sealed record FbxMeshConversion(Mesh Mesh, IReadOnlyList<ConversionLoss> Losses, IReadOnlyList<string> Warnings);
 
-/// One FBX mesh as the MeshX Resonite's model import builds of it, matched against the engine's own Assimp.
+/// <summary>One FBX mesh as the MeshX Resonite's model import builds of it, matched against the engine's Assimp.</summary>
 public static class FbxToMesh
 {
     public const string BoneInfluencesOver4 = "bone-influences-over-4";
@@ -75,7 +75,7 @@ public static class FbxToMesh
         };
     }
 
-    // Corners of one material that agree on every layer index are one vertex, as JoinIdenticalVertices leaves them.
+    // Corners of one material agreeing on every layer index are one vertex, as JoinIdenticalVertices does.
     private readonly record struct Corner(int ControlPoint, int Normal, int Tangent, int Binormal, int Colour, string Uvs);
 
     private sealed class MeshBuilder(FbxScene scene, FbxNode geometry, LossLedger ledger, BoneInfluenceTrim influenceTrim, FbxBlendShapeLayout blendShapeLayout, List<string> warnings)
@@ -134,7 +134,7 @@ public static class FbxToMesh
                         triangles = [];
                         submeshes.Add(new Submesh(SubmeshTopology.Triangles, []));
                     }
-                    // FlipWindingOrder reverses the polygon; ImportMesh then fans it from its first corner.
+                    // FlipWindingOrder reverses the polygon, then ImportMesh fans it from its first corner.
                     Array.Reverse(corners);
                     for (int fan = 1; fan + 1 < corners.Length; fan++)
                         triangles.AddRange([corners[0], corners[fan], corners[fan + 1]]);
@@ -228,7 +228,7 @@ public static class FbxToMesh
                 throw new InvalidDataException("The last polygon has no end marker (a negative index).");
         }
 
-        // Assimp keeps the first normal, tangent, binormal and material element a Layer names, and up to 8 UV and 8 colour sets (the engine keeps the first colour set).
+        // Assimp keeps the first normal, tangent, binormal and material Layer element (docs/formats/fbx.md).
         private void ReadLayers()
         {
             int colourSets = 0;
@@ -307,7 +307,7 @@ public static class FbxToMesh
                     ?? throw new InvalidDataException($"Cluster '{FbxScene.ObjectName(cluster)}' names no bone.");
                 double[] transform = FbxScene.Doubles(cluster.Child("Transform"), "Transform") is { Length: 16 } values
                     ? values : throw new InvalidDataException($"Cluster '{FbxScene.ObjectName(cluster)}' has no 4x4 Transform.");
-                // Measured: the bone offset is the cluster's Transform alone; TransformLink and the mesh node's transform do not enter it.
+                // Measured: the bone offset is the cluster's Transform alone, without TransformLink or node transform.
                 int boneIndex = mesh.Bones.Count;
                 mesh.Bones.Add(new Bone(FbxScene.ObjectName(bone), EngineImport.MirroredColumnMajor([.. transform.Select(value => (float)value)], 0)));
                 for (int index = 0; index < indices.Length; index++)
@@ -328,7 +328,7 @@ public static class FbxToMesh
             })];
         }
 
-        // The import makes every shape a blendshape "channel.shape" with one frame at weight 1 (ModelImporter.ImportMesh).
+        // ModelImporter.ImportMesh makes every shape a blendshape "channel.shape" with one frame at weight 1.
         private void AddBlendShapes(Mesh mesh, List<int> vertexControlPoints)
         {
             var taken = new HashSet<string>(StringComparer.Ordinal);

@@ -1,11 +1,11 @@
 namespace Resonite.Assets.Textures;
 
-// The cubics are Mitchell-Netravali (B,C) = (0,1/2), (1/3,1/3), (1,0). Every kernel but box and nearest is widened by the downsampling ratio.
+// The cubics are Mitchell-Netravali with (B,C) = (0,1/2), (1/3,1/3) and (1,0).
 public enum MipFilter { Box, Linear, CatmullRom, Mitchell, BSpline, Gaussian, Kaiser, Lanczos, Nearest }
 
 public enum EdgeMode { Wrap, Clamp }
 
-// Srgb averages colour channels in linear light; Linear averages the stored values as they are (masks, roughness, HDR).
+// Srgb averages colour channels in linear light, Linear the stored values (masks, roughness, HDR).
 public enum ColourSpace { Srgb, Linear }
 
 public sealed record ChainSettings
@@ -16,9 +16,9 @@ public sealed record ChainSettings
     public ColourSpace ColourSpace { get; init; } = ColourSpace.Srgb;
     // RGB decoded as a unit vector, averaged and renormalised.
     public bool NormalMap { get; init; }
-    // When set, every generated level keeps the share of texels with alpha at or above the cutoff that level 0 has.
+    // When set, each generated level keeps level 0's share of texels with alpha at or above the cutoff.
     public float? AlphaCutoff { get; init; }
-    // Level index to an image placed there unchanged. Generated levels never read a supplied one.
+    // Level index to an image placed there unchanged, which generated levels never read.
     public IReadOnlyDictionary<int, RgbaImage> SuppliedLevels { get; init; } = new Dictionary<int, RgbaImage>();
 
     public MipFilter FilterFor(int level) => LevelFilters.TryGetValue(level, out MipFilter filter) ? filter : Filter;
@@ -140,7 +140,7 @@ public static class MipChain
         return taps;
     }
 
-    // Separable: columns first, then rows, each sum taken in tap order in double. The other ports keep the same order, so all three give the same floats.
+    // Separable, each sum taken in tap order in double as the other ports do, so all give the same floats.
     public static RgbaImage Resample(RgbaImage image, int width, int height, MipFilter filter, EdgeMode edge)
     {
         const int channels = RgbaImage.Channels;
@@ -208,7 +208,7 @@ public static class MipChain
         return scaled;
     }
 
-    // Scales alpha so the share of texels at or above the cutoff matches the target, by bisection on the scale (Castano's coverage method).
+    // Scales alpha by bisection until the share at or above the cutoff matches (Castano's method).
     public static float[] PreserveCoverage(float[] alpha, float cutoff, double targetCoverage)
     {
         float low = 0f, high = CoverageScaleCeiling;
@@ -268,7 +268,7 @@ public static class MipChain
 
         public RgbaImage Level(int width, int height, MipFilter filter)
         {
-            // Nearest averages nothing, so it skips conversion: a round trip through linear light would drift the exact values it keeps.
+            // Nearest skips conversion, as a round trip through linear light would drift the values it keeps.
             bool converts = filter != MipFilter.Nearest;
             RgbaImage resampled = Resample(converts ? Converted() : levelZero, width, height, filter, settings.Edge);
             float[] pixels = resampled.Pixels;
@@ -288,7 +288,7 @@ public static class MipChain
                 {
                     for (int channel = 0; channel < 3; channel++) pixels[texel + channel] = (float)LinearToSrgb(pixels[texel + channel]);
                 }
-                // Negative-lobe kernels ring past level 0's range, so clamp to it. A renormalised normal is skipped: clamping would shorten it.
+                // Negative-lobe kernels ring past level 0's range, so clamp, but not a renormalised normal.
                 for (int channel = converts && settings.NormalMap ? 3 : 0; channel < RgbaImage.Channels; channel++)
                     pixels[texel + channel] = Math.Clamp(pixels[texel + channel], minimum[channel], maximum[channel]);
             }
@@ -301,7 +301,7 @@ public static class MipChain
         }
     }
 
-    // Each generated level is resampled from level 0 directly, so a supplied level changes exactly the level it names.
+    // Each generated level is resampled from level 0, so a supplied level changes only the level it names.
     public static IReadOnlyList<RgbaImage> Build(RgbaImage levelZero, ChainSettings settings)
     {
         if (settings.AlphaCutoff is { } cutoff && !(cutoff > 0f && cutoff < 1f))
@@ -336,7 +336,7 @@ public static class MipChain
         return chain;
     }
 
-    // The chain, each level rounded to the storage, ready for DdsFormat.Encode. The storage is the smallest that holds level 0 and the supplied levels exactly.
+    // The chain for DdsFormat.Encode, each level rounded to the smallest storage holding inputs exactly.
     public static DdsImage BuildDds(RgbaImage levelZero, ChainSettings settings, DdsStorage? requested = null)
     {
         DdsStorage storage = DdsStorages.Choose([levelZero, .. settings.SuppliedLevels.Values], requested);

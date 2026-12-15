@@ -44,7 +44,7 @@ pub fn decompress(input: &[u8]) -> Result<Vec<u8>> {
     Ok(output)
 }
 
-// LZ4Stream gives the encoder an output as long as the chunk and stores the chunk raw when it does not fit.
+// LZ4Stream stores a chunk raw when it does not fit in an output as long as the chunk.
 pub fn compress(raw: &[u8], output: &mut Vec<u8>) {
     for chunk in raw.chunks(CHUNK_BYTES) {
         match lz4_high_compression::encode(

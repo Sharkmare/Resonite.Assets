@@ -3,7 +3,7 @@ using System.Reflection;
 
 namespace Resonite.Assets.EngineTests;
 
-// FrooxEngine is loaded from the install rather than copied beside the tests, together with whatever it pulls in.
+// FrooxEngine and what it pulls in load from the install instead of copies beside the tests.
 internal static class EngineLibraries
 {
     private static readonly string ResoniteDir = typeof(EngineLibraries).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(attribute => attribute.Key == "ResoniteDir").Value!;

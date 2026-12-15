@@ -1,5 +1,3 @@
-"""LZ4 high compression as the engine writes it: a port of lz4net's LZ4ps.LZ4Codec.Encode32HC (BSD-2-Clause)."""
-
 from __future__ import annotations
 
 HASH_SHIFT = 17

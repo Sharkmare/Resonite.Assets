@@ -6,7 +6,7 @@ using Resonite.Assets.Tests.Fixtures;
 
 namespace Resonite.Assets.Tests;
 
-// fixtures/fbx is written by build_fbx_fixtures.py, which writes each outline from the same spec as the file.
+// build_fbx_fixtures.py writes each outline in fixtures/fbx from the same spec as its file.
 public class FbxTests
 {
     private static JsonNode Manifest() => JsonNode.Parse(File.ReadAllText(FixtureFiles.PathOf("fbx/cases.json")))!;

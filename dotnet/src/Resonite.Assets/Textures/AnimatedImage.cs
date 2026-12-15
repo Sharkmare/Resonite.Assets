@@ -2,7 +2,7 @@ using System.Numerics;
 
 namespace Resonite.Assets.Textures;
 
-/// Exact, so frames timed in milliseconds (WebP), centiseconds (GIF) or any fraction (APNG) add up without drift.
+/// <summary>Exact, so frames timed in milliseconds, centiseconds or any fraction add up without drift.</summary>
 public readonly record struct FrameDelay
 {
     public long Numerator { get; }
@@ -40,19 +40,19 @@ public readonly record struct FrameTiming(int Index, FrameDelay Start, FrameDela
 
 public sealed record FrameTimingTable(IReadOnlyList<FrameTiming> Frames, FrameDelay Total);
 
-/// Frames arrive composited onto the full canvas, so disposal and blending stay in the decoders.
+/// <summary>Frames arrive composited onto the full canvas, so disposal and blending stay in the decoders.</summary>
 public sealed class AnimatedImage
 {
     public int Width { get; }
     public int Height { get; }
     public IReadOnlyList<AnimationFrame> Frames { get; }
 
-    /// 0 plays forever, as APNG, GIF and WebP all write it.
+    /// <summary>0 plays forever, as APNG, GIF and WebP all write it.</summary>
     public int LoopCount { get; }
 
     public ImageFileFormat Source { get; }
 
-    /// An APNG whose IDAT image is not part of the animation shows it only where animation is not supported.
+    /// <summary>An APNG's IDAT image outside the animation, shown only where animation is not supported.</summary>
     public PixelImage? StillFallback { get; }
 
     public AnimatedImage(IReadOnlyList<AnimationFrame> frames, int loopCount, ImageFileFormat source, PixelImage? stillFallback = null)

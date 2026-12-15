@@ -146,6 +146,11 @@ A joint whose bind pose mirrors (its 3x3 part has a negative determinant) would 
 
 JSON numbers are written as .NET's `float.ToString("R")` writes them: the shortest digits that read back as the same float, with an exact tie broken to the even digit, in fixed notation from `0.0001` up to below `1E+09` and as `1E-05` or `1E+20` outside it. Accessor bounds take the first of equal values, as `Enumerable.Min` and `Max` do, so `-0` and `0` come from the data. JSON has no NaN or infinity, so a mesh that would put one in the file is refused as invalid data. All three languages write the same bytes.
 
+## What the import check measures
+
+- Assimp makes bones only from a node's skin, so a mesh that no skinned node places imports rigid, whatever its `JOINTS_0` names. The `neutral_bone` check looks up its joint index in the skin of each node that places the mesh.
+- Empty blendshapes are found the way `MeshX.StripEmptyBlendshapes` finds them, on the deltas `ModelImporter.ImportMesh` computes: the morphed position minus the base position, and the difference of the two normals each normalized. Assimp drops `TANGENT` targets, so tangents never count.
+
 ## Tests
 
 - `GltfTests` (.NET), `test_gltf.py` (Python) and `tests/gltf.rs` (Rust) check every mapping and loss on the fixtures, and that each converted fixture survives `.glb` and back.

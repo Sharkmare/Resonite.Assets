@@ -97,7 +97,7 @@ fn write_main_tree(package: &str, target: &str) -> Result<(), CliError> {
     })
 }
 
-// Checked before the input is opened, so a bad argument exits 2 even when the input is missing or broken.
+// Checked before the input is opened, so a bad argument exits 2 even when the input is broken.
 fn check_convertible(
     input: &str,
     target: &str,

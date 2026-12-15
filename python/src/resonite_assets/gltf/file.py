@@ -1,4 +1,3 @@
-# A glTF 2.0 asset, from a .glb container or a .gltf file with its buffers beside it or embedded as data URIs.
 from __future__ import annotations
 
 import json
@@ -17,7 +16,7 @@ BINARY_CHUNK = 0x004E4942
 _BASE64_MARKER = ";base64,"
 _CHUNK_HEADER = struct.Struct("<II")
 
-# Extensions that change how data is stored; any other required extension makes the file unreadable here.
+# Any other required extension makes the file unreadable here.
 READABLE_EXTENSIONS = frozenset({"KHR_mesh_quantization", "KHR_materials_unlit", "KHR_texture_transform"})
 
 
@@ -39,7 +38,7 @@ _DTYPES = {
     ComponentType.FLOAT: np.dtype("<f4"),
 }
 _UNSIGNED = (ComponentType.UNSIGNED_BYTE, ComponentType.UNSIGNED_SHORT, ComponentType.UNSIGNED_INT)
-# The glTF specification's normalized integer divisors; signed values are clamped at -1.
+# The glTF specification's normalized integer divisors, with signed values clamped at -1.
 _NORMALIZED_DIVISORS = {
     ComponentType.UNSIGNED_BYTE: (255, False),
     ComponentType.BYTE: (127, True),
@@ -49,7 +48,7 @@ _NORMALIZED_DIVISORS = {
 _COMPONENTS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
 
-# The most components one accessor may hold (the .NET array limit), so a hostile count is refused before anything is allocated.
+# The .NET array limit, so a hostile count is refused before anything is allocated.
 MAXIMUM_COMPONENTS = 0x7FFFFFC7
 
 
@@ -76,7 +75,7 @@ class GltfFile:
         path = Path(path)
         return cls.read(path.read_bytes(), path.resolve().parent)
 
-    # base_directory resolves buffer URIs that name files; None refuses them.
+    # base_directory resolves buffer URIs that name files, and None refuses them.
     @classmethod
     def read(cls, data: bytes, base_directory: str | Path | None) -> GltfFile:
         json_bytes, glb_binary = _split_glb(data) if data[:4] == GLB_MAGIC else (data, None)
@@ -108,7 +107,7 @@ class GltfFile:
     def accessor_components(self, accessor: int) -> int:
         return _components_of(self.item("accessors", accessor)["type"])
 
-    # Every component as float32: normalized integers scaled as the glTF specification says, others converted as they are.
+    # Every component as float32, normalized integers scaled as the glTF specification says.
     def read_floats(self, accessor: int) -> np.ndarray:
         description = self.item("accessors", accessor)
         component_type = description["componentType"]
@@ -119,7 +118,7 @@ class GltfFile:
         scaled = values / np.float32(divisor)
         return np.maximum(scaled, np.float32(-1)) if signed else scaled
 
-    # Unsigned integer components (indices, joints); floats are refused.
+    # Unsigned integer components such as indices and joints, refusing floats.
     def read_unsigned(self, accessor: int) -> np.ndarray:
         description = self.item("accessors", accessor)
         component_type = description["componentType"]
@@ -168,7 +167,7 @@ class GltfFile:
             raise AssetFormatError(f"A sparse accessor names element {past[0]} of {element_count}.")
         values.reshape(-1, components)[elements] = replacements
 
-    # The buffer and the start in it of tightly packed sparse data, after checking it lies inside its buffer view.
+    # Where tightly packed sparse data starts, after checking it lies inside its buffer view.
     def _sparse_start(self, part: dict, element_size: int, count: int) -> tuple[bytes, int]:
         data, start, _, length = self._view(part["bufferView"], element_size)
         offset = part.get("byteOffset", 0)

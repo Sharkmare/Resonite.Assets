@@ -12,31 +12,31 @@ public enum PngColourType : byte
     Rgba = 6,
 }
 
-/// What the file said besides its samples. Gamma, sRGB intent and the ICC profile are read and kept, never applied.
+/// <summary>What the file said besides its samples, gamma, sRGB intent and ICC profile kept but never applied.</summary>
 public sealed class PngInfo
 {
     public required PngColourType ColourType { get; init; }
     public required int BitDepth { get; init; }
     public bool Interlaced { get; init; }
-    /// gAMA: the file's gamma times 100000.
+    /// <summary>gAMA: the file's gamma times 100000.</summary>
     public uint? Gamma { get; init; }
-    /// sRGB: the rendering intent, 0 to 3.
+    /// <summary>sRGB: the rendering intent, 0 to 3.</summary>
     public byte? SrgbIntent { get; init; }
     public string? IccProfileName { get; init; }
-    /// iCCP, inflated.
+    /// <summary>iCCP, inflated.</summary>
     public byte[]? IccProfile { get; init; }
-    /// tRNS on a gray or RGB image: the one colour that is transparent, one sample or red, green, blue, at the stored depth.
+    /// <summary>tRNS on a gray or RGB image: the one transparent colour, one sample or red, green, blue, as stored.</summary>
     public ushort[]? TransparentColour { get; init; }
     public int PaletteSize { get; init; }
-    /// Ancillary chunks the reader does not interpret, by name, in file order.
+    /// <summary>Ancillary chunks the reader does not interpret, by name, in file order.</summary>
     public IReadOnlyList<string> SkippedChunks { get; init; } = [];
-    /// Ancillary chunks dropped because they failed their CRC, by name, in file order.
+    /// <summary>Ancillary chunks dropped because they failed their CRC, by name, in file order.</summary>
     public IReadOnlyList<string> DamagedChunks { get; init; } = [];
 }
 
 public sealed record PngImage(PixelImage Pixels, PngInfo Info)
 {
-    /// The colour key becomes alpha 0, every other texel opaque; images without a key come back unchanged.
+    /// <summary>The colour key becomes alpha 0 and every other texel opaque, an image without a key unchanged.</summary>
     public PixelImage WithTransparentColourAsAlpha()
     {
         if (Info.TransparentColour is not { } key) return Pixels;
@@ -79,7 +79,7 @@ public static partial class PngFormat
 
     public static bool IsPng(ReadOnlySpan<byte> bytes) => bytes.StartsWith(Signature);
 
-    /// The Adam7 passes: first column, first row, column step, row step.
+    /// <summary>The Adam7 passes: first column, first row, column step, row step.</summary>
     private static readonly (int X, int Y, int StepX, int StepY)[] Adam7 =
     [
         (0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2),
@@ -123,6 +123,6 @@ public static partial class PngFormat
     private static readonly uint IccpType = ChunkType("iCCP");
     private static readonly uint CgbiType = ChunkType("CgBI");
 
-    /// Bit 5 of a chunk name's first letter is clear (upper case) on a chunk a reader must understand.
+    /// <summary>Bit 5 of a chunk name's first letter is clear (upper case) on a chunk a reader must understand.</summary>
     private static bool IsCritical(uint type) => (type & 0x20000000) == 0;
 }

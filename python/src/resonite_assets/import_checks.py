@@ -1,4 +1,3 @@
-"""What Resonite's model import does to a glTF, glb or FBX file, found from the file alone (catalog/import_findings.json)."""
 from __future__ import annotations
 
 import json
@@ -73,7 +72,7 @@ ALL_FINDING_IDS = BLEND_FINDING_IDS + FINDING_IDS + FBX_FINDING_IDS
 # Every finding the FBX check reports, including the glTF findings it shares, in catalog order.
 FBX_CHECK_FINDING_IDS = (BONE_INFLUENCES_OVER_4, EMPTY_BLENDSHAPE_STRIPPED, DUPLICATE_BLENDSHAPE_NAME, *FBX_FINDING_IDS, NEGATIVE_SCALE_NODE)
 
-# MeshX.IsValidBlendshapeValue: a blendshape survives when some delta component reaches this, in mesh units.
+# MeshX.IsValidBlendshapeValue keeps a shape when some delta component reaches this, in mesh units.
 BLENDSHAPE_KEEP_THRESHOLD = np.float32(0.001)
 
 # The joint Blender's glTF exporter adds at the armature root for vertices with no usable weight.
@@ -81,7 +80,7 @@ NEUTRAL_BONE_NAME = "neutral_bone"
 
 SLOT_COUNT = 4
 
-# PBS_Metallic.OnAwake sets Metallic 0 and Smoothness 0.25, and the engine's PBS material mapper never changes them.
+# PBS_Metallic.OnAwake sets these, and the engine's PBS material mapper never changes them.
 ENGINE_METALLIC = np.float32(0.0)
 ENGINE_ROUGHNESS = np.float32(0.75)
 
@@ -95,21 +94,19 @@ SKINNING_ATTRIBUTES = ("JOINTS_0", "WEIGHTS_0")
 
 @dataclass
 class ImportCheckOptions:
-    # Off, as in the PBS preset (ModelImportSettings.PBS); only with it on are vertex colours linearised twice. A loss that
-    # follows only from a setting the user chose is not a finding.
+    # Off as in ModelImportSettings.PBS, since only with it on are vertex colours linearised twice.
     import_vertex_colours: bool = False
-    # Findings a client no longer has, because a mod there fixes them; each must be a known finding id.
+    # Findings a client no longer has because a mod there fixes them, each a known finding id.
     fixed_findings: tuple[str, ...] | list[str] = ()
-    # What the caller requires of the file, not anything the import does: each material named here must exist, with a
-    # texture in each of its slots (TEXTURE_SLOTS).
+    # The caller's own demand on the file: each named material must have a texture in each slot.
     expected_materials: dict[str, list[str]] = field(default_factory=dict)
     # Blendshapes the caller agreed to lose to the import's strip, each a shape name or "mesh/shape".
     accepted_strips: tuple[str, ...] | list[str] = ()
-    # A stripped blendshape whose largest delta component is under this, in mesh units, is accepted as well.
+    # A stripped blendshape whose largest delta component is under this is accepted too.
     accept_strips_below: float = 0.0
 
 
-# The expected-materials file: a JSON object from material name to the array of texture slots it must have.
+# A JSON object from material name to the texture slots it must have.
 def read_expected_materials(path: str | Path) -> dict[str, list[str]]:
     document = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(document, dict):
@@ -213,7 +210,7 @@ def _imported_nodes(file: GltfFile) -> list[int]:
     return sorted(found)
 
 
-# float4x4.Decompose rebuilds the X axis from Y and Z, so a transform whose 3x3 part has a negative determinant loses its mirror.
+# float4x4.Decompose rebuilds X from Y and Z, so a negative-determinant transform loses its mirror.
 def _mirrors(node: dict) -> bool:
     matrix = node.get("matrix")
     if isinstance(matrix, list):
@@ -229,7 +226,7 @@ def _texture_of(material: dict, slot: str) -> dict | None:
     return info if isinstance(info, dict) else None
 
 
-# A texture with no source leaves the import nothing to load (glTF allows it only when an extension supplies the image).
+# A texture with no source leaves the import nothing to load.
 def _has_image(file: GltfFile, info: dict) -> bool:
     return "index" in info and "source" in file.item("textures", info["index"])
 
@@ -252,8 +249,7 @@ def _primitive_accessors(file: GltfFile) -> set[int]:
     return accessors
 
 
-# Every texture reference in a material, its extensions included, is an object holding "index"; one with a negative
-# texCoord makes Assimp refuse the file.
+# Assimp refuses the file when any texture reference, extensions included, has a negative texCoord.
 def _negative_texcoords(element) -> int:
     if isinstance(element, dict):
         return sum(1 if name == "texCoord" and _is_number(value) and value < 0 else _negative_texcoords(value)
@@ -267,14 +263,13 @@ def _is_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-# The engine imports a material only when a mesh uses it (ModelImporter.ImportMaterial per mesh MaterialIndex).
+# ModelImporter.ImportMaterial runs per mesh MaterialIndex, so an unused material is not imported.
 def _used_materials(file: GltfFile) -> list[int]:
     return sorted({primitive["material"] for mesh_index in range(file.count("meshes"))
                    for primitive in file.item("meshes", mesh_index)["primitives"] if "material" in primitive})
 
 
-# What ModelImportSettings.PBS, the import dialog's default material, does with a glTF material: it reads the base and
-# emissive colours and maps the texture slots by type, and reads nothing else Assimp hands it.
+# ModelImportSettings.PBS reads only base and emissive colours and maps texture slots by type.
 def _check_material(file: GltfFile, material: dict, counts: dict[str, int]) -> None:
     pbr = _child(material, "pbrMetallicRoughness")
     extensions = _child(material, "extensions")
@@ -314,8 +309,7 @@ def _number(parent, name: str, fallback: float) -> np.float32:
     return np.float32(value if _is_number(value) else fallback)
 
 
-# Every texture reference in a material: an object under a key ending in "Texture" that holds an index, at any depth, so
-# the textures of material extensions count too.
+# Any depth, so the textures of material extensions count too.
 def _texture_infos(element):
     if not isinstance(element, dict):
         return
@@ -347,7 +341,7 @@ def _check_mesh(file: GltfFile, mesh_index: int, options: ImportCheckOptions, co
         if largest < BLENDSHAPE_KEEP_THRESHOLD and not accepted:
             _name(counts, names, EMPTY_BLENDSHAPE_STRIPPED, f"{mesh_label}/{shape.name}")
     counts[UNNAMED_BLENDSHAPE] += sum(not shape.name for shape in mesh.blend_shapes)
-    # The conversion renames a duplicate as the import does, so a shape whose name changed had a duplicate name in the file.
+    # The conversion renames a duplicate as the import does, so a changed name was a duplicate.
     file_names = to_mesh.target_names(mesh_element)
     counts[DUPLICATE_BLENDSHAPE_NAME] += sum(shape.name != (file_names[index] if index < len(file_names) else "")
                                              for index, shape in enumerate(mesh.blend_shapes))
@@ -361,8 +355,7 @@ def _neutral_bone_weighted_vertices(file: GltfFile, neutral: set[int], attribute
     return int(np.count_nonzero((np.isin(joints, list(neutral)) & (weights > 0)).any(axis=1)))
 
 
-# The joint index of neutral_bone in the skin of each node that places this mesh. Assimp makes bones only from a node's
-# skin, so a mesh no skinned node places imports rigid, whatever its JOINTS_0 names.
+# Assimp makes bones only from a node's skin, so a mesh no skinned node places imports rigid.
 def _neutral_joints(file: GltfFile, mesh_index: int) -> set[int]:
     found = set()
     for node_index in range(file.count("nodes")):
@@ -375,10 +368,7 @@ def _neutral_joints(file: GltfFile, mesh_index: int) -> set[int]:
     return found
 
 
-# The largest delta component MeshX.StripEmptyBlendshapes measures, on the deltas ModelImporter.ImportMesh computes:
-# Assimp stores each morphed position and normal as base plus delta; the importer subtracts the base position, and takes
-# the difference of the two normals each normalized. Assimp drops TANGENT targets, so tangents never count. All of it in
-# single precision, as the engine.
+# MeshX.StripEmptyBlendshapes measures ImportMesh's float32 deltas (docs/formats/gltf.md).
 def _largest_delta(mesh: Mesh, shape: BlendShape) -> np.float32:
     count = mesh.vertex_count
     base_positions = np.asarray(mesh.positions, np.float32)
@@ -398,7 +388,7 @@ def _largest_component(deltas: np.ndarray) -> np.float32:
     return np.float32(np.abs(deltas).max()) if deltas.size else np.float32(0)
 
 
-# float3.Normalized: zero stays zero, anything else is scaled by 1 / sqrt(x*x + y*y + z*z), summed left to right.
+# float3.Normalized keeps zero and scales the rest by 1 / sqrt(x*x + y*y + z*z), left to right.
 def _normalized(rows: np.ndarray) -> np.ndarray:
     x, y, z = rows[:, 0], rows[:, 1], rows[:, 2]
     length = np.sqrt((x * x + y * y) + z * z)
@@ -408,7 +398,7 @@ def _normalized(rows: np.ndarray) -> np.ndarray:
     return rows * scale[:, None]
 
 
-# Where Elements.Assets.BlenderInterface looks for Blender, after Tools\Blender in the client's folder.
+# Where Elements.Assets.BlenderInterface looks after Tools\Blender in the client's folder.
 ENGINE_SEARCH_LOCATIONS = (r"C:\Program Files", r"C:\Program Files (x86)", r"C:\Program Files (x86)\Steam\steamapps\common\Blender")
 BLENDER_EXECUTABLE = "blender.exe"
 FOUNDATION_FOLDER = "blender foundation"
@@ -416,9 +406,7 @@ DEFAULT_CLIENT_DIRECTORY = r"C:\Program Files (x86)\Steam\steamapps\common\Reson
 DEFAULT_EXPORT_TIMEOUT_SECONDS = 600
 
 
-# Finds Blender where BlenderInterface does: Tools\Blender\blender.exe in the client's folder, then the first
-# "Blender Foundation\*\blender.exe" in directory order under each search location, then blender.exe directly in a
-# location whose path says Blender. Directory order is the file system's, not sorted, as the engine sees it.
+# Searches as BlenderInterface does, in the unsorted directory order the engine sees.
 def find_blender(client_directory: str | Path, search_locations=None) -> str | None:
     local = Path(client_directory) / "Tools" / "Blender" / BLENDER_EXECUTABLE
     if local.is_file():
@@ -443,12 +431,12 @@ def find_blender(client_directory: str | Path, search_locations=None) -> str | N
 @dataclass
 class BlendCheckOptions:
     import_options: ImportCheckOptions = field(default_factory=ImportCheckOptions)
-    # The Blender to export with. Left out, it is found the way the engine finds it.
+    # The Blender to export with, found the way the engine finds it when left out.
     blender: str | None = None
     # The folder the client runs from, whose Tools\Blender the engine looks in first.
     client_directory: str = field(default_factory=lambda: os.environ.get("RESONITE_DIR", DEFAULT_CLIENT_DIRECTORY))
     search_locations: tuple[str, ...] | list[str] | None = None
-    # The engine waits for Blender without a limit; a check gives up after this and raises.
+    # The engine waits for Blender without a limit, but a check gives up after this and raises.
     export_timeout_seconds: float = DEFAULT_EXPORT_TIMEOUT_SECONDS
 
 
@@ -459,8 +447,7 @@ class BlendImportReport:
     report: ImportCheckReport
 
 
-# BlenderInterface.ExportToGLTF: the output path with every slash made a doubled backslash and every character above
-# U+007F written as \uXXXX (one per UTF-16 unit, as .NET strings hold them), in a two-line script.
+# BlenderInterface.ExportToGLTF's script, escaping above U+007F per UTF-16 unit as .NET does.
 def export_script(output: str) -> str:
     escaped = output.replace("/", "\\").replace("\\", "\\\\")
     units = escaped.encode("utf-16-le")
@@ -469,7 +456,7 @@ def export_script(output: str) -> str:
     return 'import bpy\nbpy.ops.export_scene.gltf(filepath=u"' + text + '")'
 
 
-# Runs the engine's export of one .blend to glb and returns Blender's exit code; the glb exists only if it worked.
+# Returns Blender's exit code, and the glb exists only if the export worked.
 def export_to_glb(blender: str, blend_path: str | Path, glb_path: str | Path, timeout_seconds: float) -> int:
     source, output = Path(blend_path).resolve(), Path(glb_path).resolve()
     script = output.with_suffix(".export.py")

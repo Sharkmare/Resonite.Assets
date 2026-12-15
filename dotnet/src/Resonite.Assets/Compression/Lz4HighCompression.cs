@@ -1,6 +1,6 @@
 namespace Resonite.Assets.Compression;
 
-/// <summary>LZ4 high compression as the engine writes it: a port of lz4net's LZ4ps.LZ4Codec.Encode32HC (BSD-2-Clause).</summary>
+/// <summary>A port of lz4net's LZ4ps.LZ4Codec.Encode32HC (BSD-2-Clause), the LZ4 the engine writes.</summary>
 public static class Lz4HighCompression
 {
     public const int DefaultMaxAttempts = 256;
@@ -13,7 +13,7 @@ public static class Lz4HighCompression
     private const int MatchFindLimit = 12;
     private const int OptimalMatch = 18;
 
-    /// <summary>Encodes one chunk into output and returns its length, or -1 when it would not fit in output.</summary>
+    /// <summary>Encodes one chunk into output and returns its length, or -1 when it would not fit.</summary>
     public static int Encode(ReadOnlySpan<byte> source, Span<byte> output, int maxAttempts = DefaultMaxAttempts)
     {
         if (source.IsEmpty)
@@ -35,7 +35,7 @@ public static class Lz4HighCompression
 
     private sealed class Encoder(byte[] source, int outputLimit, int maxAttempts)
     {
-        /// <summary>Longer than the limit: a long match's length bytes are checked only once the whole chunk is written.</summary>
+        /// <summary>Longer than the limit, as a long match's length bytes are checked only once the chunk is written.</summary>
         public readonly byte[] Output = new byte[outputLimit + source.Length / 255 + 16];
         private readonly int end = source.Length;
         private readonly int lastLiterals = source.Length - LastLiterals;
@@ -153,7 +153,7 @@ public static class Lz4HighCompression
             return longest;
         }
 
-        /// <summary>Writes one sequence and moves position past it; false when the output would pass its limit.</summary>
+        /// <summary>Writes one sequence past position, returning false when the output would pass its limit.</summary>
         private bool EncodeSequence(ref int position, ref int anchor, int matchLength, int match)
         {
             int literalLength = position - anchor;
@@ -204,7 +204,7 @@ public static class Lz4HighCompression
             return true;
         }
 
-        /// <summary>The match-selection loop of LZ4_compressHCCtx_32, step for step, then the last literals.</summary>
+        /// <summary>The match-selection loop of LZ4_compressHCCtx_32 step for step, then the last literals.</summary>
         public int Compress()
         {
             int matchLimit = end - MatchFindLimit;

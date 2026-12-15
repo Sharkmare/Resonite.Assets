@@ -1,4 +1,4 @@
-//! The inverse of to_mesh, so a MeshX written to .glb and read back is the same mesh, but for the bind pose of a baked joint mirror.
+//! The inverse of to_mesh, so a MeshX round trip through .glb is lossless but for baked joint mirrors.
 use std::path::Path;
 
 use crate::conversion::{ConversionLoss, LossLedger};
@@ -32,9 +32,9 @@ const MAX_JOINTS_IN_UNSIGNED_SHORT: usize = 65536;
 pub struct MeshGltfOptions {
     pub allowed_losses: Vec<String>,
     pub mesh_name: String,
-    /// Linear, as glTF defines COLOR_0, or sRGB, which comes out right through the import's second conversion.
+    /// sRGB comes out right through the import's second conversion, while glTF defines COLOR_0 as linear.
     pub vertex_colour_profile: ColorProfile,
-    /// Gives a joint whose bind pose mirrors the frame J times diag(-1, 1, 1), so the import places it right (negative-scale-node).
+    /// Mirrors a joint's bind pose frame so the import places it right (negative-scale-node).
     pub bake_joint_mirrors: bool,
 }
 
@@ -130,7 +130,7 @@ pub fn convert(mesh: &Mesh, options: &MeshGltfOptions) -> Result<MeshGltfConvers
         };
         primitives.push(match submesh.topology {
             SubmeshTopology::Points => (0, writer.indices(&submesh.indices)),
-            // to_mesh reverses (a, b, c) to (c, b, a); reversing again restores the file's order.
+            // to_mesh reverses (a, b, c) to (c, b, a), so reversing again restores the file's order.
             SubmeshTopology::Triangles => {
                 let reversed: Vec<i32> = submesh
                     .indices
@@ -256,7 +256,7 @@ fn add_targets(
     Ok(targets)
 }
 
-// Converted with the engine's own ColorProfileHelper.ConvertProfile and ToLinear; the file profile is Linear or sRGB.
+// Converted with the engine's own ColorProfileHelper.ConvertProfile and ToLinear.
 fn gltf_colour(color: Color, profile: ColorProfile, file_profile: ColorProfile) -> [f32; 4] {
     match (file_profile, profile) {
         _ if profile == file_profile => [color.r, color.g, color.b, color.a],
@@ -335,7 +335,7 @@ fn json_floats(values: &[f32]) -> Result<String> {
 // The decimal exponents float.ToString("R") writes without an E.
 const FIXED_EXPONENTS: std::ops::RangeInclusive<i32> = -4..=8;
 
-// float.ToString("R"): the shortest digits that read back as the same float32, fixed from 1E-04 up to below 1E+09.
+// float.ToString("R"): the shortest round-trip digits, fixed from 1E-04 up to below 1E+09.
 pub(crate) fn json_float(value: f32) -> Result<String> {
     if !value.is_finite() {
         return Err(invalid_data(format!(
@@ -346,8 +346,7 @@ pub(crate) fn json_float(value: f32) -> Result<String> {
     if value == 0.0 {
         return Ok(format!("{sign}0"));
     }
-    // {:e} finds how many digits read back as this float but breaks an exact tie upward; .NET takes the nearest
-    // decimal of that length and breaks a tie to even, which is what the exact-precision form computes.
+    // {:e} gives only the digit count, since it breaks an exact tie upward where .NET breaks it to even.
     let shortest = format!("{:e}", value.abs());
     let digit_count = shortest
         .split_once('e')
@@ -383,7 +382,7 @@ pub(crate) fn json_float(value: f32) -> Result<String> {
     ))
 }
 
-// Enumerable.Min and Max over a column: the first of equal values wins, so the sign of a zero comes from the data.
+// Enumerable.Min and Max keep the first of equal values, so a zero's sign comes from the data.
 fn bounds(column: impl Iterator<Item = f32>) -> Result<(f32, f32)> {
     let mut extremes: Option<(f32, f32)> = None;
     for value in column {
@@ -436,7 +435,7 @@ fn mirrored_matrix(matrix: &Float4x4) -> [f32; 16] {
     elements
 }
 
-// Negating the joint's own X makes its frame J times diag(-1, 1, 1), which does not mirror, and leaves J times the inverse bind as it was.
+// Negating the joint's own X gives a frame of J times diag(-1, 1, 1), which does not mirror.
 fn written_inverse_bind(bone: &Bone, bake_joint_mirrors: bool) -> [f32; 16] {
     let mut inverse_bind = mirrored_matrix(&bone.bind_pose);
     if bake_joint_mirrors && determinant_3x3(&inverse_bind) < 0.0 {
@@ -457,7 +456,7 @@ fn column_major(row_major: &[f32; 16]) -> [f32; 16] {
     std::array::from_fn(|index| row_major[(index % 4) * 4 + index / 4])
 }
 
-// Gauss-Jordan elimination in double precision, rounded to float at the end; None for a singular matrix.
+// Gauss-Jordan in double precision rounded to float at the end, None for a singular matrix.
 fn inverse(row_major: &[f32; 16]) -> Option<[f32; 16]> {
     let mut augmented = [[0f64; 8]; 4];
     for row in 0..4 {
@@ -673,7 +672,7 @@ impl GlbWriter {
     }
 }
 
-// A joint node sits where its bind pose puts it, so the file opens in bind pose; to_mesh reads only the matrices.
+// A joint node sits at its bind pose so the file opens in bind pose, though to_mesh reads matrices.
 fn joint_matrix(bone: &Bone, bake_joint_mirrors: bool) -> Result<String> {
     Ok(
         match inverse(&written_inverse_bind(bone, bake_joint_mirrors)) {

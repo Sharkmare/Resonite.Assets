@@ -5,7 +5,7 @@ using Resonite.Assets.Textures;
 
 namespace Resonite.Assets.Tests.Fixtures;
 
-// Each file's level 0 and supplied levels are the inputs: built again with the case's settings, they give the file byte for byte.
+// Built again with the case's settings, a file's level 0 and supplied levels give it byte for byte.
 public sealed record DdsCase(string Name, Func<RgbaImage> Source, ChainSettings Settings, IReadOnlyList<int> SuppliedLevels);
 
 public static class DdsFixtures
@@ -35,7 +35,7 @@ public static class DdsFixtures
                 LevelFilters = new Dictionary<int, MipFilter> { [2] = MipFilter.Linear },
             }, []),
         new("single_texel", () => Bytes(1, 1, 8), new ChainSettings(), []),
-        // 8-bit storage rounds away small differences, so every filter, sRGB averaging and the normal map also run at float precision.
+        // 8-bit storage rounds small differences away, so every kernel also runs at float precision.
         new("every_filter_float_kernels", () => Floats(64, 48, 9),
             new ChainSettings
             {

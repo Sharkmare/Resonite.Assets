@@ -45,7 +45,7 @@ public sealed class BlendImportCheckTests : IDisposable
         Assert.Equal(steam, BlenderLocator.Find(Path.Combine(scratch, "client"), [Path.Combine(scratch, "missing"), Path.Combine(scratch, "steam", "Blender")]));
     }
 
-    // The engine tests the whole path, so a location anywhere under a folder that says Blender skips the foundation search.
+    // The engine tests the whole path, so a location under any folder saying Blender is not searched.
     [Fact]
     public void ALocationWhosePathSaysBlenderIsNotSearchedForAFoundation()
     {

@@ -203,7 +203,7 @@ fn read_body(reader: &mut ByteReader, mesh: &mut Mesh, header: &Header) -> Resul
         let mut bindings = (0..vertex_count)
             .map(|_| read_bone_binding(reader))
             .collect::<Result<Vec<_>>>()?;
-        // Weights were not normalized on write before version 5; MeshX.Decode normalizes them on read.
+        // Weights were not normalized on write before version 5, so MeshX.Decode normalizes them on read.
         if header.version < 5 {
             bindings
                 .iter_mut()

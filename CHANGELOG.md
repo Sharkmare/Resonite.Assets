@@ -1,7 +1,6 @@
 # Changelog
 
-Written from the commit history by `python checks/changelog.py --write`.
-Do not edit it by hand: [CONTRIBUTING.md](CONTRIBUTING.md#changelog) says how a commit changes its line.
+Written from the commit history by `python checks/changelog.py --write`, never by hand: [CONTRIBUTING.md](CONTRIBUTING.md#changelog) says how a commit changes its line.
 
 ## Unreleased
 

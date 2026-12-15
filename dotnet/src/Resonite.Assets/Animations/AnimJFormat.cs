@@ -3,7 +3,7 @@ using Resonite.Assets.Values;
 
 namespace Resonite.Assets.Animations;
 
-// Follows Elements.Assets.AnimJImporter, including its fixed track property order: trackType, valueType, data.
+// Follows Elements.Assets.AnimJImporter and its track property order: trackType, valueType, data.
 public static class AnimJFormat
 {
     public static Animation Read(string path) => Parse(File.ReadAllBytes(path));
@@ -119,7 +119,7 @@ public static class AnimJFormat
         private static T ValueOf<T>(JsonElement keyframe, string name, ValueCodec<T> codec)
             => keyframe.TryGetProperty(name, out JsonElement value) && value.ValueKind != JsonValueKind.Null ? codec.FromJson(value) : default!;
 
-        // JsonStringEnumConverter: names in any case, or the number. A keyframe without one holds.
+        // Reads interpolation as JsonStringEnumConverter does, and a keyframe without one holds.
         private static KeyframeInterpolation InterpolationOf(JsonElement keyframe)
         {
             if (!keyframe.TryGetProperty("interpolation", out JsonElement interpolation))

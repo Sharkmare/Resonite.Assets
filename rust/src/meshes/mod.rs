@@ -3,7 +3,7 @@ pub mod meshx;
 use crate::error::{invalid_operation, Result};
 use crate::values::{Color, Float3, Float4, Float4x4};
 
-// The contents of a MeshX file. Every per-vertex array is either absent or vertex-count long.
+// The contents of a MeshX file, where every per-vertex array is either absent or vertex-count long.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Mesh {
     pub positions: Vec<Float3>,
@@ -62,7 +62,7 @@ fn require_vertex_length<T>(values: Option<&[T]>, name: &str, vertex_count: usiz
     }
 }
 
-// Renderite.Shared.ColorProfile; MeshX stores it by name. A new engine MeshX starts Linear, the enum's zero.
+// Renderite.Shared.ColorProfile, stored by name, where a new engine MeshX starts Linear.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ColorProfile {
     #[default]
@@ -135,7 +135,7 @@ impl Submesh {
     }
 }
 
-// A UV channel of 2, 3 or 4 components per vertex, stored interleaved. Any other dimension is a slot the engine reads no data for; 0 marks an unused channel.
+// A dimension other than 2, 3 or 4 is a slot the engine reads no data for, 0 an unused channel.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UvChannel {
     pub dimension: u8,
@@ -162,7 +162,7 @@ pub struct BoneBinding {
 }
 
 impl BoneBinding {
-    // Elements.Assets.BoneBinding.Normalize multiplies by the reciprocal; dividing rounds differently.
+    // Elements.Assets.BoneBinding.Normalize multiplies by the reciprocal, which rounds unlike dividing.
     pub fn normalized(self) -> Self {
         let total = self.weights[0] + self.weights[1] + self.weights[2] + self.weights[3];
         if total <= 0.0 {
@@ -176,7 +176,7 @@ impl BoneBinding {
     }
 }
 
-// The engine casts the stored varint to its byte enum, so a value past Sparse survives a round trip as dense.
+// The engine casts the stored varint to its byte enum, so a value past Sparse round-trips as dense.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BlendShapeStorage(pub u8);
 
@@ -202,7 +202,7 @@ impl BlendShape {
     }
 }
 
-// Offsets for one frame. A dense frame holds one entry per vertex and no ranges; a sparse frame holds packed entries and the ranges that place them on vertices.
+// A dense frame holds one entry per vertex, a sparse one packed entries placed by ranges.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BlendShapeFrame {
     pub weight: f32,
@@ -297,7 +297,7 @@ impl BlendShapeFrame {
     }
 }
 
-// IntegerRangeList<int>.RangeItem: `length` vertices from `start_vertex` take their offsets from `data_index` onwards.
+// IntegerRangeList<int>.RangeItem: `length` vertices from `start_vertex` read from `data_index` on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SparseRange {
     pub data_index: usize,

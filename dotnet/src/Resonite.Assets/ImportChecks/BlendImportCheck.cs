@@ -47,7 +47,7 @@ public sealed class BlendCheckOptions
 {
     public ImportCheckOptions Import { get; init; } = new();
 
-    // The Blender to export with. Left out, it is found the way the engine finds it.
+    // The Blender to export with, found the way the engine finds it when left out.
     public string? Blender { get; init; }
 
     // The folder the client runs from, whose Tools\Blender the engine looks in first.
@@ -56,7 +56,7 @@ public sealed class BlendCheckOptions
 
     public IReadOnlyList<string>? SearchLocations { get; init; }
 
-    // The engine waits for Blender without a limit; a check gives up after this and throws.
+    // The engine waits for Blender without a limit, but a check gives up after this and throws.
     public TimeSpan ExportTimeout { get; init; } = TimeSpan.FromMinutes(10);
 }
 
@@ -106,7 +106,7 @@ public static class BlendImportCheck
     private static ImportCheckReport Only(string id, ImportCheckOptions options) =>
         new(options.FixedFindings.Contains(id) ? [] : [new ImportFinding(id, 1)]);
 
-    /// <summary>The script BlenderInterface.ExportToGLTF runs; the engine ignores Blender's exit code.</summary>
+    /// <summary>The script BlenderInterface.ExportToGLTF runs, with Blender's exit code ignored by the engine.</summary>
     public static string ExportScript(string output)
     {
         string escaped = output.Replace("/", "\\").Replace("\\", "\\\\");
@@ -116,7 +116,7 @@ public static class BlendImportCheck
         return "import bpy\nbpy.ops.export_scene.gltf(filepath=u\"" + text + "\")";
     }
 
-    // Runs the engine's export of one .blend to glb and returns Blender's exit code; the glb exists only if it worked.
+    // Runs the engine's .blend export and returns Blender's exit code, the glb existing only on success.
     public static int ExportToGlb(string blender, string blendPath, string glbPath, TimeSpan timeout)
     {
         string input = Path.GetFullPath(blendPath), output = Path.GetFullPath(glbPath);

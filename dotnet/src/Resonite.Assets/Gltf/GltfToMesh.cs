@@ -20,13 +20,13 @@ public sealed class GltfMeshOptions
     public string? MeshName { get; init; }
     public IReadOnlyCollection<string> AllowedLosses { get; init; } = [];
     public BoneInfluenceTrim InfluenceTrim { get; init; } = BoneInfluenceTrim.Renormalize;
-    /// Linear keeps glTF's linear colours as the author meant; sRGB gives the import's twice-linearised ones (vertex-colours-linearised-twice).
+    /// <summary>sRGB gives the import's result (vertex-colours-linearised-twice), Linear the colours as authored.</summary>
     public ColorProfile VertexColourProfile { get; init; } = ColorProfile.Linear;
 }
 
 public sealed record GltfMeshConversion(Mesh Mesh, IReadOnlyList<ConversionLoss> Losses, IReadOnlyList<string> Warnings);
 
-/// One glTF mesh as the MeshX Resonite's model import makes of it, keeping the values and orders the import would change.
+/// <summary>One glTF mesh as the MeshX Resonite's model import makes, keeping what the import would change.</summary>
 public static class GltfToMesh
 {
     public const string BoneInfluencesOver4 = "bone-influences-over-4";
@@ -276,7 +276,7 @@ public static class GltfToMesh
                 && int.TryParse(name.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out number);
         }
 
-        // Every attribute is read for each of the primitive's vertices, so a shorter or wider accessor is refused rather than read past.
+        // Each attribute is read per vertex, so a shorter or wider accessor is refused rather than read past.
         private float[]? Read(JsonElement attributes, string name, int vertexCount, params int[] components)
         {
             if (!attributes.TryGetProperty(name, out JsonElement accessor))
@@ -295,7 +295,7 @@ public static class GltfToMesh
                 throw new InvalidDataException($"{name} has {found} components; expected {string.Join(" or ", components)}.");
         }
 
-        // Assimp adds every positive influence bone by bone, in joint order, and the engine keeps four by BoneBinding.AddBone.
+        // Assimp adds every positive influence in joint order, and BoneBinding.AddBone keeps four.
         private static List<(int Joint, float Weight)> Influences(List<(uint[] Joints, float[] Weights)> skinSets, int vertex)
         {
             var found = new List<(int Joint, float Weight)>();
@@ -305,7 +305,7 @@ public static class GltfToMesh
                     float weight = weights[vertex * SlotCount + slot];
                     if (!float.IsFinite(weight))
                         throw new InvalidDataException($"Vertex {vertex} has a weight of {weight}; weights must be finite.");
-                    // A joint past int.MaxValue becomes int.MaxValue, which AddSkin then refuses as a joint the skin lacks.
+                    // A joint past int.MaxValue becomes int.MaxValue, which AddSkin then refuses as missing from the skin.
                     if (weight > 0f)
                         found.Add(((int)Math.Min(joints[vertex * SlotCount + slot], int.MaxValue), weight));
                 }
@@ -370,7 +370,7 @@ public static class GltfToMesh
             return mesh;
         }
 
-        // ModelImporter.ImportMesh appends "_" to a blendshape name until the mesh has no shape of that name, and the engine's MeshX refuses to load two shapes of one name.
+        // ModelImporter.ImportMesh appends "_" until the name is unique, as MeshX refuses a repeated name.
         private static string UniqueName(string name, HashSet<string> taken)
         {
             while (!taken.Add(name))
@@ -438,7 +438,7 @@ public static class GltfToMesh
 
         private static Float3 Mirror(float[] values, int vertex) => new(-values[vertex * 3], values[vertex * 3 + 1], values[vertex * 3 + 2]);
 
-        // Assimp stores the bitangent as cross(N, T) * w; the engine mirrors all three and recovers w from them.
+        // Assimp stores the bitangent as cross(N, T) * w, and the engine mirrors all three and recovers w.
         private static Float4 EngineTangent(float[] normal, float[] tangent, int vertex)
         {
             Float3 n = new(normal[vertex * 3], normal[vertex * 3 + 1], normal[vertex * 3 + 2]);
@@ -485,7 +485,7 @@ public static class GltfToMesh
     }
 }
 
-// The importer stores V as 1 - V. Below 0.5 a float is finer than it is near 1, so some values do not come back.
+// The importer stores V as 1 - V, which loses some values because floats below 0.5 are finer.
 internal static class UvFlip
 {
     public static bool Reverses(float original, float flipped) => BitConverter.SingleToInt32Bits(1f - flipped) == BitConverter.SingleToInt32Bits(original);

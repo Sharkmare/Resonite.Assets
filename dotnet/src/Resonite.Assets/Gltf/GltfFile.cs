@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace Resonite.Assets.Gltf;
 
-// A glTF 2.0 asset, from a .glb container or a .gltf file with its buffers beside it or embedded as data URIs.
+// A glTF 2.0 asset from a .glb, or a .gltf with its buffers beside it or embedded as data URIs.
 public sealed class GltfFile : IDisposable
 {
     private const uint GlbMagic = 0x46546C67;
@@ -12,10 +12,10 @@ public sealed class GltfFile : IDisposable
     private const uint BinaryChunk = 0x004E4942;
     private const string Base64Marker = ";base64,";
 
-    // Extensions that change how data is stored; any other required extension makes the file unreadable here.
+    // Storage-changing extensions read here, so any other required extension makes the file unreadable.
     private static readonly HashSet<string> ReadableExtensions = ["KHR_mesh_quantization", "KHR_materials_unlit", "KHR_texture_transform"];
 
-    // The most components one accessor may hold, so a hostile count is refused before anything is allocated.
+    // The most components one accessor may hold, so a hostile count is refused before allocation.
     private const long MaximumComponents = 0x7FFFFFC7;
 
     private readonly JsonDocument document;
@@ -39,7 +39,7 @@ public sealed class GltfFile : IDisposable
         return Read(input, Path.GetDirectoryName(Path.GetFullPath(path)));
     }
 
-    // baseDirectory resolves buffer URIs that name files; null refuses them.
+    // baseDirectory resolves buffer URIs that name files, and a null one refuses them.
     public static GltfFile Read(Stream input, string? baseDirectory)
     {
         using var copy = new MemoryStream();
@@ -76,7 +76,7 @@ public sealed class GltfFile : IDisposable
 
     public int AccessorComponents(int accessor) => ComponentsOf(Item("accessors", accessor).GetProperty("type").GetString());
 
-    // Every component as a float: normalized integers scaled as the glTF specification says, others converted as they are.
+    // Every component as a float, normalized integers scaled as the glTF specification says.
     public float[] ReadFloats(int accessor)
     {
         JsonElement description = Item("accessors", accessor);
@@ -85,7 +85,7 @@ public sealed class GltfFile : IDisposable
         return ReadComponents(description, (bytes, offset) => ReadFloat(bytes, offset, componentType, normalized));
     }
 
-    // Unsigned integer components (indices, joints); floats are refused.
+    // Reads unsigned integer components (indices, joints) and refuses floats.
     public uint[] ReadUnsigned(int accessor)
     {
         JsonElement description = Item("accessors", accessor);
@@ -144,7 +144,7 @@ public sealed class GltfFile : IDisposable
         }
     }
 
-    // The start in the buffer of tightly packed sparse data, after checking it lies inside its buffer view.
+    // The start in the buffer of tightly packed sparse data, checked to lie inside its buffer view.
     private int SparseStart(JsonElement part, int elementSize, int count)
     {
         int viewIndex = part.GetProperty("bufferView").GetInt32();

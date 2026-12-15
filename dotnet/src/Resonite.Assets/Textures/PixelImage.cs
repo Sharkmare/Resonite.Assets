@@ -8,7 +8,7 @@ public enum PixelLayout
     Rgba = 4,
 }
 
-/// Samples at their stored depth; 16-bit ones are big-endian as PNG stores them, so a row is the file's row unfiltered.
+/// <summary>Samples at their stored depth, 16-bit ones big-endian, so a row is the file's row unfiltered.</summary>
 public sealed class PixelImage
 {
     public int Width { get; }
@@ -51,7 +51,7 @@ public sealed class PixelImage
         Width == other.Width && Height == other.Height && Layout == other.Layout && BitDepth == other.BitDepth &&
         Samples.AsSpan().SequenceEqual(other.Samples);
 
-    /// A float holds every 16-bit sample exactly, so this loses nothing.
+    /// <summary>A float holds every 16-bit sample exactly, so this loses nothing.</summary>
     public RgbaImage ToRgbaImage()
     {
         var image = new RgbaImage(Width, Height);
@@ -93,7 +93,7 @@ public sealed class PixelImage
         return image;
     }
 
-    /// The same samples as RGBA at the same depth: gray is copied to red, green and blue, missing alpha is the depth's maximum.
+    /// <summary>The samples as RGBA at the same depth, gray copied to red, green and blue, missing alpha at maximum.</summary>
     public PixelImage ToRgba()
     {
         if (Layout == PixelLayout.Rgba) return this;

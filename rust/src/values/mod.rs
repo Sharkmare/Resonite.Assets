@@ -6,7 +6,7 @@ pub use element::{Component, Composite, Element, Layout};
 
 use crate::error::{invalid_data, not_supported, Result};
 
-// The element type table of Elements.Assets.AnimX, in its index order: the index is what a file stores.
+// The element type table of Elements.Assets.AnimX, whose index is what a file stores.
 #[rustfmt::skip]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
@@ -19,7 +19,7 @@ pub enum ElementType {
     Color, Color32, String,
 }
 
-// Elements.Core GetNiceName: C# keyword aliases for primitives, the engine type name otherwise. AnimJ files use these.
+// Elements.Core GetNiceName names, as AnimJ files use them.
 #[rustfmt::skip]
 const ENGINE_NAMES: [&str; 40] = [
     "bool", "bool2", "bool3", "bool4",
@@ -73,7 +73,7 @@ impl ElementType {
     }
 }
 
-// The Rust form of the .NET visitor: runs `$body` with `$alias` naming the Rust type of the element type.
+// The .NET visitor: runs `$body` with `$alias` naming the Rust type of the element type.
 #[macro_export]
 macro_rules! with_element_type {
     ($element_type:expr, $alias:ident => $body:expr) => {{

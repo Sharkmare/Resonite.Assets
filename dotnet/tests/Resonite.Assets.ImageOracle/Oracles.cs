@@ -5,7 +5,7 @@ using SkiaSharp;
 
 namespace Resonite.Assets.ImageOracle;
 
-/// 8-bit v becomes v * 257, as ImageSharp's Rgba32 to Rgba64 does, so 8-bit data compares exactly.
+/// <summary>8-bit v becomes v * 257, as ImageSharp's Rgba32 to Rgba64 does, so 8-bit data compares exactly.</summary>
 public sealed record Rgba16(int Width, int Height, ushort[] Samples, bool SixteenBit);
 
 public static class Oracles
@@ -41,7 +41,7 @@ public static class Oracles
         return new Rgba16(image.Width, image.Height, samples, false);
     }
 
-    /// With no target colour space Skia leaves samples as stored.
+    /// <summary>With no target colour space Skia leaves samples as stored.</summary>
     public static Rgba16 Skia(byte[] file, bool sixteenBit)
     {
         using var data = SKData.CreateCopy(file);

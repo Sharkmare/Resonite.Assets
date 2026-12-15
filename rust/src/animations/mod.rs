@@ -46,7 +46,7 @@ impl Animation {
     }
 }
 
-// TrackType in Elements.Assets. Bezier exists in the enum, but AnimX.GetTrackType refuses it.
+// TrackType in Elements.Assets, where Bezier exists in the enum but AnimX.GetTrackType refuses it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 pub enum TrackKind {
@@ -70,7 +70,7 @@ impl TrackKind {
     }
 }
 
-// The engine casts the stored byte straight to this enum, so an undefined value survives a round trip; only inserting a keyframe with one fails.
+// The engine casts the stored byte to this enum, so an undefined value survives a round trip.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct KeyframeInterpolation(pub u8);
 
@@ -131,7 +131,7 @@ pub fn create_track(kind: TrackKind, element_type: ElementType) -> Result<Box<dy
     })
 }
 
-// The engine's insertion order: after every keyframe at an earlier time, and after the last one at an equal or later time.
+// The engine's order: at or past the last time it appends, else it inserts before an equal time.
 fn insertion_index<T>(keyframes: &[Keyframe<T>], time: f32) -> usize {
     match keyframes.last() {
         None => 0,
@@ -291,7 +291,7 @@ impl<T: Element> CurveTrack<T> {
             })
     }
 
-    // CurveAnimationTrack.InsertKeyFrame with its EnsureArrays: the first keyframe sets the shared interpolation, a different one later switches to per-keyframe interpolations, and one that needs tangents adds them.
+    // CurveAnimationTrack.InsertKeyFrame with its EnsureArrays (docs/formats/animx.md).
     pub fn insert(
         &mut self,
         time: f32,

@@ -31,7 +31,7 @@ public class ImportTableTests
         Assert.Contains("png", Extensions(classes, "Texture"));
     }
 
-    // AssetHelper keeps the table private; it lists Assimp's and FreeImage's formats only once their native libraries load.
+    // AssetHelper lists Assimp's and FreeImage's formats only once their native libraries load.
     private static JsonObject MeasuredTable()
     {
         var table = (IDictionary)typeof(AssetHelper).GetField("associatedExtensions", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;

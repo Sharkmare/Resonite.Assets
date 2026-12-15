@@ -42,7 +42,7 @@ def _stem(name: str) -> str:
     return PurePosixPath(name).stem
 
 
-# Records and metadata keep their number text, as JsonNode does, so an unpacked record writes back unchanged.
+# Numbers keep their text, as JsonNode does, so an unpacked record writes back unchanged.
 def _parse_json_object(raw: bytes, what: str) -> dict:
     try:
         parsed = jsontext.loads_nodes(raw)
@@ -77,7 +77,7 @@ class ResonitePackage:
     def close(self) -> None:
         self._archive.close()
 
-    # RecordPackage.Decode: folders match case-insensitively; anything else in the archive is ignored.
+    # RecordPackage.Decode matches folders case-insensitively and ignores anything else in the archive.
     def _index(self, entry: zipfile.ZipInfo) -> None:
         name = entry.filename
         if name.endswith("/"):
@@ -153,14 +153,14 @@ def _compact_json(value) -> bytes:
     return jsontext.dumps(value, indented=False, escaping=jsontext.Escaping.DEFAULT).encode("utf-8")
 
 
-# Writes a package the way FrooxEngine.PackageCreator does: assets stored, records and metadata deflated.
+# Writes like FrooxEngine.PackageCreator: assets stored, records and metadata deflated.
 class ResonitePackageWriter:
     def __init__(self, target: str | Path | io.IOBase) -> None:
         self._archive = zipfile.ZipFile(target, "w")
         self._assets: set[str] = set()
         self._metadata: set[str] = set()
         self._records: set[str] = set()
-        # Every asset written before the main tree, with its size, in write order. The main record carries it.
+        # Assets written before the main tree, with sizes in write order, for the main record.
         self.asset_manifest: list[tuple[str, int]] = []
 
     def __enter__(self) -> ResonitePackageWriter:
@@ -326,7 +326,7 @@ def _assets_in_pack_order(folder: Path, main_record: dict) -> list[Path]:
     return [assets_folder / name for name in listed + unlisted]
 
 
-# .NET orders these with StringComparer.Ordinal: UTF-16 code units, which for these names is code point order.
+# StringComparer.Ordinal compares UTF-16 units, which for these names is code point order.
 def _sorted_ordinal(paths) -> list[Path]:
     return sorted(paths, key=lambda path: path.name)
 

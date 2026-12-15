@@ -1,6 +1,6 @@
 namespace Resonite.Assets.Textures;
 
-// Top row first, four floats a texel in the stored encoding: 0 to 1 for 8-bit data (sRGB-encoded for colour), raw values for float data.
+// Top row first, four floats a texel: 0 to 1 for 8-bit data (sRGB-encoded for colour), raw for floats.
 public sealed class RgbaImage
 {
     public const int Channels = 4;

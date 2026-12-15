@@ -10,7 +10,7 @@ public static class DataTreeJson
     private const string BinaryTag = "$binary";
     private const string DoubleTag = "$double";
 
-    // DataTreeConverter reads BSON with no depth limit; System.Text.Json stops at 64 by default, about 30 nested slots. Every implementation accepts at least 256 levels (conformance/README.md).
+    // DataTreeConverter has no depth limit, but System.Text.Json stops at 64 (docs/formats/datatree.md).
     public const int MaxDepth = 1024;
 
     public static void Write(Stream output, DataTreeNode node, bool indented = true)

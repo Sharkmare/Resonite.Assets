@@ -27,7 +27,7 @@ const FOUR_CC_RGBA32F: u32 = 116;
 const BGRA8_BIT_COUNT: u32 = 32;
 const MAXIMUM_LEVELS: u32 = 64;
 
-// Top row first, four floats a texel in the stored encoding: 0 to 1 for 8-bit data (sRGB-encoded for colour), raw values for float data.
+// Top row first, four floats a texel in the stored encoding (sRGB-encoded 0 to 1 for 8-bit colour).
 #[derive(Clone, Debug, PartialEq)]
 pub struct RgbaImage {
     pub width: usize,
@@ -72,7 +72,7 @@ impl RgbaImage {
     }
 }
 
-// The uncompressed layouts the engine decodes without loss. All use the legacy header: the engine's Pfim refuses the DX10 header for half floats.
+// All with the legacy header, because the engine's Pfim refuses the DX10 header for half floats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum DdsStorage {
     Bgra8,
@@ -140,7 +140,7 @@ impl DdsStorage {
         }
     }
 
-    // Bit for bit, so a NaN that bgra8 writes as 0, a -0 it writes as +0, or a NaN payload half changes is not held.
+    // Bit for bit, so bgra8 does not hold a NaN or a -0, nor half a NaN payload it changes.
     pub fn holds_exactly(self, image: &RgbaImage) -> bool {
         self == DdsStorage::Rgba32F
             || image
@@ -149,7 +149,7 @@ impl DdsStorage {
                 .all(|value| self.quantize(*value).to_bits() == value.to_bits())
     }
 
-    // The smallest storage that holds every image exactly. A requested storage may be larger, never smaller.
+    // The smallest storage that holds every image exactly, or a larger requested one but never a smaller.
     pub fn choose(images: &[&RgbaImage], requested: Option<DdsStorage>) -> Result<DdsStorage> {
         let exact = SMALLEST_FIRST
             .into_iter()
@@ -167,7 +167,7 @@ impl DdsStorage {
     }
 }
 
-// Math.Clamp: below low gives low, above high gives high, anything else (NaN, a signed zero) passes unchanged.
+// Math.Clamp, which passes NaN and a signed zero through unchanged.
 pub(crate) fn clamp(value: f32, low: f32, high: f32) -> f32 {
     if value < low {
         low
@@ -214,7 +214,7 @@ pub fn mip_sizes(width: usize, height: usize) -> Result<Vec<(usize, usize)>> {
     Ok(sizes)
 }
 
-// The whole chain down to 1x1. A partial chain makes the engine fall back to FreeImage, which keeps only the first level.
+// A partial chain makes the engine fall back to FreeImage, which keeps only the first level.
 pub fn validate_chain(levels: &[RgbaImage]) -> Result<()> {
     let Some(first) = levels.first() else {
         return Err(invalid_argument("A DDS needs at least one level."));

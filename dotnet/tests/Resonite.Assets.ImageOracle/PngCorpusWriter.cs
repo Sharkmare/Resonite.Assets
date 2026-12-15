@@ -4,7 +4,7 @@ using SixLabors.ImageSharp.PixelFormats;
 
 namespace Resonite.Assets.ImageOracle;
 
-/// Written by ImageSharp so the corpus shares no code with this library; some sizes leave Adam7 passes empty.
+/// <summary>Written by ImageSharp to share no code with this library, at sizes that leave Adam7 passes empty.</summary>
 public static class PngCorpusWriter
 {
     private static readonly (int Width, int Height)[] Sizes = [(1, 1), (2, 3), (7, 5), (9, 9), (33, 17), (127, 64)];
@@ -49,7 +49,7 @@ public static class PngCorpusWriter
         return written;
     }
 
-    /// Smooth gradients with noise on top, so every filter type has rows it wins on and every sample bit varies.
+    /// <summary>Gradients with noise on top, so every filter type wins some rows and every sample bit varies.</summary>
     private static Image<Rgba64> NoiseImage(int width, int height, Random random)
     {
         var image = new Image<Rgba64>(width, height);

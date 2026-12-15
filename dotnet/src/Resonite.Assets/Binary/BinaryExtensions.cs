@@ -29,7 +29,7 @@ public static class BinaryExtensions
         return (int)value;
     }
 
-    // A signed int the engine stores as (ulong)value: -1 becomes a ten-byte varint and (int) truncates it back.
+    // The engine stores a signed int as (ulong)value, so -1 is a ten-byte varint that (int) truncates.
     public static int ReadVarInt32(this BinaryReader reader) => unchecked((int)reader.ReadVarUInt());
 
     public static void WriteVarInt32(this BinaryWriter writer, int value) => writer.WriteVarUInt(unchecked((ulong)value));

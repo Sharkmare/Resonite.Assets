@@ -3,7 +3,7 @@ using Resonite.Assets.Gltf;
 
 namespace Resonite.Assets.Tests.Fixtures;
 
-// Each case is a glTF input; fixtures/gltf/NAME.converted.plain.meshx is what GltfToMesh makes of it with the listed losses allowed.
+// `fixtures/gltf/NAME.converted.plain.meshx` is GltfToMesh's output with the listed losses allowed.
 public sealed record GltfCase(string Name, Func<TestGltf> Build, string[] AllowedLosses, string? MeshName = null);
 
 public static class GltfFixtureCatalog
@@ -22,7 +22,7 @@ public static class GltfFixtureCatalog
         new("scene_parts", SceneParts, [], MeshName: "Second"),
     ];
 
-    // Inputs written in the other two containers; each converts to the same MeshX as the .glb of that name.
+    // Also written in the other two containers, each converting to the same MeshX as its `.glb`.
     public static IReadOnlyList<string> ContainerVariants { get; } = ["quad_attributes"];
 
     // Files every language must refuse as invalid data, each one rule broken in a valid case.
@@ -48,7 +48,7 @@ public static class GltfFixtureCatalog
         }),
     ];
 
-    // Attribute names whose number is not plain ASCII digits below the channel count: each is a custom attribute.
+    // Numbers that are not plain ASCII digits below the channel count make each a custom attribute.
     public static IReadOnlyList<string> OddAttributeNames { get; } = ["TEXCOORD_+0", "TEXCOORD_\u00B2", "TEXCOORD_--1", "TEXCOORD_ 0", "TEXCOORD_01", "JOINTS_0x"];
 
     public static TestGltf OddAttributes()
@@ -160,7 +160,7 @@ public static class GltfFixtureCatalog
         int weights1 = gltf.Floats([0.1f, 0.3f, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "VEC4");
         int[] jointNodes = [.. Enumerable.Range(0, 7).Select(joint => gltf.Add("nodes", new JsonObject { ["name"] = $"Joint {joint}" }))];
         var skinObject = new JsonObject { ["joints"] = new JsonArray([.. jointNodes.Select(node => (JsonNode)node)]) };
-        // glTF makes inverseBindMatrices optional (identity); the Assimp build Resonite ships crashes without them.
+        // glTF makes inverseBindMatrices optional, but the Assimp build Resonite ships crashes without them.
         if (withMatrices)
             skinObject["inverseBindMatrices"] = gltf.Floats([.. Enumerable.Range(0, 7).SelectMany(joint => Translation(0, -0.5f * joint, 0.125f * joint))], "MAT4");
         int skin = gltf.Add("skins", skinObject);

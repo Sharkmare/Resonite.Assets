@@ -57,9 +57,9 @@ def lz4_decompress(reader: Reader) -> bytes:
     return bytes(output)
 
 
-# LZ4Stream gives the encoder an output as long as the chunk and stores the chunk raw when it does not fit.
+# LZ4Stream stores a chunk raw when its encoding does not fit in the chunk's own length.
 def lz4_compress(raw: bytes, writer: Writer, *, lz4_not_engine_identical: bool = False) -> None:
-    """Writes the engine's bytes; lz4_not_engine_identical trades them for liblz4, about 50 times faster."""
+    """lz4_not_engine_identical trades the engine's bytes for liblz4, about 50 times faster."""
     view = memoryview(raw)
     for start in range(0, len(raw), LZ4_CHUNK_BYTES):
         chunk = bytes(view[start:start + LZ4_CHUNK_BYTES])
@@ -78,7 +78,7 @@ def lz4_compress(raw: bytes, writer: Writer, *, lz4_not_engine_identical: bool =
             writer.raw(chunk)
 
 
-# The engine writes no end marker, and liblzma refuses a stream without one when the size is known, so it is decoded as an "alone" stream of unknown size cut at the raw length.
+# liblzma refuses a stream with no end marker at a known size, so it is decoded as unknown size.
 def lzma_decompress(reader: Reader) -> bytes:
     properties = reader.take(_LZMA_PROPERTY_BYTES)
     raw_length = reader.int64()
@@ -96,7 +96,7 @@ def lzma_decompress(reader: Reader) -> bytes:
     return raw
 
 
-# liblzma's alone encoder always ends with an end marker. The engine's decoder stops at the raw length and leaves the marker unread, so the stream stays readable; its bytes differ from the engine's own.
+# The engine stops at the raw length, before liblzma's end marker (docs/formats/compression.md).
 def lzma_compress(raw: bytes, writer: Writer) -> None:
     alone = lzma.compress(raw, format=lzma.FORMAT_ALONE, filters=_LZMA_FILTERS)
     stream = alone[_LZMA_ALONE_HEADER_BYTES:]

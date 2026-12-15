@@ -27,7 +27,6 @@ public sealed class LossLedger(IEnumerable<string> knownNames, IEnumerable<strin
 
     public IReadOnlyList<ConversionLoss> Losses => [.. counts.OrderBy(entry => entry.Key, StringComparer.Ordinal).Select(entry => new ConversionLoss(entry.Key, entry.Value))];
 
-    // Every loss is returned; the conversion is refused when any of them was not allowed.
     public IReadOnlyList<ConversionLoss> RequireAllowed()
     {
         IReadOnlyList<ConversionLoss> losses = Losses;

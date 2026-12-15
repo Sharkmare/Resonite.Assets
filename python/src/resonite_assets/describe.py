@@ -1,4 +1,3 @@
-# Follows the .NET tool line for line so the two outputs can be compared.
 from __future__ import annotations
 
 import math
@@ -10,7 +9,7 @@ from .jsontext import single_text
 from .meshes import Mesh
 
 
-# float.ToString(): the round-trip text, and Infinity, -Infinity or NaN where there is no number to write.
+# float.ToString() gives the round-trip text, or Infinity, -Infinity or NaN.
 def _seconds_text(seconds: float) -> str:
     if math.isnan(seconds):
         return "NaN"

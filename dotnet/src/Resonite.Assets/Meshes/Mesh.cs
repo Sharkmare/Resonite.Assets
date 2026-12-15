@@ -13,7 +13,7 @@ public sealed class Mesh
     public List<Submesh?> Submeshes { get; } = [];
     public List<Bone> Bones { get; } = [];
     public List<BlendShape> BlendShapes { get; } = [];
-    // A new engine MeshX starts Linear, the enum's zero; files before version 7 read as sRGB.
+    // A new engine MeshX starts Linear, the enum's zero, while files before version 7 read as sRGB.
     public ColorProfile ColorProfile { get; set; } = ColorProfile.Linear;
 
     public int VertexCount => Positions.Length;
@@ -44,7 +44,7 @@ public sealed class Mesh
     }
 }
 
-// Renderite.Shared.ColorProfile; MeshX stores it by name.
+// Renderite.Shared.ColorProfile, which MeshX stores by name.
 public enum ColorProfile
 {
     Linear,
@@ -70,7 +70,7 @@ public sealed record Submesh(SubmeshTopology Topology, int[] Indices)
     }
 }
 
-// Only dimensions 2, 3 and 4 store data; 0 marks an unused channel.
+// Only dimensions 2, 3 and 4 store data, and 0 marks an unused channel.
 public sealed record UvChannel(int Dimension, float[] Values)
 {
     public static UvChannel Empty { get; } = new(0, []);
@@ -86,7 +86,7 @@ public record struct BoneBinding(
 {
     public readonly BoneBinding Normalized()
     {
-        // Elements.Assets.BoneBinding.Normalize multiplies by the reciprocal; dividing rounds differently.
+        // Multiplies by the reciprocal as Elements.Assets.BoneBinding.Normalize does, since division rounds.
         float total = Weight0 + Weight1 + Weight2 + Weight3;
         if (total <= 0f)
             return this;
@@ -159,5 +159,5 @@ public sealed class BlendShapeFrame(float weight)
     }
 }
 
-// IntegerRangeList<int>.RangeItem: Length vertices from StartVertex take their offsets from DataIndex onwards.
+// IntegerRangeList<int>.RangeItem: Length vertices from StartVertex take offsets from DataIndex on.
 public readonly record struct SparseRange(int DataIndex, int StartVertex, int Length);

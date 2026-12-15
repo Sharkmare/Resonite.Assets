@@ -12,7 +12,7 @@ using OurMeshX = Resonite.Assets.Meshes.MeshXFormat;
 
 namespace Resonite.Assets.EngineTests;
 
-// Real files from disk: RESONITE_ASSETS_CORPUS lists folders (separated by ';'), searched recursively. RESONITE_ASSETS_CORPUS_LIMIT caps the files checked per kind (default 300). RESONITE_ASSETS_CORPUS_MAX_MB skips any asset stored larger than that (default 32): a saved world's tree decodes to tens of millions of nodes, and holding the engine's copy beside ours runs to tens of gigabytes. Both folders and limits are read at build time to decide whether these tests run, and at run time for the values.
+// Read at build time too, to decide whether these tests run (size cap: docs/formats/datatree.md).
 public class CorpusTests(ITestOutputHelper output)
 {
 #if ENGINE && CORPUS

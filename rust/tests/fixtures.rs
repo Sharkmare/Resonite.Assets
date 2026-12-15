@@ -195,7 +195,7 @@ fn the_package_folder_packs_to_the_golden_tree_assets_and_variants() {
     );
 }
 
-// The archive bytes the packer writes for this folder; a change to fixtures/package changes the hash.
+// The packed bytes of this folder, so a change to fixtures/package changes the hash.
 #[test]
 fn the_package_folder_packs_to_the_golden_archive_bytes() {
     let packed = folder::pack(fixture("package"), Cursor::new(Vec::new()))

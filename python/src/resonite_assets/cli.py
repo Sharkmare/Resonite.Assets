@@ -122,7 +122,7 @@ def check_encoding_fits(path: str | Path, encoding: Encoding | None) -> None:
         raise UsageError(f"{Path(path).suffix} has no encoding to choose.")
 
 
-# Checked before the input is opened, so a bad argument exits 2 even when the input is missing or broken.
+# Checked before the input opens, so a bad argument exits 2 even when the input is broken.
 def check_convertible(source: str, target: str, encoding: Encoding | None) -> None:
     kind = format_of(source).kind
     if kind != format_of(target).kind:

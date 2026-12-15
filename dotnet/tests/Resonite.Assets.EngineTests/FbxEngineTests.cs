@@ -9,10 +9,10 @@ using Mesh = Resonite.Assets.Meshes.Mesh;
 
 namespace Resonite.Assets.EngineTests;
 
-/// Compares each FBX fixture's engine import with its PerShapeAsImported conversion, which splits blendshapes as the import does.
+/// <summary>Compares each FBX import with PerShapeAsImported, which splits blendshapes as the import does.</summary>
 public class FbxEngineTests
 {
-    // The import drops this file's only blendshape (see The_import_drops_a_shape_without_normals); the rest is compared.
+    // The import drops this file's only blendshape (The_import_drops_a_shape_without_normals).
     private const string ShapeWithoutNormals = "synthetic_shape_without_normals.fbx";
 
     public static TheoryData<string> Cases()
@@ -64,7 +64,7 @@ public class FbxEngineTests
         Assert.Equal(imported, rendered);
     }
 
-    // Each shape becomes a single-frame blendshape, so an in-between no longer follows its channel's weight.
+    // Each shape becomes a one-frame blendshape, so an in-between no longer follows its channel's weight.
     [Fact]
     public void The_import_splits_an_in_between_shape_into_a_shape_of_its_own()
     {
@@ -75,7 +75,7 @@ public class FbxEngineTests
         Assert.All(engine.BlendShapes, shape => Assert.Equal(1f, Assert.Single(shape.Frames).Weight));
     }
 
-    // Assimp's ShapeGeometry reads Indexes, Vertices and Normals together and skips a shape that lacks any of them.
+    // Assimp's ShapeGeometry skips a shape that lacks any of Indexes, Vertices and Normals.
     [Fact]
     public void The_import_drops_a_shape_without_normals()
     {
@@ -96,7 +96,7 @@ public class FbxEngineTests
         Assert.Equal(-0.5f, shape[0].GetPositionDelta(2).y);
     }
 
-    // The converted channel keeps its in-between frames, and the engine hands each to the renderer with its weight.
+    // The converted channel keeps its in-between frames, and the engine renders each with its weight.
     [Fact]
     public void In_between_frames_reach_the_renderer_with_their_weights()
     {

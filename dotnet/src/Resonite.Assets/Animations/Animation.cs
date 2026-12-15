@@ -17,7 +17,7 @@ public sealed class Animation
         => Tracks.Find(track => track.Node == node && track.Property == property);
 }
 
-// TrackType in Elements.Assets. Bezier exists in the enum, but AnimX.GetTrackType refuses it.
+// TrackType in Elements.Assets, whose Bezier member AnimX.GetTrackType refuses.
 public enum TrackKind : byte
 {
     Raw,
@@ -66,7 +66,7 @@ public abstract class AnimationTrack<T> : AnimationTrack
 {
     protected static ValueCodec<T> Codec => ValueCodec<T>.Default;
 
-    // Raw and discrete tracks store strings as nullable; every other element type is coded the same in all kinds.
+    // Only strings differ between kinds, as raw and discrete tracks store them as nullable.
     protected static ValueCodec<T> NullableCodec { get; } = typeof(T) == typeof(string)
         ? (ValueCodec<T>)(object)ValueCodecs.NullableString
         : ValueCodec<T>.Default;
@@ -107,7 +107,7 @@ public sealed class DiscreteTrack<T> : AnimationTrack<T>
     public override int FrameCount => Keyframes.Count;
     public override float Duration => Keyframes.Count == 0 ? 0f : Keyframes[^1].Time;
 
-    // DiscreteAnimationTrack.InsertKeyFrame: after every keyframe at an earlier time, and after the last one at an equal or later time.
+    // Inserts where DiscreteAnimationTrack.InsertKeyFrame does, so keyframe order matches the engine.
     public int Insert(float time, T value)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(time);
@@ -152,7 +152,7 @@ public sealed class CurveTrack<T> : AnimationTrack<T>
 
     public KeyframeInterpolation InterpolationAt(int index) => Interpolations?[index] ?? SharedInterpolation;
 
-    // CurveAnimationTrack.InsertKeyFrame with its EnsureArrays: the first keyframe sets the shared interpolation, a different one later switches to per-keyframe interpolations, and an interpolation that needs tangents adds them.
+    // Follows CurveAnimationTrack.InsertKeyFrame and its EnsureArrays (docs/formats/animx.md).
     public int Insert(float time, T value, KeyframeInterpolation interpolation = KeyframeInterpolation.Linear, T? leftTangent = default, T? rightTangent = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(time);

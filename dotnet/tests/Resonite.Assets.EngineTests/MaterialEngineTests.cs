@@ -22,7 +22,7 @@ public class MaterialEngineTests
         return scene.Materials[scene.Meshes[primitive].MaterialIndex];
     }
 
-    // A texture with no source gives the mapper no base colour slot, so the material imports without its map.
+    // A texture with no source gives the mapper no base colour slot, so it imports without its map.
     [Fact]
     public void ATextureWithoutAnImageReachesTheMapperAsNoTexture() =>
         Assert.DoesNotContain(Slots(MaterialOf("texture_without_image")), slot => slot.TextureType is TextureType.Diffuse or TextureType.BaseColor && slot.FilePath is { Length: > 0 });
@@ -92,7 +92,7 @@ public class MaterialEngineTests
     public void TheNearestFilterReachesTheMapper() => Assert.Contains(
         MaterialOf("sampler_filter").GetAllProperties(), property => property.Name == "$tex.mappingfiltermag" && BitConverter.ToInt32(property.RawData) == 9728);
 
-    // The fixture's sampler clamps U and mirrors V; the shipped Assimp writes no wrap mode for a texture with a sampler.
+    // The fixture clamps U and mirrors V, but the shipped Assimp writes no wrap mode with a sampler.
     [Fact]
     public void TheSamplerWrapModesAreLostBeforeTheEngine()
     {
@@ -100,8 +100,7 @@ public class MaterialEngineTests
         Assert.Equal((TextureWrapMode.Wrap, TextureWrapMode.Wrap), (slot.WrapModeU, slot.WrapModeV));
     }
 
-    // Every Assimp member ImportMaterial and the ModelImportSettings.PBS delegates read; none is twosided, opacity, alpha
-    // mode, a factor, the transform, UV set or filter. When an engine update reads one, this fails and its finding is reopened.
+    // Fails when an engine update reads another Assimp material member, so its finding is reopened.
     [Fact]
     public void TheMaterialPathReadsOnlyTheseAssimpMembers()
     {
@@ -127,8 +126,7 @@ public class MaterialEngineTests
         ], members);
     }
 
-    // The methods of a type and of its compiler-made nested types (closures, iterators, async state machines) whose own
-    // name or whose nested type's name holds the given text.
+    // Nested types too, since the compiler puts closures, iterators and async state machines there.
     private static IEnumerable<MethodBase> MethodsOf(Type type, string nameText)
     {
         const BindingFlags Everything = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
@@ -146,7 +144,7 @@ public class MaterialEngineTests
         }
     }
 
-    // Walks the method's IL by the operand size of each opcode and resolves every method, field and token operand.
+    // Walks the IL by each opcode's operand size and resolves every method, field and token operand.
     internal static IEnumerable<MemberInfo> MembersUsed(MethodBase method)
     {
         byte[] il = method.GetMethodBody()?.GetILAsByteArray() ?? [];

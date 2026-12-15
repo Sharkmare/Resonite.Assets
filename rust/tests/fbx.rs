@@ -73,7 +73,7 @@ fn token(property: &FbxProperty) -> String {
     }
 }
 
-// The outline as text, compared with the expected file after both are parsed, so formatting does not matter.
+// Compared with the expected file after both are parsed, so formatting does not matter.
 fn outline(nodes: &[FbxNode]) -> Json {
     Json::Array(
         nodes

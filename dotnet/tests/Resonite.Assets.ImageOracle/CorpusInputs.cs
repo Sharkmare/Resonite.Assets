@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 
 namespace Resonite.Assets.ImageOracle;
 
-/// One encoded image to compare: a file on disk, or an image embedded in a .glb, named file#image-index.
+/// <summary>A file on disk, or an image embedded in a .glb, named file#image-index.</summary>
 public sealed record CorpusItem(string Name, Func<byte[]> Load);
 
 public static class CorpusInputs
@@ -12,7 +12,7 @@ public static class CorpusInputs
     private const uint JsonChunk = 0x4E4F534A;
     private const uint BinaryChunk = 0x004E4942;
 
-    /// Sorted by path before every stride-th is taken, so a sample is the same on every run.
+    /// <summary>Sorted by path before every stride-th is taken, so a sample is the same on every run.</summary>
     public static List<CorpusItem> Collect(IEnumerable<string> roots, IReadOnlySet<string> extensions, bool includeGlb, bool glbOnly, int stride, int limit)
     {
         var paths = new List<string>();
@@ -51,7 +51,7 @@ public static class CorpusInputs
         return items;
     }
 
-    /// Read again when the item is compared, so a sample of many large .glb files is never held in memory at once.
+    /// <summary>Read again at comparison, so many large .glb files are never held in memory at once.</summary>
     private static byte[] ReadRange(string path, long start, int length)
     {
         using var handle = File.OpenHandle(path);

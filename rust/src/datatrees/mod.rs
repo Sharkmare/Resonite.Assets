@@ -9,7 +9,7 @@ pub use date_time::UtcDateTime;
 use crate::error::{invalid_data, Result};
 use crate::ordered_map::OrderedMap;
 
-// Elements.Core DataTreeNode: the tree a saved object, world or record asset is made of. Int32 and Int64 are kept apart so a tree rewrites to the same BSON; the engine itself reads every integer as long.
+// Elements.Core DataTreeNode, keeping Int32 and Int64 apart so a tree rewrites to the same BSON.
 #[derive(Clone, Debug, PartialEq)]
 pub enum DataTreeNode {
     Dictionary(DataTreeDictionary),

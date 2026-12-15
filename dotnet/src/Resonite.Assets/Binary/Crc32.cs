@@ -1,6 +1,6 @@
 namespace Resonite.Assets.Binary;
 
-/// CRC-32 as PNG and zlib compute it (reflected 0xEDB88320); four tables let the loop take four bytes a step.
+/// <summary>CRC-32 as PNG and zlib compute it, with four tables so the loop takes four bytes a step.</summary>
 public static class Crc32
 {
     private const uint Polynomial = 0xEDB88320;
@@ -8,7 +8,7 @@ public static class Crc32
 
     public static uint Compute(ReadOnlySpan<byte> bytes) => Append(0, bytes);
 
-    /// Continues a CRC already computed over earlier bytes, so a chunk's type and data can be checked without joining them.
+    /// <summary>Continues a CRC over earlier bytes, so a chunk's type and data are checked without joining them.</summary>
     public static uint Append(uint crc, ReadOnlySpan<byte> bytes)
     {
         uint[] table0 = Tables[0], table1 = Tables[1], table2 = Tables[2], table3 = Tables[3];

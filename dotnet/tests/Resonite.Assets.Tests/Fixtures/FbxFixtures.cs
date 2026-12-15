@@ -7,7 +7,7 @@ using Resonite.Assets.Meshes;
 
 namespace Resonite.Assets.Tests.Fixtures;
 
-/// The meshes FbxToMesh makes of the committed FBX inputs; only the converted meshes and their manifest are written here.
+/// <summary>The FBX inputs are committed, so only the converted meshes and their manifest are written.</summary>
 public static class FbxFixtures
 {
     public const string ManifestName = "conversions.json";

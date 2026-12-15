@@ -10,7 +10,7 @@ using EngineMeshX = Elements.Assets.MeshX;
 
 namespace Resonite.Assets.EngineTests;
 
-// RESONITE_ASSETS_FOREIGN is the output of `conformance/run_conformance.py --keep`, one folder per language. It is read at build time to decide whether this test runs.
+// RESONITE_ASSETS_FOREIGN holds the `run_conformance.py --keep` output, read at build time too.
 public class ForeignOutputTests(ITestOutputHelper output)
 {
 #if ENGINE && FOREIGN

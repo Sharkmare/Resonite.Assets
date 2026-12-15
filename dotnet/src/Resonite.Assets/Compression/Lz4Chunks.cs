@@ -43,7 +43,7 @@ public static class Lz4Chunks
         return output.ToArray();
     }
 
-    /// <summary>LZ4Stream gives the encoder an output as long as the chunk and stores the chunk raw when it does not fit.</summary>
+    /// <summary>LZ4Stream stores a chunk raw when it does not fit in an output as long as itself.</summary>
     public static void Compress(ReadOnlySpan<byte> raw, Stream output)
     {
         using var writer = new BinaryWriter(output, System.Text.Encoding.UTF8, leaveOpen: true);

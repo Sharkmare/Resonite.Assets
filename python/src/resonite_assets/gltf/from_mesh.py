@@ -1,4 +1,3 @@
-"""The inverse of to_mesh, so a MeshX written to .glb and read back is the same mesh, but for the bind pose of a baked joint mirror."""
 from __future__ import annotations
 
 import json
@@ -33,9 +32,9 @@ _ONE = np.float32(1)
 class MeshGltfOptions:
     allowed_losses: tuple[str, ...] | list[str] = ()
     mesh_name: str = "Mesh"
-    # Linear, as glTF defines COLOR_0, or sRGB, which comes out right through the import's second conversion.
+    # Linear as glTF defines COLOR_0, or sRGB, which the import's second conversion puts right.
     vertex_colour_profile: ColorProfile = ColorProfile.Linear
-    # Gives a joint whose bind pose mirrors the frame J times diag(-1, 1, 1), so the import places it right (negative-scale-node).
+    # Bakes a joint mirror into the bind pose so the import places it right (negative-scale-node).
     bake_joint_mirrors: bool = True
 
 
@@ -82,7 +81,7 @@ def convert(mesh: Mesh, options: MeshGltfOptions | None = None) -> MeshGltfConve
         if submesh.topology == SubmeshTopology.Points:
             primitives.append((0, writer.indices(submesh.indices)))
         else:
-            # to_mesh reverses (a, b, c) to (c, b, a); reversing again restores the file's order.
+            # to_mesh reverses (a, b, c) to (c, b, a), so reversing again restores the file's order.
             primitives.append((4, writer.indices(submesh.indices.reshape(-1, 3)[:, ::-1])))
     losses = ledger.require_allowed()
     return MeshGltfConversion(writer.finish(mesh, options.mesh_name, attributes, targets, primitives, options.bake_joint_mirrors), losses)
@@ -191,7 +190,7 @@ def _json_floats(values) -> str:
     return "[" + ",".join(json_float(value) for value in values) + "]"
 
 
-# float.ToString("R"): the shortest digits that read back as the same float32, fixed from 1E-04 up to below 1E+09.
+# float.ToString("R") as the glTF JSON writes numbers (docs/formats/gltf.md).
 def json_float(value) -> str:
     value = np.float32(value)
     if not np.isfinite(value):
@@ -211,7 +210,7 @@ def json_float(value) -> str:
     return f"{sign}{scientific}E{'+' if exponent >= 0 else '-'}{abs(exponent):02d}"
 
 
-# Enumerable.Min and Max over each column: the first of equal values wins, so the sign of a zero comes from the data.
+# Enumerable.Min and Max keep the first of equal values, so a zero's sign comes from the data.
 def _bounds(rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     if not np.isfinite(rows).all():
         raise AssetFormatError("A glTF accessor's bounds cannot hold NaN or infinity.")
@@ -231,7 +230,7 @@ def _mirrored_matrix(matrix: tuple) -> list[float]:
     return [-value if (index // 4 == 0) != (index % 4 == 0) else value for index, value in enumerate(matrix)]
 
 
-# Negating the joint's own X makes its frame J times diag(-1, 1, 1), which does not mirror, and leaves J times the inverse bind as it was.
+# Negating the joint's own X gives a frame J times diag(-1, 1, 1) that does not mirror.
 def _written_inverse_bind(bone: Bone, bake_joint_mirrors: bool) -> list[float]:
     inverse_bind = _mirrored_matrix(bone.bind_pose)
     if not bake_joint_mirrors or _determinant_3x3(inverse_bind) >= 0:
@@ -248,7 +247,7 @@ def _column_major(row_major: list[float]) -> list[float]:
     return [row_major[row * 4 + column] for column in range(4) for row in range(4)]
 
 
-# Gauss-Jordan elimination in double precision, rounded to float at the end; None for a singular matrix.
+# Gauss-Jordan in double precision, rounded to float at the end, or None when singular.
 def _inverse(row_major: list[float]) -> list[float] | None:
     augmented = [[float(row_major[row * 4 + column]) for column in range(4)] + [1.0 if row == column else 0.0 for column in range(4)]
                  for row in range(4)]
@@ -343,7 +342,7 @@ class _GlbWriter:
         return _container(text.encode("utf-8"), bytes(self._binary))
 
 
-# A joint node sits where its bind pose puts it, so the file opens in bind pose; to_mesh reads only the matrices.
+# A joint node sits at its bind pose so the file opens in bind pose.
 def _joint_matrix(bone: Bone, bake_joint_mirrors: bool) -> str:
     joint_to_mesh = _inverse(_written_inverse_bind(bone, bake_joint_mirrors))
     return f',"matrix":{_json_floats(_column_major(joint_to_mesh))}' if joint_to_mesh is not None else ""

@@ -15,8 +15,7 @@ public static class GltfFixtures
     private const int RandomFloatSamples = 4000;
     private const uint SampleSeed = 0x9E3779B9;
 
-    // float.ToString("R") for edge values, each power of ten and its neighbours, and finite values spread over every exponent:
-    // the text glb JSON numbers must have in every language.
+    // The text every language must write these floats as in glb JSON, from `float.ToString("R")`.
     private static string FloatText()
     {
         var samples = new List<float> { 0f, -0f, float.Epsilon, -float.Epsilon, float.MaxValue, float.MinValue, 1.17549435e-38f, 16777216f, 123456789f };

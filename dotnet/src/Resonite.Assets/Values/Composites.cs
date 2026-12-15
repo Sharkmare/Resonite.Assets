@@ -15,7 +15,7 @@ public sealed record CompositeLayout(string[] Names, bool HasJsonForm)
     public static readonly CompositeLayout Xyzw = new(["x", "y", "z", "w"], true);
     public static readonly CompositeLayout Rgba = new(["r", "g", "b", "a"], true);
 
-    // Matrices have no JSON constructor in Elements.Core, so System.Text.Json cannot read them in an AnimJ file.
+    // Elements.Core matrices have no JSON constructor, so System.Text.Json cannot read them from AnimJ.
     public static readonly CompositeLayout Matrix2 = MatrixOf(2);
     public static readonly CompositeLayout Matrix3 = MatrixOf(3);
     public static readonly CompositeLayout Matrix4 = MatrixOf(4);

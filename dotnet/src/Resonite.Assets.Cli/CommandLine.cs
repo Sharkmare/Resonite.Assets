@@ -83,7 +83,7 @@ public static class CommandLine
         }
     }
 
-    // Checked before the input is opened, so a bad argument exits 2 even when the input is missing or broken.
+    // Checked before the input is opened, so a bad argument exits 2 even when the input is broken.
     private static void CheckConvertible(string input, string target, Encoding? encoding)
     {
         AssetKind kind = AssetFiles.KindOf(AssetFiles.FormatOf(input));

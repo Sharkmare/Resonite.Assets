@@ -12,15 +12,15 @@ public sealed class MeshGltfOptions
 {
     public IReadOnlyCollection<string> AllowedLosses { get; init; } = [];
     public string MeshName { get; init; } = "Mesh";
-    /// Linear, as glTF defines COLOR_0, or sRGB, which comes out right through the import's second conversion.
+    /// <summary>Linear as glTF defines COLOR_0, or sRGB, which comes out right after the import's second conversion.</summary>
     public ColorProfile VertexColourProfile { get; init; } = ColorProfile.Linear;
-    /// Gives a joint whose bind pose mirrors the frame J times diag(-1, 1, 1), so the import places it right (negative-scale-node).
+    /// <summary>Bakes a mirroring joint's frame as J times diag(-1, 1, 1) for the import (negative-scale-node).</summary>
     public bool BakeJointMirrors { get; init; } = true;
 }
 
 public sealed record MeshGltfConversion(byte[] Glb, IReadOnlyList<ConversionLoss> Losses);
 
-// The inverse of GltfToMesh, so a MeshX written to .glb and read back is the same mesh, but for the bind pose of a baked joint mirror.
+// The inverse of GltfToMesh, so a MeshX survives .glb but for a baked joint mirror's bind pose.
 public static class MeshToGltf
 {
     public const string UvChannels3D4D = "uv-channels-3d-4d";
@@ -146,7 +146,7 @@ public static class MeshToGltf
 
     private static float[] Mirror(Float3 value) => [-value.X, value.Y, value.Z];
 
-    // GltfToMesh reverses (a, b, c) to (c, b, a); reversing again restores the file's order.
+    // GltfToMesh reverses (a, b, c) to (c, b, a), so reversing again restores the file's order.
     private static int[] GltfTriangles(int[] indices)
     {
         var reversed = new int[indices.Length];
@@ -299,7 +299,7 @@ public static class MeshToGltf
             return Container(Encoding.UTF8.GetBytes(json), binary.ToArray());
         }
 
-        // A joint node sits where its bind pose puts it, so the file opens in bind pose; GltfToMesh reads only the matrices.
+        // A joint node sits at its bind pose so the file opens in it, while GltfToMesh reads only matrices.
         private static string JointMatrix(Bone bone, bool bakeJointMirrors)
         {
             Float4x4? jointToMesh = Inverse(WrittenInverseBind(bone, bakeJointMirrors));
@@ -334,7 +334,7 @@ public static class MeshToGltf
     {
         public static string String(string value) => "\"" + JsonEncodedText.Encode(value).ToString() + "\"";
 
-        // "R" gives the shortest text that reads back as the same float. JSON has no NaN or infinity.
+        // "R" gives the shortest text that reads back as the same float, and JSON has no NaN or infinity.
         public static string Floats(IEnumerable<float> values) => "[" + string.Join(",", values.Select(value => float.IsFinite(value)
             ? value.ToString("R", CultureInfo.InvariantCulture)
             : throw new InvalidDataException($"A glTF JSON number cannot be {value}."))) + "]";
@@ -350,7 +350,7 @@ public static class MeshToGltf
         -matrix.M20, matrix.M21, matrix.M22, matrix.M23,
         -matrix.M30, matrix.M31, matrix.M32, matrix.M33);
 
-    // Negating the joint's own X makes its frame J times diag(-1, 1, 1), which does not mirror, and leaves J times the inverse bind as it was.
+    // Negating the joint's own X gives the frame J times diag(-1, 1, 1), keeping J times the inverse bind.
     private static Float4x4 WrittenInverseBind(Bone bone, bool bakeJointMirrors)
     {
         Float4x4 inverseBind = MirroredMatrix(bone.BindPose);

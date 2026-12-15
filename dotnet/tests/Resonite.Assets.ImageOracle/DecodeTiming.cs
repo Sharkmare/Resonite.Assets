@@ -5,7 +5,7 @@ using SkiaSharp;
 
 namespace Resonite.Assets.ImageOracle;
 
-/// Every decoder ends at interleaved RGBA so each pays for the same work; a reference for this machine only.
+/// <summary>Every decoder ends at interleaved RGBA so each pays for the same work.</summary>
 public static class DecodeTiming
 {
     public sealed record Decoder(string Name, Func<byte[], int> Decode);

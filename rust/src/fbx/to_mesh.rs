@@ -1,4 +1,4 @@
-//! One FBX mesh as the MeshX Resonite's model import builds of it, matched against the engine's own Assimp.
+//! One FBX mesh as the MeshX Resonite's model import builds of it through the engine's Assimp.
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
@@ -27,20 +27,20 @@ const HUNDRED: f64 = 100.0;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum FbxBlendShapeLayout {
-    /// One blendshape per channel, named after it; the channel's in-between shapes are its frames at their full weights.
+    /// One blendshape per channel, its in-between shapes as frames at their full weights.
     #[default]
     PerChannel,
-    /// One single-frame blendshape per shape, named "channel.shape" as the import names them, for matching an imported model's drivers.
+    /// One single-frame blendshape per shape, named "channel.shape" to match an imported model's drivers.
     PerShapeAsImported,
 }
 
 #[derive(Clone, Debug)]
 pub struct FbxMeshOptions {
-    // The name of the mesh's model node, as the import names its slot. Needed when the file has more than one mesh.
+    // The model node name the import gives the slot, needed when the file has more than one mesh.
     pub mesh_name: Option<String>,
     pub allowed_losses: Vec<String>,
     pub influence_trim: BoneInfluenceTrim,
-    // Blender's FBX exporter writes vertex colours as sRGB unless told otherwise, so sRGB keeps what the author painted.
+    // Blender's FBX exporter writes vertex colours as sRGB unless told otherwise.
     pub vertex_colour_profile: ColorProfile,
     pub blend_shape_layout: FbxBlendShapeLayout,
 }
@@ -164,7 +164,7 @@ fn text_of(property: &FbxProperty) -> Option<&str> {
     }
 }
 
-// Binary files write "Name\0\x01Class", ASCII files "Class::Name"; the import names a node by the Name part.
+// Binary files write "Name\0\x01Class" and ASCII files "Class::Name", and the import uses Name.
 pub fn object_name(node: &FbxNode) -> String {
     let full = node.properties.get(1).and_then(text_of).unwrap_or("");
     if let Some(at) = full.find("\0\u{1}") {
@@ -269,7 +269,7 @@ fn integers(node: Option<&FbxNode>, what: &str) -> Result<Option<Vec<i32>>> {
     }))
 }
 
-/// The objects of an FBX document by id, and their children in the order the file's connections list them.
+/// Objects by id, with their children in the order the file's connections list them.
 pub(crate) struct Scene<'document> {
     pub(crate) objects: &'document [FbxNode],
     by_id: HashMap<i64, &'document FbxNode>,
@@ -489,7 +489,7 @@ fn engine_tangent(normal: Float3, tangent: Float3, bitangent: Float3) -> Float4 
     )
 }
 
-/// Corners of one material that agree on every layer index are one vertex, as JoinIdenticalVertices leaves them.
+/// Corners agreeing on every layer index are one vertex, as JoinIdenticalVertices leaves them.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct Corner {
     control_point: usize,
@@ -687,7 +687,7 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
                             });
                             (submeshes.len() - 1, Vec::new())
                         });
-                        // FlipWindingOrder reverses the polygon; ImportMesh then fans it from its first corner.
+                        // FlipWindingOrder reverses the polygon and ImportMesh then fans it from its first corner.
                         corners.reverse();
                         for fan in 1..corners.len() - 1 {
                             indices.extend([corners[0], corners[fan], corners[fan + 1]]);
@@ -766,7 +766,7 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
         Ok(())
     }
 
-    // Assimp keeps the first normal, tangent, binormal and material element a Layer names, and up to 8 UV and 8 colour sets (the engine keeps the first colour set).
+    // The layer elements Assimp keeps and the engine reads (docs/formats/fbx.md).
     fn read_layers(&mut self, ledger: &mut LossLedger, warnings: &mut Vec<String>) -> Result<()> {
         let geometry = self.geometry;
         let counts = self.counts();
@@ -878,7 +878,7 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
             let transform = doubles(cluster.child("Transform"), "Transform")?
                 .filter(|values| values.len() == 16)
                 .ok_or_else(|| invalid_data(format!("Cluster '{name}' has no 4x4 Transform.")))?;
-            // Measured: the bone offset is the cluster's Transform alone; TransformLink and the mesh node's transform do not enter it.
+            // Measured: the bone offset is the cluster's Transform alone, without TransformLink.
             let bone_index = mesh.bones.len();
             let transform: Vec<f32> = transform.iter().map(|&value| value as f32).collect();
             mesh.bones.push(Bone {
@@ -912,7 +912,7 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
         Ok(())
     }
 
-    // The import makes every shape a blendshape "channel.shape" with one frame at weight 1 (ModelImporter.ImportMesh).
+    // ModelImporter.ImportMesh makes every shape a blendshape "channel.shape" with one frame at 1.
     fn add_blend_shapes(&self, mesh: &mut Mesh, vertex_control_points: &[usize]) -> Result<()> {
         let mut taken = HashSet::new();
         for deformer in self

@@ -89,6 +89,10 @@ To add a format, add its entry to `catalog/formats.json`, then run `python catal
 
 <!-- end of catalog table -->
 
+## Errors
+
+Every implementation reports a failure as the error class the .NET reference throws: `InvalidDataException`, `NotSupportedException`, `InvalidOperationException`, `EndOfStreamException`, IO errors, `ArgumentException` and `LossRefusedException`.
+
 ## Pages
 
 - [compression](compression.md): the LZ4, LZMA and Brotli streams the other formats share.

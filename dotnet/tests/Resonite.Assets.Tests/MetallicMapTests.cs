@@ -4,7 +4,7 @@ namespace Resonite.Assets.Tests;
 
 public class MetallicMapTests
 {
-    // Occlusion, roughness, metallic as glTF packs them; the second texel is fully rough and not metal.
+    // Occlusion, roughness, metallic as glTF packs them, with the second texel fully rough and not metal.
     private static RgbaImage Packed() => new(2, 1, [0.3f, 0.6f, 0.8f, 1f, 0.9f, 1f, 0f, 1f]);
 
     [Fact]

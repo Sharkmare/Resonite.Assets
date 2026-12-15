@@ -9,7 +9,7 @@ f32 = np.float32
 
 
 def packed():
-    """Occlusion, roughness, metallic as glTF packs them; the second texel is fully rough and not metal."""
+    """Occlusion, roughness, metallic as glTF packs them, the second texel fully rough, not metal."""
     return np.array([[[0.3, 0.6, 0.8, 1], [0.9, 1, 0, 1]]], np.float32)
 
 

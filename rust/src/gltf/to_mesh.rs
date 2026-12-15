@@ -1,4 +1,4 @@
-//! One glTF mesh as the MeshX Resonite's model import makes of it, keeping the values and orders the import would change.
+//! One glTF mesh as the MeshX Resonite's model import makes of it.
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
@@ -52,7 +52,7 @@ pub struct GltfMeshOptions {
     pub mesh_name: Option<String>,
     pub allowed_losses: Vec<String>,
     pub influence_trim: BoneInfluenceTrim,
-    /// Linear keeps glTF's linear colours as the author meant; sRGB gives the import's twice-linearised ones.
+    /// Linear keeps glTF's colours as the author meant, sRGB gives the import's twice-linearised ones.
     pub vertex_colour_profile: ColorProfile,
 }
 
@@ -160,7 +160,7 @@ fn find_skin(file: &GltfFile, mesh_index: usize) -> Result<(Option<usize>, bool)
     Ok((skins.into_iter().flatten().next(), distinct.len() > 1))
 }
 
-// ModelImporter.ImportMesh appends "_" to a blendshape name until the mesh has no shape of that name, and the engine's MeshX refuses to load two shapes of one name.
+// ModelImporter.ImportMesh appends "_" until the name is free, as MeshX refuses duplicate shapes.
 fn unique_name(mut name: String, taken: &mut std::collections::HashSet<String>) -> String {
     while taken.contains(&name) {
         name.push('_');
@@ -262,7 +262,7 @@ fn scene_warnings(
     Ok(warnings)
 }
 
-// The importer stores V as 1 - V. Below 0.5 a float is finer than it is near 1, so some values do not come back.
+// The importer stores V as 1 - V, which loses precision for values below 0.5.
 pub(crate) fn flip_reverses(original: f32, flipped: f32) -> bool {
     (1.0 - flipped).to_bits() == original.to_bits()
 }
@@ -324,7 +324,7 @@ fn cross(a: Float3, b: Float3) -> Float3 {
     )
 }
 
-// Assimp stores the bitangent as cross(N, T) * w; the engine mirrors all three and recovers w from them.
+// Assimp stores the bitangent as cross(N, T) * w, and the engine recovers w from the mirrored three.
 fn engine_tangent(normal: &[f32], tangent: &[f32], vertex: usize) -> Float4 {
     let n = Float3::new(
         normal[vertex * 3],
@@ -426,7 +426,7 @@ impl<'file> MeshBuilder<'file> {
         }
     }
 
-    // Every attribute is read for each of the primitive's vertices, so a shorter or wider accessor is refused rather than read past.
+    // A shorter or wider accessor is refused rather than read past.
     fn read(
         &self,
         attributes: &Json,
@@ -830,13 +830,13 @@ fn count_unsupported_attributes(
     Ok(())
 }
 
-// Assimp adds every positive influence bone by bone, in joint order, and the engine keeps four by BoneBinding.AddBone.
+// Assimp adds every positive influence in joint order, and BoneBinding.AddBone keeps four.
 fn influences(skin_sets: &[(Vec<u32>, Vec<f32>)], vertex: usize) -> Vec<(usize, f32)> {
     let mut found = Vec::new();
     for (joints, weights) in skin_sets {
         for slot in 0..SLOT_COUNT {
             let weight = weights[vertex * SLOT_COUNT + slot];
-            // A joint past i32::MAX becomes i32::MAX, as in .NET, which add_skin then refuses as a joint the skin lacks.
+            // As in .NET a joint past i32::MAX becomes i32::MAX, which add_skin refuses.
             if weight > 0.0 {
                 let joint = joints[vertex * SLOT_COUNT + slot].min(i32::MAX as u32);
                 found.push((joint as usize, weight));

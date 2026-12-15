@@ -1,4 +1,4 @@
-// A glTF 2.0 asset, from a .glb container or a .gltf file with its buffers beside it or embedded as data URIs.
+//! A glTF 2.0 asset from a .glb, or a .gltf with buffers beside it or embedded as data URIs.
 use std::path::{Path, PathBuf};
 
 use crate::error::{invalid_data, not_supported, Result};
@@ -8,10 +8,10 @@ pub const GLB_MAGIC: u32 = 0x4654_6C67;
 pub const JSON_CHUNK: u32 = 0x4E4F_534A;
 pub const BINARY_CHUNK: u32 = 0x004E_4942;
 const BASE64_MARKER: &str = ";base64,";
-// The most components one accessor may hold (the .NET array limit), so a hostile count is refused before anything is allocated.
+// The .NET array limit, so a hostile count is refused before anything is allocated.
 const MAXIMUM_COMPONENTS: usize = 0x7FFF_FFC7;
 
-// Extensions that change how data is stored; any other required extension makes the file unreadable here.
+// Any other required extension changes how data is stored, so it makes the file unreadable.
 const READABLE_EXTENSIONS: [&str; 3] = [
     "KHR_mesh_quantization",
     "KHR_materials_unlit",
@@ -51,7 +51,7 @@ impl GltfFile {
         Self::read(&std::fs::read(path)?, Some(&directory))
     }
 
-    // base_directory resolves buffer URIs that name files; None refuses them.
+    // base_directory resolves buffer URIs that name files, and None refuses them.
     pub fn read(bytes: &[u8], base_directory: Option<&Path>) -> Result<Self> {
         let (json, glb_binary) = if bytes.len() >= 4 && read_u32(bytes, 0)? == GLB_MAGIC {
             split_glb(bytes)?
@@ -104,7 +104,7 @@ impl GltfFile {
         components_of(self.item("accessors", accessor)?.get("type"))
     }
 
-    // Every component as a float: normalized integers scaled as the glTF specification says, others converted as they are.
+    // Normalized integers are scaled as the glTF specification says, others converted as they are.
     pub fn read_floats(&self, accessor: usize) -> Result<Vec<f32>> {
         let description = self.item("accessors", accessor)?;
         let kind = required_integer(description, "componentType")?;
@@ -114,7 +114,7 @@ impl GltfFile {
         })
     }
 
-    // Unsigned integer components (indices, joints); floats are refused.
+    // Unsigned integer components (indices, joints), refusing floats.
     pub fn read_unsigned(&self, accessor: usize) -> Result<Vec<u32>> {
         let description = self.item("accessors", accessor)?;
         let kind = required_integer(description, "componentType")?;
@@ -225,7 +225,7 @@ impl GltfFile {
         Ok(())
     }
 
-    // The buffer and the start in it of tightly packed sparse data, after checking it lies inside its buffer view.
+    // The buffer and start of tightly packed sparse data, checked to lie inside its buffer view.
     fn sparse_start(
         &self,
         part: &Json,

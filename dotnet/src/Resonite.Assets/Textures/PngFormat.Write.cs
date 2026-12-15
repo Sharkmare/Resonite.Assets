@@ -7,7 +7,7 @@ namespace Resonite.Assets.Textures;
 
 public enum PngFilterChoice
 {
-    /// Smallest sum of signed-byte magnitudes per row, the heuristic the specification recommends and libpng uses.
+    /// <summary>Smallest sum of signed-byte magnitudes per row, as the specification recommends and libpng does.</summary>
     Adaptive = -1,
     None = 0,
     Sub = 1,
@@ -19,11 +19,11 @@ public enum PngFilterChoice
 public sealed class PngWriteOptions
 {
     public PngFilterChoice Filter { get; init; } = PngFilterChoice.Adaptive;
-    /// How hard deflate works; every level is lossless.
+    /// <summary>How hard deflate works, every level being lossless.</summary>
     public CompressionLevel Compression { get; init; } = CompressionLevel.Optimal;
-    /// Adam7: seven passes, so a viewer can show a coarse image early. Larger files; the samples are the same.
+    /// <summary>Adam7 writes seven passes so a viewer can show a coarse image early, at the cost of a larger file.</summary>
     public bool Interlaced { get; init; }
-    /// A tRNS colour is written only for a gray or RGB image at the depth it was read at.
+    /// <summary>A tRNS colour is written only for a gray or RGB image at the depth it was read at.</summary>
     public PngInfo? Metadata { get; init; }
 }
 
@@ -35,7 +35,7 @@ public static partial class PngFormat
     public static void Write(string path, PixelImage image, PngWriteOptions? options = null) =>
         File.WriteAllBytes(path, Write(image, options));
 
-    /// Lossless: nothing is palettised or reduced in depth.
+    /// <summary>Lossless: nothing is palettised or reduced in depth.</summary>
     public static byte[] Write(PixelImage image, PngWriteOptions? options = null)
     {
         options ??= new PngWriteOptions();
@@ -184,7 +184,7 @@ public static partial class PngFormat
         return sum;
     }
 
-    /// The forward filters: each byte minus its prediction, modulo 256. A missing row above reads as zeros.
+    /// <summary>The forward filters, each byte minus its prediction modulo 256, a missing row above read as zeros.</summary>
     private static void ApplyFilter(int filter, ReadOnlySpan<byte> current, ReadOnlySpan<byte> prior, int step, Span<byte> target)
     {
         int length = current.Length;

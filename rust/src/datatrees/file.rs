@@ -9,7 +9,7 @@ use crate::error::{invalid_data, not_supported, Result};
 pub const MAGIC: &[u8; 4] = b"FrDT";
 pub const VERSION: i32 = 0;
 
-// DataTreeConverter.Compression. None is part of the enum but the engine reads no such file.
+// DataTreeConverter.Compression, where None is part of the enum but the engine reads no such file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DataTreeCompression {
     None = 0,
@@ -135,7 +135,7 @@ fn read_header(input: &[u8]) -> Result<Option<Header<'_>>> {
     Ok(Some((compression, reader.remaining())))
 }
 
-// Brotli carries no raw length, but the BSON document opens with its own, so the buffer is allocated once at its final size. A saved world's tree runs to a gigabyte; growing a buffer to that costs three.
+// Brotli stores no length, but BSON opens with its own, so the buffer is allocated once.
 fn decompress_brotli(input: &[u8]) -> Result<Vec<u8>> {
     let mut decoder = brotli_stream::decompressor(input);
     let mut length_prefix = [0u8; 4];

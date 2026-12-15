@@ -100,7 +100,7 @@ public sealed class ResonitePackage : IDisposable
 
     public void Dispose() => _archive.Dispose();
 
-    // RecordPackage.Decode: folders match case-insensitively; anything else in the archive is ignored.
+    // Follows RecordPackage.Decode, which matches folders case-insensitively and ignores anything else.
     private void Index(ZipArchiveEntry entry)
     {
         string name = entry.FullName;
@@ -129,7 +129,7 @@ public sealed class ResonitePackage : IDisposable
     }
 }
 
-// Writes a package the way FrooxEngine.PackageCreator does: assets stored, records and metadata deflated.
+// Writes a package as FrooxEngine.PackageCreator does, with assets stored and the rest deflated.
 public sealed class ResonitePackageWriter : IDisposable
 {
     private readonly ZipArchive _archive;

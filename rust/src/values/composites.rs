@@ -7,7 +7,7 @@ use crate::values::element::{
 };
 use crate::values::ElementType;
 
-// Fixed-size engine value types, each a run of identical components. Matrices are row-major: m01 is row 0, column 1, the order Elements.Core writes them in.
+// Matrices are row-major (m01 is row 0, column 1), the order Elements.Core writes them in.
 macro_rules! composites {
     ($($name:ident($part:ty, $layout:ident) { $($field:ident),+ })+) => {$(
         #[derive(Clone, Copy, Debug, Default, PartialEq)]

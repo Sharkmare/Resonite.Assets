@@ -90,12 +90,12 @@ impl<'a> ByteReader<'a> {
         Ok(value as usize)
     }
 
-    // A signed int the engine stores as (ulong)value: -1 becomes a ten-byte varint and (int) truncates it back.
+    // The engine stores a signed int as (ulong)value, so -1 is a ten-byte varint that (int) truncates.
     pub fn read_var_i32(&mut self) -> Result<i32> {
         Ok(self.read_var_uint()? as i32)
     }
 
-    // BinaryReader.ReadString: a 7-bit encoded int32 byte length (at most five bytes), then UTF-8 with invalid sequences replaced.
+    // BinaryReader.ReadString: a 7-bit encoded byte length, then UTF-8 with invalid sequences replaced.
     pub fn read_string(&mut self) -> Result<String> {
         let mut length = 0u32;
         for byte_index in 0..5 {
@@ -181,7 +181,7 @@ impl ByteWriter for Vec<u8> {
     }
 }
 
-// System.Enum.TryParse: a member name (whitespace trimmed) or an integer, which need not name a member.
+// System.Enum.TryParse, which also takes an integer that names no member.
 pub fn parse_enum_name(text: &str, names: &[&str], ignore_case: bool) -> Option<i64> {
     let trimmed = text.trim();
     let matches = |name: &&str| {

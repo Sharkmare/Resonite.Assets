@@ -1,4 +1,3 @@
-# A deliberately broken command line: check calls every model clean and every command exits 0.
 import sys
 
 if __name__ == "__main__":

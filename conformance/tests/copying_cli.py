@@ -1,4 +1,3 @@
-# A deliberately broken command line: convert copies its input and every command exits 0.
 import shutil
 import sys
 from pathlib import Path

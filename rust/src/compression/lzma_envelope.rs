@@ -5,7 +5,7 @@ use lzma_rust2::{EncodeMode, LzmaOptions, LzmaReader, LzmaWriter, MfType};
 use crate::binary::{ByteReader, ByteWriter};
 use crate::error::{invalid_data, Result};
 
-// The coder settings of Elements.Core LZMAHelper. lzma-rust2 is a different encoder, so its bytes differ from the engine's but decode the same.
+// Elements.Core LZMAHelper's settings, though lzma-rust2's bytes differ and decode the same.
 const DICTIONARY_BYTES: u32 = 1 << 21;
 const LITERAL_CONTEXT_BITS: u32 = 3;
 const LITERAL_POSITION_BITS: u32 = 0;

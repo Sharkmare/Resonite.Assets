@@ -4,7 +4,7 @@ use crate::values::Float4x4;
 
 pub(crate) const SLOT_COUNT: usize = 4;
 
-/// BoneBinding.AddBone, Sort and FillInEmpty(0) as ImportMesh leaves a vertex; unlike the engine, only a trimmed vertex is rescaled.
+/// BoneBinding.AddBone, Sort and FillInEmpty(0) as ImportMesh does, rescaling only a trimmed vertex.
 pub(crate) fn engine_binding(influences: &[(usize, f32)], normalize: bool) -> BoneBinding {
     let mut bones = [-1i32; SLOT_COUNT];
     let mut weights = [0f32; SLOT_COUNT];
@@ -47,7 +47,7 @@ pub(crate) fn engine_binding(influences: &[(usize, f32)], normalize: bool) -> Bo
     binding
 }
 
-/// The engine's X mirror of a column-major matrix: diag(-1, 1, 1, 1) negates row 0 and column 0, not the corner.
+/// The engine's X mirror: diag(-1, 1, 1, 1) negates row 0 and column 0, not the corner.
 #[rustfmt::skip]
 pub(crate) fn mirrored_column_major(column_major: &[f32], index: usize) -> Float4x4 {
     let element = |row: usize, column: usize| {

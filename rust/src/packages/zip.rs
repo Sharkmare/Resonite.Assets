@@ -23,7 +23,7 @@ const MAX_COMMENT_BYTES: usize = u16::MAX as usize;
 
 const ZIP64_EXTRA_TAG: u16 = 0x0001;
 const UNICODE_PATH_EXTRA_TAG: u16 = 0x7075;
-// A 32-bit field at this value defers to the ZIP64 extra field; at or above it an entry needs ZIP64.
+// A 32-bit field at this value defers to the ZIP64 extra field.
 const ZIP64_THRESHOLD: u64 = u32::MAX as u64;
 const ZIP64_ENTRY_THRESHOLD: u64 = u16::MAX as u64;
 
@@ -36,7 +36,7 @@ const VERSION_ZIP64: u16 = 45;
 const MADE_BY_UNIX: u16 = 3 << 8;
 // A regular file, rw-r--r--, in the high half as Unix hosts record it.
 const UNIX_FILE_ATTRIBUTES: u32 = 0o100644 << 16;
-// MS-DOS date of 1980-01-01, the earliest it can hold; the time part is midnight.
+// MS-DOS date of 1980-01-01, the earliest it can hold, with midnight as the time part.
 const DOS_DATE_1980: u16 = 0x0021;
 const DOS_TIME_MIDNIGHT: u16 = 0;
 
@@ -123,7 +123,7 @@ impl<R: Read + Seek> ZipReader<R> {
                 "Entry {name} has no local header where the central directory points."
             )));
         }
-        // The local name and extra field may differ in length from the central copies; data follows the local ones.
+        // The local name and extra field may differ in length from the central copies.
         let data_start =
             header_end + u64::from(u16_at(&header, 26)) + u64::from(u16_at(&header, 28));
         if data_start + entry.compressed_size > self.archive_length {
@@ -161,7 +161,7 @@ struct CentralDirectory {
     offset: u64,
     size: u64,
     entry_count: u64,
-    // Bytes in front of the archive, as a self-extractor carries; every recorded offset is shifted by it.
+    // Bytes in front of the archive, as a self-extractor carries, that shift every recorded offset.
     archive_offset: u64,
 }
 
@@ -245,7 +245,7 @@ fn parse_central_directory(
     archive_length: u64,
 ) -> Result<Vec<Entry>> {
     let mut entries: Vec<Entry> = Vec::new();
-    // A repeated name keeps the place it was first seen and the data it was last given, as the zip crate did.
+    // A repeated name keeps its first place and its last data, as the zip crate did.
     let mut positions: HashMap<String, usize> = HashMap::new();
     let mut cursor = 0usize;
     for number in 0..directory.entry_count {
@@ -350,7 +350,7 @@ fn apply_zip64_field(entry: &mut Entry, body: &[u8]) -> Result<()> {
     Ok(())
 }
 
-// Info-ZIP Unicode Path: version 1, the CRC-32 of the header's own name, then that name in UTF-8. A stale one is ignored.
+// Info-ZIP Unicode Path, ignored when its CRC-32 no longer matches the header's own name.
 fn unicode_path(raw_name: &[u8], body: &[u8]) -> Option<String> {
     if body.len() < 5 || body[0] != 1 {
         return None;
@@ -393,7 +393,7 @@ const CP437_HIGH: [u16; 128] = [
 ];
 
 pub(crate) struct ZipWriter<W: Write + Seek> {
-    // None once finished; a writer dropped before that still writes its central directory, as the zip crate's did.
+    // A writer dropped before finishing still writes its central directory, as the zip crate's did.
     output: Option<W>,
     position: Option<u64>,
     central_directory: Vec<u8>,
@@ -536,7 +536,7 @@ impl<W: Write + Seek> Drop for ZipWriter<W> {
     }
 }
 
-// Deflate at level 6, the zip crate's default; stored data is written as it is.
+// Deflate at level 6, the zip crate's default, with stored data written as it is.
 fn compress(bytes: &[u8], method: Method) -> Result<Option<Vec<u8>>> {
     match method {
         Method::Stored => Ok(None),
@@ -580,7 +580,7 @@ impl EntryHeader<'_> {
         }
     }
 
-    // Shared by both headers; past 4 GiB zip 2.4.2 put the offset here even for an entry that is not ZIP64.
+    // Past 4 GiB, zip 2.4.2 put the offset here even for an entry that is not ZIP64.
     fn extra(&self) -> Vec<u8> {
         let mut values = Vec::new();
         if self.zip64 {
@@ -749,7 +749,7 @@ mod tests {
         }
     }
 
-    // Words picked by a xorshift generator: short, uneven repeats, which level 6 and level 9 deflate differently.
+    // Short, uneven repeats, which level 6 and level 9 deflate differently.
     fn word_text() -> Vec<u8> {
         const WORDS: [&str; 12] = [
             "mesh", "bone", "slot", "asset", "tree", "node", "uv", "blend", "shape", "root", "lod",
@@ -836,7 +836,7 @@ mod tests {
         bytes[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
     }
 
-    // Each hash is of the archive zip 2.4.2 wrote for the same entries (SimpleFileOptions, large_file as named).
+    // Each hash is of the archive zip 2.4.2 wrote for the same entries.
     #[test]
     fn writes_the_bytes_the_zip_crate_wrote() {
         let plain = archive();
@@ -889,7 +889,7 @@ mod tests {
         assert_eq!(expected_entries(), read_all(past_four_gib));
     }
 
-    // Flag bit 3, zeroed local sizes and a trailing descriptor: what .NET and Python write to an unseekable stream.
+    // Flag bit 3, zeroed local sizes and a descriptor, as .NET and Python write to unseekable streams.
     #[test]
     fn reads_entries_with_data_descriptors() {
         let mut writer = ZipWriter::new(Cursor::new(Vec::new()));

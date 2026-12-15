@@ -10,8 +10,7 @@ namespace Resonite.Assets.EngineTests;
 /// <summary>A glTF converted here and loaded by the engine's MeshX code, so Assimp never runs.</summary>
 public class PackageRouteEngineTests
 {
-    // The engine strips blendshapes only where a model is imported, where a StaticMesh or SkinnedMeshRenderer inspector
-    // button asks for it, and where a renderer is split. A caller anywhere else could be on the path that loads a package's mesh.
+    // The only engine callers that strip blendshapes, so a new caller may be on the package mesh path.
     private static readonly string[] StripCallers =
         ["FrooxEngine.ModelImporter", "FrooxEngine.StaticMesh", "FrooxEngine.SkinnedMeshRenderer", "FrooxEngine.MeshRenderer"];
 
@@ -53,7 +52,7 @@ public class PackageRouteEngineTests
         Assert.Equal(StripCallers.Order(StringComparer.Ordinal), callers);
     }
 
-    // The engine's MeshX refuses two shapes of one name, so the converter renames the later one as the importer does.
+    // The engine's MeshX refuses duplicate shape names, so the converter renames as the importer does.
     [Fact]
     public void DuplicateBlendshapeNamesArriveRenamedAsTheImportRenamesThem() =>
         Assert.Equal(["Smile", "Smile_"], BlendshapeNames(Loaded("duplicate_blendshape_names")));
@@ -72,7 +71,7 @@ public class PackageRouteEngineTests
         Assert.All(Enumerable.Range(0, mesh.BoneCount), index => Assert.Equal(Elements.Core.float4x4.Identity, mesh.GetBone(index).BindPose));
     }
 
-    // FrooxEngine.Mesh uploads with target profile Linear, and MeshBufferGenerator.FillColors converts from the mesh's profile.
+    // FrooxEngine.Mesh uploads as Linear, and MeshBufferGenerator.FillColors converts from the profile.
     private static Elements.Core.color[] RenderedColours(EngineMeshX mesh) =>
         [.. mesh.RawColors.Take(mesh.VertexCount).Select(colour => Elements.Core.ColorProfileHelper.ConvertProfile(in colour, mesh.Profile, Renderite.Shared.ColorProfile.Linear))];
 
@@ -91,7 +90,7 @@ public class PackageRouteEngineTests
         Assert.Equal(FileColours(), RenderedColours(mesh));
     }
 
-    // The override gives what ModelImporter.ImportMesh stores, the file's value read as sRGB and linearised.
+    // The override gives what ModelImporter.ImportMesh stores, the value read as sRGB and linearised.
     [Fact]
     public void TheSrgbOptionGivesTheImportsDoubleConversion()
     {
