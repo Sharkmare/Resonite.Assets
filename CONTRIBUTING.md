@@ -28,6 +28,12 @@ python conformance/run_conformance.py --build --keep
 3. Implement it in .NET first, then Python and Rust, as for a changed format. A conversion follows the loss rules in [conformance/README.md](conformance/README.md).
 4. Set the status to `implemented` once every language passes conformance. A conversion lists its `losses`, empty when it carries everything.
 
+## Adding an import finding
+
+A finding is an entry in `catalog/import_findings.json`, and every import check in the three languages reports it by the same id. Run `python catalog/check_catalog.py --write-doc` to regenerate [docs/known-asset-bugs.md](docs/known-asset-bugs.md). A package route of `avoids` names the engine test that proves it. A test in another repository also names that repository, which must be listed under `test_repositories`.
+
+The check looks a cited test up in a checkout of its repository when it finds one: `--checkout Resonite.Objects=PATH`, then the environment variable `CHECKOUT_RESONITE_OBJECTS`, then a sibling folder named after the repository. It reads the checkout's `origin/HEAD`, because the public catalog cites only pushed tests, and reads the files on disk when the checkout is not a git repository. With no checkout found, it prints a notice and skips the lookup, as it does in this repository's CI.
+
 ## Adding a language
 
 1. Implement the formats with the layers in [ARCHITECTURE.md](ARCHITECTURE.md).

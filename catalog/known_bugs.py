@@ -1,4 +1,6 @@
+import os
 import re
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -6,7 +8,7 @@ FINDINGS = ROOT / "catalog" / "import_findings.json"
 KNOWN_BUGS_DOC = ROOT / "docs" / "known-asset-bugs.md"
 ENGINE_TESTS = ROOT / "dotnet" / "tests" / "Resonite.Assets.EngineTests"
 ENGINE_TEST_PATTERN = re.compile(r"public void (\w+)\(")
-# A test in another repository cannot be looked up from here, so only its name is held to the shape of a C# method.
+# A test in another repository is held to the shape of a C# method here, and looked up only when a checkout is found.
 TEST_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 PROOFS = {
@@ -23,6 +25,7 @@ DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 REQUIRED = ("id", "formats", "effect", "kind", "counted_in", "summary", "responsible", "engine", "proof", "workaround", "package")
 # A route that claims a package avoids the finding today is proved by an engine test that loads what the package holds.
 PROVED_ROUTES = {"avoids"}
+PUSHED_REF = "origin/HEAD"
 
 
 def engine_test_names(folder=ENGINE_TESTS):
@@ -82,6 +85,56 @@ def package_problems(name, package, routes, engine_tests, test_repositories):
     elif test and test not in engine_tests:
         problems.append(f"{name}: package test {test!r} is not an engine test")
     return problems
+
+
+# A cross-repository test is looked up in a checkout of that repository when one is found, and skipped with a notice
+# when not: public CI cannot see the other repository. The checkout comes from --checkout NAME=PATH, then the
+# environment variable checkout_variable(NAME), then a sibling folder of this repository named NAME.
+def checkout_variable(repository):
+    return "CHECKOUT_" + re.sub(r"[^A-Za-z0-9]", "_", repository).upper()
+
+
+def find_checkout(repository, given=None, environment=None, sibling_root=ROOT.parent):
+    environment = os.environ if environment is None else environment
+    if given is not None:
+        return Path(given)
+    if environment.get(checkout_variable(repository)):
+        return Path(environment[checkout_variable(repository)])
+    sibling = sibling_root / repository
+    return sibling if sibling.is_dir() else None
+
+
+# The names at the checkout's origin/HEAD when it has one, since a public catalog cites only pushed tests; otherwise the
+# files on disk.
+def checkout_test_names(checkout):
+    checkout = Path(checkout)
+    if (checkout / ".git").exists():
+        listing = subprocess.run(["git", "-C", str(checkout), "grep", "-h", "-E", r"public void \w+\(", PUSHED_REF, "--", "*.cs"],
+                                 capture_output=True, text=True, encoding="utf-8", check=False)
+        if listing.returncode in (0, 1):
+            return set(ENGINE_TEST_PATTERN.findall(listing.stdout)), PUSHED_REF
+    files = (path for path in checkout.rglob("*.cs") if not {"bin", "obj"} & set(path.relative_to(checkout).parts))
+    return {name for path in files for name in ENGINE_TEST_PATTERN.findall(path.read_text(encoding="utf-8"))}, "working tree"
+
+
+def cross_repository_problems(findings, checkouts):
+    problems, notices = [], []
+    cited = {}
+    for finding in findings["findings"]:
+        package = finding.get("package", {})
+        if package.get("repository") and package.get("test"):
+            cited.setdefault(package["repository"], []).append((finding["id"], package["test"]))
+    for repository, tests in sorted(cited.items()):
+        checkout = checkouts.get(repository)
+        if checkout is None:
+            notices.append(f"{repository}: no checkout found, {len(tests)} test names not looked up "
+                           f"(--checkout {repository}=PATH or {checkout_variable(repository)})")
+            continue
+        names, source = checkout_test_names(checkout)
+        missing = [(finding_id, test) for finding_id, test in tests if test not in names]
+        problems += [f"{finding_id}: package test {test!r} is not in {repository} at {checkout} ({source})" for finding_id, test in missing]
+        notices.append(f"{repository}: {len(tests) - len(missing)} of {len(tests)} test names found in {checkout} ({source})")
+    return problems, notices
 
 
 def party_problems(name, party, trackers):

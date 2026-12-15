@@ -135,3 +135,40 @@ def test_a_finding_without_an_issue_links_to_the_new_issue_page():
 def test_the_fixed_by_mod_is_named_with_its_finding_id():
     document = known_bugs.render_known_bugs(FINDINGS)
     assert "Fixed by the mod EX0EngineFix (setting `GltfBlendShapeWeights`): pass `morph-target-weights-ignored`" in document
+
+
+def checkout_with(folder, *names):
+    folder.mkdir(parents=True)
+    (folder / "Tests.cs").write_text("".join(f"    public void {name}() {{ }}\n" for name in names), encoding="utf-8")
+    return folder
+
+
+def test_a_cited_test_missing_from_the_checkout_is_reported(tmp_path):
+    findings = copy.deepcopy(FINDINGS)
+    finding(findings, "negative-texcoord")["package"].update(repository="Resonite.Objects", test="Not_in_the_checkout")
+    cited = {item["package"]["test"] for item in findings["findings"] if item["package"].get("repository") == "Resonite.Objects"}
+    checkout = checkout_with(tmp_path / "Resonite.Objects", *(cited - {"Not_in_the_checkout"}))
+
+    problems, notices = known_bugs.cross_repository_problems(findings, {"Resonite.Objects": checkout})
+
+    assert problems == [f"negative-texcoord: package test 'Not_in_the_checkout' is not in Resonite.Objects at {checkout} (working tree)"]
+    assert notices == [f"Resonite.Objects: {len(cited) - 1} of {len(cited)} test names found in {checkout} (working tree)"]
+
+
+def test_without_a_checkout_the_lookup_is_skipped_with_a_notice():
+    problems, notices = known_bugs.cross_repository_problems(FINDINGS, {"Resonite.Objects": None})
+    assert problems == []
+    assert notices[0].startswith("Resonite.Objects: no checkout found")
+
+
+def test_a_checkout_is_found_by_flag_then_environment_then_sibling(tmp_path):
+    sibling = (tmp_path / "Resonite.Objects")
+    sibling.mkdir()
+    variable = {known_bugs.checkout_variable("Resonite.Objects"): str(tmp_path / "from-environment")}
+    assert known_bugs.checkout_variable("Resonite.Objects") == "CHECKOUT_RESONITE_OBJECTS"
+    assert known_bugs.find_checkout("Resonite.Objects", "given", variable, tmp_path) == Path("given")
+    assert known_bugs.find_checkout("Resonite.Objects", None, variable, tmp_path) == tmp_path / "from-environment"
+    assert known_bugs.find_checkout("Resonite.Objects", None, {}, tmp_path) == sibling
+    assert known_bugs.find_checkout("Resonite.Nowhere", None, {}, tmp_path) is None
+    with pytest.raises(SystemExit):
+        check_catalog.checkouts(FINDINGS, ["Resonite.Objects"])

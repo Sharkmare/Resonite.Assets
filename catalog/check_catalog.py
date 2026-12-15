@@ -123,9 +123,22 @@ def uncatalogued_engine_extensions(catalog, engine_table):
     return sorted(set(measured_classes(engine_table, primary=True)) - catalogued)
 
 
+def checkouts(findings, given_pairs, environment=None):
+    given = {}
+    for pair in given_pairs:
+        name, separator, path = pair.partition("=")
+        if not separator or not name or not path:
+            raise SystemExit(f"--checkout takes NAME=PATH, not {pair!r}")
+        given[name] = path
+    return {repository: known_bugs.find_checkout(repository, given.get(repository), environment)
+            for repository in findings.get("test_repositories", {})}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Check catalog/formats.json and catalog/import_findings.json against the engine table, the repository and their docs.")
     parser.add_argument("--write-doc", action="store_true", help=f"regenerate the table in {FORMATS_DOC.relative_to(ROOT).as_posix()}")
+    parser.add_argument("--checkout", action="append", default=[], metavar="NAME=PATH",
+                        help="a checkout of a repository the findings cite tests in, to look the tests up there")
     arguments = parser.parse_args(argv)
     catalog, engine_table = load_json(CATALOG), load_json(ENGINE_TABLE)
     document = FORMATS_DOC.read_text(encoding="utf-8")
@@ -142,9 +155,13 @@ def main(argv=None):
     if document != expected_document:
         problems.append(f"{FORMATS_DOC.relative_to(ROOT).as_posix()} is stale: run catalog/check_catalog.py --write-doc")
     problems += known_bugs.finding_problems(findings)
+    cross_problems, notices = known_bugs.cross_repository_problems(findings, checkouts(findings, arguments.checkout))
+    problems += cross_problems
     bugs_doc = known_bugs.KNOWN_BUGS_DOC
     if not bugs_doc.exists() or bugs_doc.read_text(encoding="utf-8") != expected_bugs:
         problems.append(f"{bugs_doc.relative_to(ROOT).as_posix()} is stale: run catalog/check_catalog.py --write-doc")
+    for notice in notices:
+        print(notice)
     for problem in problems:
         print(problem)
     counts = {status: sum(entry["status"] == status for entry in catalog["formats"]) for status in sorted(STATUSES)}
