@@ -2,6 +2,13 @@
 
 Read, write and convert Resonite asset files from .NET, Python or Rust, and convert them to and from the formats other tools use.
 
+## Related repositories
+
+- [Resonite.Code](https://github.com/Sharkmare/Resonite.Code) is a text language for whole Resonite objects: slots, components and their members, dynamic variables and ProtoFlux graphs in one file. It holds the language specification, a parser and a checker that holds a file to a catalog of the engine's components and nodes.
+- [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects) authors complete objects in Resonite Code and saves them as ResonitePackages or BRSON records the engine loads. It uses this repository for every file it reads and writes, and Resonite.Code for the text.
+
+This repository stays at the level of single files: a mesh, an animation, a texture, a data tree, a package. Building an object out of them is the work of Resonite.Objects.
+
 | Format | Contents | Read | Write |
 |---|---|---|---|
 | [MeshX](docs/formats/meshx.md) | meshes with skinning, blendshapes and multiple UV channels | versions 0 to 8 | 8 |
