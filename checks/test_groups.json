@@ -128,6 +128,8 @@
           "fixtures",
           "--test",
           "cli",
+          "--test",
+          "gltf",
           "--lib"
         ]
       ]

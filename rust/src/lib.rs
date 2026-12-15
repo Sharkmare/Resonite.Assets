@@ -1,8 +1,10 @@
 pub mod animations;
 pub mod binary;
 pub mod compression;
+pub mod conversion;
 pub mod datatrees;
 pub mod error;
+pub mod gltf;
 pub mod json;
 pub mod meshes;
 pub mod packages;

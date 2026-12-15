@@ -1,0 +1,494 @@
+mod common;
+
+use common::{fixture, read_fixture};
+use resonite_assets::compression::AssetEncoding;
+use resonite_assets::conversion::ConversionLoss;
+use resonite_assets::error::Error;
+use resonite_assets::gltf::{
+    from_mesh, to_mesh, BoneInfluenceTrim, GltfFile, GltfMeshConversion, GltfMeshOptions,
+    MeshGltfOptions,
+};
+use resonite_assets::json::Json;
+use resonite_assets::meshes::{meshx, BoneBinding, ColorProfile, Mesh, SubmeshTopology};
+use resonite_assets::values::{Float3, Float4, Float4x4};
+
+struct Case {
+    input: String,
+    output: String,
+    mesh: Option<String>,
+    allow: Vec<String>,
+    losses: Vec<ConversionLoss>,
+    warnings: usize,
+}
+
+fn text(value: &Json) -> String {
+    value.as_str().unwrap().to_owned()
+}
+
+fn number(value: &Json) -> usize {
+    let Json::Number(digits) = value else {
+        panic!("not a number")
+    };
+    digits.parse().unwrap()
+}
+
+fn manifest() -> Json {
+    Json::parse(&read_fixture("gltf/cases.json")).unwrap()
+}
+
+fn cases() -> Vec<Case> {
+    let Some(Json::Array(cases)) = manifest().get("cases").cloned() else {
+        panic!("no cases")
+    };
+    cases
+        .iter()
+        .map(|case| {
+            let Some(Json::Array(allow)) = case.get("allow") else {
+                panic!("no allow")
+            };
+            let Some(Json::Object(losses)) = case.get("losses") else {
+                panic!("no losses")
+            };
+            Case {
+                input: text(case.get("input").unwrap()),
+                output: text(case.get("output").unwrap()),
+                mesh: case.get("mesh").and_then(Json::as_str).map(str::to_owned),
+                allow: allow.iter().map(text).collect(),
+                losses: losses
+                    .iter()
+                    .map(|(name, count)| ConversionLoss::new(name.clone(), number(count)))
+                    .collect(),
+                warnings: number(case.get("warnings").unwrap()),
+            }
+        })
+        .collect()
+}
+
+fn case(name: &str) -> Case {
+    cases()
+        .into_iter()
+        .find(|case| case.input == format!("{name}.glb"))
+        .unwrap()
+}
+
+fn options(case: &Case, allow: Option<&[&str]>, trim: BoneInfluenceTrim) -> GltfMeshOptions {
+    GltfMeshOptions {
+        mesh_name: case.mesh.clone(),
+        allowed_losses: allow.map_or_else(
+            || case.allow.clone(),
+            |names| names.iter().map(|name| (*name).to_owned()).collect(),
+        ),
+        influence_trim: trim,
+        ..GltfMeshOptions::default()
+    }
+}
+
+fn converted_with(
+    name: &str,
+    allow: Option<&[&str]>,
+    trim: BoneInfluenceTrim,
+) -> Result<GltfMeshConversion, Error> {
+    let file = GltfFile::read(&read_fixture(&format!("gltf/{name}.glb")), None).unwrap();
+    to_mesh::convert(&file, &options(&case(name), allow, trim))
+}
+
+fn converted(name: &str) -> Mesh {
+    converted_with(name, None, BoneInfluenceTrim::Renormalize)
+        .unwrap()
+        .mesh
+}
+
+fn refused(name: &str) -> Vec<ConversionLoss> {
+    match converted_with(name, Some(&[]), BoneInfluenceTrim::Renormalize) {
+        Err(Error::LossRefused(losses)) => losses,
+        other => panic!("{name} was not refused: {other:?}"),
+    }
+}
+
+fn plain(mesh: &Mesh) -> Vec<u8> {
+    meshx::write(mesh, AssetEncoding::Plain).unwrap()
+}
+
+#[test]
+fn every_case_converts_to_its_meshx_with_the_listed_losses() {
+    for case in cases() {
+        let conversion = to_mesh::convert_file(
+            fixture(&format!("gltf/{}", case.input)),
+            &options(&case, None, BoneInfluenceTrim::Renormalize),
+        )
+        .unwrap();
+
+        assert_eq!(
+            read_fixture(&format!("gltf/{}", case.output)),
+            plain(&conversion.mesh),
+            "{}",
+            case.input
+        );
+        assert_eq!(case.losses, conversion.losses, "{}", case.input);
+        assert_eq!(case.warnings, conversion.warnings.len(), "{}", case.input);
+    }
+}
+
+#[test]
+fn gltf_with_separate_or_embedded_buffers_converts_like_the_glb() {
+    let Some(Json::Array(containers)) = manifest().get("containers").cloned() else {
+        panic!("no containers")
+    };
+    assert!(!containers.is_empty());
+    for container in containers {
+        let input = text(container.get("input").unwrap());
+        let from_gltf = to_mesh::convert_file(
+            fixture(&format!("gltf/{input}")),
+            &GltfMeshOptions::default(),
+        )
+        .unwrap();
+        let from_glb = to_mesh::convert_file(
+            fixture(&format!("gltf/{}", text(container.get("same_as").unwrap()))),
+            &GltfMeshOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(plain(&from_glb.mesh), plain(&from_gltf.mesh), "{input}");
+    }
+}
+
+#[test]
+fn vertices_are_mirrored_on_x_and_triangles_reversed() {
+    let mesh = converted("quad_attributes");
+
+    assert_eq!(
+        vec![
+            Float3::new(-0.0, 0.0, 0.0),
+            Float3::new(-1.0, 0.0, 0.0),
+            Float3::new(-1.0, 1.0, 0.25),
+            Float3::new(-0.0, 1.0, -0.5)
+        ],
+        mesh.positions
+    );
+    assert!(mesh.positions[0].x.is_sign_negative());
+    assert_eq!(
+        vec![2, 1, 0, 3, 2, 0],
+        mesh.submeshes[0].as_ref().unwrap().indices
+    );
+    assert_eq!(
+        Float4::new(-0.0, 0.8, -0.6, -1.0),
+        mesh.tangents.unwrap()[1]
+    );
+}
+
+#[test]
+fn v_is_flipped_and_normalized_texcoords_are_scaled() {
+    let mesh = converted("normalized_texcoords");
+
+    assert_eq!(
+        [0.0, 0.0, 32768.0 / 65535.0, 1.0],
+        mesh.uv_channels[0].values[..4]
+    );
+    assert_eq!(1.0 - 2.0f32 / 65535.0, mesh.uv_channels[0].values[7]);
+    assert_eq!(
+        [0.0, 0.0, 128.0 / 255.0, 1.0],
+        mesh.uv_channels[1].values[..4]
+    );
+}
+
+#[test]
+fn uv_flip_rounding_is_refused_unless_allowed() {
+    assert_eq!(
+        vec![ConversionLoss::new(to_mesh::UV_FLIP_ROUNDING, 2)],
+        refused("normalized_texcoords")
+    );
+}
+
+#[test]
+fn colours_keep_their_values_under_the_srgb_profile() {
+    let mesh = converted("quad_attributes");
+
+    assert_eq!(ColorProfile::SRgb, mesh.color_profile);
+    let colour = mesh.colors.unwrap()[2];
+    assert_eq!(
+        [0.0, 0.04, 0.0031, 0.25],
+        [colour.r, colour.g, colour.b, colour.a]
+    );
+}
+
+#[test]
+fn skin_names_bones_mirrors_bind_poses_and_sorts_influences() {
+    let mesh = converted("skinned");
+    let bindings = mesh.bone_bindings.as_ref().unwrap();
+
+    assert_eq!(
+        vec!["Hips", "Spine", "nodes[2]"],
+        mesh.bones
+            .iter()
+            .map(|bone| bone.name.as_str())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(-1.0, mesh.bones[1].bind_pose.m13);
+    assert_eq!(0.25, mesh.bones[2].bind_pose.m03);
+    assert!(mesh.bones[2].bind_pose.m02 < 0.0);
+    assert_eq!(-mesh.bones[2].bind_pose.m20, mesh.bones[2].bind_pose.m02);
+    assert_eq!(
+        BoneBinding {
+            bone_indices: [0, -1, -1, -1],
+            weights: [1.0, 0.0, 0.0, 0.0]
+        },
+        bindings[0]
+    );
+    assert_eq!(
+        BoneBinding {
+            bone_indices: [2, 1, 0, -1],
+            weights: [0.5, 0.3, 0.2, 0.0]
+        },
+        bindings[2]
+    );
+    assert_eq!(
+        BoneBinding {
+            bone_indices: [2, 1, -1, -1],
+            weights: [0.6, 0.4, 0.0, 0.0]
+        },
+        bindings[3]
+    );
+}
+
+#[test]
+fn trimmed_influences_are_refused_renormalized_or_kept() {
+    let kept = converted_with("six_influences", None, BoneInfluenceTrim::KeepWeights)
+        .unwrap()
+        .mesh;
+    let renormalized = converted("six_influences");
+    let expected = BoneBinding {
+        bone_indices: [0, 1, 2, 3],
+        weights: [0.3, 0.25, 0.2, 0.1],
+    };
+
+    assert_eq!(
+        vec![ConversionLoss::new(to_mesh::BONE_INFLUENCES_OVER_4, 1)],
+        refused("six_influences")
+    );
+    assert_eq!(expected, kept.bone_bindings.unwrap()[0]);
+    assert_eq!(
+        expected.normalized(),
+        renormalized.bone_bindings.as_ref().unwrap()[0]
+    );
+    assert_eq!(
+        BoneBinding {
+            bone_indices: [4, 6, -1, -1],
+            weights: [0.7, 0.3, 0.0, 0.0]
+        },
+        renormalized.bone_bindings.unwrap()[2]
+    );
+}
+
+#[test]
+fn a_skin_without_inverse_bind_matrices_binds_with_identity() {
+    let mesh = converted("skin_without_inverse_bind_matrices");
+
+    assert_eq!(7, mesh.bones.len());
+    assert!(mesh
+        .bones
+        .iter()
+        .all(|bone| bone.bind_pose == Float4x4::IDENTITY));
+}
+
+#[test]
+fn morph_targets_become_named_blendshapes_with_mirrored_deltas() {
+    let mesh = converted("morph_targets");
+    let (smile, blink) = (&mesh.blend_shapes[0], &mesh.blend_shapes[1]);
+
+    assert_eq!(
+        ("Smile", "Blink"),
+        (smile.name.as_str(), blink.name.as_str())
+    );
+    assert!(smile.has_normals && !smile.has_tangents);
+    assert_eq!(
+        Float3::new(-0.2, 0.0, 0.05),
+        smile.frames[0].position_deltas[1]
+    );
+    assert_eq!(1.0, blink.frames[0].weight);
+    assert_eq!(
+        vec![
+            Float3::new(-0.0, 0.0, 0.0),
+            Float3::new(-0.0, -0.25, 0.0),
+            Float3::new(-0.0, 0.0, 0.0),
+            Float3::new(-0.5, 0.0, -0.75)
+        ],
+        blink.frames[0].position_deltas
+    );
+    assert_eq!(
+        Float3::new(0.1, 0.0, 0.0),
+        blink.frames[0].tangent_deltas.as_ref().unwrap()[3]
+    );
+}
+
+#[test]
+fn primitives_become_submeshes_and_shared_attributes_share_vertices() {
+    let mesh = converted("primitives");
+    let indices: Vec<Vec<i32>> = mesh
+        .submeshes
+        .iter()
+        .map(|submesh| submesh.as_ref().unwrap().indices.clone())
+        .collect();
+
+    assert_eq!(20, mesh.vertex_count());
+    assert_eq!(
+        vec![
+            vec![2, 1, 0],
+            vec![6, 5, 4, 6, 7, 5, 8, 7, 6],
+            vec![3, 2, 0],
+            vec![9, 11, 10, 9, 12, 11, 9, 13, 12],
+            vec![16, 14, 15, 14],
+            vec![19, 18, 17]
+        ],
+        indices
+    );
+    assert_eq!(
+        SubmeshTopology::Points,
+        mesh.submeshes[4].as_ref().unwrap().topology
+    );
+}
+
+#[test]
+fn every_unsupported_part_is_counted() {
+    let expected: Vec<ConversionLoss> = [
+        to_mesh::COLOUR_SETS_BEYOND_FIRST,
+        to_mesh::CUSTOM_ATTRIBUTES,
+        to_mesh::LINE_PRIMITIVES,
+        to_mesh::MORPH_TARGET_ATTRIBUTES,
+        to_mesh::UNSKINNED_JOINTS,
+    ]
+    .iter()
+    .map(|name| ConversionLoss::new(*name, 1))
+    .collect();
+
+    assert_eq!(expected, refused("lossy"));
+}
+
+#[test]
+fn scene_parts_are_warned_about_and_a_mesh_is_chosen() {
+    let conversion = converted_with("scene_parts", None, BoneInfluenceTrim::Renormalize).unwrap();
+    let file = GltfFile::read(&read_fixture("gltf/scene_parts.glb"), None).unwrap();
+
+    assert_eq!(4, conversion.mesh.vertex_count());
+    assert_eq!(1, conversion.warnings.len());
+    assert!(
+        conversion.warnings[0].contains("2 materials")
+            && conversion.warnings[0].contains("ResonitePackage")
+    );
+    assert!(matches!(
+        to_mesh::convert(&file, &GltfMeshOptions::default()),
+        Err(Error::InvalidArgument(_))
+    ));
+    let first = GltfMeshOptions {
+        mesh_index: Some(0),
+        ..GltfMeshOptions::default()
+    };
+    assert_eq!(
+        3,
+        to_mesh::convert(&file, &first).unwrap().mesh.vertex_count()
+    );
+}
+
+#[test]
+fn an_unknown_loss_name_is_refused() {
+    assert!(matches!(
+        converted_with("skinned", Some(&["no-such-loss"]), BoneInfluenceTrim::Renormalize),
+        Err(Error::InvalidArgument(message)) if message.contains("no-such-loss")
+    ));
+}
+
+// MeshX to glb and back gives the same MeshX bytes; the only allowed difference is UV rounding the writer reports.
+#[test]
+fn converted_meshes_survive_glb_and_back() {
+    for case in cases() {
+        let original = to_mesh::convert_file(
+            fixture(&format!("gltf/{}", case.input)),
+            &options(&case, None, BoneInfluenceTrim::Renormalize),
+        )
+        .unwrap()
+        .mesh;
+        let written = from_mesh::convert(
+            &original,
+            &MeshGltfOptions {
+                allowed_losses: vec![from_mesh::UV_FLIP_ROUNDING.into()],
+                ..MeshGltfOptions::default()
+            },
+        )
+        .unwrap();
+        let back_options = GltfMeshOptions {
+            allowed_losses: vec![to_mesh::UV_FLIP_ROUNDING.into()],
+            ..GltfMeshOptions::default()
+        };
+        let read_back =
+            to_mesh::convert(&GltfFile::read(&written.glb, None).unwrap(), &back_options)
+                .unwrap()
+                .mesh;
+
+        if written.losses.is_empty() {
+            assert_eq!(plain(&original), plain(&read_back), "{}", case.input);
+            continue;
+        }
+        assert_eq!(
+            vec![from_mesh::UV_FLIP_ROUNDING],
+            written
+                .losses
+                .iter()
+                .map(|loss| loss.name.as_str())
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(original.positions, read_back.positions, "{}", case.input);
+        for (before, after) in original.uv_channels.iter().zip(&read_back.uv_channels) {
+            assert!(
+                before
+                    .values
+                    .iter()
+                    .zip(&after.values)
+                    .all(|(a, b)| (a - b).abs() <= 1.0 / (1 << 24) as f32),
+                "{}",
+                case.input
+            );
+        }
+    }
+}
+
+#[test]
+fn a_plain_meshx_survives_glb_and_back_exactly() {
+    let golden = read_fixture("meshx/triangle.plain.meshx");
+    let glb = from_mesh::convert(&meshx::read(&golden).unwrap(), &MeshGltfOptions::default())
+        .unwrap()
+        .glb;
+
+    assert_eq!(
+        golden,
+        plain(
+            &to_mesh::convert(
+                &GltfFile::read(&glb, None).unwrap(),
+                &GltfMeshOptions::default()
+            )
+            .unwrap()
+            .mesh
+        )
+    );
+}
+
+// The file holds one empty UV channel between used ones; MeshX drops the trailing empty channel on write.
+#[test]
+fn meshx_parts_glb_cannot_hold_are_counted() {
+    let refused_losses = |name: &str| match from_mesh::convert(
+        &meshx::read(&read_fixture(&format!("meshx/{name}.plain.meshx"))).unwrap(),
+        &MeshGltfOptions::default(),
+    ) {
+        Err(Error::LossRefused(losses)) => losses,
+        other => panic!("{name} was not refused: {other:?}"),
+    };
+
+    assert_eq!(
+        vec![
+            ConversionLoss::new(from_mesh::COLOUR_PROFILE_ROUNDING, 5),
+            ConversionLoss::new(from_mesh::EMPTY_SUBMESH_SLOTS, 1),
+            ConversionLoss::new(from_mesh::EMPTY_UV_CHANNELS, 1),
+            ConversionLoss::new(from_mesh::UV_CHANNELS_3D_4D, 2),
+        ],
+        refused_losses("full_static")
+    );
+    assert!(refused_losses("skinned_blendshapes")
+        .contains(&ConversionLoss::new(from_mesh::BLENDSHAPE_FRAMES, 2)));
+}
