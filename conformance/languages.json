@@ -1,0 +1,17 @@
+{
+  "csharp": {
+    "build": ["dotnet", "build", "{root}/dotnet/src/Resonite.Assets.Cli", "-c", "Release", "--nologo", "-v", "quiet"],
+    "command": ["dotnet", "{root}/dotnet/src/Resonite.Assets.Cli/bin/Release/net11.0/resonite-assets.dll"],
+    "env": {}
+  },
+  "python": {
+    "build": null,
+    "command": ["python", "-m", "resonite_assets"],
+    "env": {"PYTHONPATH": "{root}/python/src", "PYTHONUTF8": "1"}
+  },
+  "rust": {
+    "build": ["cargo", "build", "--release", "--offline", "--quiet", "--manifest-path", "{root}/rust/Cargo.toml"],
+    "command": ["{root}/rust/target/release/resonite-assets"],
+    "env": {}
+  }
+}

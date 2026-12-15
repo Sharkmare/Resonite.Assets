@@ -1,0 +1,359 @@
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_LANGUAGES_FILE = Path(__file__).resolve().parent / "languages.json"
+DEFAULT_FIXTURES = REPOSITORY_ROOT / "fixtures"
+DEFAULT_KEEP_FOLDER = Path(__file__).resolve().parent / "out"
+COMMAND_TIMEOUT_SECONDS = 120
+SUCCEEDED, FAILED, MISUSED = 0, 1, 2
+
+DATA_TREE_CONTAINERS = (".brson", ".lz4bson", ".7zbson")
+BINARY_ENCODINGS = ("lz4", "lzma")
+MAIN_RECORD = "R-Main.record"
+MAIN_TREE_JSON = "R-Main.tree.json"
+
+
+@dataclass(frozen=True)
+class Language:
+    name: str
+    command: tuple[str, ...]
+    build: tuple[str, ...] | None
+    env: dict[str, str]
+
+
+@dataclass(frozen=True)
+class DecodeCase:
+    source: str
+    output_extension: str
+    expected: str
+
+
+@dataclass(frozen=True)
+class WriteCase:
+    source: str
+    written: str
+    encoding: str | None
+    readback_extension: str
+    expected: str
+
+
+@dataclass(frozen=True)
+class MisuseCase:
+    label: str
+    arguments: tuple[str, ...]
+    expected_exit: int
+
+
+@dataclass
+class Report:
+    passed: dict[str, int] = field(default_factory=dict)
+    failures: list[str] = field(default_factory=list)
+
+    def record(self, check: str, failure: str | None) -> None:
+        if failure is None:
+            self.passed[check] = self.passed.get(check, 0) + 1
+        else:
+            self.failures.append(f"{check}: {failure}")
+
+    def merge(self, other: Report) -> None:
+        for check, count in other.passed.items():
+            self.passed[check] = self.passed.get(check, 0) + count
+        self.failures.extend(other.failures)
+
+
+def load_languages(config_path: Path, root: Path, selected: list[str] | None) -> list[Language]:
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    names = selected or list(config)
+    unknown = [name for name in names if name not in config]
+    if unknown:
+        raise SystemExit(f"Unknown languages {unknown}; {config_path.name} has {list(config)}.")
+
+    def expand(text: str) -> str:
+        return text.replace("{root}", root.as_posix())
+
+    return [
+        Language(
+            name=name,
+            command=tuple(expand(part) for part in config[name]["command"]),
+            build=tuple(expand(part) for part in config[name]["build"]) if config[name].get("build") else None,
+            env={key: expand(value) for key, value in config[name].get("env", {}).items()},
+        )
+        for name in names
+    ]
+
+
+def fixture_names(fixtures: Path, folder: str, suffix: str) -> list[str]:
+    return sorted(path.name[: -len(suffix)] for path in (fixtures / folder).glob(f"*{suffix}"))
+
+
+def decode_cases(fixtures: Path) -> list[DecodeCase]:
+    cases = []
+    for folder in ("meshx", "animx"):
+        for name in fixture_names(fixtures, folder, f".plain.{folder}"):
+            for encoding in ("plain", *BINARY_ENCODINGS):
+                cases.append(DecodeCase(f"{folder}/{name}.{encoding}.{folder}", f".{folder}", f"{folder}/{name}.plain.{folder}"))
+    for name in fixture_names(fixtures, "animj", ".animj"):
+        cases.append(DecodeCase(f"animj/{name}.animj", ".animx", f"animj/{name}.imported.plain.animx"))
+    for name in fixture_names(fixtures, "datatree", ".bson"):
+        for extension in (".bson", ".json", *DATA_TREE_CONTAINERS):
+            cases.append(DecodeCase(f"datatree/{name}{extension}", ".bson", f"datatree/{name}.bson"))
+    return cases
+
+
+def write_cases(fixtures: Path) -> list[WriteCase]:
+    cases = []
+    for folder in ("meshx", "animx"):
+        for name in fixture_names(fixtures, folder, f".plain.{folder}"):
+            plain = f"{folder}/{name}.plain.{folder}"
+            for encoding in BINARY_ENCODINGS:
+                cases.append(WriteCase(plain, f"{folder}/{name}.{encoding}.{folder}", encoding, f".{folder}", plain))
+    for name in fixture_names(fixtures, "animj", ".animj"):
+        imported = f"animj/{name}.imported.plain.animx"
+        cases.append(WriteCase(imported, f"animj/{name}.animj", None, ".animx", imported))
+    for name in fixture_names(fixtures, "datatree", ".bson"):
+        golden = f"datatree/{name}.bson"
+        for extension in (".json", *DATA_TREE_CONTAINERS):
+            cases.append(WriteCase(golden, f"datatree/{name}{extension}", None, ".bson", golden))
+    return cases
+
+
+def misuse_cases(fixtures: Path, scratch: Path) -> list[MisuseCase]:
+    mesh = (fixtures / "meshx/triangle.lz4.meshx").as_posix()
+    tree = (fixtures / "datatree/every_value_kind.brson").as_posix()
+    garbage = scratch / "garbage.animx"
+    garbage.write_bytes(bytes([1, 2, 3, 4]))
+    malformed_json = scratch / "malformed.json"
+    malformed_json.write_text('{"a": 1, "a": ', encoding="utf-8")
+    package = (fixtures / "package").as_posix()
+    tampered = scratch / "tampered"
+    shutil.copytree(fixtures / "package", tampered)
+    first_asset = sorted((tampered / "Assets").iterdir())[0]
+    first_asset.write_bytes(first_asset.read_bytes() + b"\0")
+    out = scratch.as_posix()
+    return [
+        MisuseCase("unknown command", ("frobnicate",), MISUSED),
+        MisuseCase("two kinds in one convert", ("convert", mesh, f"{out}/x.animx"), MISUSED),
+        MisuseCase("unknown extension", ("convert", mesh, f"{out}/x.txt"), MISUSED),
+        MisuseCase("unknown encoding", ("convert", mesh, f"{out}/x.meshx", "--encoding", "zip"), MISUSED),
+        MisuseCase("brotli mesh", ("convert", mesh, f"{out}/x.meshx", "--encoding", "brotli"), MISUSED),
+        MisuseCase("plain data tree file", ("convert", tree, f"{out}/x.brson", "--encoding", "plain"), MISUSED),
+        MisuseCase("encoding for typed JSON", ("convert", tree, f"{out}/x.json", "--encoding", "lz4"), MISUSED),
+        MisuseCase("encoding for raw BSON", ("convert", f"{out}/missing.brson", f"{out}/x.bson", "--encoding", "brotli"), MISUSED),
+        MisuseCase("package tree to a mesh", ("package", "tree", f"{out}/missing.resonitepackage", f"{out}/x.meshx"), MISUSED),
+        MisuseCase("malformed typed JSON", ("convert", malformed_json.as_posix(), f"{out}/x.bson"), FAILED),
+        MisuseCase("unreadable input", ("info", garbage.as_posix()), FAILED),
+        MisuseCase("missing input", ("convert", f"{out}/missing.meshx", f"{out}/x.meshx"), FAILED),
+        MisuseCase("changed package asset", ("package", "pack", tampered.as_posix(), f"{out}/x.resonitepackage"), FAILED),
+    ]
+
+
+def run_cli(language: Language, arguments: list[str] | tuple[str, ...]) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [*language.command, *arguments],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env={**os.environ, **language.env},
+        timeout=COMMAND_TIMEOUT_SECONDS,
+    )
+
+
+def convert(language: Language, source: Path, target: Path, encoding: str | None) -> str | None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    arguments = ["convert", str(source), str(target), *(["--encoding", encoding] if encoding else [])]
+    completed = run_cli(language, arguments)
+    if completed.returncode != SUCCEEDED:
+        return f"exit {completed.returncode}: {completed.stderr.strip()[:200]}"
+    return None
+
+
+def compare_bytes(produced: Path, expected: Path) -> str | None:
+    if not produced.exists():
+        return "no output written"
+    produced_bytes, expected_bytes = produced.read_bytes(), expected.read_bytes()
+    if produced_bytes == expected_bytes:
+        return None
+    first_difference = next(
+        (index for index, (left, right) in enumerate(zip(produced_bytes, expected_bytes)) if left != right),
+        min(len(produced_bytes), len(expected_bytes)),
+    )
+    return f"{len(produced_bytes)} bytes against {len(expected_bytes)}, first difference at byte {first_difference}"
+
+
+def check_decoding(language: Language, fixtures: Path, scratch: Path) -> Report:
+    report = Report()
+    for index, case in enumerate(decode_cases(fixtures)):
+        produced = scratch / f"decode{index}{case.output_extension}"
+        failure = convert(language, fixtures / case.source, produced, "plain" if case.output_extension != ".bson" else None)
+        report.record(f"decode {language.name}", _ran_then_compared(case.source, failure, produced, fixtures / case.expected))
+    return report
+
+
+def check_writing(writer: Language, readers: list[Language], fixtures: Path, written_root: Path, scratch: Path) -> Report:
+    report = Report()
+    for case in write_cases(fixtures):
+        written = written_root / case.written
+        failure = convert(writer, fixtures / case.source, written, case.encoding)
+        if failure:
+            report.record(f"write {writer.name}", f"{case.written}: {failure}")
+            continue
+        report.record(f"write {writer.name}", None)
+        for reader in readers:
+            readback = scratch / f"{reader.name}{case.readback_extension}"
+            read_failure = convert(reader, written, readback, "plain" if case.readback_extension != ".bson" else None)
+            check = f"{writer.name} writes, {reader.name} reads"
+            report.record(check, _ran_then_compared(case.written, read_failure, readback, fixtures / case.expected))
+    return report
+
+
+def check_packages(writer: Language, readers: list[Language], fixtures: Path, written_root: Path, scratch: Path) -> Report:
+    report = Report()
+    package = written_root / "package/fixture.resonitepackage"
+    package.parent.mkdir(parents=True, exist_ok=True)
+    completed = run_cli(writer, ["package", "pack", str(fixtures / "package"), str(package)])
+    if completed.returncode != SUCCEEDED:
+        report.record(f"pack {writer.name}", f"exit {completed.returncode}: {completed.stderr.strip()[:200]}")
+        return report
+    report.record(f"pack {writer.name}", None)
+    golden_tree = fixtures / "datatree/every_value_kind.bson"
+    for reader in readers:
+        check = f"{writer.name} packs, {reader.name} reads"
+        tree = scratch / f"{reader.name}.tree.bson"
+        completed = run_cli(reader, ["package", "tree", str(package), str(tree)])
+        report.record(check, f"package tree exit {completed.returncode}: {completed.stderr.strip()[:200]}" if completed.returncode else _compared("main tree", tree, golden_tree))
+        extracted = scratch / f"{reader.name}.extracted"
+        shutil.rmtree(extracted, ignore_errors=True)
+        completed = run_cli(reader, ["package", "extract", str(package), str(extracted)])
+        if completed.returncode:
+            report.record(check, f"package extract exit {completed.returncode}: {completed.stderr.strip()[:200]}")
+            continue
+        for failure in compare_extracted(extracted, fixtures / "package") or [None]:
+            report.record(check, failure)
+    return report
+
+
+def compare_extracted(extracted: Path, golden: Path) -> list[str]:
+    failures = []
+    golden_files = {path.relative_to(golden).as_posix() for path in golden.rglob("*") if path.is_file()}
+    extracted_files = {path.relative_to(extracted).as_posix() for path in extracted.rglob("*") if path.is_file()}
+    blobs = {name for name in golden_files if name.startswith(("Assets/", "Variants/"))}
+    main_signature = _main_signature(golden / MAIN_RECORD)
+    expected_files = {name for name in golden_files if name != f"Assets/{main_signature}"}
+    extracted_without_main = {name for name in extracted_files if name != f"Assets/{_main_signature(extracted / MAIN_RECORD)}"}
+    if expected_files != extracted_without_main:
+        failures.append(f"files differ: missing {sorted(expected_files - extracted_without_main)}, extra {sorted(extracted_without_main - expected_files)}")
+    for name in sorted((blobs & expected_files) & extracted_files):
+        if (extracted / name).read_bytes() != (golden / name).read_bytes():
+            failures.append(f"{name} bytes differ")
+    for name in sorted((expected_files & extracted_files) - blobs):
+        produced, expected = _json(extracted / name), _json(golden / name)
+        if name == MAIN_RECORD:
+            produced.pop("assetUri", None)
+            expected.pop("assetUri", None)
+        if produced != expected:
+            failures.append(f"{name} differs as JSON")
+    return failures
+
+
+def check_misuse(language: Language, fixtures: Path, scratch: Path) -> Report:
+    report = Report()
+    for case in misuse_cases(fixtures, scratch):
+        completed = run_cli(language, case.arguments)
+        failure = None if completed.returncode == case.expected_exit else f"{case.label}: exit {completed.returncode}, expected {case.expected_exit}"
+        report.record(f"misuse {language.name}", failure)
+    return report
+
+
+def _ran_then_compared(label: str, run_failure: str | None, produced: Path, expected: Path) -> str | None:
+    if run_failure:
+        return f"{label}: {run_failure}"
+    return _compared(label, produced, expected)
+
+
+def _compared(label: str, produced: Path, expected: Path) -> str | None:
+    difference = compare_bytes(produced, expected)
+    return difference and f"{label}: {difference}"
+
+
+def _main_signature(record_path: Path) -> str | None:
+    uri = _json(record_path).get("assetUri") if record_path.exists() else None
+    return uri.rsplit("/", 1)[-1] if uri else None
+
+
+def _json(path: Path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def build(languages: list[Language]) -> None:
+    for language in languages:
+        if language.build:
+            print(f"building {language.name}", flush=True)
+            subprocess.run(language.build, check=True, env={**os.environ, **language.env})
+
+
+def run_all(languages: list[Language], fixtures: Path, keep_folder: Path | None) -> Report:
+    with tempfile.TemporaryDirectory(prefix="resonite-assets-conformance-") as temporary:
+        scratch_root = Path(temporary)
+        written_root = keep_folder or scratch_root / "written"
+
+        def run_language(language: Language) -> Report:
+            scratch = scratch_root / language.name
+            scratch.mkdir(parents=True, exist_ok=True)
+            written = written_root / language.name
+            shutil.rmtree(written, ignore_errors=True)
+            report = check_decoding(language, fixtures, scratch)
+            report.merge(check_writing(language, languages, fixtures, written, scratch))
+            report.merge(check_packages(language, languages, fixtures, written, scratch))
+            report.merge(check_misuse(language, fixtures, scratch))
+            return report
+
+        report = Report()
+        with ThreadPoolExecutor(max_workers=len(languages)) as pool:
+            for language_report in pool.map(run_language, languages):
+                report.merge(language_report)
+        return report
+
+
+def print_report(report: Report) -> None:
+    failed_checks: dict[str, int] = {}
+    for failure in report.failures:
+        check = failure.split(": ", 1)[0]
+        failed_checks[check] = failed_checks.get(check, 0) + 1
+    for check in sorted(set(report.passed) | set(failed_checks)):
+        print(f"{check:40} {report.passed.get(check, 0):4} passed {failed_checks.get(check, 0):4} failed")
+    for failure in report.failures:
+        print(f"  FAIL {failure}")
+    print(f"total: {sum(report.passed.values())} passed, {len(report.failures)} failed")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--languages", help="comma-separated names from the languages file; default all")
+    parser.add_argument("--languages-file", type=Path, default=DEFAULT_LANGUAGES_FILE)
+    parser.add_argument("--fixtures", type=Path, default=DEFAULT_FIXTURES)
+    parser.add_argument("--build", action="store_true", help="build each language before checking it")
+    parser.add_argument("--keep", nargs="?", const=DEFAULT_KEEP_FOLDER, type=Path, help="keep written files, by default under conformance/out")
+    options = parser.parse_args(argv)
+
+    languages = load_languages(options.languages_file, REPOSITORY_ROOT, options.languages.split(",") if options.languages else None)
+    if options.build:
+        build(languages)
+    report = run_all(languages, options.fixtures.resolve(), options.keep.resolve() if options.keep else None)
+    print_report(report)
+    return 0 if not report.failures else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,73 @@
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import run_conformance as conformance  # noqa: E402
+
+FIXTURES = conformance.DEFAULT_FIXTURES
+COPYING_LANGUAGE = conformance.Language(
+    name="copying",
+    command=(sys.executable, str(Path(__file__).resolve().parent / "copying_cli.py")),
+    build=None,
+    env={},
+)
+
+
+def test_every_case_names_files_that_exist():
+    for case in conformance.decode_cases(FIXTURES):
+        assert (FIXTURES / case.source).is_file() and (FIXTURES / case.expected).is_file(), case
+    for case in conformance.write_cases(FIXTURES):
+        assert (FIXTURES / case.source).is_file() and (FIXTURES / case.expected).is_file(), case
+
+
+def test_cases_cover_every_fixture_folder():
+    sources = {case.source.split("/")[0] for case in conformance.decode_cases(FIXTURES)}
+    assert sources == {"meshx", "animx", "animj", "datatree"}
+
+
+def test_copying_language_fails_decoding_of_every_compressed_input(tmp_path):
+    report = conformance.check_decoding(COPYING_LANGUAGE, FIXTURES, tmp_path)
+    compressed = [case for case in conformance.decode_cases(FIXTURES) if case.source != case.expected]
+    assert len(report.failures) == len(compressed)
+
+
+def test_copying_language_fails_misuse_checks(tmp_path):
+    (tmp_path / "checked").mkdir()
+    (tmp_path / "counted").mkdir()
+    report = conformance.check_misuse(COPYING_LANGUAGE, FIXTURES, tmp_path / "checked")
+    assert len(report.failures) == len(conformance.misuse_cases(FIXTURES, tmp_path / "counted"))
+
+
+def test_copying_language_fails_packing(tmp_path):
+    report = conformance.check_packages(COPYING_LANGUAGE, [COPYING_LANGUAGE], FIXTURES, tmp_path / "written", tmp_path)
+    assert report.failures
+
+
+def test_extracted_folder_with_a_changed_variant_is_caught(tmp_path):
+    extracted = tmp_path / "extracted"
+    shutil.copytree(FIXTURES / "package", extracted)
+    variant = next((extracted / "Variants").rglob("*"))
+    variant = variant if variant.is_file() else next(variant.iterdir())
+    variant.write_bytes(variant.read_bytes() + b"\0")
+
+    assert any("bytes differ" in failure for failure in conformance.compare_extracted(extracted, FIXTURES / "package"))
+
+
+def test_untouched_extracted_folder_passes(tmp_path):
+    extracted = tmp_path / "extracted"
+    shutil.copytree(FIXTURES / "package", extracted)
+
+    assert conformance.compare_extracted(extracted, FIXTURES / "package") == []
+
+
+@pytest.mark.parametrize("change", ["truncated", "last byte flipped"])
+def test_compare_bytes_reports_any_difference(tmp_path, change):
+    expected = FIXTURES / "meshx/triangle.plain.meshx"
+    original = expected.read_bytes()
+    produced = tmp_path / "produced.meshx"
+    produced.write_bytes(original[:-1] if change == "truncated" else original[:-1] + bytes([original[-1] ^ 0xFF]))
+
+    assert conformance.compare_bytes(produced, expected) is not None
