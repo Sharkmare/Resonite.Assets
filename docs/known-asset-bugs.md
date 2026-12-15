@@ -72,7 +72,7 @@ A mesh sets a non-zero default morph target weight. Assimp reads it, and the imp
 - Proof: Read in the decompiled engine.
 - Fixed by the mod EX0EngineFix (setting `GltfBlendShapeWeights`): pass `morph-target-weights-ignored` as a fixed finding to stop reporting it.
 - Workaround: Set the blendshape weights on the SkinnedMeshRenderer after import.
-- As a package (format-can): The renderer's blendshape weights are a field the package sets from the mesh's weights. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.SkinnedMeshRenderer.BlendShapeWeights`).
+- As a package (avoids): A Resonite.Objects package sets the renderer's blendshape weights from the mesh's weights. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `Morph_target_weights_reach_the_renderer` in [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects) (`FrooxEngine.SkinnedMeshRenderer.BlendShapeWeights`).
 
 ### `vertex-colours-linearised-twice`
 
@@ -141,7 +141,7 @@ A material's metallicFactor and roughnessFactor (1 and 1 when left out) are neve
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`; `FrooxEngine.PBS_Metallic.OnAwake: Smoothness 0.25, Metallic 0`.
 - Proof: Read in the decompiled engine.
 - Workaround: Set Metallic and Smoothness on each imported material by hand.
-- As a package (format-can): Metallic and Smoothness are fields the package sets. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_Metallic.Metallic`; `FrooxEngine.PBS_Metallic.Smoothness`).
+- As a package (avoids): A Resonite.Objects package sets Metallic and Smoothness from the material's factors. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `Metallic_and_roughness_factors_reach_the_material` in [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects) (`FrooxEngine.PBS_Metallic.Metallic`; `FrooxEngine.PBS_Metallic.Smoothness`).
 
 ### `metallic-roughness-texture-misread`
 
@@ -167,7 +167,7 @@ An occlusionTexture reaches the engine as a Lightmap slot, the type Assimp's glT
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: the TextureType switch`; `Assimp glTF2 reader: occlusionTexture as aiTextureType_LIGHTMAP`.
 - Proof: Read in the decompiled engine.
 - Workaround: Assign the occlusion texture to the material's Occlusion Map by hand.
-- As a package (format-can): The occlusion map is a field the package sets. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_Material.OcclusionMap`).
+- As a package (avoids): A Resonite.Objects package sets the occlusion map to the material's occlusion texture. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `An_occlusion_texture_reaches_the_material` in [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects) (`FrooxEngine.PBS_Material.OcclusionMap`).
 
 ### `alpha-mode-ignored`
 
@@ -180,7 +180,7 @@ A material with alphaMode BLEND or MASK comes in opaque: the engine never reads 
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`; `FrooxEngine.ModelImportSettings.OnTextureTransparent`.
 - Proof: Read in the decompiled engine.
 - Workaround: Set Blend Mode and Alpha Cutoff on each imported material by hand.
-- As a package (format-can): Blend mode and cutoff are fields the package sets. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_Material.BlendMode`; `FrooxEngine.PBS_Material.AlphaCutoff`).
+- As a package (avoids): A Resonite.Objects package sets each material's blend mode, and the cutoff of a masked one. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `Alpha_modes_reach_the_materials` in [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects) (`FrooxEngine.PBS_Material.BlendMode`; `FrooxEngine.PBS_Material.AlphaCutoff`).
 
 ### `double-sided-ignored`
 
@@ -193,7 +193,7 @@ A material with doubleSided true comes in one-sided: the engine never reads the 
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
 - Proof: Read in the decompiled engine.
 - Workaround: Import with the PBS DualSided material when every material is double-sided, or set Sidedness on each material by hand.
-- As a package (format-can): The package can use a dual-sided material for exactly the materials that need it. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_DualSidedMetallic`).
+- As a package (avoids): A Resonite.Objects package gives a double-sided material a dual-sided material with culling off. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `A_double_sided_material_is_dual_sided` in [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects) (`FrooxEngine.PBS_DualSidedMetallic`).
 
 ### `unlit-ignored`
 
@@ -206,7 +206,7 @@ A material with KHR_materials_unlit comes in as a lit PBS material: the engine n
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
 - Proof: Read in the decompiled engine.
 - Workaround: Import with the Unlit material when every material is unlit, or replace the material by hand.
-- As a package (format-can): The package can use an unlit material for exactly the materials that need it. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.UnlitMaterial`).
+- As a package (avoids): A Resonite.Objects package gives an unlit material an unlit material. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `An_unlit_material_is_unlit` in [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects) (`FrooxEngine.UnlitMaterial`).
 
 ### `normal-scale-ignored`
 
@@ -219,7 +219,7 @@ A normalTexture scale other than 1 is never read: the material's Normal Scale st
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
 - Proof: Read in the decompiled engine.
 - Workaround: Set Normal Scale on each imported material by hand.
-- As a package (format-can): Normal scale is a field the package sets. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_Material.NormalScale`).
+- As a package (avoids): A Resonite.Objects package sets the normal scale from the normal texture's scale. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `The_normal_scale_reaches_the_material` in [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects) (`FrooxEngine.PBS_Material.NormalScale`).
 
 ### `texture-transform-ignored`
 
@@ -232,7 +232,7 @@ A texture with KHR_texture_transform is placed without its offset, scale and rot
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
 - Proof: Read in the decompiled engine.
 - Workaround: Set Texture Scale and Texture Offset on the material by hand; a rotation has no material field.
-- As a package (partly): Scale and offset are fields the package sets; a rotation has no field. The package can hold part of it; the rest has no field in Resonite. Proof: read in the decompiled engine (`FrooxEngine.PBS_Material.TextureScale`; `FrooxEngine.PBS_Material.TextureOffset`).
+- As a package (partly): A Resonite.Objects package sets the material's texture scale and offset; a rotation has no field and is refused. The package can hold part of it; the rest has no field in Resonite. Proof: engine test `A_texture_transform_reaches_the_material` in [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects) (`FrooxEngine.PBS_Material.TextureScale`; `FrooxEngine.PBS_Material.TextureOffset`).
 
 ### `texture-uv-set-ignored`
 
@@ -245,7 +245,7 @@ A texture that reads a texCoord other than 0 is sampled with the first UV set: t
 - Engine source: `FrooxEngine.ModelImporter.ImportMaterial`; `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate`.
 - Proof: Read in the decompiled engine.
 - Workaround: Move the UVs the texture uses into the first UV set before export.
-- As a package (format-can): The multi-UV material picks the UV set per map. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_MultiUV_Material.AlbedoUV`).
+- As a package (avoids): A Resonite.Objects package uses the multi-UV material and picks the UV set per map. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `A_second_uv_set_is_sampled` in [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects) (`FrooxEngine.PBS_MultiUV_Material.AlbedoUV`).
 
 ### `emissive-strength-ignored`
 
@@ -258,7 +258,7 @@ A KHR_materials_emissive_strength other than 1 is never read: the emissive colou
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
 - Proof: Read in the decompiled engine.
 - Workaround: Multiply the material's Emissive Color by the strength by hand.
-- As a package (format-can): The emissive colour is HDR, so the package can store colour times strength. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_Material.EmissiveColor`).
+- As a package (avoids): A Resonite.Objects package stores the emissive colour times its strength, which the HDR colour holds. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `The_emissive_strength_reaches_the_material` in [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects) (`FrooxEngine.PBS_Material.EmissiveColor`).
 
 ### `material-extension-ignored`
 
@@ -286,7 +286,7 @@ A texture whose sampler clamps or mirrors repeats instead: the Assimp Resonite s
 - Engine source: `FrooxEngine.ModelImporter.ImportMaterial: TextureSlot.WrapModeU and WrapModeV`.
 - Proof: Imported through the Assimp Resonite ships, with the importer's flags.
 - Workaround: Set the wrap modes on each imported texture by hand.
-- As a package (format-can): Wrap modes are fields of the texture the package sets. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.StaticTexture2D.WrapModeU`; `FrooxEngine.StaticTexture2D.WrapModeV`).
+- As a package (avoids): A Resonite.Objects package sets the texture's wrap modes from the sampler. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `The_sampler_wrap_modes_reach_the_texture` in [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects) (`FrooxEngine.StaticTexture2D.WrapModeU`; `FrooxEngine.StaticTexture2D.WrapModeV`).
 
 ### `sampler-filter-ignored`
 
@@ -299,7 +299,7 @@ A texture whose sampler asks for nearest filtering is filtered smoothly: the eng
 - Engine source: `FrooxEngine.ModelImporter.ImportMaterial: new TextureId(..., data.settings.ForcePointFiltering)`.
 - Proof: Read in the decompiled engine.
 - Workaround: Import with Force Point Filtering when every texture is pixel art, or set Filter Mode on each texture by hand.
-- As a package (format-can): The filter mode is a field of the texture the package sets. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.StaticTextureProvider.FilterMode`).
+- As a package (avoids): A Resonite.Objects package sets the texture's filter mode and mip maps from the sampler. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `The_sampler_filter_reaches_the_texture` in [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects) (`FrooxEngine.StaticTextureProvider.FilterMode`).
 
 ## Exporter output
 
