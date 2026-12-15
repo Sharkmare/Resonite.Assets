@@ -13,7 +13,7 @@ body:
     id: format
     attributes:
       label: Format
-      description: The format of the file that goes wrong. Pick more than one for a conversion.
+      description: The ending of the file's name tells you which (.meshx, .animx, .brson, .resonitepackage, .glb and so on). Pick more than one for a conversion, which turns one format into another.
       multiple: true
       options:
         - MeshX

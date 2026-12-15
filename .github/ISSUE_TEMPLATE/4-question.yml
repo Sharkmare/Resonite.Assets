@@ -1,0 +1,30 @@
+name: Question, or not sure if it's a bug
+description: Ask anything about Resonite.Assets, or tell us about something odd when you aren't sure it is a problem.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        No question is too small. If it turns out to be a problem, we will move it along for you.
+
+        Only the title and your question are required.
+  - type: textarea
+    id: question
+    attributes:
+      label: What would you like to know?
+      description: Or what did you see that seemed odd?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: What were you working on?
+      description: Optional. A little background helps us give a useful answer.
+  - type: upload
+    id: attachments
+    attributes:
+      label: Screenshots or files
+      description: "Optional. Pictures (.png, .jpg) attach as they are. Other files must be put in a .zip first, up to 25 MB. Issues are public: attach only what you have the right to share."
+    validations:
+      accept: ".png,.jpg,.jpeg,.gif,.zip,.gz,.tar.gz,.txt,.json,.log"
+title: "[Question] "
+labels: ["question"]

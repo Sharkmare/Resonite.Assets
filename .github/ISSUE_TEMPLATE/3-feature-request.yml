@@ -1,25 +1,53 @@
-name: Feature request
-description: Ask for a format, a conversion, an import check or a change to the API.
+name: I wish it could do this
+description: Ask for something new. Tell us what you want to make or do in Resonite; you don't need to know how it would be built.
 body:
   - type: markdown
     attributes:
       value: |
-        [docs/formats/README.md](https://github.com/Sharkmare/Resonite.Assets/blob/main/docs/formats/README.md) lists every format with its status, and [ROADMAP.md](https://github.com/Sharkmare/Resonite.Assets/blob/main/ROADMAP.md) the planned work. Check there first; if your request is already planned, say what you need from it.
+        Resonite.Assets reads, writes and converts the files Resonite uses: 3D models, animations, textures and saved objects. Tell us what you want to make or do, and why. Leave how to build it to us.
+
+        Only the title and the first question are required.
   - type: textarea
-    id: need
+    id: want
     attributes:
-      label: What you need
-      description: What you are trying to do, and what the library does not let you do yet.
+      label: What do you want to make or do in Resonite?
+      placeholder: I want to bring my animated Blender models into Resonite with their animations.
     validations:
       required: true
-  - type: textarea
-    id: proposal
+  - type: dropdown
+    id: kind
     attributes:
-      label: What would solve it
-      description: The format, conversion, option or call you have in mind, and in which languages you need it.
+      label: What kind of thing is it?
+      options:
+        - Avatar
+        - World object
+        - UI (menus, panels, buttons)
+        - Particles
+        - Animation
+        - Image or model file
+        - Other, or not sure
   - type: textarea
+    id: why
+    attributes:
+      label: Why do you need it?
+      description: Optional. What it would let you do, or what is hard or impossible today.
+  - type: input
+    id: file-type
+    attributes:
+      label: Which file type is it about?
+      description: Optional. The ending of the file's name, if you know it (for example .glb, .fbx, .png).
+  - type: upload
     id: example
     attributes:
-      label: Example files
-      description: A sample of the format helps us most. Zip it and attach it, or link it. Issues are public, so share only files you have the right to share.
+      label: Example file or screenshot
+      description: "Optional. Pictures (.png, .jpg) attach as they are. Other files must be put in a .zip first, up to 25 MB. Issues are public: attach only what you have the right to share."
+    validations:
+      accept: ".png,.jpg,.jpeg,.gif,.zip,.gz,.tar.gz,.txt,.json,.log"
+  - type: input
+    id: similar
+    attributes:
+      label: Link to something similar
+      description: Optional. Another tool, a video or a post that shows what you mean.
+      placeholder: https://
+title: "[Idea] "
 labels: ["enhancement"]

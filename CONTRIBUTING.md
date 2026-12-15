@@ -6,7 +6,7 @@ You may use AI tools, but you must review and understand every commit and pull r
 
 A file this library fails to read, write, convert or check is the most useful report you can send. Open an issue with the **A file we handle wrong** form: it asks for the file, the format and language, the command or call you ran, its output, what Resonite or the program that made the file shows, and the versions. Zip the file first, since GitHub refuses asset extensions as they are, and link it instead when it is over 25 MB. Issues are public: share only files you have the right to share.
 
-Problems that no particular file shows go in a bug report, and new formats and conversions in a feature request.
+Without a file, use **Something went wrong** for a problem, **I wish it could do this** for something new you want to make or do in Resonite, and **Question, or not sure if it's a bug** for anything else. None of them needs programming knowledge: only a title and a short description are required.
 
 ## Changing a format
 

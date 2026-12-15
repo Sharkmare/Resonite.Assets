@@ -1,53 +1,81 @@
-name: Bug report
-description: Something in the library, the command line, the tests or the docs is wrong, and no particular file shows it.
+name: Something went wrong
+description: Tell us about a problem. You don't need to be a programmer, and only two questions are required.
 body:
   - type: markdown
     attributes:
       value: |
-        If a file shows the problem, use **A file we handle wrong** instead: the file is what lets us reproduce it.
+        Resonite.Assets reads, writes and converts the files Resonite uses: 3D models, animations, textures and saved objects. Thank you for telling us when it goes wrong.
+
+        Only the title and the two questions marked required are needed. Answer the rest if you can, and leave them empty if you don't know.
+
+        If you have the file that went wrong, the **A file we handle wrong** form is better: the file is usually all we need.
   - type: dropdown
-    id: language
+    id: kind
     attributes:
-      label: Language
-      multiple: true
+      label: What kind of thing was it?
       options:
-        - .NET library
-        - .NET command line
-        - Python
-        - Rust
-        - Conformance driver or catalog
-        - Documentation
-    validations:
-      required: true
+        - Avatar
+        - World object
+        - UI (menus, panels, buttons)
+        - Particles
+        - Animation
+        - Image or model file
+        - Other, or not sure
+  - type: textarea
+    id: trying-to-do
+    attributes:
+      label: What were you trying to do?
+      placeholder: I was turning a model from Blender into a file Resonite can load.
   - type: textarea
     id: what-happened
     attributes:
-      label: What happened
-      description: What you did and what went wrong. Paste output and stack traces as text.
+      label: What happened instead?
+      description: Error messages help a lot. Copy and paste them as text if you can.
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: What you expected
-      description: If the engine behaves differently from the library, name the engine type or the Resonite behaviour you compared against.
+      label: What did you expect?
     validations:
       required: true
-  - type: textarea
-    id: reproduce
+  - type: upload
+    id: attachments
     attributes:
-      label: How to reproduce
-      description: The shortest steps or code that show it.
+      label: Screenshots or files
+      description: "Optional. Pictures (.png, .jpg) attach as they are. Other files must be put in a .zip first, up to 25 MB. Issues are public: attach only what you have the right to share."
+    validations:
+      accept: ".png,.jpg,.jpeg,.gif,.zip,.gz,.tar.gz,.txt,.json,.log"
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen ourselves?
+      description: Optional. The steps you took, in order.
+  - type: dropdown
+    id: language
+    attributes:
+      label: Which version of the library did you use?
+      description: Optional. Resonite.Assets comes in three versions that do the same work in different programming languages. Leave this empty if you don't know.
+      multiple: true
+      options:
+        - .NET (C#), the library or its command line
+        - Python
+        - Rust
   - type: input
     id: library-version
     attributes:
       label: Resonite.Assets version
-      description: The commit you built (`git rev-parse --short HEAD`), or the Python or Rust package version.
-    validations:
-      required: true
+      description: Optional. If you downloaded the code from GitHub, the short code beside the newest change on the main page (for example 806f260). Programmers can run `git rev-parse --short HEAD`.
   - type: input
-    id: environment
+    id: resonite-version
     attributes:
-      label: Environment
-      description: Operating system, and the .NET SDK, Python or Rust version you used.
+      label: Resonite version
+      description: Optional. The file Build.version in your Resonite install folder holds it (in Steam, right-click Resonite, then Manage, then Browse local files). The names of the files in its Logs folder carry it too.
+      placeholder: "2026.12.15.39"
+  - type: input
+    id: computer
+    attributes:
+      label: Your computer
+      description: Optional. Windows, Linux or Mac, and anything else you think matters.
+title: "[Problem] "
 labels: ["bug"]
