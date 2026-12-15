@@ -256,6 +256,20 @@
       ]
     },
     {
+      "id": "test-runner",
+      "watch": [
+        "checks/changed_tests.py",
+        "checks/test_runner.py",
+        "checks/tests/test_changed_tests.py"
+      ],
+      "run": [
+        [
+          "{python}",
+          "{root}/checks/tests/test_changed_tests.py"
+        ]
+      ]
+    },
+    {
       "id": "changelog",
       "watch": [
         "CHANGELOG.md",

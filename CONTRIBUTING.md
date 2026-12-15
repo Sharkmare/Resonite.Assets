@@ -60,7 +60,7 @@ cargo test --offline --manifest-path rust/Cargo.toml
 python conformance/run_conformance.py --build
 ```
 
-`python checks/changed_tests.py` runs only the groups whose files changed.
+`python checks/changed_tests.py` runs only the groups whose files changed. It needs nothing outside the repository: the runner is `checks/test_runner.py`, and `CHANGED_TESTS_RUNNER` names another copy of it to run instead.
 
 ## Changelog
 
