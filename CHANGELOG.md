@@ -4,6 +4,8 @@ Written from the commit history by `python checks/changelog.py --write`, never b
 
 ## Unreleased
 
+- Pack tests change an asset named by the main record, not the first one the filesystem lists (96d3971)
+- Fixtures: LZ4 and glTF inputs built from exact values, the same bytes on every platform (608adc9)
 - Rust: pin the toolchain to 1.100.1, which CI installs from rust-toolchain.toml (d3d4e72)
 - Rust: constant-size chunks read with as_chunks, and the skipped bytes as a byte string (9b6a39e)
 - CI: fetch the Rust crates before the offline lint and test steps (a0535d1)
