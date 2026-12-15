@@ -4,6 +4,9 @@ Written from the commit history by `python checks/changelog.py --write`, never b
 
 ## Unreleased
 
+- CI: build and test on every push (dd99178)
+- Benchmarks: the harness check alternates its runs and reads the median ratio within each pair (89585d3)
+- Mutations: a find written with newlines matches a file with CRLF line endings (bdaced7)
 - Comments: one sentence that says why, no headers, no stacks, no wrapped prose (86934ea)
 - Read Unity packages, Unity YAML and the scene graph in .NET, Python and Rust (0ff80c1)
 - Python base64 accepts and refuses what .NET and Rust do (73dcb16)
