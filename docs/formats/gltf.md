@@ -67,7 +67,7 @@ The converter makes what the engine's import makes, read from `ModelImporter.Pre
 | `COLOR_0` | The values as stored, with the MeshX colour profile set to sRGB. The importer converts them from sRGB to linear; the renderer converts an sRGB mesh at upload with the same function (`MeshBufferGenerator.FillColors`), so both draw the same. A vertex without a colour is white. |
 | skin | One bone per joint, in joint order, named after its node. An unnamed node is `nodes[N]`, the name Assimp gives it. The bind pose is the inverse bind matrix mirrored like the vertices (negate row 0 and column 0, except the corner). A skin without matrices binds with identity. |
 | `JOINTS_n`, `WEIGHTS_n` | Every set is read. Influences are taken in joint order with the engine's `BoneBinding.AddBone`, so the four largest are kept, then sorted largest first. A vertex with no influence is bound to bone 0 with weight 1. |
-| morph targets | One blendshape each, named from `extras.targetNames`, with a single frame at weight 1. Position, normal and tangent deltas are mirrored. |
+| morph targets | One blendshape each, named from `extras.targetNames`, with a single frame at weight 1. A name the mesh already has gets `_` appended until it is free, as the import does: the engine's MeshX refuses to load two shapes of one name. Position, normal and tangent deltas are mirrored. |
 
 Vertex order and triangle order stay as the file has them. The engine also welds identical vertices and reorders triangles for the GPU cache; neither changes what is drawn.
 

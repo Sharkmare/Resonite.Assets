@@ -616,12 +616,14 @@ fn check_mesh(
         .iter()
         .filter(|shape| shape.name.is_empty())
         .count();
-    let distinct: HashSet<&str> = mesh
+    // The conversion renames a duplicate as the import does, so a shape whose name changed had a duplicate name in the file.
+    let file_names = to_mesh::target_names(mesh_element);
+    *counts.get_mut(DUPLICATE_BLENDSHAPE_NAME).unwrap() += mesh
         .blend_shapes
         .iter()
-        .map(|shape| shape.name.as_str())
-        .collect();
-    *counts.get_mut(DUPLICATE_BLENDSHAPE_NAME).unwrap() += mesh.blend_shapes.len() - distinct.len();
+        .enumerate()
+        .filter(|(index, shape)| shape.name != file_names.get(*index).map_or("", String::as_str))
+        .count();
     Ok(())
 }
 

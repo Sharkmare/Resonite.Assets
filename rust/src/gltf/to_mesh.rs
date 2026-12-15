@@ -149,7 +149,16 @@ fn find_skin(file: &GltfFile, mesh_index: usize) -> Result<(Option<usize>, bool)
     Ok((skins.into_iter().flatten().next(), distinct.len() > 1))
 }
 
-fn target_names(mesh: &Json) -> Vec<String> {
+// ModelImporter.ImportMesh appends "_" to a blendshape name until the mesh has no shape of that name, and the engine's MeshX refuses to load two shapes of one name.
+fn unique_name(mut name: String, taken: &mut std::collections::HashSet<String>) -> String {
+    while taken.contains(&name) {
+        name.push('_');
+    }
+    taken.insert(name.clone());
+    name
+}
+
+pub(crate) fn target_names(mesh: &Json) -> Vec<String> {
     match mesh
         .get("extras")
         .and_then(|extras| extras.get("targetNames"))
@@ -767,8 +776,12 @@ impl<'file> MeshBuilder<'file> {
         if let (Some(skin), true) = (self.skin, self.any_joints) {
             self.add_skin(&mut mesh, skin, ledger)?;
         }
+        let mut taken = std::collections::HashSet::new();
         for (index, target) in self.targets.iter_mut().enumerate() {
-            let name = target_names.get(index).cloned().unwrap_or_default();
+            let name = unique_name(
+                target_names.get(index).cloned().unwrap_or_default(),
+                &mut taken,
+            );
             mesh.blend_shapes
                 .push(blend_shape(target, name, vertex_count));
         }

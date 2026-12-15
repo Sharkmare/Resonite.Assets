@@ -310,7 +310,10 @@ def _check_mesh(file: GltfFile, mesh_index: int, options: ImportCheckOptions, co
         if largest < BLENDSHAPE_KEEP_THRESHOLD and not accepted:
             _name(counts, names, EMPTY_BLENDSHAPE_STRIPPED, f"{mesh_label}/{shape.name}")
     counts[UNNAMED_BLENDSHAPE] += sum(not shape.name for shape in mesh.blend_shapes)
-    counts[DUPLICATE_BLENDSHAPE_NAME] += len(mesh.blend_shapes) - len({shape.name for shape in mesh.blend_shapes})
+    # The conversion renames a duplicate as the import does, so a shape whose name changed had a duplicate name in the file.
+    file_names = to_mesh.target_names(mesh_element)
+    counts[DUPLICATE_BLENDSHAPE_NAME] += sum(shape.name != (file_names[index] if index < len(file_names) else "")
+                                             for index, shape in enumerate(mesh.blend_shapes))
 
 
 def _neutral_bone_weighted_vertices(file: GltfFile, neutral: set[int], attributes: dict) -> int:

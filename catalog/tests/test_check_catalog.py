@@ -89,12 +89,30 @@ def test_the_findings_catalog_passes():
         (lambda findings: finding(findings, "negative-texcoord")["responsible"][0]["issues"][0].pop("checked"), "has no checked date"),
         (lambda findings: finding(findings, "morph-target-weights-ignored")["fixed_by"].pop("setting"), "fixed_by needs a mod and a setting"),
         (lambda findings: findings["findings"].append(copy.deepcopy(finding(findings, "negative-texcoord"))), "id appears twice"),
+        (lambda findings: finding(findings, "negative-texcoord").pop("package"), "missing package"),
+        (lambda findings: finding(findings, "negative-texcoord")["package"].update(route="maybe"), "package route 'maybe'"),
+        (lambda findings: finding(findings, "negative-texcoord")["package"].update(proof="hunch"), "package proof 'hunch'"),
+        (lambda findings: finding(findings, "negative-texcoord")["package"].update(how=""), "says nothing of how"),
+        (lambda findings: finding(findings, "negative-texcoord")["package"].pop("test"), "needs an engine-oracle test"),
+        (lambda findings: finding(findings, "neutral-bone-vertices")["package"].update(route="avoids"), "needs an engine-oracle test"),
+        (lambda findings: finding(findings, "negative-texcoord")["package"].update(test="NoSuchTest"), "'NoSuchTest' is not an engine test"),
     ],
 )
 def test_a_broken_finding_is_reported(break_it, expected):
     findings = copy.deepcopy(FINDINGS)
     break_it(findings)
     assert any(expected in problem for problem in known_bugs.finding_problems(findings))
+
+
+def test_every_package_test_is_found_in_the_engine_tests():
+    named = {item["package"]["test"] for item in FINDINGS["findings"] if "test" in item["package"]}
+    assert named and named <= known_bugs.engine_test_names()
+
+
+def test_the_package_route_is_on_the_page():
+    document = known_bugs.render_known_bugs(FINDINGS)
+    assert "- As a package (avoids): The engine strips no blendshape when it loads a mesh asset" in document
+    assert "Proof: engine test `AFaintBlendshapeSurvivesTheMeshLoad`" in document
 
 
 def test_a_finding_without_an_issue_links_to_the_new_issue_page():

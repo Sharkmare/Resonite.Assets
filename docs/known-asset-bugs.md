@@ -1,6 +1,6 @@
 # Known asset bugs
 
-Every way a file is known to fail or change on its way into Resonite, who is responsible for it, and the upstream issue that tracks it. A loss that follows only from an import setting the user chose is not listed. This page is generated from `catalog/import_findings.json` by `catalog/check_catalog.py --write-doc`: edit the catalog, never this page. The import checks in all three languages report these findings by id, and a client whose mods fix one can pass its id as a fixed finding. The last two sections are what the check also reports about the file itself, and what it reports when the caller says what the file must hold.
+Every way a file is known to fail or change on its way into Resonite, who is responsible for it, and the upstream issue that tracks it. A loss that follows only from an import setting the user chose is not listed. This page is generated from `catalog/import_findings.json` by `catalog/check_catalog.py --write-doc`: edit the catalog, never this page. The import checks in all three languages report these findings by id, and a client whose mods fix one can pass its id as a fixed finding. The last two sections are what the check also reports about the file itself, and what it reports when the caller says what the file must hold. Each finding also says what happens on the package route: a `.resonitepackage` or record whose mesh is a MeshX and whose materials are components, which the engine loads without Assimp or the model importer.
 
 ## Defects
 
@@ -17,6 +17,7 @@ A material texture names texCoord below 0. glTF requires a set index of 0 or mor
 - Engine source: `Assimp glTF2 reader: Member "texCoord" was not of type "uint"`; `FrooxEngine.ModelImporter.ImportModel: a null scene destroys the target slot`.
 - Proof: Imported through the Assimp Resonite ships, with the importer's flags.
 - Workaround: Give the mesh a UV map and make it active for rendering before export, or remove the texture from the material.
+- As a package (avoids): The mesh converts and loads; the material's texture set is a field the package sets, so no reader refuses the file. This library's MeshX conversion, loaded by the engine's own MeshX code, gives the right result today. Proof: engine test `AMeshWhoseMaterialNamesANegativeTexCoordLoads` (`Elements.Assets.MeshX(string): the asset load runs no importer`).
 
 ### `skin-without-inverse-bind-matrices`
 
@@ -31,6 +32,7 @@ A skin has no inverseBindMatrices. glTF says each matrix is then the identity; t
 - Engine source: `Assimp glTF2 reader (native, run in process by FrooxEngine.ModelImporter.ImportModel)`.
 - Proof: Imported through the Assimp Resonite ships, with the importer's flags.
 - Workaround: Write inverseBindMatrices for every skin, identity matrices where the joint sits at the origin.
+- As a package (avoids): The converter gives every joint the identity bind pose glTF prescribes, and the engine loads it. This library's MeshX conversion, loaded by the engine's own MeshX code, gives the right result today. Proof: engine test `ASkinWithoutInverseBindMatricesLoadsWithIdentityBindPoses` (`Elements.Assets.MeshX(string): the asset load runs no importer`; `Elements.Assets.Bone.BindPose`).
 
 ### `morph-target-weights-ignored`
 
@@ -44,6 +46,7 @@ A mesh sets a non-zero default morph target weight. Assimp reads it, and the imp
 - Proof: Read in the decompiled engine.
 - Fixed by the mod EX0EngineFix (setting `GltfBlendShapeWeights`): pass `morph-target-weights-ignored` as a fixed finding to stop reporting it.
 - Workaround: Set the blendshape weights on the SkinnedMeshRenderer after import.
+- As a package (format-can): The renderer's blendshape weights are a field the package sets from the mesh's weights. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.SkinnedMeshRenderer.BlendShapeWeights`).
 
 ### `vertex-colours-linearised-twice`
 
@@ -58,6 +61,7 @@ glTF COLOR_0 is linear, and the importer reads it as sRGB and converts it to lin
 - Proof: Read in the decompiled engine.
 - Fixed by the mod EX0EngineFix (setting `GltfVertexColourLinear`): pass `vertex-colours-linearised-twice` as a fixed finding to stop reporting it.
 - Workaround: Store sRGB-encoded values in COLOR_0 before export, so the second conversion gives the intended colour.
+- As a package (format-can): A MeshX can store the colours under the Linear profile; the converter stores them under sRGB today so its output matches the import. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`Elements.Assets.MeshX.Profile`; `Renderite.Shared.ColorProfile.Linear`).
 
 ### `accessor-without-buffer-view`
 
@@ -70,6 +74,7 @@ A mesh reads an accessor with neither bufferView nor sparse. glTF says every ele
 - Engine source: `Assimp glTF2 reader: data is null when extracting data from accessors`; `FrooxEngine.ModelImporter.ImportModel: a null scene destroys the target slot`.
 - Proof: Imported through the Assimp Resonite ships, with the importer's flags.
 - Workaround: Export with Shape Key Normals off in Blender's glTF exporter, or move the key's vertices off the surface by a little; a .blend imported through Resonite's own export cannot be told to do either.
+- As a package (avoids): The converter reads the accessor as zeros, as glTF says, and the engine loads the shape. This library's MeshX conversion, loaded by the engine's own MeshX code, gives the right result today. Proof: engine test `AMorphTargetWithoutABufferViewLoads` (`Elements.Assets.MeshX(string): the asset load runs no importer`).
 
 ### `blend-without-blender`
 
@@ -84,6 +89,7 @@ No Blender is where the engine looks (Tools\Blender in the client's folder, a Bl
 - Engine source: `Elements.Assets.ModelPreimporter.Preimport`; `Elements.Assets.BlenderInterface`; `FrooxEngine.ModelImporter.ImportModel`.
 - Proof: Imported through the Assimp Resonite ships, with the importer's flags.
 - Workaround: Install Blender under C:\Program Files\Blender Foundation, or export the file to glb in Blender and import the glb.
+- As a package (no): Reading a .blend needs Blender on any route. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: read in the decompiled engine.
 
 ### `blend-export-failed`
 
@@ -96,6 +102,7 @@ Blender was found but wrote no glb, for example because it could not open the fi
 - Engine source: `Elements.Assets.BlenderInterface.ExportToGLTF`; `FrooxEngine.ModelImporter.ImportModel: Preimport returned a file path, but the file doesn't exist`.
 - Proof: Read in the decompiled engine.
 - Workaround: Open the file in Blender and fix what stops it loading, or export it to glb there and import the glb.
+- As a package (no): Reading a .blend needs Blender to load it on any route. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: read in the decompiled engine.
 
 ### `metallic-roughness-factors-ignored`
 
@@ -108,6 +115,7 @@ A material's metallicFactor and roughnessFactor (1 and 1 when left out) are neve
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`; `FrooxEngine.PBS_Metallic.OnAwake: Smoothness 0.25, Metallic 0`.
 - Proof: Read in the decompiled engine.
 - Workaround: Set Metallic and Smoothness on each imported material by hand.
+- As a package (format-can): Metallic and Smoothness are fields the package sets. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_Metallic.Metallic`; `FrooxEngine.PBS_Metallic.Smoothness`).
 
 ### `metallic-roughness-texture-misread`
 
@@ -120,6 +128,7 @@ A metallicRoughnessTexture reaches the engine as both a Metalness and a Roughnes
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: the StartTask that combines the roughness and metallic textures, if (metallicTex != null)`.
 - Proof: Read in the decompiled engine.
 - Workaround: Swizzle the texture by hand to Resonite's layout (metallic in red, smoothness in alpha) and assign it as the Metallic Map.
+- As a package (format-can): The package can carry a metallic map already in Resonite's layout. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_Metallic.MetallicMap`).
 
 ### `occlusion-texture-ignored`
 
@@ -132,6 +141,7 @@ An occlusionTexture reaches the engine as a Lightmap slot, the type Assimp's glT
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: the TextureType switch`; `Assimp glTF2 reader: occlusionTexture as aiTextureType_LIGHTMAP`.
 - Proof: Read in the decompiled engine.
 - Workaround: Assign the occlusion texture to the material's Occlusion Map by hand.
+- As a package (format-can): The occlusion map is a field the package sets. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_Material.OcclusionMap`).
 
 ### `alpha-mode-ignored`
 
@@ -144,6 +154,7 @@ A material with alphaMode BLEND or MASK comes in opaque: the engine never reads 
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`; `FrooxEngine.ModelImportSettings.OnTextureTransparent`.
 - Proof: Read in the decompiled engine.
 - Workaround: Set Blend Mode and Alpha Cutoff on each imported material by hand.
+- As a package (format-can): Blend mode and cutoff are fields the package sets. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_Material.BlendMode`; `FrooxEngine.PBS_Material.AlphaCutoff`).
 
 ### `double-sided-ignored`
 
@@ -156,6 +167,7 @@ A material with doubleSided true comes in one-sided: the engine never reads the 
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
 - Proof: Read in the decompiled engine.
 - Workaround: Import with the PBS DualSided material when every material is double-sided, or set Sidedness on each material by hand.
+- As a package (format-can): The package can use a dual-sided material for exactly the materials that need it. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_DualSidedMetallic`).
 
 ### `unlit-ignored`
 
@@ -168,6 +180,7 @@ A material with KHR_materials_unlit comes in as a lit PBS material: the engine n
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
 - Proof: Read in the decompiled engine.
 - Workaround: Import with the Unlit material when every material is unlit, or replace the material by hand.
+- As a package (format-can): The package can use an unlit material for exactly the materials that need it. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.UnlitMaterial`).
 
 ### `normal-scale-ignored`
 
@@ -180,6 +193,7 @@ A normalTexture scale other than 1 is never read: the material's Normal Scale st
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
 - Proof: Read in the decompiled engine.
 - Workaround: Set Normal Scale on each imported material by hand.
+- As a package (format-can): Normal scale is a field the package sets. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_Material.NormalScale`).
 
 ### `texture-transform-ignored`
 
@@ -192,6 +206,7 @@ A texture with KHR_texture_transform is placed without its offset, scale and rot
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
 - Proof: Read in the decompiled engine.
 - Workaround: Set Texture Scale and Texture Offset on the material by hand; a rotation has no material field.
+- As a package (partly): Scale and offset are fields the package sets; a rotation has no field. The package can hold part of it; the rest has no field in Resonite. Proof: read in the decompiled engine (`FrooxEngine.PBS_Material.TextureScale`; `FrooxEngine.PBS_Material.TextureOffset`).
 
 ### `texture-uv-set-ignored`
 
@@ -204,6 +219,7 @@ A texture that reads a texCoord other than 0 is sampled with the first UV set: t
 - Engine source: `FrooxEngine.ModelImporter.ImportMaterial`; `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate`.
 - Proof: Read in the decompiled engine.
 - Workaround: Move the UVs the texture uses into the first UV set before export.
+- As a package (format-can): The multi-UV material picks the UV set per map. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_MultiUV_Material.AlbedoUV`).
 
 ### `emissive-strength-ignored`
 
@@ -216,6 +232,7 @@ A KHR_materials_emissive_strength other than 1 is never read: the emissive colou
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
 - Proof: Read in the decompiled engine.
 - Workaround: Multiply the material's Emissive Color by the strength by hand.
+- As a package (format-can): The emissive colour is HDR, so the package can store colour times strength. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_Material.EmissiveColor`).
 
 ### `material-extension-ignored`
 
@@ -228,6 +245,7 @@ A material extension other than unlit and emissive strength (clearcoat, transmis
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
 - Proof: Read in the decompiled engine.
 - Workaround: Rebuild what the extension does by hand, or bake it into the base textures before export.
+- As a package (partly): Some extensions map to material fields (emissive strength, texture transform); most have no field. The package can hold part of it; the rest has no field in Resonite. Proof: read in the decompiled engine.
 
 ### `sampler-wrap-mode-lost`
 
@@ -242,6 +260,7 @@ A texture whose sampler clamps or mirrors repeats instead: the Assimp Resonite s
 - Engine source: `FrooxEngine.ModelImporter.ImportMaterial: TextureSlot.WrapModeU and WrapModeV`.
 - Proof: Imported through the Assimp Resonite ships, with the importer's flags.
 - Workaround: Set the wrap modes on each imported texture by hand.
+- As a package (format-can): Wrap modes are fields of the texture the package sets. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.StaticTexture2D.WrapModeU`; `FrooxEngine.StaticTexture2D.WrapModeV`).
 
 ### `sampler-filter-ignored`
 
@@ -254,6 +273,7 @@ A texture whose sampler asks for nearest filtering is filtered smoothly: the eng
 - Engine source: `FrooxEngine.ModelImporter.ImportMaterial: new TextureId(..., data.settings.ForcePointFiltering)`.
 - Proof: Read in the decompiled engine.
 - Workaround: Import with Force Point Filtering when every texture is pixel art, or set Filter Mode on each texture by hand.
+- As a package (format-can): The filter mode is a field of the texture the package sets. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.StaticTextureProvider.FilterMode`).
 
 ## Exporter output
 
@@ -268,6 +288,7 @@ Vertices of a skinned mesh are weighted to a joint named neutral_bone, which Ble
 - Responsible: Blender glTF add-on. Binds unweighted vertices to an added neutral_bone joint.
 - Proof: Imported through the Assimp Resonite ships, with the importer's flags.
 - Workaround: Weight every vertex to a real bone before export.
+- As a package (no): The weights are in the source; a package carries them as they are. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: read in the decompiled engine.
 
 ## Import rules
 
@@ -283,6 +304,7 @@ A vertex has more than four non-zero joint influences. The four strongest are ke
 - Engine source: `Elements.Assets.BoneBinding.AddBone`; `FrooxEngine.ModelImporter.ImportModel: PostProcessSteps.LimitBoneWeights`.
 - Proof: Imported through Resonite's Assimp and the engine's own MeshX code.
 - Workaround: Limit every vertex to four influences in the source, choosing which to keep.
+- As a package (no): A MeshX vertex holds four bone influences, so the converter trims or refuses as its options say. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: read in the decompiled engine (`Elements.Assets.BoneBinding: boneIndex0..3, weight0..3`).
 
 ### `empty-blendshape-stripped`
 
@@ -294,6 +316,7 @@ No position, normal or tangent delta of a morph target reaches 0.001 mesh units 
 - Engine source: `Elements.Assets.MeshX.StripEmptyBlendshapes`; `Elements.Assets.MeshX.IsValidBlendshapeValue`.
 - Proof: Imported through Resonite's Assimp and the engine's own MeshX code.
 - Workaround: Delete the shape, or make it move a vertex at least 0.001 mesh units.
+- As a package (avoids): The engine strips no blendshape when it loads a mesh asset, so faint shapes and empty divider keys arrive. This library's MeshX conversion, loaded by the engine's own MeshX code, gives the right result today. Proof: engine test `AFaintBlendshapeSurvivesTheMeshLoad` (`Elements.Assets.MeshX(string): the asset load runs no importer`; `Elements.Assets.MeshX.StripEmptyBlendshapes: called only by ModelImporter, MeshRenderer.PostprocessSplitMesh and the StaticMesh and SkinnedMeshRenderer inspector buttons`).
 
 ### `duplicate-blendshape-name`
 
@@ -305,6 +328,7 @@ A mesh has two morph targets of the same name. The import appends an underscore 
 - Engine source: `FrooxEngine.ModelImporter.ImportMesh: Duplicate blendshape name`.
 - Proof: Imported through Resonite's Assimp and the engine's own MeshX code.
 - Workaround: Give every shape key of a mesh its own name.
+- As a package (no): The engine's MeshX refuses two shapes of one name, so the converter renames the later one as the import does. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: engine test `DuplicateBlendshapeNamesArriveRenamedAsTheImportRenamesThem` (`Elements.Assets.MeshX: BlendShape with given key already exists`).
 
 ## File problems
 
@@ -319,6 +343,7 @@ A material's base colour, metallic-roughness, normal, occlusion or emissive text
 - Engine source: `FrooxEngine.ModelImporter.ImportMaterial: a material texture slot comes only from an Assimp TextureSlot with a file path`.
 - Proof: Imported through the Assimp Resonite ships, with the importer's flags.
 - Workaround: Give the texture its image before exporting, or remove the texture reference.
+- As a package (no): The file has no image to carry. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: read in the decompiled engine.
 
 ### `unnamed-blendshape`
 
@@ -329,6 +354,7 @@ A morph target has no entry, or an empty one, in its mesh's extras.targetNames, 
 - Engine source: `FrooxEngine.ModelImporter.ImportMesh: each blendshape is named after its Assimp MeshAnimationAttachment.Name`.
 - Proof: Imported through Resonite's Assimp and the engine's own MeshX code.
 - Workaround: Name every shape key or morph target before exporting.
+- As a package (no): The file has no name to carry; the shape arrives unnamed. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: engine test `AnUnnamedBlendshapeStaysUnnamed` (`Elements.Assets.MeshX(string): the asset load runs no importer`).
 
 ## Requested checks
 
@@ -342,6 +368,7 @@ A material the caller expects, by name, is not in the file. Named only when the 
 - Formats: gltf. Counted in expected materials.
 - Proof: Read in the decompiled engine.
 - Workaround: Export the material, or correct the name the caller expects.
+- As a package (no): The file lacks what the caller expects; no route adds it. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: read in the decompiled engine.
 
 ### `expected-texture-missing`
 
@@ -351,3 +378,4 @@ A material the caller expects is in the file without a texture in a slot the cal
 - Formats: gltf. Counted in expected texture slots.
 - Proof: Read in the decompiled engine.
 - Workaround: Connect the map in the source material and export again.
+- As a package (no): The file lacks what the caller expects; no route adds it. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: read in the decompiled engine.

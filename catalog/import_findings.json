@@ -18,6 +18,12 @@
     "file": "The file lacks something it refers to or the import needs, so no importer could bring it in.",
     "expectation": "Reported only when the caller asks: the file lacks what the caller's options say it must hold."
   },
+  "package_routes": {
+    "avoids": "This library's MeshX conversion, loaded by the engine's own MeshX code, gives the right result today.",
+    "format-can": "The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet.",
+    "partly": "The package can hold part of it; the rest has no field in Resonite.",
+    "no": "A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong."
+  },
   "findings": [
     {
       "id": "negative-texcoord",
@@ -32,7 +38,8 @@
       ],
       "engine": ["Assimp glTF2 reader: Member \"texCoord\" was not of type \"uint\"", "FrooxEngine.ModelImporter.ImportModel: a null scene destroys the target slot"],
       "proof": "assimp-oracle",
-      "workaround": "Give the mesh a UV map and make it active for rendering before export, or remove the texture from the material."
+      "workaround": "Give the mesh a UV map and make it active for rendering before export, or remove the texture from the material.",
+      "package": {"route": "avoids", "how": "The mesh converts and loads; the material's texture set is a field the package sets, so no reader refuses the file.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX(string): the asset load runs no importer"], "test": "AMeshWhoseMaterialNamesANegativeTexCoordLoads"}
     },
     {
       "id": "skin-without-inverse-bind-matrices",
@@ -48,7 +55,8 @@
       ],
       "engine": ["Assimp glTF2 reader (native, run in process by FrooxEngine.ModelImporter.ImportModel)"],
       "proof": "assimp-oracle",
-      "workaround": "Write inverseBindMatrices for every skin, identity matrices where the joint sits at the origin."
+      "workaround": "Write inverseBindMatrices for every skin, identity matrices where the joint sits at the origin.",
+      "package": {"route": "avoids", "how": "The converter gives every joint the identity bind pose glTF prescribes, and the engine loads it.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX(string): the asset load runs no importer", "Elements.Assets.Bone.BindPose"], "test": "ASkinWithoutInverseBindMatricesLoadsWithIdentityBindPoses"}
     },
     {
       "id": "bone-influences-over-4",
@@ -60,7 +68,8 @@
       "responsible": [{"party": "resonite", "role": "BoneBinding holds four influences; the importer asks Assimp for LimitBoneWeights.", "issues": []}],
       "engine": ["Elements.Assets.BoneBinding.AddBone", "FrooxEngine.ModelImporter.ImportModel: PostProcessSteps.LimitBoneWeights"],
       "proof": "engine-oracle",
-      "workaround": "Limit every vertex to four influences in the source, choosing which to keep."
+      "workaround": "Limit every vertex to four influences in the source, choosing which to keep.",
+      "package": {"route": "no", "how": "A MeshX vertex holds four bone influences, so the converter trims or refuses as its options say.", "proof": "decompile", "engine": ["Elements.Assets.BoneBinding: boneIndex0..3, weight0..3"]}
     },
     {
       "id": "empty-blendshape-stripped",
@@ -72,7 +81,8 @@
       "responsible": [{"party": "resonite", "role": "ModelImporter.ImportMesh calls MeshX.StripEmptyBlendshapes on every import.", "issues": []}],
       "engine": ["Elements.Assets.MeshX.StripEmptyBlendshapes", "Elements.Assets.MeshX.IsValidBlendshapeValue"],
       "proof": "engine-oracle",
-      "workaround": "Delete the shape, or make it move a vertex at least 0.001 mesh units."
+      "workaround": "Delete the shape, or make it move a vertex at least 0.001 mesh units.",
+      "package": {"route": "avoids", "how": "The engine strips no blendshape when it loads a mesh asset, so faint shapes and empty divider keys arrive.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX(string): the asset load runs no importer", "Elements.Assets.MeshX.StripEmptyBlendshapes: called only by ModelImporter, MeshRenderer.PostprocessSplitMesh and the StaticMesh and SkinnedMeshRenderer inspector buttons"], "test": "AFaintBlendshapeSurvivesTheMeshLoad"}
     },
     {
       "id": "duplicate-blendshape-name",
@@ -84,7 +94,8 @@
       "responsible": [{"party": "resonite", "role": "ModelImporter.ImportMesh renames a duplicate blendshape.", "issues": []}],
       "engine": ["FrooxEngine.ModelImporter.ImportMesh: Duplicate blendshape name"],
       "proof": "engine-oracle",
-      "workaround": "Give every shape key of a mesh its own name."
+      "workaround": "Give every shape key of a mesh its own name.",
+      "package": {"route": "no", "how": "The engine's MeshX refuses two shapes of one name, so the converter renames the later one as the import does.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX: BlendShape with given key already exists"], "test": "DuplicateBlendshapeNamesArriveRenamedAsTheImportRenamesThem"}
     },
     {
       "id": "morph-target-weights-ignored",
@@ -97,7 +108,8 @@
       "engine": ["FrooxEngine.SkinnedMeshRenderer.SetupBlendShapes"],
       "proof": "decompile",
       "fixed_by": {"mod": "EX0EngineFix", "setting": "GltfBlendShapeWeights"},
-      "workaround": "Set the blendshape weights on the SkinnedMeshRenderer after import."
+      "workaround": "Set the blendshape weights on the SkinnedMeshRenderer after import.",
+      "package": {"route": "format-can", "how": "The renderer's blendshape weights are a field the package sets from the mesh's weights.", "proof": "decompile", "engine": ["FrooxEngine.SkinnedMeshRenderer.BlendShapeWeights"]}
     },
     {
       "id": "vertex-colours-linearised-twice",
@@ -114,7 +126,8 @@
       "proof": "decompile",
       "setting": "import_vertex_colours on",
       "fixed_by": {"mod": "EX0EngineFix", "setting": "GltfVertexColourLinear"},
-      "workaround": "Store sRGB-encoded values in COLOR_0 before export, so the second conversion gives the intended colour."
+      "workaround": "Store sRGB-encoded values in COLOR_0 before export, so the second conversion gives the intended colour.",
+      "package": {"route": "format-can", "how": "A MeshX can store the colours under the Linear profile; the converter stores them under sRGB today so its output matches the import.", "proof": "decompile", "engine": ["Elements.Assets.MeshX.Profile", "Renderite.Shared.ColorProfile.Linear"]}
     },
     {
       "id": "neutral-bone-vertices",
@@ -126,7 +139,8 @@
       "responsible": [{"party": "blender-gltf", "role": "Binds unweighted vertices to an added neutral_bone joint.", "issues": []}],
       "engine": [],
       "proof": "assimp-oracle",
-      "workaround": "Weight every vertex to a real bone before export."
+      "workaround": "Weight every vertex to a real bone before export.",
+      "package": {"route": "no", "how": "The weights are in the source; a package carries them as they are.", "proof": "decompile", "engine": []}
     },
     {
       "id": "accessor-without-buffer-view",
@@ -140,7 +154,8 @@
       ],
       "engine": ["Assimp glTF2 reader: data is null when extracting data from accessors", "FrooxEngine.ModelImporter.ImportModel: a null scene destroys the target slot"],
       "proof": "assimp-oracle",
-      "workaround": "Export with Shape Key Normals off in Blender's glTF exporter, or move the key's vertices off the surface by a little; a .blend imported through Resonite's own export cannot be told to do either."
+      "workaround": "Export with Shape Key Normals off in Blender's glTF exporter, or move the key's vertices off the surface by a little; a .blend imported through Resonite's own export cannot be told to do either.",
+      "package": {"route": "avoids", "how": "The converter reads the accessor as zeros, as glTF says, and the engine loads the shape.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX(string): the asset load runs no importer"], "test": "AMorphTargetWithoutABufferViewLoads"}
     },
     {
       "id": "blend-without-blender",
@@ -157,7 +172,8 @@
       ],
       "engine": ["Elements.Assets.ModelPreimporter.Preimport", "Elements.Assets.BlenderInterface", "FrooxEngine.ModelImporter.ImportModel"],
       "proof": "assimp-oracle",
-      "workaround": "Install Blender under C:\\Program Files\\Blender Foundation, or export the file to glb in Blender and import the glb."
+      "workaround": "Install Blender under C:\\Program Files\\Blender Foundation, or export the file to glb in Blender and import the glb.",
+      "package": {"route": "no", "how": "Reading a .blend needs Blender on any route.", "proof": "decompile", "engine": []}
     },
     {
       "id": "blend-export-failed",
@@ -171,7 +187,8 @@
       ],
       "engine": ["Elements.Assets.BlenderInterface.ExportToGLTF", "FrooxEngine.ModelImporter.ImportModel: Preimport returned a file path, but the file doesn't exist"],
       "proof": "decompile",
-      "workaround": "Open the file in Blender and fix what stops it loading, or export it to glb there and import the glb."
+      "workaround": "Open the file in Blender and fix what stops it loading, or export it to glb there and import the glb.",
+      "package": {"route": "no", "how": "Reading a .blend needs Blender to load it on any route.", "proof": "decompile", "engine": []}
     },
     {
       "id": "metallic-roughness-factors-ignored",
@@ -185,7 +202,8 @@
       ],
       "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material", "FrooxEngine.PBS_Metallic.OnAwake: Smoothness 0.25, Metallic 0"],
       "proof": "decompile",
-      "workaround": "Set Metallic and Smoothness on each imported material by hand."
+      "workaround": "Set Metallic and Smoothness on each imported material by hand.",
+      "package": {"route": "format-can", "how": "Metallic and Smoothness are fields the package sets.", "proof": "decompile", "engine": ["FrooxEngine.PBS_Metallic.Metallic", "FrooxEngine.PBS_Metallic.Smoothness"]}
     },
     {
       "id": "metallic-roughness-texture-misread",
@@ -199,7 +217,8 @@
       ],
       "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: the StartTask that combines the roughness and metallic textures, if (metallicTex != null)"],
       "proof": "decompile",
-      "workaround": "Swizzle the texture by hand to Resonite's layout (metallic in red, smoothness in alpha) and assign it as the Metallic Map."
+      "workaround": "Swizzle the texture by hand to Resonite's layout (metallic in red, smoothness in alpha) and assign it as the Metallic Map.",
+      "package": {"route": "format-can", "how": "The package can carry a metallic map already in Resonite's layout.", "proof": "decompile", "engine": ["FrooxEngine.PBS_Metallic.MetallicMap"]}
     },
     {
       "id": "occlusion-texture-ignored",
@@ -213,7 +232,8 @@
       ],
       "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: the TextureType switch", "Assimp glTF2 reader: occlusionTexture as aiTextureType_LIGHTMAP"],
       "proof": "decompile",
-      "workaround": "Assign the occlusion texture to the material's Occlusion Map by hand."
+      "workaround": "Assign the occlusion texture to the material's Occlusion Map by hand.",
+      "package": {"route": "format-can", "how": "The occlusion map is a field the package sets.", "proof": "decompile", "engine": ["FrooxEngine.PBS_Material.OcclusionMap"]}
     },
     {
       "id": "alpha-mode-ignored",
@@ -227,7 +247,8 @@
       ],
       "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material", "FrooxEngine.ModelImportSettings.OnTextureTransparent"],
       "proof": "decompile",
-      "workaround": "Set Blend Mode and Alpha Cutoff on each imported material by hand."
+      "workaround": "Set Blend Mode and Alpha Cutoff on each imported material by hand.",
+      "package": {"route": "format-can", "how": "Blend mode and cutoff are fields the package sets.", "proof": "decompile", "engine": ["FrooxEngine.PBS_Material.BlendMode", "FrooxEngine.PBS_Material.AlphaCutoff"]}
     },
     {
       "id": "double-sided-ignored",
@@ -241,7 +262,8 @@
       ],
       "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material"],
       "proof": "decompile",
-      "workaround": "Import with the PBS DualSided material when every material is double-sided, or set Sidedness on each material by hand."
+      "workaround": "Import with the PBS DualSided material when every material is double-sided, or set Sidedness on each material by hand.",
+      "package": {"route": "format-can", "how": "The package can use a dual-sided material for exactly the materials that need it.", "proof": "decompile", "engine": ["FrooxEngine.PBS_DualSidedMetallic"]}
     },
     {
       "id": "unlit-ignored",
@@ -255,7 +277,8 @@
       ],
       "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material"],
       "proof": "decompile",
-      "workaround": "Import with the Unlit material when every material is unlit, or replace the material by hand."
+      "workaround": "Import with the Unlit material when every material is unlit, or replace the material by hand.",
+      "package": {"route": "format-can", "how": "The package can use an unlit material for exactly the materials that need it.", "proof": "decompile", "engine": ["FrooxEngine.UnlitMaterial"]}
     },
     {
       "id": "normal-scale-ignored",
@@ -269,7 +292,8 @@
       ],
       "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material"],
       "proof": "decompile",
-      "workaround": "Set Normal Scale on each imported material by hand."
+      "workaround": "Set Normal Scale on each imported material by hand.",
+      "package": {"route": "format-can", "how": "Normal scale is a field the package sets.", "proof": "decompile", "engine": ["FrooxEngine.PBS_Material.NormalScale"]}
     },
     {
       "id": "texture-transform-ignored",
@@ -283,7 +307,8 @@
       ],
       "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material"],
       "proof": "decompile",
-      "workaround": "Set Texture Scale and Texture Offset on the material by hand; a rotation has no material field."
+      "workaround": "Set Texture Scale and Texture Offset on the material by hand; a rotation has no material field.",
+      "package": {"route": "partly", "how": "Scale and offset are fields the package sets; a rotation has no field.", "proof": "decompile", "engine": ["FrooxEngine.PBS_Material.TextureScale", "FrooxEngine.PBS_Material.TextureOffset"]}
     },
     {
       "id": "texture-uv-set-ignored",
@@ -297,7 +322,8 @@
       ],
       "engine": ["FrooxEngine.ModelImporter.ImportMaterial", "FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate"],
       "proof": "decompile",
-      "workaround": "Move the UVs the texture uses into the first UV set before export."
+      "workaround": "Move the UVs the texture uses into the first UV set before export.",
+      "package": {"route": "format-can", "how": "The multi-UV material picks the UV set per map.", "proof": "decompile", "engine": ["FrooxEngine.PBS_MultiUV_Material.AlbedoUV"]}
     },
     {
       "id": "emissive-strength-ignored",
@@ -311,7 +337,8 @@
       ],
       "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material"],
       "proof": "decompile",
-      "workaround": "Multiply the material's Emissive Color by the strength by hand."
+      "workaround": "Multiply the material's Emissive Color by the strength by hand.",
+      "package": {"route": "format-can", "how": "The emissive colour is HDR, so the package can store colour times strength.", "proof": "decompile", "engine": ["FrooxEngine.PBS_Material.EmissiveColor"]}
     },
     {
       "id": "material-extension-ignored",
@@ -325,7 +352,8 @@
       ],
       "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material"],
       "proof": "decompile",
-      "workaround": "Rebuild what the extension does by hand, or bake it into the base textures before export."
+      "workaround": "Rebuild what the extension does by hand, or bake it into the base textures before export.",
+      "package": {"route": "partly", "how": "Some extensions map to material fields (emissive strength, texture transform); most have no field.", "proof": "decompile", "engine": []}
     },
     {
       "id": "sampler-wrap-mode-lost",
@@ -340,7 +368,8 @@
       ],
       "engine": ["FrooxEngine.ModelImporter.ImportMaterial: TextureSlot.WrapModeU and WrapModeV"],
       "proof": "assimp-oracle",
-      "workaround": "Set the wrap modes on each imported texture by hand."
+      "workaround": "Set the wrap modes on each imported texture by hand.",
+      "package": {"route": "format-can", "how": "Wrap modes are fields of the texture the package sets.", "proof": "decompile", "engine": ["FrooxEngine.StaticTexture2D.WrapModeU", "FrooxEngine.StaticTexture2D.WrapModeV"]}
     },
     {
       "id": "sampler-filter-ignored",
@@ -354,7 +383,8 @@
       ],
       "engine": ["FrooxEngine.ModelImporter.ImportMaterial: new TextureId(..., data.settings.ForcePointFiltering)"],
       "proof": "decompile",
-      "workaround": "Import with Force Point Filtering when every texture is pixel art, or set Filter Mode on each texture by hand."
+      "workaround": "Import with Force Point Filtering when every texture is pixel art, or set Filter Mode on each texture by hand.",
+      "package": {"route": "format-can", "how": "The filter mode is a field of the texture the package sets.", "proof": "decompile", "engine": ["FrooxEngine.StaticTextureProvider.FilterMode"]}
     },
     {
       "id": "texture-without-image",
@@ -366,7 +396,8 @@
       "responsible": [],
       "engine": ["FrooxEngine.ModelImporter.ImportMaterial: a material texture slot comes only from an Assimp TextureSlot with a file path"],
       "proof": "assimp-oracle",
-      "workaround": "Give the texture its image before exporting, or remove the texture reference."
+      "workaround": "Give the texture its image before exporting, or remove the texture reference.",
+      "package": {"route": "no", "how": "The file has no image to carry.", "proof": "decompile", "engine": []}
     },
     {
       "id": "unnamed-blendshape",
@@ -378,7 +409,8 @@
       "responsible": [],
       "engine": ["FrooxEngine.ModelImporter.ImportMesh: each blendshape is named after its Assimp MeshAnimationAttachment.Name"],
       "proof": "engine-oracle",
-      "workaround": "Name every shape key or morph target before exporting."
+      "workaround": "Name every shape key or morph target before exporting.",
+      "package": {"route": "no", "how": "The file has no name to carry; the shape arrives unnamed.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX(string): the asset load runs no importer"], "test": "AnUnnamedBlendshapeStaysUnnamed"}
     },
     {
       "id": "expected-material-missing",
@@ -390,7 +422,8 @@
       "responsible": [],
       "engine": [],
       "proof": "decompile",
-      "workaround": "Export the material, or correct the name the caller expects."
+      "workaround": "Export the material, or correct the name the caller expects.",
+      "package": {"route": "no", "how": "The file lacks what the caller expects; no route adds it.", "proof": "decompile", "engine": []}
     },
     {
       "id": "expected-texture-missing",
@@ -402,7 +435,8 @@
       "responsible": [],
       "engine": [],
       "proof": "decompile",
-      "workaround": "Connect the map in the source material and export again."
+      "workaround": "Connect the map in the source material and export again.",
+      "package": {"route": "no", "how": "The file lacks what the caller expects; no route adds it.", "proof": "decompile", "engine": []}
     }
   ]
 }

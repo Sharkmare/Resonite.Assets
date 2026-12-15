@@ -76,7 +76,7 @@ def convert(file: GltfFile, options: GltfMeshOptions | None = None) -> GltfMeshC
     builder = _MeshBuilder(file, skin, ledger, options.influence_trim)
     for primitive in mesh_element["primitives"]:
         builder.add_primitive(primitive)
-    mesh = builder.build(_target_names(mesh_element))
+    mesh = builder.build(target_names(mesh_element))
     mesh.validate()
 
     losses = ledger.require_allowed()
@@ -111,7 +111,15 @@ def _find_skin(file: GltfFile, mesh_index: int) -> tuple[int | None, bool]:
     return next((skin for skin in skins if skin is not None), None), len(set(skins)) > 1
 
 
-def _target_names(mesh: dict) -> list[str]:
+# ModelImporter.ImportMesh appends "_" to a blendshape name until the mesh has no shape of that name, and the engine's MeshX refuses to load two shapes of one name.
+def _unique_name(name: str, taken: set[str]) -> str:
+    while name in taken:
+        name += "_"
+    taken.add(name)
+    return name
+
+
+def target_names(mesh: dict) -> list[str]:
     extras = mesh.get("extras")
     if not isinstance(extras, dict) or "targetNames" not in extras:
         return []
@@ -419,8 +427,10 @@ class _MeshBuilder:
         mesh.submeshes.extend(self._submeshes)
         if self._skin is not None and self._any_joints:
             self._add_skin(mesh, self._skin)
+        taken: set[str] = set()
         for index, blocks in enumerate(self._targets):
-            mesh.blend_shapes.append(self._blend_shape(blocks, target_names[index] if index < len(target_names) else ""))
+            name = _unique_name(target_names[index] if index < len(target_names) else "", taken)
+            mesh.blend_shapes.append(self._blend_shape(blocks, name))
         return mesh
 
     def _stacked(self, select, columns: int, fill) -> np.ndarray:

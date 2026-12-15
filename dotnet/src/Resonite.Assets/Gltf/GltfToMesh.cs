@@ -99,7 +99,7 @@ public static class GltfToMesh
         return skins.FirstOrDefault(skin => skin is not null);
     }
 
-    private static string[] TargetNames(JsonElement mesh) =>
+    internal static string[] TargetNames(JsonElement mesh) =>
         mesh.TryGetProperty("extras", out JsonElement extras) && extras.ValueKind == JsonValueKind.Object && extras.TryGetProperty("targetNames", out JsonElement names)
             ? [.. names.EnumerateArray().Select(name => name.GetString() ?? "")]
             : [];
@@ -364,9 +364,18 @@ public static class GltfToMesh
             mesh.Submeshes.AddRange(submeshes);
             if (skin is int skinIndex && anyJoints)
                 AddSkin(mesh, skinIndex);
+            var taken = new HashSet<string>(StringComparer.Ordinal);
             for (int index = 0; index < targets.Count; index++)
-                mesh.BlendShapes.Add(BlendShapeOf(targets[index], index < targetNames.Length ? targetNames[index] : "", mesh));
+                mesh.BlendShapes.Add(BlendShapeOf(targets[index], UniqueName(index < targetNames.Length ? targetNames[index] : "", taken), mesh));
             return mesh;
+        }
+
+        // ModelImporter.ImportMesh appends "_" to a blendshape name until the mesh has no shape of that name, and the engine's MeshX refuses to load two shapes of one name.
+        private static string UniqueName(string name, HashSet<string> taken)
+        {
+            while (!taken.Add(name))
+                name += "_";
+            return name;
         }
 
         private void AddSkin(Mesh mesh, int skinIndex)

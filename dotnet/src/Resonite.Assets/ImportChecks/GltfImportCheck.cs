@@ -331,7 +331,10 @@ public static class GltfImportCheck
                 Name(counts, names, EmptyBlendshapeStripped, $"{meshLabel}/{shape.Name}");
         }
         counts[UnnamedBlendshape] += conversion.Mesh.BlendShapes.Count(shape => shape.Name.Length == 0);
-        counts[DuplicateBlendshapeName] += conversion.Mesh.BlendShapes.Count - conversion.Mesh.BlendShapes.Select(shape => shape.Name).Distinct(StringComparer.Ordinal).Count();
+        // The conversion renames a duplicate as the import does, so a shape whose name changed had a duplicate name in the file.
+        string[] fileNames = GltfToMesh.TargetNames(mesh);
+        counts[DuplicateBlendshapeName] += conversion.Mesh.BlendShapes
+            .Where((shape, index) => shape.Name != (index < fileNames.Length ? fileNames[index] : "")).Count();
     }
 
     private static int NeutralBoneWeightedVertices(GltfFile file, IReadOnlySet<int> neutral, JsonElement attributes)

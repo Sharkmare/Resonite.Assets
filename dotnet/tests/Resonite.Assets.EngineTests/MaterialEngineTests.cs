@@ -150,7 +150,7 @@ public class MaterialEngineTests
     }
 
     // Walks the method's IL by the operand size of each opcode and resolves every method, field and token operand.
-    private static IEnumerable<MemberInfo> MembersUsed(MethodBase method)
+    internal static IEnumerable<MemberInfo> MembersUsed(MethodBase method)
     {
         byte[] il = method.GetMethodBody()?.GetILAsByteArray() ?? [];
         Type[] typeArguments = method.DeclaringType is { IsGenericType: true } declaring ? declaring.GetGenericArguments() : [];
