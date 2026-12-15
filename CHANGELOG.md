@@ -5,6 +5,7 @@ Do not edit it by hand: [CONTRIBUTING.md](CONTRIBUTING.md#changelog) says how a 
 
 ## Unreleased
 
+- Catalog: 12 glTF findings a Resonite.Objects package handles (efb6833)
 - FBX blendshapes: an import-matching layout and two import findings (b311d0e)
 - Write CHANGELOG.md from the commit history, and check it on main (e12b7da)
 - Issue forms in plain words, and a question form (a82af09)
