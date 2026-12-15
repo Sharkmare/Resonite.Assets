@@ -83,11 +83,12 @@
       ]
     },
     {
-      "id": "dotnet-benchmarks-build",
+      "id": "dotnet-benchmarks",
       "watch": [
         "dotnet/*.props",
         "dotnet/src/Resonite.Assets/**",
-        "dotnet/benchmarks/**"
+        "dotnet/benchmarks/**",
+        "dotnet/tests/Resonite.Assets.Benchmarks.Tests/**"
       ],
       "run": [
         [
@@ -97,6 +98,19 @@
           "-c",
           "Release"
         ],
+        [
+          "dotnet",
+          "test",
+          "{root}/dotnet/tests/Resonite.Assets.Benchmarks.Tests/Resonite.Assets.Benchmarks.Tests.csproj"
+        ]
+      ]
+    },
+    {
+      "id": "dotnet-benchmarks-wall-clock",
+      "watch": [
+        "dotnet/benchmarks/**"
+      ],
+      "run": [
         [
           "dotnet",
           "run",

@@ -1,0 +1,71 @@
+{
+  "command": ["dotnet", "test", "{root}/dotnet/tests/Resonite.Assets.Benchmarks.Tests/Resonite.Assets.Benchmarks.Tests.csproj"],
+  "mutations": [
+    {
+      "name": "interleaved runs go back to back",
+      "file": "dotnet/benchmarks/Resonite.Assets.Benchmarks/BenchmarkHarness.cs",
+      "find": "            firstSamples.Add(TimeOne(first));\n            secondSamples.Add(TimeOne(second));\n        }",
+      "replace": "            firstSamples.Add(TimeOne(first));\n        }\n        started = nowMilliseconds();\n        while (secondSamples.Count < MinimumRuns || nowMilliseconds() - started < budgetMilliseconds)\n            secondSamples.Add(TimeOne(second));"
+    },
+    {
+      "name": "the mixed median is read against the fastest run",
+      "file": "dotnet/benchmarks/Resonite.Assets.Benchmarks/BenchmarkHarness.cs",
+      "find": "return new HarnessCheck(scaling.MedianPairRatio, mixed.MedianPairRatio);",
+      "replace": "return new HarnessCheck(scaling.MedianPairRatio, mixed.Second.Median / mixed.Second.Fastest);"
+    },
+    {
+      "name": "the check reads the ratio of the medians",
+      "file": "dotnet/benchmarks/Resonite.Assets.Benchmarks/BenchmarkHarness.cs",
+      "find": "Summarize(pairRatios).Median);",
+      "replace": "Summarize(secondSamples).Median / Summarize(firstSamples).Median);"
+    },
+    {
+      "name": "the mix is half double runs",
+      "file": "dotnet/benchmarks/Resonite.Assets.Benchmarks/BenchmarkHarness.cs",
+      "find": "call++ % 4 == 0",
+      "replace": "call++ % 2 == 0"
+    },
+    {
+      "name": "warm-up runs are skipped",
+      "file": "dotnet/benchmarks/Resonite.Assets.Benchmarks/BenchmarkHarness.cs",
+      "find": "        for (int warmup = 0; warmup < WarmupRuns; warmup++)\n            GC.KeepAlive(run());",
+      "replace": ""
+    },
+    {
+      "name": "the minimum run count is ignored",
+      "file": "dotnet/benchmarks/Resonite.Assets.Benchmarks/BenchmarkHarness.cs",
+      "find": "        while (samples.Count < MinimumRuns || nowMilliseconds() - started < budgetMilliseconds)",
+      "replace": "        while (samples.Count < 1 || nowMilliseconds() - started < budgetMilliseconds)"
+    },
+    {
+      "name": "the median is the lower middle",
+      "file": "dotnet/benchmarks/Resonite.Assets.Benchmarks/BenchmarkHarness.cs",
+      "find": "sorted[sorted.Length / 2]",
+      "replace": "sorted[(sorted.Length - 1) / 2]"
+    },
+    {
+      "name": "the ninetieth percentile is the slowest",
+      "file": "dotnet/benchmarks/Resonite.Assets.Benchmarks/BenchmarkHarness.cs",
+      "find": "sorted[sorted.Length * 9 / 10]",
+      "replace": "sorted[sorted.Length - 1]"
+    },
+    {
+      "name": "the ratio window excludes its bounds",
+      "file": "dotnet/benchmarks/Resonite.Assets.Benchmarks/BenchmarkHarness.cs",
+      "find": "ratio is >= LowestRatio and <= HighestRatio",
+      "replace": "ratio is > LowestRatio and < HighestRatio"
+    },
+    {
+      "name": "the check ignores the median rule",
+      "file": "dotnet/benchmarks/Resonite.Assets.Benchmarks/BenchmarkHarness.cs",
+      "find": "public bool Passed => Scales && MedianIsTypical;",
+      "replace": "public bool Passed => true;"
+    },
+    {
+      "name": "the timed run is measured from before the previous reading",
+      "file": "dotnet/benchmarks/Resonite.Assets.Benchmarks/BenchmarkHarness.cs",
+      "find": "        double elapsed = nowMilliseconds() - started;",
+      "replace": "        double elapsed = nowMilliseconds() - started + 1;"
+    }
+  ]
+}

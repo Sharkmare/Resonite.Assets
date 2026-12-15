@@ -22,7 +22,7 @@ python python/benchmarks/bench.py
 cargo bench --offline --manifest-path rust/Cargo.toml
 ```
 
-The .NET and Rust runners time a case the same way: three warm-up runs, then runs until there are at least ten and two seconds have passed, one stopwatch reading each. Both print the median and the fastest run; .NET adds the 90th percentile and the bytes allocated per run. An argument such as `lzma` or `meshx` keeps only the cases whose label contains it. `--check` on the .NET runner times a spin and twice that spin, and fails unless the second reads as 1.6 to 2.4 times the first.
+The .NET and Rust runners time a case the same way: three warm-up runs, then runs until there are at least ten and two seconds have passed, one stopwatch reading each. Both print the median and the fastest run; .NET adds the 90th percentile and the bytes allocated per run. An argument such as `lzma` or `meshx` keeps only the cases whose label contains it. `--check` on the .NET runner alternates a spin with twice that spin, and with a mix that is the single spin 1 run in 4, and fails unless the median of each run's time over the single spin beside it reads as 1.6 to 2.4. Dividing within a pair cancels a slow stretch of the machine, which timing the two spins in separate budgets read as work. The check's logic is tested against a fake clock in `dotnet/tests/Resonite.Assets.Benchmarks.Tests`, and the wall-clock check itself runs only locally, since a shared runner's clock is not a measurement.
 
 ## Image codecs
 
