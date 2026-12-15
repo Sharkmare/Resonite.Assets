@@ -5,6 +5,7 @@ Do not edit it by hand: [CONTRIBUTING.md](CONTRIBUTING.md#changelog) says how a 
 
 ## Unreleased
 
+- FBX blendshapes: an import-matching layout and two import findings (b311d0e)
 - Write CHANGELOG.md from the commit history, and check it on main (e12b7da)
 - Issue forms in plain words, and a question form (a82af09)
 - Issue forms: report a file we handle wrong, bug report, feature request (c845a9d)
