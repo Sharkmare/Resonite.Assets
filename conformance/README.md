@@ -93,7 +93,7 @@ Key order is kept. Implementations read and write trees at least 256 levels deep
 ## What the driver checks
 
 1. **Decoding.** Each language converts every fixture to plain, and the result has to equal the golden plain file byte for byte. Compressed MeshX and AnimX go to `NAME.plain.*`, AnimJ to `NAME.imported.plain.animx`, data tree files and typed JSON to `NAME.bson`.
-2. **Writing.** Each language writes every encoding from the golden plain files, and every language decodes those files back to the golden plain bytes. The compressed bytes and JSON text can differ between languages.
+2. **Writing.** Each language writes every encoding from the golden plain files, and every language decodes those files back to the golden plain bytes. LZ4 files (`lz4` MeshX and AnimX, `.lz4bson`) have to equal the fixture byte for byte, since every language writes the engine's LZ4; LZMA, Brotli and JSON text can differ between languages.
 3. **Packages.** Each language packs `fixtures/package/`, and every language reads the result back. The main tree has to equal the golden BSON, assets and variants have to match byte for byte, and records have to match as JSON except the main record's `assetUri`, which changes when the Brotli bytes do.
 4. **Import checks.** Each language checks every case in `fixtures/import_checks/cases.json`, with the case's options as arguments, and the report, names and exit code have to match what the case gives. Each also checks `fixtures/blend/not_a_blend.blend` with a `--blender` that writes no glb, which has to give `blend-export-failed`. The real Blender exports are left to each language's own tests.
 5. **Bad arguments.** A fixed list of bad commands has to return the exit codes above.

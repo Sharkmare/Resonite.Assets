@@ -185,11 +185,11 @@ def read(data: bytes) -> Mesh:
     return _read_after_magic(Reader(data, len(_MAGIC_HEADER)))
 
 
-def write_file(path: str | Path, mesh: Mesh, encoding: AssetEncoding = AssetEncoding.LZ4) -> None:
-    Path(path).write_bytes(to_bytes(mesh, encoding))
+def write_file(path: str | Path, mesh: Mesh, encoding: AssetEncoding = AssetEncoding.LZ4, *, lz4_not_engine_identical: bool = False) -> None:
+    Path(path).write_bytes(to_bytes(mesh, encoding, lz4_not_engine_identical=lz4_not_engine_identical))
 
 
-def to_bytes(mesh: Mesh, encoding: AssetEncoding = AssetEncoding.LZ4) -> bytes:
+def to_bytes(mesh: Mesh, encoding: AssetEncoding = AssetEncoding.LZ4, *, lz4_not_engine_identical: bool = False) -> bytes:
     mesh.validate()
     uv_channel_count = _trimmed_uv_channel_count(mesh)
     header = Writer()
@@ -205,7 +205,7 @@ def to_bytes(mesh: Mesh, encoding: AssetEncoding = AssetEncoding.LZ4) -> bytes:
         header.byte(channel.dimension)
     header.string(mesh.color_profile.name)
     header.var_uint(encoding)
-    write_payload(header, _body(mesh, uv_channel_count), encoding)
+    write_payload(header, _body(mesh, uv_channel_count), encoding, lz4_not_engine_identical=lz4_not_engine_identical)
     return header.getvalue()
 
 

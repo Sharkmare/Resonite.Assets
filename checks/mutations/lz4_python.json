@@ -1,0 +1,13 @@
+{
+  "command": ["python", "{root}/checks/changed_tests.py", "--only", "python"],
+  "mutations": [
+    {"name": "chain walks 64 attempts", "file": "python/src/resonite_assets/lz4_high_compression.py",
+     "find": "DEFAULT_MAX_ATTEMPTS = 256", "replace": "DEFAULT_MAX_ATTEMPTS = 64"},
+    {"name": "wider match does not reach back", "file": "python/src/resonite_assets/lz4_high_compression.py",
+     "find": "while begin > start_limit and backward > 0", "replace": "while begin > position and backward > 0"},
+    {"name": "optimal match 17", "file": "python/src/resonite_assets/lz4_high_compression.py",
+     "find": "OPTIMAL_MATCH = 18", "replace": "OPTIMAL_MATCH = 17"},
+    {"name": "raw chunk without the high compression flag", "file": "python/src/resonite_assets/compression.py",
+     "find": "            writer.var_uint(_CHUNK_HIGH_COMPRESSION)\n", "replace": "            writer.var_uint(0)\n"}
+  ]
+}

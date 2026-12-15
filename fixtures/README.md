@@ -14,9 +14,10 @@ Golden files for the tests in every language. They are written by `dotnet/tests/
 | `fbx/` | `NAME.fbx`, `NAME.outline.json`, `cases.json`, `build_fbx_fixtures.py` | Written by the script beside them, which also writes each outline from the same tree: every value as text and every array as its count and SHA-256. Each reader gives the outline exactly. `malformed/NAME.fbx` breaks one reader rule each and must be refused as invalid data. |
 | `fbx/` | `blender_*.fbx`, `export_blender_fixtures.py`, `synthetic_*.fbx`, `NAME.converted.plain.meshx`, `conversions.json` | The Blender files are exported by the script beside them in Blender 4.4; the `synthetic_` files are written by hand. The .NET tests write each MeshX, every converter must give it byte for byte, and the engine tests compare it with the engine's import. |
 | `blend/` | `NAME.blend`, `build_blend_fixtures.py` | Written by Blender 4.4 with the script beside them, and kept as committed: Blender stores timestamps in a `.blend`. Assimp's own reader refuses each one. Exported with the engine's script, each gives the findings the import check tests list. `not_a_blend.blend` is not a Blender file, so its export writes nothing. |
+| `lz4/` | `NAME.lz4` | LZ4 chunk streams. Every language decodes each file and writes it again byte for byte; the engine tests show `LZ4Stream` writes the same bytes. |
 | `import_checks/` | `NAME.glb`, `cases.json` | The import check in every language, with vertex colours off, reports for each file exactly the findings `cases.json` lists, by id and count. The engine tests import each file with the engine's Assimp and show the engine does what each finding says. |
 
-Only .NET reproduces the compressed files byte for byte, since it uses the engine's LZMA coder and .NET's Brotli. Python and Rust compare after decoding.
+Every language reproduces the LZ4 files byte for byte. Only .NET reproduces the LZMA and Brotli files, since it uses the engine's LZMA coder and .NET's Brotli; Python and Rust compare those after decoding.
 
 To regenerate the files after changing a format:
 

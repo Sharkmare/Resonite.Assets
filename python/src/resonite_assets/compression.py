@@ -5,6 +5,7 @@ import lzma
 
 import lz4.block
 
+from . import lz4_high_compression
 from .binary import AssetFormatError, Reader, Writer
 
 LZ4_CHUNK_BYTES = 1 << 20
@@ -56,13 +57,17 @@ def lz4_decompress(reader: Reader) -> bytes:
     return bytes(output)
 
 
-# A chunk stays raw when compressing does not shrink it, as LZ4Stream does.
-def lz4_compress(raw: bytes, writer: Writer) -> None:
+# LZ4Stream gives the encoder an output as long as the chunk and stores the chunk raw when it does not fit.
+def lz4_compress(raw: bytes, writer: Writer, *, lz4_not_engine_identical: bool = False) -> None:
+    """Writes the engine's bytes; lz4_not_engine_identical trades them for liblz4, about 50 times faster."""
     view = memoryview(raw)
     for start in range(0, len(raw), LZ4_CHUNK_BYTES):
-        chunk = view[start:start + LZ4_CHUNK_BYTES]
-        packed = lz4.block.compress(chunk, mode="high_compression", compression=LZ4_HIGH_COMPRESSION_LEVEL, store_size=False)
-        if 0 < len(packed) < len(chunk):
+        chunk = bytes(view[start:start + LZ4_CHUNK_BYTES])
+        if lz4_not_engine_identical:
+            packed = lz4.block.compress(chunk, mode="high_compression", compression=LZ4_HIGH_COMPRESSION_LEVEL, store_size=False)
+        else:
+            packed = lz4_high_compression.encode(chunk, len(chunk))
+        if packed and len(packed) < len(chunk):
             writer.var_uint(_CHUNK_HIGH_COMPRESSION | _CHUNK_COMPRESSED)
             writer.var_uint(len(chunk))
             writer.var_uint(len(packed))
@@ -101,11 +106,11 @@ def lzma_compress(raw: bytes, writer: Writer) -> None:
     writer.raw(stream)
 
 
-def write_payload(writer: Writer, body: bytes, encoding: AssetEncoding) -> None:
+def write_payload(writer: Writer, body: bytes, encoding: AssetEncoding, *, lz4_not_engine_identical: bool = False) -> None:
     if encoding == AssetEncoding.PLAIN:
         writer.raw(body)
     elif encoding == AssetEncoding.LZ4:
-        lz4_compress(body, writer)
+        lz4_compress(body, writer, lz4_not_engine_identical=lz4_not_engine_identical)
     elif encoding == AssetEncoding.LZMA:
         lzma_compress(body, writer)
     else:

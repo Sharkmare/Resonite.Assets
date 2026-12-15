@@ -1,0 +1,13 @@
+{
+  "command": ["dotnet", "test", "{root}/dotnet/tests/Resonite.Assets.EngineTests/Resonite.Assets.EngineTests.csproj", "--filter", "FullyQualifiedName~Lz4EngineTests"],
+  "mutations": [
+    {"name": "chain walks 64 attempts", "file": "dotnet/src/Resonite.Assets/Compression/Lz4HighCompression.cs",
+     "find": "public const int DefaultMaxAttempts = 256;", "replace": "public const int DefaultMaxAttempts = 64;"},
+    {"name": "wider match does not reach back", "file": "dotnet/src/Resonite.Assets/Compression/Lz4HighCompression.cs",
+     "find": "while (begin > startLimit && backward > 0", "replace": "while (begin > position && backward > 0"},
+    {"name": "optimal match 17", "file": "dotnet/src/Resonite.Assets/Compression/Lz4HighCompression.cs",
+     "find": "private const int OptimalMatch = 18;", "replace": "private const int OptimalMatch = 17;"},
+    {"name": "raw chunk without the high compression flag", "file": "dotnet/src/Resonite.Assets/Compression/Lz4Chunks.cs",
+     "find": "writer.WriteVarUInt((ulong)ChunkFlags.HighCompression);", "replace": "writer.WriteVarUInt(0UL);"}
+  ]
+}

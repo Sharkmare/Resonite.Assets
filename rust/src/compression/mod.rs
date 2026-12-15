@@ -1,5 +1,6 @@
 pub mod brotli_stream;
 pub mod lz4_chunks;
+pub mod lz4_high_compression;
 pub mod lzma_envelope;
 
 use crate::error::{invalid_data, Result};

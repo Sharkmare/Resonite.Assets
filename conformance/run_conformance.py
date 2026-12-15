@@ -265,6 +265,11 @@ def check_decoding(language: Language, fixtures: Path, scratch: Path) -> Report:
     return report
 
 
+# Every language ports the engine's LZ4 encoder, so these writes must equal the fixture byte for byte.
+def writes_engine_bytes(case: WriteCase) -> bool:
+    return case.encoding == "lz4" or case.written.endswith(".lz4bson")
+
+
 def check_writing(writer: Language, readers: list[Language], fixtures: Path, written_root: Path, scratch: Path) -> Report:
     report = Report()
     for case in write_cases(fixtures):
@@ -274,6 +279,8 @@ def check_writing(writer: Language, readers: list[Language], fixtures: Path, wri
             report.record(f"write {writer.name}", f"{case.written}: {failure}")
             continue
         report.record(f"write {writer.name}", None)
+        if writes_engine_bytes(case):
+            report.record(f"{writer.name} writes the engine's LZ4", _compared(case.written, written, fixtures / case.written))
         for reader in readers:
             readback = scratch / f"{reader.name}{case.readback_extension}"
             read_failure = convert(reader, written, readback, "plain" if case.readback_extension != ".bson" else None)

@@ -2,10 +2,11 @@ import random
 import struct
 
 import pytest
-from conftest import fixture_bytes
+from conftest import fixture_bytes, fixture_path
 
+from resonite_assets import animx, datatrees, meshes
 from resonite_assets.binary import AssetFormatError, Reader, Writer
-from resonite_assets.compression import lz4_compress, lz4_decompress, lzma_compress, lzma_decompress
+from resonite_assets.compression import AssetEncoding, lz4_compress, lz4_decompress, lzma_compress, lzma_decompress
 
 CHUNK_BYTES = 1 << 20
 
@@ -71,6 +72,42 @@ def test_lz4_splits_into_one_mebibyte_chunks():
     assert lz4_decompress(Reader(writer.getvalue())) == data
     assert packed.var_uint() == 3
     assert packed.var_uint() == CHUNK_BYTES
+
+
+LZ4_FIXTURES = sorted(path.name for path in fixture_path("lz4").glob("*.lz4"))
+ENGINE_LZ4_FIXTURES = [f"{folder}/{path.name}" for folder in ("meshx", "animx") for path in fixture_path(folder).glob("*.lz4.*")]
+
+
+def _packed(raw: bytes, **options) -> bytes:
+    writer = Writer()
+    lz4_compress(raw, writer, **options)
+    return writer.getvalue()
+
+
+@pytest.mark.parametrize("name", LZ4_FIXTURES)
+def test_lz4_writes_the_engine_chunks_of_every_fixture(name):
+    packed = fixture_bytes(f"lz4/{name}")
+    assert _packed(lz4_decompress(Reader(packed))) == packed
+
+
+@pytest.mark.parametrize("relative_path", ENGINE_LZ4_FIXTURES)
+def test_lz4_writes_the_engine_body_of_every_asset_fixture(relative_path):
+    asset = meshes if relative_path.startswith("meshx/") else animx
+    packed = fixture_bytes(relative_path)
+    assert asset.to_bytes(asset.read(packed), AssetEncoding.LZ4) == packed
+
+
+@pytest.mark.parametrize("name", sorted(path.name for path in fixture_path("datatree").glob("*.lz4bson")))
+def test_lz4_writes_the_engine_bytes_of_every_data_tree_fixture(name):
+    packed = fixture_bytes(f"datatree/{name}")
+    assert datatrees.write_bson(datatrees.read_bson(packed), datatrees.DataTreeCompression.LZ4) == packed
+
+
+def test_lz4_not_engine_identical_writes_other_bytes_that_decode_the_same():
+    raw = lz4_decompress(Reader(fixture_bytes("lz4/text.lz4")))
+    fast = _packed(raw, lz4_not_engine_identical=True)
+    assert fast != fixture_bytes("lz4/text.lz4")
+    assert lz4_decompress(Reader(fast)) == raw
 
 
 def test_lz4_refuses_multi_pass_chunks():

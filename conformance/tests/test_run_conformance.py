@@ -41,6 +41,13 @@ def test_copying_language_fails_misuse_checks(tmp_path):
     assert len(report.failures) == len(conformance.misuse_cases(FIXTURES, tmp_path / "counted"))
 
 
+def test_copying_language_fails_every_engine_lz4_write(tmp_path):
+    report = conformance.check_writing(COPYING_LANGUAGE, [], FIXTURES, tmp_path / "written", tmp_path)
+    lz4_writes = [case for case in conformance.write_cases(FIXTURES) if conformance.writes_engine_bytes(case)]
+    assert lz4_writes
+    assert len([failure for failure in report.failures if "writes the engine's LZ4" in failure]) == len(lz4_writes)
+
+
 def test_import_check_cases_cover_every_import_fixture():
     inputs = {case.arguments[0].rsplit("/", 1)[-1] for case in conformance.import_check_cases(FIXTURES)}
     assert {path.name for path in (FIXTURES / "import_checks").glob("*.glb")} <= inputs

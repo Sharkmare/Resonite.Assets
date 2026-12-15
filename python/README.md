@@ -14,6 +14,7 @@ $env:PYTHONPATH = "python/src"; python -m resonite_assets info fixtures/meshx/tr
 |---|---|
 | `binary.py` | `Reader` and `Writer`: little-endian values, 7-bit varints (the signed form truncates like `ReadVarInt32`), length-prefixed strings, numpy arrays |
 | `compression.py` | The LZ4 chunk stream and LZMA envelope used by MeshX, AnimX and data tree files |
+| `lz4_high_compression.py` | The engine's LZ4 encoder, ported, so LZ4 writes equal the engine's bytes |
 | `jsontext.py` | JSON read and written like System.Text.Json: number text, escaping, layout |
 | `values.py` | The 40 element types with their binary and JSON codecs |
 | `meshes.py` | The mesh model and MeshX |

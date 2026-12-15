@@ -195,7 +195,7 @@ fn the_package_folder_packs_to_the_golden_tree_assets_and_variants() {
     );
 }
 
-// The archive bytes the zip crate 2.4.2 wrote for this folder; a change to fixtures/package changes the hash.
+// The archive bytes the packer writes for this folder; a change to fixtures/package changes the hash.
 #[test]
 fn the_package_folder_packs_to_the_golden_archive_bytes() {
     let packed = folder::pack(fixture("package"), Cursor::new(Vec::new()))
@@ -203,8 +203,8 @@ fn the_package_folder_packs_to_the_golden_archive_bytes() {
         .into_inner();
     assert_eq!(
         (
-            1802,
-            "2897017fd545948caea609ebafd9350b868c5784cb0fa7f9d6c611d8397a8472".to_owned()
+            1806,
+            "87c4f5b2e6a6da8e6d23c1cf7da4b736e99b157df863bf60f29475748b013d09".to_owned()
         ),
         (packed.len(), resonite_assets::packages::signature(&packed))
     );

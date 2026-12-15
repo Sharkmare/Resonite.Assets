@@ -37,11 +37,11 @@ def read(data: bytes) -> Animation:
     return animation
 
 
-def write_file(path: str | Path, animation: Animation, encoding: AssetEncoding = AssetEncoding.LZMA) -> None:
-    Path(path).write_bytes(to_bytes(animation, encoding))
+def write_file(path: str | Path, animation: Animation, encoding: AssetEncoding = AssetEncoding.LZMA, *, lz4_not_engine_identical: bool = False) -> None:
+    Path(path).write_bytes(to_bytes(animation, encoding, lz4_not_engine_identical=lz4_not_engine_identical))
 
 
-def to_bytes(animation: Animation, encoding: AssetEncoding = AssetEncoding.LZMA) -> bytes:
+def to_bytes(animation: Animation, encoding: AssetEncoding = AssetEncoding.LZMA, *, lz4_not_engine_identical: bool = False) -> bytes:
     if animation.global_duration < 0:
         raise ValueError("Global duration cannot be negative.")
     body = Writer()
@@ -62,7 +62,7 @@ def to_bytes(animation: Animation, encoding: AssetEncoding = AssetEncoding.LZMA)
     output.float32(animation.global_duration)
     output.string(animation.name)
     output.byte(encoding)
-    write_payload(output, body.getvalue(), encoding)
+    write_payload(output, body.getvalue(), encoding, lz4_not_engine_identical=lz4_not_engine_identical)
     return output.getvalue()
 
 

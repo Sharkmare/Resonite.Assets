@@ -43,14 +43,15 @@ public static class Lz4Chunks
         return output.ToArray();
     }
 
+    /// <summary>LZ4Stream gives the encoder an output as long as the chunk and stores the chunk raw when it does not fit.</summary>
     public static void Compress(ReadOnlySpan<byte> raw, Stream output)
     {
         using var writer = new BinaryWriter(output, System.Text.Encoding.UTF8, leaveOpen: true);
-        var compressed = new byte[LZ4Codec.MaximumOutputSize(Math.Min(raw.Length, ChunkBytes))];
+        var compressed = new byte[Math.Min(raw.Length, ChunkBytes)];
         for (int start = 0; start < raw.Length; start += ChunkBytes)
         {
             ReadOnlySpan<byte> chunk = raw.Slice(start, Math.Min(ChunkBytes, raw.Length - start));
-            int compressedLength = LZ4Codec.Encode(chunk, compressed, LZ4Level.L09_HC);
+            int compressedLength = Lz4HighCompression.Encode(chunk, compressed.AsSpan(0, chunk.Length));
             if (compressedLength > 0 && compressedLength < chunk.Length)
             {
                 writer.WriteVarUInt((ulong)(ChunkFlags.HighCompression | ChunkFlags.Compressed));

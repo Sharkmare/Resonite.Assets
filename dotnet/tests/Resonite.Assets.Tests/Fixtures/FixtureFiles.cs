@@ -68,6 +68,9 @@ public static class FixtureFiles
 
         foreach ((string relativePath, byte[] bytes) in ImportCheckFixtures.Generate())
             yield return ($"{ImportCheckFixtures.Directory}/{relativePath}", bytes);
+
+        foreach ((string relativePath, byte[] bytes) in Lz4Fixtures.Generate())
+            yield return ($"{Lz4Fixtures.Directory}/{relativePath}", bytes);
     }
 
     private static List<(string RelativePath, byte[] Bytes)> ExtractedPackage()

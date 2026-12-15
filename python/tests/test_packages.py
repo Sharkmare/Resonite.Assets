@@ -9,7 +9,7 @@ from resonite_assets import datatrees, jsontext, packages
 from resonite_assets.binary import AssetFormatError
 from resonite_assets.compression import AssetEncoding
 
-MESH_SIGNATURE = "226ff2971c5d67b75fbe3eab80b99f6fc0945eabf4d3629afd76d94fa4b9743e"
+MESH_SIGNATURE = "ab5a2c726f8878406f9c3d52ed824e96a5f64ffca34201658e1aac6f2ec19f08"
 
 
 def pack(folder) -> bytes:

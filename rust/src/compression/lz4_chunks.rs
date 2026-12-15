@@ -1,3 +1,4 @@
+use super::lz4_high_compression;
 use crate::binary::{ByteReader, ByteWriter};
 use crate::error::{invalid_data, Result};
 
@@ -43,19 +44,25 @@ pub fn decompress(input: &[u8]) -> Result<Vec<u8>> {
     Ok(output)
 }
 
-// lz4_flex has no high-compression mode, so chunks carry only the compressed flag; LZ4Stream decodes both alike.
+// LZ4Stream gives the encoder an output as long as the chunk and stores the chunk raw when it does not fit.
 pub fn compress(raw: &[u8], output: &mut Vec<u8>) {
     for chunk in raw.chunks(CHUNK_BYTES) {
-        let compressed = lz4_flex::block::compress(chunk);
-        if !compressed.is_empty() && compressed.len() < chunk.len() {
-            output.write_var_uint(COMPRESSED_FLAG);
-            output.write_var_uint(chunk.len() as u64);
-            output.write_var_uint(compressed.len() as u64);
-            output.extend_from_slice(&compressed);
-        } else {
-            output.write_var_uint(0);
-            output.write_var_uint(chunk.len() as u64);
-            output.extend_from_slice(chunk);
+        match lz4_high_compression::encode(
+            chunk,
+            chunk.len(),
+            lz4_high_compression::DEFAULT_MAX_ATTEMPTS,
+        ) {
+            Some(compressed) if compressed.len() < chunk.len() => {
+                output.write_var_uint(HIGH_COMPRESSION_FLAG | COMPRESSED_FLAG);
+                output.write_var_uint(chunk.len() as u64);
+                output.write_var_uint(compressed.len() as u64);
+                output.extend_from_slice(&compressed);
+            }
+            _ => {
+                output.write_var_uint(HIGH_COMPRESSION_FLAG);
+                output.write_var_uint(chunk.len() as u64);
+                output.extend_from_slice(chunk);
+            }
         }
     }
 }
@@ -72,7 +79,7 @@ mod tests {
             .collect();
         let mut packed = Vec::new();
         compress(&noise, &mut packed);
-        assert_eq!(0, packed[0]);
+        assert_eq!(HIGH_COMPRESSION_FLAG as u8, packed[0]);
         assert_eq!(noise, decompress(&packed).unwrap());
     }
 

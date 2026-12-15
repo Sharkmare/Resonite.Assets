@@ -314,13 +314,13 @@ def _decompress_brotli(stored: bytes) -> bytes:
     return raw[:length]
 
 
-def write_bson(bson: bytes, compression: DataTreeCompression) -> bytes:
+def write_bson(bson: bytes, compression: DataTreeCompression, *, lz4_not_engine_identical: bool = False) -> bytes:
     writer = Writer()
     writer.raw(FRDT_MAGIC)
     writer.int32(FRDT_VERSION)
     writer.var_uint(compression)
     if compression == DataTreeCompression.LZ4:
-        lz4_compress(bson, writer)
+        lz4_compress(bson, writer, lz4_not_engine_identical=lz4_not_engine_identical)
     elif compression == DataTreeCompression.LZMA:
         lzma_compress(bson, writer)
     elif compression == DataTreeCompression.BROTLI:
@@ -344,12 +344,12 @@ def read_file(path: str | Path) -> dict:
     return read(Path(path).read_bytes(), headerless_compression_for(path))
 
 
-def to_bytes(root: dict, compression: DataTreeCompression = DataTreeCompression.BROTLI) -> bytes:
-    return write_bson(bson_write(root), compression)
+def to_bytes(root: dict, compression: DataTreeCompression = DataTreeCompression.BROTLI, *, lz4_not_engine_identical: bool = False) -> bytes:
+    return write_bson(bson_write(root), compression, lz4_not_engine_identical=lz4_not_engine_identical)
 
 
-def write_file(path: str | Path, root: dict, compression: DataTreeCompression = DataTreeCompression.BROTLI) -> None:
-    Path(path).write_bytes(to_bytes(root, compression))
+def write_file(path: str | Path, root: dict, compression: DataTreeCompression = DataTreeCompression.BROTLI, *, lz4_not_engine_identical: bool = False) -> None:
+    Path(path).write_bytes(to_bytes(root, compression, lz4_not_engine_identical=lz4_not_engine_identical))
 
 
 # A data tree as editable JSON that converts back to identical BSON. The values JSON cannot tell apart are wrapped: {"$int32": n}, {"$date": "ISO 8601"}, {"$binary": "base64"}, {"$double": "NaN"}. A bare integer is int64, the width the engine writes; a double always carries a fraction or an exponent.

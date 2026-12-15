@@ -1,0 +1,13 @@
+{
+  "command": ["cargo", "test", "--offline", "--manifest-path", "{root}/rust/Cargo.toml", "--test", "lz4"],
+  "mutations": [
+    {"name": "chain walks 64 attempts", "file": "rust/src/compression/lz4_high_compression.rs",
+     "find": "pub const DEFAULT_MAX_ATTEMPTS: u32 = 256;", "replace": "pub const DEFAULT_MAX_ATTEMPTS: u32 = 64;"},
+    {"name": "wider match does not reach back", "file": "rust/src/compression/lz4_high_compression.rs",
+     "find": "while begin > start_limit\n", "replace": "while begin > position\n"},
+    {"name": "optimal match 17", "file": "rust/src/compression/lz4_high_compression.rs",
+     "find": "const OPTIMAL_MATCH: i64 = 18;", "replace": "const OPTIMAL_MATCH: i64 = 17;"},
+    {"name": "raw chunk without the high compression flag", "file": "rust/src/compression/lz4_chunks.rs",
+     "find": "output.write_var_uint(HIGH_COMPRESSION_FLAG);", "replace": "output.write_var_uint(0);"}
+  ]
+}

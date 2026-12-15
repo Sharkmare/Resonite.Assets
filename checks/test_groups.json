@@ -167,6 +167,8 @@
           "--test",
           "fixtures",
           "--test",
+          "lz4",
+          "--test",
           "cli",
           "--test",
           "gltf",

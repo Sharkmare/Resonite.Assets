@@ -353,7 +353,7 @@ fn package_commands_pack_extract_and_print_the_tree() {
     for relative in [
         "R-Main.record",
         "R-Main.tree.json",
-        "Variants/226ff2971c5d67b75fbe3eab80b99f6fc0945eabf4d3629afd76d94fa4b9743e/lod1",
+        "Variants/ab5a2c726f8878406f9c3d52ed824e96a5f64ffca34201658e1aac6f2ec19f08/lod1",
     ] {
         assert!(
             extracted.join(relative).is_file(),
