@@ -10,7 +10,6 @@ publish = false
 base64 = "0.22.1"
 brotli = "9.0.0"
 flate2 = "1.1.11"
-indexmap = "2.14"
 lz4_flex = { version = "0.11.6", default-features = false, features = ["safe-encode", "safe-decode", "std"] }
 lzma-rust2 = { version = "0.23.0", default-features = false, features = ["std", "encoder"] }
 sha2 = "0.10.9"

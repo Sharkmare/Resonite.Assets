@@ -10,6 +10,7 @@ pub mod gltf;
 pub mod import_checks;
 pub mod json;
 pub mod meshes;
+pub mod ordered_map;
 pub mod packages;
 pub mod textures;
 pub mod values;

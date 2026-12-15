@@ -6,12 +6,12 @@ use std::io::{Cursor, Read, Seek, Write};
 use std::path::Path;
 
 use self::zip::{Method, ZipReader, ZipWriter};
-use indexmap::IndexMap;
 use sha2::{Digest, Sha256};
 
 use crate::datatrees::{file as data_tree_file, DataTreeDictionary, UtcDateTime};
 use crate::error::{invalid_data, invalid_operation, Result};
 use crate::json::Json;
+use crate::ordered_map::OrderedMap;
 
 pub const ASSET_SCHEME: &str = "packdb";
 pub const MAIN_RECORD_ID: &str = "R-Main";
@@ -70,11 +70,11 @@ pub(crate) fn extension(name: &str) -> &str {
 
 pub struct ResonitePackage<R> {
     archive: ZipReader<R>,
-    records: IndexMap<String, usize>,
+    records: OrderedMap<String, usize>,
     // Asset names match without case, and keep the spelling they were first seen with.
-    assets: IndexMap<String, (String, usize)>,
-    metadata: IndexMap<String, (String, usize)>,
-    variants: IndexMap<String, IndexMap<String, usize>>,
+    assets: OrderedMap<String, (String, usize)>,
+    metadata: OrderedMap<String, (String, usize)>,
+    variants: OrderedMap<String, OrderedMap<String, usize>>,
 }
 
 impl ResonitePackage<std::fs::File> {
@@ -87,10 +87,10 @@ impl<R: Read + Seek> ResonitePackage<R> {
     pub fn from_reader(reader: R) -> Result<Self> {
         let archive = ZipReader::new(reader)?;
         let mut package = Self {
-            records: IndexMap::new(),
-            assets: IndexMap::new(),
-            metadata: IndexMap::new(),
-            variants: IndexMap::new(),
+            records: OrderedMap::new(),
+            assets: OrderedMap::new(),
+            metadata: OrderedMap::new(),
+            variants: OrderedMap::new(),
             archive,
         };
         for index in 0..package.archive.len() {
@@ -123,8 +123,7 @@ impl<R: Read + Seek> ResonitePackage<R> {
             }
             [folder, signature, identifier] if folder.eq_ignore_ascii_case(VARIANTS_FOLDER) => {
                 self.variants
-                    .entry((*signature).to_owned())
-                    .or_default()
+                    .get_or_insert_with((*signature).to_owned(), OrderedMap::new)
                     .insert((*identifier).to_owned(), entry);
             }
             [folder, file] if folder.eq_ignore_ascii_case(METADATA_FOLDER) => {

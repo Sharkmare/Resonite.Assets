@@ -6,9 +6,8 @@ mod date_time;
 
 pub use date_time::UtcDateTime;
 
-use indexmap::IndexMap;
-
 use crate::error::{invalid_data, Result};
+use crate::ordered_map::OrderedMap;
 
 // Elements.Core DataTreeNode: the tree a saved object, world or record asset is made of. Int32 and Int64 are kept apart so a tree rewrites to the same BSON; the engine itself reads every integer as long.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,7 +27,7 @@ pub enum DataTreeNode {
 // Children keep their insertion order, as OrderedDictionary does.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DataTreeDictionary {
-    pub children: IndexMap<String, DataTreeNode>,
+    pub children: OrderedMap<String, DataTreeNode>,
 }
 
 impl DataTreeDictionary {
