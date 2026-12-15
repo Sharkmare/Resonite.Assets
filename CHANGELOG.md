@@ -4,6 +4,7 @@ Written from the commit history by `python checks/changelog.py --write`, never b
 
 ## Unreleased
 
+- CI: fetch the Rust crates before the offline lint and test steps (a0535d1)
 - CI: build and test on every push (dd99178)
 - Benchmarks: the harness check alternates its runs and reads the median ratio within each pair (89585d3)
 - Mutations: a find written with newlines matches a file with CRLF line endings (bdaced7)
