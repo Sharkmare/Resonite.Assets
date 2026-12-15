@@ -1,0 +1,45 @@
+{
+  "cases": [
+    {
+      "input": "blender_polygons.fbx",
+      "output": "blender_polygons.converted.plain.meshx",
+      "allow": [],
+      "losses": {},
+      "warnings": 0
+    },
+    {
+      "input": "blender_skinned.fbx",
+      "output": "blender_skinned.converted.plain.meshx",
+      "allow": [],
+      "losses": {},
+      "warnings": 0
+    },
+    {
+      "input": "blender_shape_keys.fbx",
+      "output": "blender_shape_keys.converted.plain.meshx",
+      "allow": [],
+      "losses": {},
+      "warnings": 0
+    },
+    {
+      "input": "blender_tangents.fbx",
+      "output": "blender_tangents.converted.plain.meshx",
+      "allow": [],
+      "losses": {},
+      "warnings": 0
+    },
+    {
+      "input": "synthetic_mesh.fbx",
+      "output": "synthetic_mesh.converted.plain.meshx",
+      "allow": [
+        "colour-sets-beyond-first",
+        "line-polygons"
+      ],
+      "losses": {
+        "colour-sets-beyond-first": 1,
+        "line-polygons": 1
+      },
+      "warnings": 0
+    }
+  ]
+}

@@ -98,6 +98,7 @@
           "{root}/python/tests/test_dds.py",
           "{root}/python/tests/test_metallic_map.py",
           "{root}/python/tests/test_fbx.py",
+          "{root}/python/tests/test_fbx_to_mesh.py",
           "{root}/python/tests/test_import_checks.py",
           "{root}/python/tests/test_animations.py",
           "{root}/python/tests/test_datatrees.py",
@@ -140,6 +141,8 @@
           "metallic_map",
           "--test",
           "fbx",
+          "--test",
+          "fbx_to_mesh",
           "--test",
           "import_checks",
           "--lib"

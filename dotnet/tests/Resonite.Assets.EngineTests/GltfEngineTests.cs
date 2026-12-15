@@ -91,14 +91,17 @@ public class GltfEngineTests
         return file.Item("meshes", 0).TryGetProperty("name", out JsonElement name) ? name.GetString()! : "";
     }
 
-    private static Mesh EngineImport(string path, string meshName)
+    private static Mesh EngineImport(string path, string meshName) =>
+        EngineImport(path, scene => FindHolder(scene.RootNode, scene, meshName) ?? throw new InvalidOperationException($"No node holds mesh '{meshName}'."));
+
+    internal static Mesh EngineImport(string path, Func<Scene, Node> findHolder)
     {
         using var context = new AssimpContext { Scale = 1f };
         context.SetConfig(new Assimp.Configs.NormalSmoothingAngleConfig(66f));
         context.SetConfig(new Assimp.Configs.TangentSmoothingAngleConfig(10f));
         Scene scene = context.ImportFile(path, ImporterFlags);
         PreprocessScene.Invoke(null, [scene]);
-        Node holder = FindHolder(scene.RootNode, scene, meshName) ?? throw new InvalidOperationException($"No node holds mesh '{meshName}'.");
+        Node holder = findHolder(scene);
         EngineMeshX meshx = ImportMesh(holder.MeshIndices, scene);
         string file = Path.Combine(Path.GetTempPath(), $"resonite-assets-{Guid.NewGuid():N}.meshx");
         try
@@ -120,7 +123,7 @@ public class GltfEngineTests
         return node.Children.Select(child => FindHolder(child, scene, meshName)).FirstOrDefault(found => found is not null);
     }
 
-    // ModelImporter.ImportMesh, with ImportBones and ImportVertexColors on and every optional mesh step off.
+    // ModelImporter.ImportMesh, with ImportBones and ImportVertexColors on, every optional mesh step off and the default winding.
     internal static EngineMeshX ImportMesh(List<int> indices, Scene scene)
     {
         Assimp.Mesh[] meshes = [.. indices.Select(index => scene.Meshes[index])];
@@ -203,6 +206,17 @@ public class GltfEngineTests
                     triangles ??= meshx.AddSubmesh<TriangleSubmesh>();
                     triangles.AddTriangle(vertexIndex + face.Indices[0], vertexIndex + face.Indices[1], vertexIndex + face.Indices[2]);
                 }
+                else if (face.IndexCount == 4)
+                {
+                    triangles ??= meshx.AddSubmesh<TriangleSubmesh>();
+                    triangles.AddQuadAsTriangles(vertexIndex + face.Indices[0], vertexIndex + face.Indices[1], vertexIndex + face.Indices[2], vertexIndex + face.Indices[3]);
+                }
+                else if (face.IndexCount > 4)
+                {
+                    triangles ??= meshx.AddSubmesh<TriangleSubmesh>();
+                    int offset = vertexIndex;
+                    triangles.AddTriangleFan(face.IndexCount, corner => offset + face.Indices[corner]);
+                }
             }
             vertexIndex += mesh.VertexCount;
         }
@@ -273,7 +287,7 @@ public class GltfEngineTests
     private static float3 Engine(Vector3D vector) => new(vector.X, vector.Y, vector.Z);
 
     // A corner is the exact text of its vertex's attributes; triangles compare as rotation-free multisets per submesh.
-    private static void AssertSameCorners(Mesh converted, Mesh engine, bool engineAlphaIsZero, bool compareTexcoords)
+    internal static void AssertSameCorners(Mesh converted, Mesh engine, bool engineAlphaIsZero, bool compareTexcoords)
     {
         Assert.Equal(converted.Submeshes.Count, engine.Submeshes.Count);
         string[] convertedKeys = [.. Enumerable.Range(0, converted.VertexCount).Select(vertex => VertexKey(converted, vertex, linearizeColours: true, normalizeWeights: true, zeroAlpha: engineAlphaIsZero, compareTexcoords))];
@@ -369,12 +383,12 @@ public class GltfEngineTests
         return length == 0f ? value : new Float3(value.X / length, value.Y / length, value.Z / length);
     }
 
-    private static float[] Elements(Values.Float4x4 m) => [m.M00, m.M01, m.M02, m.M03, m.M10, m.M11, m.M12, m.M13, m.M20, m.M21, m.M22, m.M23, m.M30, m.M31, m.M32, m.M33];
+    internal static float[] Elements(Values.Float4x4 m) => [m.M00, m.M01, m.M02, m.M03, m.M10, m.M11, m.M12, m.M13, m.M20, m.M21, m.M22, m.M23, m.M30, m.M31, m.M32, m.M33];
 
     private static void AssertClose(Float3 expected, Float3 actual, float tolerance, string where) =>
         AssertClose([expected.X, expected.Y, expected.Z], [actual.X, actual.Y, actual.Z], tolerance, where);
 
-    private static void AssertClose(float[] expected, float[] actual, float tolerance, string where)
+    internal static void AssertClose(float[] expected, float[] actual, float tolerance, string where)
     {
         for (int index = 0; index < expected.Length; index++)
             Assert.True(Math.Abs(expected[index] - actual[index]) <= tolerance, $"{where}: element {index} is {actual[index]}, expected {expected[index]}.");

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .binary import AssetFormatError
+from ..binary import AssetFormatError
 
 _BINARY_MAGIC = b"Kaydara FBX Binary  \x00"
 _MAGIC_LENGTH = 23

@@ -3,6 +3,7 @@ pub mod binary;
 pub mod compression;
 pub mod conversion;
 pub mod datatrees;
+mod engine_import;
 pub mod error;
 pub mod fbx;
 pub mod gltf;

@@ -11,10 +11,8 @@ The library converts a glTF mesh to MeshX and a MeshX to `.glb` in .NET, Python 
 
 ## FBX files
 
-The library reads the node tree of a binary or ASCII FBX file as Assimp's tokenizers do, in .NET, Python and Rust; [docs/formats/fbx.md](docs/formats/fbx.md) describes it. Left to do:
+The library reads the node tree of a binary or ASCII FBX file as Assimp's tokenizers do, and converts a mesh with its skin and blend shapes to MeshX, checked against the engine's Assimp import, in .NET, Python and Rust; [docs/formats/fbx.md](docs/formats/fbx.md) describes it. Left to do:
 
-- Read meshes, skins and blend shapes out of the tree, and check them against the engine's Assimp import of the same file.
-- Add a real exported file to the fixtures beside the built ones.
 - Check FBX files for import findings, as glTF files are checked.
 
 ## Import checks
@@ -41,6 +39,10 @@ The library reads and writes the uncompressed DDS layouts the engine decodes wit
 ## Unity animation clips
 
 Convert Unity `.anim` clips (YAML) to AnimX and back: float, vector and quaternion curves with their tangents, mapped to AnimX tracks by binding path.
+
+## Unity packages
+
+An optional reader for `.unitypackage` files: the tar layout, the GUID map, Unity YAML prefabs and scenes, materials and animator controllers, ported from the workspace's `tooling/unitypackage`.
 
 ## Blender add-on
 

@@ -13,8 +13,8 @@ import numpy as np
 
 from ..binary import AssetFormatError
 from ..conversion import ConversionLoss, LossLedger
-from ..meshes import (BlendShape, BlendShapeFrame, Bone, ColorProfile, Mesh, Submesh, SubmeshTopology, UvChannel,
-                      normalized_weights)
+from ..engine_import import SLOT_COUNT, engine_bindings, mirrored_column_major
+from ..meshes import BlendShape, BlendShapeFrame, Bone, ColorProfile, Mesh, Submesh, SubmeshTopology, UvChannel
 from ..values import FLOAT4X4_IDENTITY
 from .file import GltfFile
 
@@ -36,7 +36,6 @@ TRIANGLES_MODE = 4
 STRIP_MODE = 5
 FAN_MODE = 6
 _KEPT_MODES = (POINTS_MODE, TRIANGLES_MODE, STRIP_MODE, FAN_MODE)
-SLOT_COUNT = 4
 _ONE = np.float32(1)
 _WHITE = (1.0, 1.0, 1.0, 1.0)
 
@@ -196,17 +195,6 @@ def flip_reverses(original: np.ndarray, flipped: np.ndarray) -> np.ndarray:
     return (_ONE - flipped).view(np.int32) == original.view(np.int32)
 
 
-# glTF stores matrices column by column; the mirror is conjugation by diag(-1, 1, 1, 1), which negates
-# every element in row 0 or column 0 except the corner.
-def _mirrored_matrix(column_major: np.ndarray, index: int) -> tuple:
-    elements = []
-    for row in range(4):
-        for column in range(4):
-            value = float(column_major[index * 16 + column * 4 + row])
-            elements.append(-value if (row == 0) != (column == 0) else value)
-    return tuple(elements)
-
-
 def _triangles(indices: np.ndarray, mode: int) -> np.ndarray:
     if mode == TRIANGLES_MODE:
         if len(indices) % 3:
@@ -248,25 +236,6 @@ def _vertex_key(primitive: dict) -> str:
 
 # BoneBinding.AddBone, Sort and FillInEmpty(0), as ModelImporter.ImportMesh leaves every vertex. The engine also
 # normalizes every vertex and drops influences under 0.0001; here only a vertex that lost influences is rescaled.
-def _engine_binding(influences: list[tuple[int, float]]) -> tuple[list[int], list[float]]:
-    bones = [-1] * SLOT_COUNT
-    weights = [0.0] * SLOT_COUNT
-    for joint, weight in influences:
-        smallest = min(range(SLOT_COUNT), key=lambda slot: (weights[slot], slot))
-        if weight > weights[smallest]:
-            bones[smallest] = joint
-            weights[smallest] = weight
-    swapped = True
-    while swapped:
-        swapped = False
-        for slot in range(SLOT_COUNT - 1):
-            if weights[slot] < weights[slot + 1]:
-                bones[slot], bones[slot + 1] = bones[slot + 1], bones[slot]
-                weights[slot], weights[slot + 1] = weights[slot + 1], weights[slot]
-                swapped = True
-    return bones, weights
-
-
 @dataclass
 class _VertexBlock:
     positions: np.ndarray
@@ -456,28 +425,16 @@ class _MeshBuilder:
                 raise AssetFormatError(f"The skin has {len(joints)} joints and {matrices} inverse bind matrices.")
             inverse_bind_matrices = self._file.read_floats(skin["inverseBindMatrices"])
         for joint, node in enumerate(joints):
-            bind_pose = FLOAT4X4_IDENTITY if inverse_bind_matrices is None else _mirrored_matrix(inverse_bind_matrices, joint)
+            bind_pose = FLOAT4X4_IDENTITY if inverse_bind_matrices is None else mirrored_column_major(inverse_bind_matrices, joint)
             mesh.bones.append(Bone(self._bone_name(node), bind_pose))
 
-        indices = np.empty((self._vertex_count, SLOT_COUNT), np.int32)
-        weights = np.empty((self._vertex_count, SLOT_COUNT), np.float32)
-        normalize = np.zeros(self._vertex_count, bool)
         influences = [influence for block in self._blocks for influence in block.influences]
         for vertex, vertex_influences in enumerate(influences):
             if any(joint >= len(joints) for joint, _ in vertex_influences):
                 highest = max(joint for joint, _ in vertex_influences)
                 raise AssetFormatError(f"Vertex {vertex} names joint {highest}; the skin has {len(joints)}.")
-            trimmed = len(vertex_influences) > SLOT_COUNT
-            if trimmed:
-                self._ledger.add(BONE_INFLUENCES_OVER_4)
-            normalize[vertex] = trimmed and self._influence_trim == BoneInfluenceTrim.RENORMALIZE
-            indices[vertex], weights[vertex] = _engine_binding(vertex_influences)
-        weights[normalize] = normalized_weights(weights[normalize])
-        unbound = np.all(indices < 0, axis=1)
-        indices[unbound, 0] = 0
-        weights[unbound, 0] = 1
-        mesh.bone_indices = indices
-        mesh.bone_weights = weights
+        mesh.bone_indices, mesh.bone_weights, trimmed = engine_bindings(influences, self._influence_trim == BoneInfluenceTrim.RENORMALIZE)
+        self._ledger.add(BONE_INFLUENCES_OVER_4, trimmed)
 
     def _bone_name(self, node: int) -> str:
         # Assimp names an unnamed node after its place in the file.

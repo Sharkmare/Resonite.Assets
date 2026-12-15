@@ -1,0 +1,114 @@
+; FBX 7.4.0 project file
+; Written by hand for the converter tests: a triangle, a line and a point; normals by vertex; two colour sets on two
+; layers; UVs through an index; one blendshape channel with one shape that also moves the point.
+FBXHeaderExtension:  {
+	FBXHeaderVersion: 1003
+	FBXVersion: 7400
+}
+GlobalSettings:  {
+	Version: 1000
+}
+Objects:  {
+	Geometry: 100, "Geometry::Synthetic", "Mesh" {
+		Vertices: *18 {
+			a: 0,0,0,1,0,0,0,1,0,2,0,0,2,1,0,3.5,3,3
+		}
+		PolygonVertexIndex: *6 {
+			a: 0,1,-3,3,-5,-6
+		}
+		GeometryVersion: 124
+		LayerElementNormal: 0 {
+			Version: 101
+			Name: ""
+			MappingInformationType: "ByVertice"
+			ReferenceInformationType: "Direct"
+			Normals: *18 {
+				a: 0,0,1,0,0,1,0,0.6,0.8,0,0,1,0,0,1,1,0,0
+			}
+		}
+		LayerElementColor: 0 {
+			Version: 101
+			Name: "Paint"
+			MappingInformationType: "ByPolygonVertex"
+			ReferenceInformationType: "Direct"
+			Colors: *24 {
+				a: 1,0,0,1,0,1,0,1,0,0,1,0.5,0.25,0.25,0.25,1,0.75,0.75,0.75,1,0.5,0.5,0.5,0.5
+			}
+		}
+		LayerElementColor: 1 {
+			Version: 101
+			Name: "Mask"
+			MappingInformationType: "AllSame"
+			ReferenceInformationType: "Direct"
+			Colors: *4 {
+				a: 0.1,0.2,0.3,0.4
+			}
+		}
+		LayerElementUV: 0 {
+			Version: 101
+			Name: "UVMap"
+			MappingInformationType: "ByPolygonVertex"
+			ReferenceInformationType: "IndexToDirect"
+			UV: *8 {
+				a: 0,0,1,0,0,1,0.5,0.5
+			}
+			UVIndex: *6 {
+				a: 0,1,2,3,3,3
+			}
+		}
+		Layer: 0 {
+			Version: 100
+			LayerElement:  {
+				Type: "LayerElementNormal"
+				TypedIndex: 0
+			}
+			LayerElement:  {
+				Type: "LayerElementColor"
+				TypedIndex: 0
+			}
+			LayerElement:  {
+				Type: "LayerElementUV"
+				TypedIndex: 0
+			}
+		}
+		Layer: 1 {
+			Version: 100
+			LayerElement:  {
+				Type: "LayerElementColor"
+				TypedIndex: 1
+			}
+		}
+	}
+	Model: 200, "Model::Synthetic", "Mesh" {
+		Version: 232
+	}
+	Deformer: 300, "Deformer::Synthetic", "BlendShape" {
+		Version: 100
+	}
+	Deformer: 301, "SubDeformer::Lift", "BlendShapeChannel" {
+		Version: 100
+		DeformPercent: 0
+		FullWeights: *1 {
+			a: 100
+		}
+	}
+	Geometry: 302, "Geometry::Lift", "Shape" {
+		Version: 100
+		Indexes: *2 {
+			a: 1,5
+		}
+		Vertices: *6 {
+			a: 0,0,0.5,0.25,0,0
+		}
+		Normals: *6 {
+			a: 0,0,0,0,0,0
+		}
+	}
+}
+Connections:  {
+	C: "OO",200,0
+	C: "OO",100,200
+	C: "OO",300,100
+	C: "OO",301,300
+	C: "OO",302,301
+}

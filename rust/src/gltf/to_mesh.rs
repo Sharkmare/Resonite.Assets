@@ -7,11 +7,12 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 use crate::conversion::{ConversionLoss, LossLedger};
+use crate::engine_import::{engine_binding, mirrored_column_major, SLOT_COUNT};
 use crate::error::{invalid_argument, invalid_data, Result};
 use crate::gltf::file::{integer_of, optional_index, optional_integer, required_index, GltfFile};
 use crate::json::Json;
 use crate::meshes::{
-    BlendShape, BlendShapeFrame, BlendShapeStorage, Bone, BoneBinding, ColorProfile, Mesh, Submesh,
+    BlendShape, BlendShapeFrame, BlendShapeStorage, Bone, ColorProfile, Mesh, Submesh,
     SubmeshTopology, UvChannel,
 };
 use crate::values::{Color, Float3, Float4, Float4x4};
@@ -39,7 +40,6 @@ const POINTS_MODE: i64 = 0;
 const TRIANGLES_MODE: i64 = 4;
 const STRIP_MODE: i64 = 5;
 const FAN_MODE: i64 = 6;
-const SLOT_COUNT: usize = 4;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum BoneInfluenceTrim {
@@ -361,22 +361,6 @@ fn engine_tangent(normal: &[f32], tangent: &[f32], vertex: usize) -> Float4 {
     )
 }
 
-// glTF stores matrices column by column; the mirror is conjugation by diag(-1, 1, 1, 1), which negates
-// every element in row 0 or column 0 except the corner.
-#[rustfmt::skip]
-fn mirrored_matrix(column_major: &[f32], index: usize) -> Float4x4 {
-    let element = |row: usize, column: usize| {
-        let value = column_major[index * 16 + column * 4 + row];
-        if (row == 0) != (column == 0) { -value } else { value }
-    };
-    Float4x4::new(
-        element(0, 0), element(0, 1), element(0, 2), element(0, 3),
-        element(1, 0), element(1, 1), element(1, 2), element(1, 3),
-        element(2, 0), element(2, 1), element(2, 2), element(2, 3),
-        element(3, 0), element(3, 1), element(3, 2), element(3, 3),
-    )
-}
-
 fn triangles(indices: &[u32], mode: i64) -> Result<Vec<[u32; 3]>> {
     Ok(match mode {
         TRIANGLES_MODE => {
@@ -404,50 +388,6 @@ fn triangles(indices: &[u32], mode: i64) -> Result<Vec<[u32; 3]>> {
             .map(|start| [indices[start], indices[start + 1], indices[0]])
             .collect(),
     })
-}
-
-// BoneBinding.AddBone, Sort and FillInEmpty(0), as ModelImporter.ImportMesh leaves every vertex. The engine also
-// normalizes every vertex and drops influences under 0.0001; here only a vertex that lost influences is rescaled.
-fn engine_binding(influences: &[(usize, f32)], normalize: bool) -> BoneBinding {
-    let mut bones = [-1i32; SLOT_COUNT];
-    let mut weights = [0f32; SLOT_COUNT];
-    for &(joint, weight) in influences {
-        let mut smallest = 0;
-        let mut smallest_weight = f32::MAX;
-        for (slot, &slot_weight) in weights.iter().enumerate() {
-            if slot_weight < smallest_weight {
-                smallest_weight = slot_weight;
-                smallest = slot;
-            }
-        }
-        if weight > smallest_weight {
-            bones[smallest] = joint as i32;
-            weights[smallest] = weight;
-        }
-    }
-    let mut swapped = true;
-    while swapped {
-        swapped = false;
-        for slot in 0..SLOT_COUNT - 1 {
-            if weights[slot] < weights[slot + 1] {
-                bones.swap(slot, slot + 1);
-                weights.swap(slot, slot + 1);
-                swapped = true;
-            }
-        }
-    }
-    let mut binding = BoneBinding {
-        bone_indices: bones,
-        weights,
-    };
-    if normalize {
-        binding = binding.normalized();
-    }
-    if bones.iter().all(|&bone| bone < 0) {
-        binding.bone_indices[0] = 0;
-        binding.weights[0] = 1.0;
-    }
-    binding
 }
 
 #[derive(Default)]
@@ -831,7 +771,7 @@ impl<'file> MeshBuilder<'file> {
         };
         for (joint, &node) in joints.iter().enumerate() {
             let bind_pose = match &inverse_bind_matrices {
-                Some(matrices) => mirrored_matrix(matrices, joint),
+                Some(matrices) => mirrored_column_major(matrices, joint),
                 None => Float4x4::IDENTITY,
             };
             mesh.bones.push(Bone {

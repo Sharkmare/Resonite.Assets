@@ -1,6 +1,6 @@
 # FBX
 
-Resonite imports `.fbx` through Assimp. `FbxDocument` in .NET (namespace `Resonite.Assets.Fbx`), `resonite_assets.fbx` in Python and `resonite_assets::fbx` in Rust read the node tree of a binary or ASCII FBX file the way Assimp's tokenizers do (`code/AssetLib/FBX/FBXBinaryTokenizer.cpp` and `FBXTokenizer.cpp`). Nothing is interpreted yet: objects, connections and properties are left to the caller. All three give the same tree for every fixture.
+Resonite imports `.fbx` through Assimp. `FbxDocument` in .NET (namespace `Resonite.Assets.Fbx`), `resonite_assets.fbx` in Python and `resonite_assets::fbx` in Rust read the node tree of a binary or ASCII FBX file the way Assimp's tokenizers do (`code/AssetLib/FBX/FBXBinaryTokenizer.cpp` and `FBXTokenizer.cpp`), and convert a mesh in it to MeshX ([Converting a mesh](#converting-a-mesh)). All three give the same tree for every fixture.
 
 ```csharp
 FbxDocument document = FbxDocument.Read("model.fbx");
@@ -54,6 +54,63 @@ Assimp's ASCII tokenizer carries no types, so the reader gives them as Assimp's 
 - `*N { a: ... }` is an array: `l` when every value is an integer, `d` otherwise. A count that differs from the values given is refused.
 - The version is `FBXHeaderExtension/FBXVersion`, or 0 when the file has none.
 
+## Converting a mesh
+
+`FbxToMesh.Convert` in .NET, `resonite_assets.fbx.to_mesh.convert` in Python and `resonite_assets::fbx::to_mesh::convert` in Rust turn one mesh of the file into a MeshX the way Resonite's model import builds it: Assimp's FBX reader (`FBXMeshGeometry.cpp`, `FBXConverter.cpp`), then the engine's own steps in `ModelImporter`. All three write the same bytes for every fixture.
+
+```csharp
+FbxMeshConversion conversion = FbxToMesh.Convert("model.fbx", new FbxMeshOptions { MeshName = "Body" });
+```
+
+```python
+from resonite_assets.fbx import FbxMeshOptions, to_mesh
+
+conversion = to_mesh.convert_file("model.fbx", FbxMeshOptions(mesh_name="Body"))
+```
+
+```rust
+use resonite_assets::fbx::{to_mesh, FbxMeshOptions};
+
+let conversion = to_mesh::convert_file("model.fbx", &FbxMeshOptions { mesh_name: Some("Body".into()), ..Default::default() })?;
+```
+
+The mesh is chosen by the name of its `Model` node, the name the import gives its slot. A file with one mesh needs no name.
+
+### What the import does, and the converter with it
+
+Each row was measured by importing the fixtures, and patched copies of them, with the engine's Assimp (`Resonite.Assets.EngineTests`, `FbxEngineTests`).
+
+| Step | Effect |
+|---|---|
+| Materials | Assimp splits a mesh into one mesh per material index, in ascending order; the engine makes each one a submesh. |
+| Polygons | No triangulation is asked for. `FlipWindingOrder` reverses each polygon, then `ImportMesh` fans it from its first corner: (v0, v1, v2) for a triangle, `AddQuadAsTriangles` for a quad, `AddTriangleFan` beyond. A one-corner polygon is a point. |
+| Vertices | Corners of one material that agree on control point, normal, tangent, binormal, colour and every UV index are one vertex. |
+| Mirror | X is negated on positions, normals, tangents, binormals and blendshape deltas. UVs are kept as they are, with no V flip. |
+| Tangents | Kept only when the file has normals, tangents and binormals. W is 1 when the binormal agrees with cross(normal, tangent) of the mirrored vectors, and -1 when it does not. |
+| Node transform | Stays on the node. Vertices are kept in the mesh's own space. |
+| Bones | A skin cluster with weights is a bone, named after the `Model` it links to. Its bind pose is the cluster's `Transform`, read column by column and mirrored as glTF's inverse bind matrices are. `TransformLink` and the mesh node's transform do not enter it. |
+| Weights | The four largest influences of a vertex, sorted, as `BoneBinding` keeps them. A vertex with no influence is bound to bone 0. |
+| Layers | The first normal, tangent, binormal and material element a `Layer` names, up to 8 UV sets, and the first colour set. |
+
+### Where the converter keeps what the author made
+
+- **Blendshapes.** Assimp makes a blendshape of every shape and names it `channel.shape`. The converter makes one blendshape per channel, named after the channel, and each shape in it becomes a frame at its `FullWeights` value over 100. A channel with one shape has one frame at weight 1.
+- **Colours.** Blender's exporter writes vertex colours as sRGB unless told otherwise, and the import keeps the values with the sRGB profile, so the converter stores them as sRGB by default. `VertexColourProfile` `Linear` stores the same values as Linear; `sRGBAlpha` is refused.
+
+### Losses
+
+A loss is refused unless it is allowed by name, as for glTF.
+
+| Loss | What is dropped |
+|---|---|
+| `bone-influences-over-4` | influences past a vertex's four largest; the kept weights are scaled to sum to one unless the trim option says to keep them |
+| `colour-sets-beyond-first` | every colour set after the first |
+| `line-polygons` | two-corner polygons, which the engine makes no element of |
+
+A geometry without `Vertices` or `PolygonVertexIndex`, a corner that names a missing vertex, a last polygon with no end marker, or a layer that maps fewer values than the geometry needs is refused as invalid data.
+
 ## Fixtures
 
 `fixtures/fbx/build_fbx_fixtures.py` writes a binary file at versions 7400 and 7500 and an ASCII file, each with an outline of the tree it was written from. The outline holds every value as text and every array as its count and SHA-256, so it is independent of the readers. Each language reads each file and must give its outline exactly, and refuses every file in `fixtures/fbx/malformed/`.
+
+`fixtures/fbx/export_blender_fixtures.py`, run in Blender 4.4, exports the mesh cases: polygons with two materials and two UV maps, a skinned strip, shape keys, and a mesh with tangents. `synthetic_mesh.fbx` is written by hand for what Blender does not export: a line, a point, a second colour set and indexed UVs. `conversions.json` lists each case with its MeshX, the losses it allows and the losses it reports. The .NET tests write the MeshX files (`RESONITE_ASSETS_WRITE_FIXTURES=1`) and the engine tests compare each one with the engine's import of the same file.

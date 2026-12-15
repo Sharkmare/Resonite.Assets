@@ -397,7 +397,7 @@ public static class GltfToMesh
                 inverseBindMatrices = file.ReadFloats(accessor.GetInt32());
             }
             for (int joint = 0; joint < joints.Length; joint++)
-                mesh.Bones.Add(new Bone(BoneName(joints[joint]), inverseBindMatrices is null ? Float4x4.Identity : MirroredMatrix(inverseBindMatrices, joint)));
+                mesh.Bones.Add(new Bone(BoneName(joints[joint]), inverseBindMatrices is null ? Float4x4.Identity : EngineImport.MirroredColumnMajor(inverseBindMatrices, joint)));
 
             var bindings = new BoneBinding[positions.Count];
             for (int vertex = 0; vertex < positions.Count; vertex++)
@@ -408,7 +408,7 @@ public static class GltfToMesh
                 bool trimmed = vertexInfluences.Count > SlotCount;
                 if (trimmed)
                     ledger.Add(BoneInfluencesOver4);
-                bindings[vertex] = EngineBinding(vertexInfluences, normalize: trimmed && influenceTrim == BoneInfluenceTrim.Renormalize);
+                bindings[vertex] = EngineImport.Binding(vertexInfluences, normalize: trimmed && influenceTrim == BoneInfluenceTrim.Renormalize);
             }
             mesh.BoneBindings = bindings;
         }
@@ -419,47 +419,6 @@ public static class GltfToMesh
             string name = NameOf(element);
             // Assimp names an unnamed node after its place in the file.
             return name.Length > 0 ? name : $"nodes[{node}]";
-        }
-
-        // BoneBinding.AddBone, Sort and FillInEmpty(0), as ModelImporter.ImportMesh leaves every vertex. The engine also
-        // normalizes every vertex and drops influences under 0.0001; here only a vertex that lost influences is rescaled.
-        private static BoneBinding EngineBinding(List<(int Joint, float Weight)> vertexInfluences, bool normalize)
-        {
-            int[] bones = [-1, -1, -1, -1];
-            float[] weights = new float[SlotCount];
-            foreach ((int joint, float weight) in vertexInfluences)
-            {
-                int smallest = -1;
-                float smallestWeight = float.MaxValue;
-                for (int slot = 0; slot < SlotCount; slot++)
-                    if (weights[slot] < smallestWeight)
-                    {
-                        smallestWeight = weights[slot];
-                        smallest = slot;
-                    }
-                if (weight > smallestWeight)
-                {
-                    bones[smallest] = joint;
-                    weights[smallest] = weight;
-                }
-            }
-            bool swapped;
-            do
-            {
-                swapped = false;
-                for (int slot = 0; slot < SlotCount - 1; slot++)
-                    if (weights[slot] < weights[slot + 1])
-                    {
-                        (bones[slot], bones[slot + 1]) = (bones[slot + 1], bones[slot]);
-                        (weights[slot], weights[slot + 1]) = (weights[slot + 1], weights[slot]);
-                        swapped = true;
-                    }
-            }
-            while (swapped);
-            var binding = new BoneBinding(bones[0], bones[1], bones[2], bones[3], weights[0], weights[1], weights[2], weights[3]);
-            if (normalize)
-                binding = binding.Normalized();
-            return bones.All(bone => bone < 0) ? binding with { BoneIndex0 = 0, Weight0 = 1f } : binding;
         }
 
         private BlendShape BlendShapeOf(TargetData target, string name, Mesh mesh)
@@ -502,22 +461,6 @@ public static class GltfToMesh
         }
 
         private static Float3 Cross(Float3 a, Float3 b) => new(a.Y * b.Z - a.Z * b.Y, a.Z * b.X - a.X * b.Z, a.X * b.Y - a.Y * b.X);
-
-        // glTF stores matrices column by column; the mirror is conjugation by diag(-1, 1, 1, 1), which negates
-        // every element in row 0 or column 0 except the corner.
-        private static Float4x4 MirroredMatrix(float[] columnMajor, int index)
-        {
-            float Element(int row, int column)
-            {
-                float value = columnMajor[index * 16 + column * 4 + row];
-                return (row == 0) != (column == 0) ? -value : value;
-            }
-            return new Float4x4(
-                Element(0, 0), Element(0, 1), Element(0, 2), Element(0, 3),
-                Element(1, 0), Element(1, 1), Element(1, 2), Element(1, 3),
-                Element(2, 0), Element(2, 1), Element(2, 2), Element(2, 3),
-                Element(3, 0), Element(3, 1), Element(3, 2), Element(3, 3));
-        }
 
         private static IEnumerable<(uint A, uint B, uint C)> Triangles(uint[] indices, int mode)
         {

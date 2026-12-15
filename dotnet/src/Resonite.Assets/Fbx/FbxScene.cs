@@ -1,0 +1,92 @@
+namespace Resonite.Assets.Fbx;
+
+// The objects of an FBX document and the connections between them. An object is a child of Objects whose first
+// property is its id; a connection "C" names a child id, then a parent id, and children keep the order the file lists.
+internal sealed class FbxScene
+{
+    private readonly Dictionary<long, FbxNode> byId = [];
+    private readonly Dictionary<long, List<long>> childrenOf = [];
+    private readonly Dictionary<FbxNode, long> idOf = new(ReferenceEqualityComparer.Instance);
+
+    public IReadOnlyList<FbxNode> Objects { get; }
+
+    public FbxScene(FbxDocument document)
+    {
+        Objects = document.Node("Objects")?.Children ?? [];
+        foreach (FbxNode node in Objects)
+        {
+            if (node.Properties.Count == 0 || AsLong(node.Properties[0]) is not long id)
+                continue;
+            byId.TryAdd(id, node);
+            idOf.TryAdd(node, id);
+        }
+        foreach (FbxNode connection in document.Node("Connections")?.Children ?? [])
+        {
+            if (connection.Name != "C" || connection.Properties.Count < 3)
+                continue;
+            if (AsLong(connection.Properties[1]) is not long child || AsLong(connection.Properties[2]) is not long parent)
+                continue;
+            if (!childrenOf.TryGetValue(parent, out List<long>? children))
+                childrenOf[parent] = children = [];
+            children.Add(child);
+        }
+    }
+
+    public IEnumerable<FbxNode> Children(FbxNode node) =>
+        idOf.TryGetValue(node, out long id) && childrenOf.TryGetValue(id, out List<long>? children)
+            ? children.Where(byId.ContainsKey).Select(child => byId[child])
+            : [];
+
+    // Binary files write "Name\0\x01Class", ASCII files "Class::Name"; the import names a node by the Name part.
+    public static string ObjectName(FbxNode node)
+    {
+        string full = node.Properties.Count > 1 ? Text(node.Properties[1]) ?? "" : "";
+        int binary = full.IndexOf("\0\u0001", StringComparison.Ordinal);
+        if (binary >= 0)
+            return full[..binary];
+        int ascii = full.IndexOf("::", StringComparison.Ordinal);
+        return ascii >= 0 ? full[(ascii + 2)..] : full;
+    }
+
+    public static string Kind(FbxNode node) => node.Properties.Count > 2 ? Text(node.Properties[2]) ?? "" : "";
+
+    public static long? AsLong(FbxProperty property) => property.Value switch
+    {
+        long value => value,
+        int value => value,
+        short value => value,
+        _ => null,
+    };
+
+    public static string? Text(FbxProperty property) => property.Value as string;
+
+    public static string? Text(FbxNode? node) => node is { Properties.Count: > 0 } ? Text(node.Properties[0]) : null;
+
+    public static long? Integer(FbxNode? node) => node is { Properties.Count: > 0 } ? AsLong(node.Properties[0]) : null;
+
+    public static double[]? Doubles(FbxNode? node, string what)
+    {
+        if (node is null || node.Properties.Count == 0)
+            return null;
+        return node.Properties[0].Value switch
+        {
+            double[] values => values,
+            float[] values => [.. values.Select(value => (double)value)],
+            long[] values => [.. values.Select(value => (double)value)],
+            int[] values => [.. values.Select(value => (double)value)],
+            _ => throw new InvalidDataException($"{what} is not a number array."),
+        };
+    }
+
+    public static int[]? Ints(FbxNode? node, string what)
+    {
+        if (node is null || node.Properties.Count == 0)
+            return null;
+        return node.Properties[0].Value switch
+        {
+            int[] values => values,
+            long[] values when values.All(value => value is >= int.MinValue and <= int.MaxValue) => [.. values.Select(value => (int)value)],
+            _ => throw new InvalidDataException($"{what} is not an integer array."),
+        };
+    }
+}

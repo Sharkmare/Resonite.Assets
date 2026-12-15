@@ -28,6 +28,7 @@ The code in this repository is MIT licensed (see `LICENSE`). It contains no thir
 |---|---|
 | base64 | MIT or Apache-2.0 |
 | brotli | BSD-3-Clause and MIT |
+| flate2 | MIT or Apache-2.0 |
 | indexmap | Apache-2.0 or MIT |
 | lz4_flex | MIT |
 | lzma-rust2 | Apache-2.0 |
