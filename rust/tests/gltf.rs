@@ -12,6 +12,21 @@ use resonite_assets::json::Json;
 use resonite_assets::meshes::{meshx, BoneBinding, ColorProfile, Mesh, SubmeshTopology};
 use resonite_assets::values::{Float3, Float4, Float4x4};
 
+// The binary chunk cut out of the file by hand: header, JSON chunk header and JSON, then BIN's own 8-byte header.
+#[test]
+fn a_buffer_is_the_glb_binary_chunk() {
+    let glb = read_fixture("gltf/colours_normalized.glb");
+    let word = |at: usize| u32::from_le_bytes(glb[at..at + 4].try_into().unwrap()) as usize;
+    let json_length = word(12);
+    let binary_length = word(20 + json_length);
+    let file = GltfFile::read(&glb, None).unwrap();
+    assert_eq!(
+        file.buffer(0).unwrap(),
+        &glb[28 + json_length..28 + json_length + binary_length]
+    );
+    assert!(file.buffer(1).is_err());
+}
+
 struct Case {
     input: String,
     output: String,

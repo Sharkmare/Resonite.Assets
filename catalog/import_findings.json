@@ -8,12 +8,15 @@
     "crash": "The importing process dies.",
     "refused": "Nothing is imported.",
     "loses": "The import succeeds and drops data.",
-    "changes": "The import succeeds and the data arrives altered."
+    "changes": "The import succeeds and the data arrives altered.",
+    "absent": "The data is not in the file, so nothing of it arrives."
   },
   "kinds": {
     "defect": "A bug: the responsible party handles valid input wrongly, or writes invalid output.",
     "by-design": "The engine does this on purpose, or because of an import setting.",
-    "exporter-output": "Valid output of an exporter that imports in a way its author rarely wants."
+    "exporter-output": "Valid output of an exporter that imports in a way its author rarely wants.",
+    "file": "The file lacks something it refers to or the import needs, so no importer could bring it in.",
+    "expectation": "Reported only when the caller asks: the file lacks what the caller's options say it must hold."
   },
   "findings": [
     {
@@ -119,7 +122,7 @@
       "effect": "changes",
       "kind": "exporter-output",
       "counted_in": "vertices",
-      "summary": "Vertices are weighted to a joint named neutral_bone, which Blender's exporter adds at the armature root for vertices with no usable weight. In Resonite they stay where the model was imported while the body moves.",
+      "summary": "Vertices of a skinned mesh are weighted to a joint named neutral_bone, which Blender's exporter adds at the armature root for vertices with no usable weight. In Resonite they stay where the model was imported while the body moves. A mesh whose node has no skin is not counted, whatever its JOINTS_0 names: the import makes it rigid.",
       "responsible": [{"party": "blender-gltf", "role": "Binds unweighted vertices to an added neutral_bone joint.", "issues": []}],
       "engine": [],
       "proof": "assimp-oracle",
@@ -352,6 +355,54 @@
       "engine": ["FrooxEngine.ModelImporter.ImportMaterial: new TextureId(..., data.settings.ForcePointFiltering)"],
       "proof": "decompile",
       "workaround": "Import with Force Point Filtering when every texture is pixel art, or set Filter Mode on each texture by hand."
+    },
+    {
+      "id": "texture-without-image",
+      "formats": ["gltf"],
+      "effect": "absent",
+      "kind": "file",
+      "counted_in": "texture references",
+      "summary": "A material's base colour, metallic-roughness, normal, occlusion or emissive texture refers to a texture with no source image, so the material imports without that map. glTF allows a texture without a source only when an extension supplies the image, and the engine reads no such extension.",
+      "responsible": [],
+      "engine": ["FrooxEngine.ModelImporter.ImportMaterial: a material texture slot comes only from an Assimp TextureSlot with a file path"],
+      "proof": "assimp-oracle",
+      "workaround": "Give the texture its image before exporting, or remove the texture reference."
+    },
+    {
+      "id": "unnamed-blendshape",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "file",
+      "counted_in": "blendshapes",
+      "summary": "A morph target has no entry, or an empty one, in its mesh's extras.targetNames, so its blendshape imports with an empty name and nothing can find it by name.",
+      "responsible": [],
+      "engine": ["FrooxEngine.ModelImporter.ImportMesh: each blendshape is named after its Assimp MeshAnimationAttachment.Name"],
+      "proof": "engine-oracle",
+      "workaround": "Name every shape key or morph target before exporting."
+    },
+    {
+      "id": "expected-material-missing",
+      "formats": ["gltf"],
+      "effect": "absent",
+      "kind": "expectation",
+      "counted_in": "expected materials",
+      "summary": "A material the caller expects, by name, is not in the file. Named only when the check is given expected materials.",
+      "responsible": [],
+      "engine": [],
+      "proof": "decompile",
+      "workaround": "Export the material, or correct the name the caller expects."
+    },
+    {
+      "id": "expected-texture-missing",
+      "formats": ["gltf"],
+      "effect": "absent",
+      "kind": "expectation",
+      "counted_in": "expected texture slots",
+      "summary": "A material the caller expects is in the file without a texture in a slot the caller expects (baseColor, metallicRoughness, normal, occlusion or emissive), such as a map whose link was pruned before export. Named only when the check is given expected materials.",
+      "responsible": [],
+      "engine": [],
+      "proof": "decompile",
+      "workaround": "Connect the map in the source material and export again."
     }
   ]
 }

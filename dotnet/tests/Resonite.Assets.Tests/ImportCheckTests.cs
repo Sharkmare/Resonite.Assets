@@ -15,11 +15,22 @@ public class ImportCheckTests
     public void ReportsTheCataloguedFindings(string name)
     {
         ImportCheckCase importCase = ImportCheckFixtureCatalog.Cases.Single(candidate => candidate.Name == name);
-        ImportCheckReport report = GltfImportCheck.Check(PathOf($"{name}.glb"));
+        ImportCheckReport report = GltfImportCheck.Check(PathOf($"{name}.glb"), OptionsOf(importCase.Options));
         Assert.Equal(
             importCase.Findings.OrderBy(finding => finding.Key, StringComparer.Ordinal),
             report.Findings.Select(finding => KeyValuePair.Create(finding.Id, finding.Count)).OrderBy(finding => finding.Key, StringComparer.Ordinal));
+        Assert.Equal(
+            importCase.Names.OrderBy(names => names.Key, StringComparer.Ordinal).Select(names => (names.Key, string.Join("|", names.Value))),
+            report.Findings.Where(finding => finding.Names.Count > 0).OrderBy(finding => finding.Id, StringComparer.Ordinal).Select(finding => (finding.Id, string.Join("|", finding.Names))));
     }
+
+    private static ImportCheckOptions OptionsOf(ImportCheckCaseOptions options) => new()
+    {
+        AcceptedStrips = options.AcceptedStrips,
+        AcceptStripsBelow = options.AcceptStripsBelow,
+        ExpectedMaterials = options.ExpectedMaterials?.ToDictionary(material => material.Key, material => (IReadOnlyCollection<string>)material.Value)
+            ?? new Dictionary<string, IReadOnlyCollection<string>>(),
+    };
 
     [Fact]
     public void TheManifestMatchesTheCatalog()
@@ -28,7 +39,15 @@ public class ImportCheckTests
         foreach (JsonElement entry in manifest.RootElement.GetProperty("cases").EnumerateArray())
         {
             string input = entry.GetProperty("input").GetString()!;
-            ImportCheckReport report = GltfImportCheck.Check(PathOf(input));
+            JsonElement options = entry.GetProperty("options");
+            ImportCheckReport report = GltfImportCheck.Check(PathOf(input), new ImportCheckOptions
+            {
+                AcceptedStrips = options.TryGetProperty("accept_strips", out JsonElement accepted) ? [.. accepted.EnumerateArray().Select(name => name.GetString()!)] : [],
+                AcceptStripsBelow = options.TryGetProperty("accept_strips_below", out JsonElement below) ? below.GetSingle() : 0f,
+                ExpectedMaterials = options.TryGetProperty("expect_materials", out JsonElement expected)
+                    ? ImportCheckOptions.ReadExpectedMaterials(PathOf(expected.GetString()!))
+                    : new Dictionary<string, IReadOnlyCollection<string>>(),
+            });
             Assert.Equal(
                 entry.GetProperty("findings").EnumerateObject().Select(finding => (finding.Name, finding.Value.GetInt32())),
                 report.Findings.Select(finding => (finding.Id, finding.Count)).OrderBy(finding => finding.Id, StringComparer.Ordinal));
@@ -45,6 +64,31 @@ public class ImportCheckTests
     [Fact]
     public void AnUnknownFixedFindingIsRefused() =>
         Assert.Throws<ArgumentException>(() => GltfImportCheck.Check(PathOf("clean_triangle.glb"), new ImportCheckOptions { FixedFindings = ["no-such-finding"] }));
+
+    [Fact]
+    public void AnUnknownTextureSlotIsRefused() =>
+        Assert.Throws<ArgumentException>(() => GltfImportCheck.Check(PathOf("clean_triangle.glb"), new ImportCheckOptions
+        {
+            ExpectedMaterials = new Dictionary<string, IReadOnlyCollection<string>> { ["Material"] = ["albedo"] },
+        }));
+
+    [Fact]
+    public void ANegativeStripDistanceIsRefused() =>
+        Assert.Throws<ArgumentException>(() => GltfImportCheck.Check(PathOf("faint_blendshape.glb"), new ImportCheckOptions { AcceptStripsBelow = -1f }));
+
+    // Accepting below the shape's own delta keeps it reported: the distance is a bound, not a switch.
+    [Fact]
+    public void AStripDistanceUnderTheShapeAcceptsNothing() =>
+        Assert.Single(GltfImportCheck.Check(PathOf("faint_blendshape.glb"), new ImportCheckOptions { AcceptStripsBelow = 0.0008f }).Findings);
+
+    [Fact]
+    public void ExpectedMaterialsMustBeAnObjectOfSlotArrays()
+    {
+        string path = Path.Combine(Directory.CreateTempSubdirectory("resonite-assets-expected-").FullName, "expected.json");
+        File.WriteAllText(path, """{"Material": "baseColor"}""");
+        Assert.Throws<InvalidDataException>(() => ImportCheckOptions.ReadExpectedMaterials(path));
+        Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
+    }
 
     [Fact]
     public void ImportingColoursReportsTheDoubleLinearisation()

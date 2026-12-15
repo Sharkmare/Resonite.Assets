@@ -23,7 +23,7 @@ const USAGE: &str = "usage:
   resonite-assets package tree <package> [<output>]
   resonite-assets package extract <package> <folder>
   resonite-assets package pack <folder> <package>
-  resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--blender <blender.exe>]
+  resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--fail-on ID[,ID]] [--expect-materials <file.json>] [--accept-strip NAME] [--accept-strips-below UNITS] [--blender <blender.exe>]
 
 The extension names the format: .meshx, .animx, .animj, .bson, .json (data tree as typed JSON),
 .brson, .lz4bson, .7zbson (data tree files) and .resonitepackage.

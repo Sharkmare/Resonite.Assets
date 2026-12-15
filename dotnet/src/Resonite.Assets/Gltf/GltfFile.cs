@@ -29,6 +29,10 @@ public sealed class GltfFile : IDisposable
 
     public JsonElement Root => document.RootElement;
 
+    // The bytes of one buffer as loaded: the GLB binary chunk, a data URI or a file beside the .gltf.
+    public ReadOnlyMemory<byte> Buffer(int index) =>
+        index >= 0 && index < buffers.Length ? buffers[index] : throw new InvalidDataException($"buffers[{index}] does not exist.");
+
     public static GltfFile Read(string path)
     {
         using FileStream input = File.OpenRead(path);

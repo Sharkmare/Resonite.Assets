@@ -85,9 +85,8 @@ public static class BlendImportCheck
         string[] unknown = [.. options.Import.FixedFindings.Where(id => !AllFindingIds.Contains(id))];
         if (unknown.Length > 0)
             throw new ArgumentException($"Unknown finding ids: {string.Join(", ", unknown)}.", nameof(options));
-        var gltfOptions = new ImportCheckOptions
+        ImportCheckOptions gltfOptions = options.Import with
         {
-            ImportVertexColours = options.Import.ImportVertexColours,
             FixedFindings = [.. options.Import.FixedFindings.Where(GltfImportCheck.FindingIds.Contains)],
         };
 

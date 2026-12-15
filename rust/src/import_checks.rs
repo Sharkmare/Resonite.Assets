@@ -36,8 +36,12 @@ pub const EMISSIVE_STRENGTH_IGNORED: &str = "emissive-strength-ignored";
 pub const MATERIAL_EXTENSION_IGNORED: &str = "material-extension-ignored";
 pub const SAMPLER_WRAP_MODE_LOST: &str = "sampler-wrap-mode-lost";
 pub const SAMPLER_FILTER_IGNORED: &str = "sampler-filter-ignored";
+pub const TEXTURE_WITHOUT_IMAGE: &str = "texture-without-image";
+pub const UNNAMED_BLENDSHAPE: &str = "unnamed-blendshape";
+pub const EXPECTED_MATERIAL_MISSING: &str = "expected-material-missing";
+pub const EXPECTED_TEXTURE_MISSING: &str = "expected-texture-missing";
 
-pub const FINDING_IDS: [&str; 22] = [
+pub const FINDING_IDS: [&str; 26] = [
     NEGATIVE_TEXCOORD,
     SKIN_WITHOUT_INVERSE_BIND_MATRICES,
     BONE_INFLUENCES_OVER_4,
@@ -60,7 +64,21 @@ pub const FINDING_IDS: [&str; 22] = [
     MATERIAL_EXTENSION_IGNORED,
     SAMPLER_WRAP_MODE_LOST,
     SAMPLER_FILTER_IGNORED,
+    TEXTURE_WITHOUT_IMAGE,
+    UNNAMED_BLENDSHAPE,
+    EXPECTED_MATERIAL_MISSING,
+    EXPECTED_TEXTURE_MISSING,
 ];
+
+// The material textures the engine maps, by the name of their texture info in glTF without "Texture".
+pub const TEXTURE_SLOTS: [&str; 5] = [
+    "baseColor",
+    "metallicRoughness",
+    "normal",
+    "occlusion",
+    "emissive",
+];
+const PBR_SLOTS: [&str; 2] = ["baseColor", "metallicRoughness"];
 
 pub const BLOCKING: [&str; 3] = [
     NEGATIVE_TEXCOORD,
@@ -94,12 +112,55 @@ pub struct ImportCheckOptions {
     pub import_vertex_colours: bool,
     // Findings a client no longer has, because a mod there fixes them; each must be a known finding id.
     pub fixed_findings: Vec<String>,
+    // What the caller requires of the file, not anything the import does: each material named here must exist, with a
+    // texture in each of its slots (TEXTURE_SLOTS).
+    pub expected_materials: BTreeMap<String, Vec<String>>,
+    // Blendshapes the caller agreed to lose to the import's strip, each a shape name or "mesh/shape".
+    pub accepted_strips: Vec<String>,
+    // A stripped blendshape whose largest delta component is under this, in mesh units, is accepted as well.
+    pub accept_strips_below: f32,
 }
 
+// The expected-materials file: a JSON object from material name to the array of texture slots it must have.
+pub fn read_expected_materials(path: &Path) -> Result<BTreeMap<String, Vec<String>>> {
+    let shape = || {
+        invalid_data(format!(
+            "{}: expected materials are a JSON object from material name to an array of texture slots.",
+            path.display()
+        ))
+    };
+    let Json::Object(materials) = Json::parse(&std::fs::read(path)?)? else {
+        return Err(shape());
+    };
+    let mut expected = BTreeMap::new();
+    for (material, slots) in materials {
+        let Json::Array(slots) = slots else {
+            return Err(invalid_data(format!(
+                "{}: material '{material}' needs an array of texture slot names.",
+                path.display()
+            )));
+        };
+        let names: Option<Vec<String>> = slots
+            .iter()
+            .map(|slot| slot.as_str().map(str::to_owned))
+            .collect();
+        let Some(names) = names else {
+            return Err(invalid_data(format!(
+                "{}: material '{material}' needs an array of texture slot names.",
+                path.display()
+            )));
+        };
+        expected.insert(material, names);
+    }
+    Ok(expected)
+}
+
+// names lists what was counted, for the findings whose items have a name a caller acts on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportFinding {
     pub id: String,
     pub count: usize,
+    pub names: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -124,20 +185,11 @@ pub fn check_file(
 }
 
 pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportCheckReport> {
-    let unknown: Vec<&str> = options
-        .fixed_findings
-        .iter()
-        .map(String::as_str)
-        .filter(|id| !FINDING_IDS.contains(id))
-        .collect();
-    if !unknown.is_empty() {
-        return Err(invalid_argument(format!(
-            "Unknown finding ids: {}.",
-            unknown.join(", ")
-        )));
-    }
+    validate(options)?;
 
     let mut counts: BTreeMap<&str, usize> = FINDING_IDS.iter().map(|id| (*id, 0)).collect();
+    let mut names: BTreeMap<&str, Vec<String>> =
+        FINDING_IDS.iter().map(|id| (*id, Vec::new())).collect();
     for material in file.items("materials") {
         *counts.get_mut(NEGATIVE_TEXCOORD).unwrap() += negative_texcoords(material);
     }
@@ -155,11 +207,21 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
     }
     *counts.get_mut(ACCESSOR_WITHOUT_BUFFER_VIEW).unwrap() = without_data;
     for mesh_index in 0..file.count("meshes") {
-        check_mesh(file, mesh_index, options, &mut counts)?;
+        check_mesh(file, mesh_index, options, &mut counts, &mut names)?;
     }
-    for material in used_materials(file)? {
-        check_material(file, file.item("materials", material)?, &mut counts)?;
+    for material_index in used_materials(file)? {
+        let material = file.item("materials", material_index)?;
+        check_material(file, material, &mut counts)?;
+        for slot in TEXTURE_SLOTS {
+            if let Some(info) = texture_of(material, slot) {
+                if !has_image(file, info)? {
+                    let label = format!("{}/{slot}", label(material, material_index));
+                    name(&mut counts, &mut names, TEXTURE_WITHOUT_IMAGE, label);
+                }
+            }
+        }
     }
+    check_expected_materials(file, options, &mut counts, &mut names);
 
     let fixed: HashSet<&str> = options.fixed_findings.iter().map(String::as_str).collect();
     Ok(ImportCheckReport {
@@ -169,6 +231,7 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
             .map(|id| ImportFinding {
                 id: (*id).to_owned(),
                 count: counts[*id],
+                names: names[*id].clone(),
             })
             .collect(),
     })
@@ -227,6 +290,107 @@ fn negative_texcoords(element: &Json) -> usize {
             .sum(),
         Json::Array(values) => values.iter().map(negative_texcoords).sum(),
         _ => 0,
+    }
+}
+
+fn validate(options: &ImportCheckOptions) -> Result<()> {
+    let unknown: Vec<&str> = options
+        .fixed_findings
+        .iter()
+        .map(String::as_str)
+        .filter(|id| !FINDING_IDS.contains(id))
+        .collect();
+    if !unknown.is_empty() {
+        return Err(invalid_argument(format!(
+            "Unknown finding ids: {}.",
+            unknown.join(", ")
+        )));
+    }
+    let unknown_slots: BTreeSet<&str> = options
+        .expected_materials
+        .values()
+        .flatten()
+        .map(String::as_str)
+        .filter(|slot| !TEXTURE_SLOTS.contains(slot))
+        .collect();
+    if !unknown_slots.is_empty() {
+        return Err(invalid_argument(format!(
+            "Unknown texture slots: {}; known are {}.",
+            unknown_slots.into_iter().collect::<Vec<_>>().join(", "),
+            TEXTURE_SLOTS.join(", ")
+        )));
+    }
+    if !options.accept_strips_below.is_finite() || options.accept_strips_below < 0.0 {
+        return Err(invalid_argument(
+            "accept_strips_below is a distance in mesh units, zero or more.",
+        ));
+    }
+    Ok(())
+}
+
+fn name(
+    counts: &mut BTreeMap<&str, usize>,
+    names: &mut BTreeMap<&str, Vec<String>>,
+    id: &str,
+    item: String,
+) {
+    *counts.get_mut(id).unwrap() += 1;
+    names.get_mut(id).unwrap().push(item);
+}
+
+fn check_expected_materials(
+    file: &GltfFile,
+    options: &ImportCheckOptions,
+    counts: &mut BTreeMap<&str, usize>,
+    names: &mut BTreeMap<&str, Vec<String>>,
+) {
+    for (expected, slots) in &options.expected_materials {
+        let found = file.items("materials").iter().find(|material| {
+            material.get("name").and_then(Json::as_str) == Some(expected.as_str())
+        });
+        let Some(material) = found else {
+            name(counts, names, EXPECTED_MATERIAL_MISSING, expected.clone());
+            continue;
+        };
+        for slot in TEXTURE_SLOTS {
+            if slots.iter().any(|wanted| wanted == slot) && texture_of(material, slot).is_none() {
+                name(
+                    counts,
+                    names,
+                    EXPECTED_TEXTURE_MISSING,
+                    format!("{expected}/{slot}"),
+                );
+            }
+        }
+    }
+}
+
+fn texture_of<'a>(material: &'a Json, slot: &str) -> Option<&'a Json> {
+    let owner = if PBR_SLOTS.contains(&slot) {
+        material.get("pbrMetallicRoughness")?
+    } else {
+        material
+    };
+    owner
+        .get(&format!("{slot}Texture"))
+        .filter(|info| matches!(info, Json::Object(_)))
+}
+
+// A texture with no source leaves the import nothing to load (glTF allows it only when an extension supplies the image).
+fn has_image(file: &GltfFile, info: &Json) -> Result<bool> {
+    let Some(index) = info.get("index") else {
+        return Ok(false);
+    };
+    Ok(file
+        .item("textures", index_of(index, "index")?)?
+        .get("source")
+        .is_some())
+}
+
+fn label(element: &Json, index: usize) -> String {
+    match element.get("name").and_then(Json::as_str) {
+        Some(name) if !name.is_empty() => name.to_owned(),
+        _ => index.to_string(),
     }
 }
 
@@ -386,6 +550,7 @@ fn check_mesh(
     mesh_index: usize,
     options: &ImportCheckOptions,
     counts: &mut BTreeMap<&str, usize>,
+    names: &mut BTreeMap<&str, Vec<String>>,
 ) -> Result<()> {
     let mesh_element = file.item("meshes", mesh_index)?;
     let Some(Json::Array(primitives)) = mesh_element.get("primitives") else {
@@ -407,7 +572,7 @@ fn check_mesh(
             *counts.get_mut(VERTEX_COLOURS_LINEARISED_TWICE).unwrap() += vertices;
         }
         *counts.get_mut(NEUTRAL_BONE_VERTICES).unwrap() +=
-            neutral_bone_weighted_vertices(file, attributes)?;
+            neutral_bone_weighted_vertices(file, &neutral_joints(file, mesh_index)?, attributes)?;
     }
     if let Some(Json::Array(weights)) = mesh_element.get("weights") {
         *counts.get_mut(MORPH_TARGET_WEIGHTS_IGNORED).unwrap() += weights
@@ -433,10 +598,23 @@ fn check_mesh(
         .find(|loss| loss.name == to_mesh::BONE_INFLUENCES_OVER_4)
         .map_or(0, |loss| loss.count);
     let mesh = &conversion.mesh;
-    *counts.get_mut(EMPTY_BLENDSHAPE_STRIPPED).unwrap() += mesh
+    let mesh_label = label(mesh_element, mesh_index);
+    for shape in &mesh.blend_shapes {
+        let largest = largest_delta(mesh, shape);
+        let in_mesh = format!("{mesh_label}/{}", shape.name);
+        let accepted = largest < options.accept_strips_below
+            || options
+                .accepted_strips
+                .iter()
+                .any(|accepted| *accepted == shape.name || *accepted == in_mesh);
+        if largest < BLENDSHAPE_KEEP_THRESHOLD && !accepted {
+            name(counts, names, EMPTY_BLENDSHAPE_STRIPPED, in_mesh);
+        }
+    }
+    *counts.get_mut(UNNAMED_BLENDSHAPE).unwrap() += mesh
         .blend_shapes
         .iter()
-        .filter(|shape| !survives_strip(mesh, shape))
+        .filter(|shape| shape.name.is_empty())
         .count();
     let distinct: HashSet<&str> = mesh
         .blend_shapes
@@ -447,14 +625,18 @@ fn check_mesh(
     Ok(())
 }
 
-fn neutral_bone_weighted_vertices(file: &GltfFile, attributes: &Json) -> Result<usize> {
+fn neutral_bone_weighted_vertices(
+    file: &GltfFile,
+    neutral: &BTreeSet<usize>,
+    attributes: &Json,
+) -> Result<usize> {
     let (Some(joints), Some(weights)) = (attributes.get("JOINTS_0"), attributes.get("WEIGHTS_0"))
     else {
         return Ok(0);
     };
-    let Some(neutral) = neutral_joint(file)? else {
+    if neutral.is_empty() {
         return Ok(0);
-    };
+    }
     let joints = file.read_unsigned(index_of(joints, "JOINTS_0")?)?;
     let weights = file.read_floats(index_of(weights, "WEIGHTS_0")?)?;
     Ok(joints
@@ -464,60 +646,69 @@ fn neutral_bone_weighted_vertices(file: &GltfFile, attributes: &Json) -> Result<
             joints
                 .iter()
                 .zip(weights.iter())
-                .any(|(joint, weight)| *joint as usize == neutral && *weight > 0.0)
+                .any(|(joint, weight)| neutral.contains(&(*joint as usize)) && *weight > 0.0)
         })
         .count())
 }
 
-// The joint index of the node named neutral_bone in the first skin that lists it.
-fn neutral_joint(file: &GltfFile) -> Result<Option<usize>> {
-    for skin in file.items("skins") {
-        let Some(Json::Array(joints)) = skin.get("joints") else {
+// The joint index of neutral_bone in the skin of each node that places this mesh. Assimp makes bones only from a node's
+// skin, so a mesh no skinned node places imports rigid, whatever its JOINTS_0 names.
+fn neutral_joints(file: &GltfFile, mesh_index: usize) -> Result<BTreeSet<usize>> {
+    let mut found = BTreeSet::new();
+    for node in file.items("nodes") {
+        let (Some(mesh), Some(skin)) = (node.get("mesh"), node.get("skin")) else {
             continue;
         };
-        for (joint, node) in joints.iter().enumerate() {
-            let node = file.item("nodes", index_of(node, "joints")?)?;
-            if node.get("name").and_then(Json::as_str) == Some(NEUTRAL_BONE_NAME) {
-                return Ok(Some(joint));
+        if index_of(mesh, "mesh")? != mesh_index {
+            continue;
+        }
+        let Some(Json::Array(joints)) = file.item("skins", index_of(skin, "skin")?)?.get("joints")
+        else {
+            continue;
+        };
+        for (joint, joint_node) in joints.iter().enumerate() {
+            let joint_node = file.item("nodes", index_of(joint_node, "joints")?)?;
+            if joint_node.get("name").and_then(Json::as_str) == Some(NEUTRAL_BONE_NAME) {
+                found.insert(joint);
             }
         }
     }
-    Ok(None)
+    Ok(found)
 }
 
-// MeshX.StripEmptyBlendshapes on the deltas ModelImporter.ImportMesh computes: Assimp stores each morphed position and
-// normal as base plus delta; the importer subtracts the base position, and takes the difference of the two normals each
-// normalized. Assimp drops TANGENT targets, so tangents never keep a shape.
-fn survives_strip(mesh: &Mesh, shape: &BlendShape) -> bool {
+// The largest delta component MeshX.StripEmptyBlendshapes measures, on the deltas ModelImporter.ImportMesh computes:
+// Assimp stores each morphed position and normal as base plus delta; the importer subtracts the base position, and takes
+// the difference of the two normals each normalized. Assimp drops TANGENT targets, so tangents never count.
+fn largest_delta(mesh: &Mesh, shape: &BlendShape) -> f32 {
     let count = mesh.vertex_count();
-    shape.frames.iter().any(|frame| {
+    let mut largest = 0.0f32;
+    for frame in &shape.frames {
         let positions = frame.dense_positions(count);
         let normals = if shape.has_normals {
             frame.dense_normals(count)
         } else {
             None
         };
-        (0..count).any(|vertex| {
+        for vertex in 0..count {
             let base = mesh.positions[vertex];
-            if reaches(subtract(add(base, positions[vertex]), base)) {
-                return true;
+            largest = largest.max(largest_component(subtract(
+                add(base, positions[vertex]),
+                base,
+            )));
+            if let (Some(normals), Some(base_normals)) = (&normals, &mesh.normals) {
+                let base_normal = base_normals[vertex];
+                largest = largest.max(largest_component(subtract(
+                    normalized(add(base_normal, normals[vertex])),
+                    normalized(base_normal),
+                )));
             }
-            match (&normals, &mesh.normals) {
-                (Some(normals), Some(base_normals)) => {
-                    let base_normal = base_normals[vertex];
-                    reaches(subtract(
-                        normalized(add(base_normal, normals[vertex])),
-                        normalized(base_normal),
-                    ))
-                }
-                _ => false,
-            }
-        })
-    })
+        }
+    }
+    largest
 }
 
-fn reaches(delta: Float3) -> bool {
-    delta.x.abs().max(delta.y.abs()).max(delta.z.abs()) >= BLENDSHAPE_KEEP_THRESHOLD
+fn largest_component(delta: Float3) -> f32 {
+    delta.x.abs().max(delta.y.abs()).max(delta.z.abs())
 }
 
 fn add(left: Float3, right: Float3) -> Float3 {
@@ -731,12 +922,12 @@ pub fn check_blend(blend_path: &Path, options: &BlendCheckOptions) -> Result<Ble
         )));
     }
     let gltf_options = ImportCheckOptions {
-        import_vertex_colours: options.import.import_vertex_colours,
         fixed_findings: fixed
             .iter()
             .filter(|id| FINDING_IDS.contains(&id.as_str()))
             .cloned()
             .collect(),
+        ..options.import.clone()
     };
 
     let blender = options
@@ -778,6 +969,7 @@ fn only(id: &str, fixed: &[String]) -> ImportCheckReport {
             vec![ImportFinding {
                 id: id.to_owned(),
                 count: 1,
+                names: Vec::new(),
             }]
         },
     }

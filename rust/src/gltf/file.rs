@@ -70,6 +70,14 @@ impl GltfFile {
         &self.root
     }
 
+    // The bytes of one buffer as loaded: the GLB binary chunk, a data URI or a file beside the .gltf.
+    pub fn buffer(&self, index: usize) -> Result<&[u8]> {
+        self.buffers
+            .get(index)
+            .map(Vec::as_slice)
+            .ok_or_else(|| invalid_data(format!("buffers[{index}] does not exist.")))
+    }
+
     pub fn count(&self, collection: &str) -> usize {
         match self.root.get(collection) {
             Some(Json::Array(items)) => items.len(),

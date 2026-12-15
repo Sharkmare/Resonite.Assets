@@ -23,6 +23,16 @@ public class MaterialEngineTests
         return scene.Materials[scene.Meshes[primitive].MaterialIndex];
     }
 
+    // A texture with no source gives the mapper no base colour slot, so the material imports without its map.
+    [Fact]
+    public void ATextureWithoutAnImageReachesTheMapperAsNoTexture() =>
+        Assert.DoesNotContain(Slots(MaterialOf("texture_without_image")), slot => slot.TextureType is TextureType.Diffuse or TextureType.BaseColor && slot.FilePath is { Length: > 0 });
+
+    // The control: the same material with its image keeps the slot, so the test above can fail.
+    [Fact]
+    public void ATextureWithAnImageReachesTheMapper() =>
+        Assert.Contains(Slots(MaterialOf("expected_materials")), slot => slot.TextureType is TextureType.Diffuse or TextureType.BaseColor && slot.FilePath is { Length: > 0 });
+
     private static MaterialProperty Property(Material material, string key) =>
         material.GetAllProperties().Single(property => property.Name == key);
 

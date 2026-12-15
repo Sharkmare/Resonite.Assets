@@ -39,6 +39,7 @@ fn reports_the_findings_the_manifest_lists() {
     assert!(!cases.is_empty());
     for case in cases {
         let input = case.get("input").and_then(Json::as_str).unwrap();
+        let name = case.get("name").and_then(Json::as_str).unwrap();
         let Some(Json::Object(findings)) = case.get("findings") else {
             panic!("{input}: no findings object");
         };
@@ -49,12 +50,85 @@ fn reports_the_findings_the_manifest_lists() {
                 _ => panic!("{input}: count is not a number"),
             })
             .collect();
-        assert_eq!(
-            as_counts(&report(input, &ImportCheckOptions::default())),
-            expected,
-            "{input}"
-        );
+        let checked = report(input, &manifest_options(case));
+        assert_eq!(as_counts(&checked), expected, "{name}");
+        let expected_names: BTreeMap<String, Vec<String>> = match case.get("names") {
+            Some(Json::Object(names)) => names
+                .iter()
+                .map(|(id, items)| (id.clone(), strings(Some(items))))
+                .collect(),
+            _ => BTreeMap::new(),
+        };
+        let reported_names: BTreeMap<String, Vec<String>> = checked
+            .findings
+            .iter()
+            .filter(|finding| !finding.names.is_empty())
+            .map(|finding| (finding.id.clone(), finding.names.clone()))
+            .collect();
+        assert_eq!(reported_names, expected_names, "{name}");
     }
+}
+
+fn strings(value: Option<&Json>) -> Vec<String> {
+    value.map_or_else(Vec::new, |items| {
+        array(Some(items))
+            .iter()
+            .map(|item| item.as_str().unwrap().to_owned())
+            .collect()
+    })
+}
+
+fn manifest_options(case: &Json) -> ImportCheckOptions {
+    let options = case.get("options").unwrap();
+    let below = match options.get("accept_strips_below") {
+        Some(Json::Number(digits)) => digits.parse().unwrap(),
+        _ => 0.0,
+    };
+    let expected_materials = options
+        .get("expect_materials")
+        .and_then(Json::as_str)
+        .map(|file| {
+            import_checks::read_expected_materials(&fixture(&format!("import_checks/{file}")))
+                .unwrap()
+        })
+        .unwrap_or_default();
+    ImportCheckOptions {
+        accepted_strips: strings(options.get("accept_strips")),
+        accept_strips_below: below,
+        expected_materials,
+        ..ImportCheckOptions::default()
+    }
+}
+
+#[test]
+fn an_unknown_texture_slot_is_refused() {
+    let options = ImportCheckOptions {
+        expected_materials: BTreeMap::from([("Material".to_owned(), vec!["albedo".to_owned()])]),
+        ..ImportCheckOptions::default()
+    };
+    assert!(check_file(fixture("import_checks/clean_triangle.glb"), &options).is_err());
+}
+
+#[test]
+fn a_negative_strip_distance_is_refused() {
+    let options = ImportCheckOptions {
+        accept_strips_below: -1.0,
+        ..ImportCheckOptions::default()
+    };
+    assert!(check_file(fixture("import_checks/faint_blendshape.glb"), &options).is_err());
+}
+
+// Accepting below the shape's own delta keeps it reported: the distance is a bound, not a switch.
+#[test]
+fn a_strip_distance_under_the_shape_accepts_nothing() {
+    let options = ImportCheckOptions {
+        accept_strips_below: 0.0008,
+        ..ImportCheckOptions::default()
+    };
+    assert_eq!(
+        as_counts(&report("faint_blendshape.glb", &options)),
+        BTreeMap::from([(import_checks::EMPTY_BLENDSHAPE_STRIPPED.to_owned(), 1)])
+    );
 }
 
 #[test]

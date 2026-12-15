@@ -2,171 +2,358 @@
   "import_vertex_colours": false,
   "cases": [
     {
+      "name": "clean_triangle",
       "input": "clean_triangle.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {}
     },
     {
+      "name": "negative_texcoord",
       "input": "negative_texcoord.glb",
+      "options": {},
       "imports": false,
+      "exit": 3,
       "findings": {
         "negative-texcoord": 1
       }
     },
     {
+      "name": "skin_without_inverse_bind_matrices",
       "input": "skin_without_inverse_bind_matrices.glb",
+      "options": {},
       "imports": false,
+      "exit": 3,
       "findings": {
         "bone-influences-over-4": 1,
         "skin-without-inverse-bind-matrices": 1
       }
     },
     {
+      "name": "influences_over_four",
       "input": "influences_over_four.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "bone-influences-over-4": 1
       }
     },
     {
+      "name": "faint_blendshape",
       "input": "faint_blendshape.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "empty-blendshape-stripped": 1
+      },
+      "names": {
+        "empty-blendshape-stripped": [
+          "Face/Faint"
+        ]
       }
     },
     {
-      "input": "duplicate_blendshape_names.glb",
+      "name": "faint_blendshape_accepted_by_name",
+      "input": "faint_blendshape_accepted_by_name.glb",
+      "options": {
+        "accept_strips": [
+          "Faint"
+        ]
+      },
       "imports": true,
+      "exit": 0,
+      "findings": {}
+    },
+    {
+      "name": "faint_blendshape_accepted_in_mesh",
+      "input": "faint_blendshape_accepted_in_mesh.glb",
+      "options": {
+        "accept_strips": [
+          "Face/Faint"
+        ]
+      },
+      "imports": true,
+      "exit": 0,
+      "findings": {}
+    },
+    {
+      "name": "faint_blendshape_accepted_below",
+      "input": "faint_blendshape_accepted_below.glb",
+      "options": {
+        "accept_strips_below": 0.00095
+      },
+      "imports": true,
+      "exit": 0,
+      "findings": {}
+    },
+    {
+      "name": "faint_blendshape_fail_on",
+      "input": "faint_blendshape_fail_on.glb",
+      "options": {
+        "fail_on": [
+          "empty-blendshape-stripped"
+        ]
+      },
+      "imports": true,
+      "exit": 4,
+      "findings": {
+        "empty-blendshape-stripped": 1
+      },
+      "names": {
+        "empty-blendshape-stripped": [
+          "Face/Faint"
+        ]
+      }
+    },
+    {
+      "name": "unnamed_blendshape",
+      "input": "unnamed_blendshape.glb",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "unnamed-blendshape": 1
+      }
+    },
+    {
+      "name": "duplicate_blendshape_names",
+      "input": "duplicate_blendshape_names.glb",
+      "options": {},
+      "imports": true,
+      "exit": 0,
       "findings": {
         "duplicate-blendshape-name": 1
       }
     },
     {
+      "name": "morph_target_weights",
       "input": "morph_target_weights.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "morph-target-weights-ignored": 1
       }
     },
     {
+      "name": "morph_normals_without_buffer_view",
       "input": "morph_normals_without_buffer_view.glb",
+      "options": {},
       "imports": false,
+      "exit": 3,
       "findings": {
         "accessor-without-buffer-view": 1
       }
     },
     {
+      "name": "joint_without_weights",
       "input": "joint_without_weights.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {}
     },
     {
+      "name": "neutral_bone_vertices",
       "input": "neutral_bone_vertices.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "neutral-bone-vertices": 2
       }
     },
     {
+      "name": "neutral_bone_on_unskinned_mesh",
+      "input": "neutral_bone_on_unskinned_mesh.glb",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {}
+    },
+    {
+      "name": "vertex_colours",
       "input": "vertex_colours.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {}
     },
     {
+      "name": "engine_default_material",
       "input": "engine_default_material.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {}
     },
     {
+      "name": "default_pbr_factors",
       "input": "default_pbr_factors.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "metallic-roughness-factors-ignored": 1
       }
     },
     {
+      "name": "metallic_roughness_texture",
       "input": "metallic_roughness_texture.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "metallic-roughness-texture-misread": 1
       }
     },
     {
+      "name": "occlusion_texture",
       "input": "occlusion_texture.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "occlusion-texture-ignored": 1
       }
     },
     {
+      "name": "alpha_modes",
       "input": "alpha_modes.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "alpha-mode-ignored": 2
       }
     },
     {
+      "name": "double_sided",
       "input": "double_sided.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "double-sided-ignored": 1
       }
     },
     {
+      "name": "unlit",
       "input": "unlit.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "unlit-ignored": 1
       }
     },
     {
+      "name": "normal_scale",
       "input": "normal_scale.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "normal-scale-ignored": 1
       }
     },
     {
+      "name": "texture_transform",
       "input": "texture_transform.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "texture-transform-ignored": 1
       }
     },
     {
+      "name": "second_uv_set",
       "input": "second_uv_set.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "texture-uv-set-ignored": 1
       }
     },
     {
+      "name": "emissive_strength",
       "input": "emissive_strength.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "emissive-strength-ignored": 1
       }
     },
     {
+      "name": "material_extension",
       "input": "material_extension.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "material-extension-ignored": 1
       }
     },
     {
+      "name": "sampler_wrap_mode",
       "input": "sampler_wrap_mode.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "sampler-wrap-mode-lost": 1
       }
     },
     {
+      "name": "sampler_filter",
       "input": "sampler_filter.glb",
+      "options": {},
       "imports": true,
+      "exit": 0,
       "findings": {
         "sampler-filter-ignored": 1
+      }
+    },
+    {
+      "name": "texture_without_image",
+      "input": "texture_without_image.glb",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "texture-without-image": 1
+      },
+      "names": {
+        "texture-without-image": [
+          "Material/baseColor"
+        ]
+      }
+    },
+    {
+      "name": "expected_materials",
+      "input": "expected_materials.glb",
+      "options": {
+        "expect_materials": "expected_materials.expected_materials.json"
+      },
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "expected-material-missing": 1,
+        "expected-texture-missing": 1
+      },
+      "names": {
+        "expected-material-missing": [
+          "Body"
+        ],
+        "expected-texture-missing": [
+          "Material/normal"
+        ]
       }
     }
   ]

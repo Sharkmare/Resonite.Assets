@@ -12,6 +12,8 @@ PROOFS = {
     "live": "Imported in a running Resonite client",
 }
 ISSUE_STATES = {"open", "closed"}
+# Findings about the file itself, or about what the caller expects of it, have no upstream to report to.
+UNOWNED_KINDS = {"file", "expectation"}
 ID_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 REQUIRED = ("id", "formats", "effect", "kind", "counted_in", "summary", "responsible", "engine", "proof", "workaround")
@@ -34,7 +36,7 @@ def finding_problems(findings):
             problems.append(f"{name}: kind {finding.get('kind')!r} is not one of {sorted(kinds)}")
         if finding.get("proof") not in PROOFS:
             problems.append(f"{name}: proof {finding.get('proof')!r} is not one of {sorted(PROOFS)}")
-        if not finding.get("responsible"):
+        if not finding.get("responsible") and finding.get("kind") not in UNOWNED_KINDS:
             problems.append(f"{name}: names nobody responsible")
         for party in finding.get("responsible", []):
             problems += party_problems(name, party, trackers)
@@ -100,10 +102,12 @@ def render_known_bugs(findings):
         "Every way a file is known to fail or change on its way into Resonite, who is responsible for it, and the upstream "
         "issue that tracks it. A loss that follows only from an import setting the user chose is not listed. This page is generated from `catalog/import_findings.json` by `catalog/check_catalog.py "
         "--write-doc`: edit the catalog, never this page. The import checks in all three languages report these findings by "
-        "id, and a client whose mods fix one can pass its id as a fixed finding.",
+        "id, and a client whose mods fix one can pass its id as a fixed finding. The last two sections are what the check "
+        "also reports about the file itself, and what it reports when the caller says what the file must hold.",
         "",
     ]
-    for kind, heading in (("defect", "Defects"), ("exporter-output", "Exporter output"), ("by-design", "Import rules")):
+    for kind, heading in (("defect", "Defects"), ("exporter-output", "Exporter output"), ("by-design", "Import rules"),
+                          ("file", "File problems"), ("expectation", "Requested checks")):
         chosen = [finding for finding in findings["findings"] if finding["kind"] == kind]
         if chosen:
             sections += [f"## {heading}", "", findings["kinds"][kind], ""]

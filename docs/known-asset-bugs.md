@@ -1,6 +1,6 @@
 # Known asset bugs
 
-Every way a file is known to fail or change on its way into Resonite, who is responsible for it, and the upstream issue that tracks it. A loss that follows only from an import setting the user chose is not listed. This page is generated from `catalog/import_findings.json` by `catalog/check_catalog.py --write-doc`: edit the catalog, never this page. The import checks in all three languages report these findings by id, and a client whose mods fix one can pass its id as a fixed finding.
+Every way a file is known to fail or change on its way into Resonite, who is responsible for it, and the upstream issue that tracks it. A loss that follows only from an import setting the user chose is not listed. This page is generated from `catalog/import_findings.json` by `catalog/check_catalog.py --write-doc`: edit the catalog, never this page. The import checks in all three languages report these findings by id, and a client whose mods fix one can pass its id as a fixed finding. The last two sections are what the check also reports about the file itself, and what it reports when the caller says what the file must hold.
 
 ## Defects
 
@@ -261,7 +261,7 @@ Valid output of an exporter that imports in a way its author rarely wants.
 
 ### `neutral-bone-vertices`
 
-Vertices are weighted to a joint named neutral_bone, which Blender's exporter adds at the armature root for vertices with no usable weight. In Resonite they stay where the model was imported while the body moves.
+Vertices of a skinned mesh are weighted to a joint named neutral_bone, which Blender's exporter adds at the armature root for vertices with no usable weight. In Resonite they stay where the model was imported while the body moves. A mesh whose node has no skin is not counted, whatever its JOINTS_0 names: the import makes it rigid.
 
 - Effect: changes. The import succeeds and the data arrives altered.
 - Formats: gltf. Counted in vertices.
@@ -305,3 +305,49 @@ A mesh has two morph targets of the same name. The import appends an underscore 
 - Engine source: `FrooxEngine.ModelImporter.ImportMesh: Duplicate blendshape name`.
 - Proof: Imported through Resonite's Assimp and the engine's own MeshX code.
 - Workaround: Give every shape key of a mesh its own name.
+
+## File problems
+
+The file lacks something it refers to or the import needs, so no importer could bring it in.
+
+### `texture-without-image`
+
+A material's base colour, metallic-roughness, normal, occlusion or emissive texture refers to a texture with no source image, so the material imports without that map. glTF allows a texture without a source only when an extension supplies the image, and the engine reads no such extension.
+
+- Effect: absent. The data is not in the file, so nothing of it arrives.
+- Formats: gltf. Counted in texture references.
+- Engine source: `FrooxEngine.ModelImporter.ImportMaterial: a material texture slot comes only from an Assimp TextureSlot with a file path`.
+- Proof: Imported through the Assimp Resonite ships, with the importer's flags.
+- Workaround: Give the texture its image before exporting, or remove the texture reference.
+
+### `unnamed-blendshape`
+
+A morph target has no entry, or an empty one, in its mesh's extras.targetNames, so its blendshape imports with an empty name and nothing can find it by name.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: gltf. Counted in blendshapes.
+- Engine source: `FrooxEngine.ModelImporter.ImportMesh: each blendshape is named after its Assimp MeshAnimationAttachment.Name`.
+- Proof: Imported through Resonite's Assimp and the engine's own MeshX code.
+- Workaround: Name every shape key or morph target before exporting.
+
+## Requested checks
+
+Reported only when the caller asks: the file lacks what the caller's options say it must hold.
+
+### `expected-material-missing`
+
+A material the caller expects, by name, is not in the file. Named only when the check is given expected materials.
+
+- Effect: absent. The data is not in the file, so nothing of it arrives.
+- Formats: gltf. Counted in expected materials.
+- Proof: Read in the decompiled engine.
+- Workaround: Export the material, or correct the name the caller expects.
+
+### `expected-texture-missing`
+
+A material the caller expects is in the file without a texture in a slot the caller expects (baseColor, metallicRoughness, normal, occlusion or emissive), such as a map whose link was pruned before export. Named only when the check is given expected materials.
+
+- Effect: absent. The data is not in the file, so nothing of it arrives.
+- Formats: gltf. Counted in expected texture slots.
+- Proof: Read in the decompiled engine.
+- Workaround: Connect the map in the source material and export again.

@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -11,12 +12,18 @@ use super::SUCCEEDED;
 
 // The check ran and the engine would refuse the file or crash on it.
 pub const REFUSED: i32 = 3;
+// The check ran and reported a finding the caller named with --fail-on.
+pub const FLAGGED: i32 = 4;
 
 #[derive(Default)]
 struct CheckArguments {
     import_vertex_colours: bool,
     fixed_findings: Vec<String>,
     blender: Option<PathBuf>,
+    fail_on: Vec<String>,
+    accepted_strips: Vec<String>,
+    accept_strips_below: f32,
+    expected_materials: BTreeMap<String, Vec<String>>,
 }
 
 // resonite-assets check: what Resonite's model import does to a glTF, glb or .blend file, written as a JSON report.
@@ -31,6 +38,9 @@ pub fn run(model: &str, arguments: &[&str], output: &mut dyn Write) -> Result<i3
             .into_iter()
             .filter(|id| is_blend || import_checks::FINDING_IDS.contains(&id.as_str()))
             .collect(),
+        expected_materials: parsed.expected_materials,
+        accepted_strips: parsed.accepted_strips,
+        accept_strips_below: parsed.accept_strips_below,
     };
     let (report, mut document) = if is_blend {
         let options = BlendCheckOptions {
@@ -62,13 +72,61 @@ pub fn run(model: &str, arguments: &[&str], output: &mut dyn Write) -> Result<i3
         .map(|finding| (finding.id.clone(), Json::Number(finding.count.to_string())))
         .collect();
     document.push(("findings".to_owned(), Json::Object(findings)));
+    let names: Vec<(String, Json)> = report
+        .findings
+        .iter()
+        .filter(|finding| !finding.names.is_empty())
+        .map(|finding| {
+            let items = finding.names.iter().cloned().map(Json::String).collect();
+            (finding.id.clone(), Json::Array(items))
+        })
+        .collect();
+    if !names.is_empty() {
+        document.push(("names".to_owned(), Json::Object(names)));
+    }
     writeln!(output, "{}", Json::Object(document).to_text(true))
         .map_err(resonite_assets::Error::from)?;
-    Ok(if report.imports_at_all() {
-        SUCCEEDED
-    } else {
+    Ok(if !report.imports_at_all() {
         REFUSED
+    } else if report
+        .findings
+        .iter()
+        .any(|finding| parsed.fail_on.contains(&finding.id))
+    {
+        FLAGGED
+    } else {
+        SUCCEEDED
     })
+}
+
+fn distance(text: &str) -> Result<f32, CliError> {
+    match text.parse::<f32>() {
+        Ok(distance) if distance.is_finite() && distance >= 0.0 => Ok(distance),
+        _ => Err(CliError::Usage(format!(
+            "--accept-strips-below takes a distance in mesh units, zero or more, not '{text}'."
+        ))),
+    }
+}
+
+fn expected_materials(path: &str) -> Result<BTreeMap<String, Vec<String>>, CliError> {
+    let expected = import_checks::read_expected_materials(Path::new(path))
+        .map_err(|error| CliError::Usage(format!("--expect-materials: {error}")))?;
+    let mut unknown: Vec<&str> = Vec::new();
+    for slot in expected.values().flatten() {
+        if !import_checks::TEXTURE_SLOTS.contains(&slot.as_str())
+            && !unknown.contains(&slot.as_str())
+        {
+            unknown.push(slot);
+        }
+    }
+    if !unknown.is_empty() {
+        return Err(CliError::Usage(format!(
+            "Unknown texture slots: {}; known are {}.",
+            unknown.join(", "),
+            import_checks::TEXTURE_SLOTS.join(", ")
+        )));
+    }
+    Ok(expected)
 }
 
 fn imports(report: &ImportCheckReport) -> Json {
@@ -105,6 +163,27 @@ fn parse_arguments(arguments: &[&str], is_blend: bool) -> Result<CheckArguments,
                         .map(str::to_owned),
                 );
             }
+            "--fail-on" if has_value => {
+                index += 1;
+                parsed.fail_on.extend(
+                    arguments[index]
+                        .split(',')
+                        .filter(|id| !id.is_empty())
+                        .map(str::to_owned),
+                );
+            }
+            "--accept-strip" if has_value => {
+                index += 1;
+                parsed.accepted_strips.push(arguments[index].to_owned());
+            }
+            "--accept-strips-below" if has_value => {
+                index += 1;
+                parsed.accept_strips_below = distance(arguments[index])?;
+            }
+            "--expect-materials" if has_value => {
+                index += 1;
+                parsed.expected_materials = expected_materials(arguments[index])?;
+            }
             "--blender" if has_value => {
                 if !is_blend {
                     return Err(CliError::Usage("--blender is for .blend files.".into()));
@@ -122,12 +201,12 @@ fn parse_arguments(arguments: &[&str], is_blend: bool) -> Result<CheckArguments,
         index += 1;
     }
     let known = import_checks::all_finding_ids();
-    let unknown: Vec<&str> = parsed
-        .fixed_findings
-        .iter()
-        .map(String::as_str)
-        .filter(|id| !known.contains(id))
-        .collect();
+    let mut unknown: Vec<&str> = Vec::new();
+    for id in parsed.fixed_findings.iter().chain(&parsed.fail_on) {
+        if !known.contains(&id.as_str()) && !unknown.contains(&id.as_str()) {
+            unknown.push(id);
+        }
+    }
     if !unknown.is_empty() {
         return Err(CliError::Usage(format!(
             "Unknown finding ids: {}.",

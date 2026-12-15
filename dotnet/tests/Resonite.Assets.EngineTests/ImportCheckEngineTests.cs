@@ -58,6 +58,10 @@ public class ImportCheckEngineTests
     [Fact]
     public void TheStripRemovesOnlyTheShapeUnderTheThreshold() => Assert.Equal(["Edge"], BlendshapeNames(EngineMesh(Import("faint_blendshape"))));
 
+    // The second morph target has no targetNames entry: the engine names its blendshape after Assimp's anim mesh, empty.
+    [Fact]
+    public void AMorphTargetWithoutANameImportsUnnamed() => Assert.Equal(["Open", ""], BlendshapeNames(EngineMesh(Import("unnamed_blendshape"))));
+
     [Fact]
     public void ADuplicateNameIsRenamed() => Assert.Equal(["Smile", "Smile_"], BlendshapeNames(EngineMesh(Import("duplicate_blendshape_names"))));
 
@@ -67,6 +71,10 @@ public class ImportCheckEngineTests
 
     [Fact]
     public void AnUnweightedJointStaysABone() => Assert.Equal(3, EngineMesh(Import("joint_without_weights")).BoneCount);
+
+    // A mesh no skinned node places gets no bones at all, so its vertices weighted to neutral_bone are never bound to it.
+    [Fact]
+    public void AnUnskinnedMeshGetsNoBones() => Assert.False(Import("neutral_bone_on_unskinned_mesh").Meshes[0].HasBones);
 
     [Fact]
     public void NeutralBoneArrivesAsABone() => Assert.Contains("neutral_bone", Import("neutral_bone_vertices").Meshes[0].Bones.Select(bone => bone.Name));

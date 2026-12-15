@@ -7,16 +7,46 @@ namespace Resonite.Assets.ImportChecks;
 
 // The import settings a check is made against, where one decides whether a defect shows. A loss that follows only from a
 // setting the user chose is not a finding.
-public sealed class ImportCheckOptions
+public sealed record ImportCheckOptions
 {
     // Off, as in the PBS preset (ModelImportSettings.PBS); only with it on are vertex colours linearised twice.
     public bool ImportVertexColours { get; init; }
 
     // Findings a client no longer has, because a mod there fixes them; each must be a known finding id.
     public IReadOnlyCollection<string> FixedFindings { get; init; } = [];
+
+    // What the caller requires of the file, not anything the import does: each material named here must exist, with a
+    // texture in each of its slots (GltfImportCheck.TextureSlots).
+    public IReadOnlyDictionary<string, IReadOnlyCollection<string>> ExpectedMaterials { get; init; } = new Dictionary<string, IReadOnlyCollection<string>>();
+
+    // Blendshapes the caller agreed to lose to the import's strip, each a shape name or "mesh/shape".
+    public IReadOnlyCollection<string> AcceptedStrips { get; init; } = [];
+
+    // A stripped blendshape whose largest delta component is under this, in mesh units, is accepted as well.
+    public float AcceptStripsBelow { get; init; }
+
+    // The expected-materials file: a JSON object from material name to the array of texture slots it must have.
+    public static IReadOnlyDictionary<string, IReadOnlyCollection<string>> ReadExpectedMaterials(string path)
+    {
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+        if (document.RootElement.ValueKind != JsonValueKind.Object)
+            throw new InvalidDataException($"{path}: expected materials are a JSON object from material name to an array of texture slots.");
+        var expected = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal);
+        foreach (JsonProperty material in document.RootElement.EnumerateObject())
+        {
+            if (material.Value.ValueKind != JsonValueKind.Array || material.Value.EnumerateArray().Any(slot => slot.ValueKind != JsonValueKind.String))
+                throw new InvalidDataException($"{path}: material '{material.Name}' needs an array of texture slot names.");
+            expected[material.Name] = [.. material.Value.EnumerateArray().Select(slot => slot.GetString()!)];
+        }
+        return expected;
+    }
 }
 
-public sealed record ImportFinding(string Id, int Count);
+// Names lists what was counted, for the findings whose items have a name a caller acts on.
+public sealed record ImportFinding(string Id, int Count)
+{
+    public IReadOnlyList<string> Names { get; init; } = [];
+}
 
 public sealed record ImportCheckReport(IReadOnlyList<ImportFinding> Findings)
 {
@@ -49,6 +79,10 @@ public static class GltfImportCheck
     public const string MaterialExtensionIgnored = "material-extension-ignored";
     public const string SamplerWrapModeLost = "sampler-wrap-mode-lost";
     public const string SamplerFilterIgnored = "sampler-filter-ignored";
+    public const string TextureWithoutImage = "texture-without-image";
+    public const string UnnamedBlendshape = "unnamed-blendshape";
+    public const string ExpectedMaterialMissing = "expected-material-missing";
+    public const string ExpectedTextureMissing = "expected-texture-missing";
 
     public static IReadOnlyList<string> FindingIds { get; } =
     [
@@ -56,8 +90,12 @@ public static class GltfImportCheck
         MorphTargetWeightsIgnored, VertexColoursLinearisedTwice, NeutralBoneVertices,
         AccessorWithoutBufferView, MetallicRoughnessFactorsIgnored, MetallicRoughnessTextureMisread, OcclusionTextureIgnored,
         AlphaModeIgnored, DoubleSidedIgnored, UnlitIgnored, NormalScaleIgnored, TextureTransformIgnored, TextureUvSetIgnored,
-        EmissiveStrengthIgnored, MaterialExtensionIgnored, SamplerWrapModeLost, SamplerFilterIgnored,
+        EmissiveStrengthIgnored, MaterialExtensionIgnored, SamplerWrapModeLost, SamplerFilterIgnored, TextureWithoutImage,
+        UnnamedBlendshape, ExpectedMaterialMissing, ExpectedTextureMissing,
     ];
+
+    // The material textures the engine maps, by the name of their texture info in glTF without "Texture".
+    public static IReadOnlyList<string> TextureSlots { get; } = ["baseColor", "metallicRoughness", "normal", "occlusion", "emissive"];
 
     public static IReadOnlySet<string> Blocking { get; } = new HashSet<string> { NegativeTexcoord, SkinWithoutInverseBindMatrices, AccessorWithoutBufferView };
 
@@ -90,26 +128,82 @@ public static class GltfImportCheck
     public static ImportCheckReport Check(GltfFile file, ImportCheckOptions? options = null)
     {
         options ??= new ImportCheckOptions();
-        string[] unknown = [.. options.FixedFindings.Where(id => !FindingIds.Contains(id))];
-        if (unknown.Length > 0)
-            throw new ArgumentException($"Unknown finding ids: {string.Join(", ", unknown)}.", nameof(options));
+        Validate(options);
 
         var counts = FindingIds.ToDictionary(id => id, _ => 0);
+        var names = FindingIds.ToDictionary(id => id, _ => new List<string>());
         counts[NegativeTexcoord] = Enumerable.Range(0, file.Count("materials")).Sum(index => NegativeTexcoords(file.Item("materials", index)));
         counts[SkinWithoutInverseBindMatrices] = Enumerable.Range(0, file.Count("skins"))
             .Count(index => !file.Item("skins", index).TryGetProperty("inverseBindMatrices", out _));
         counts[AccessorWithoutBufferView] = PrimitiveAccessors(file)
             .Count(index => file.Item("accessors", index) is var accessor && !accessor.TryGetProperty("bufferView", out _) && !accessor.TryGetProperty("sparse", out _));
         for (int mesh = 0; mesh < file.Count("meshes"); mesh++)
-            CheckMesh(file, mesh, options, counts);
+            CheckMesh(file, mesh, options, counts, names);
         foreach (int material in UsedMaterials(file))
+        {
             CheckMaterial(file, file.Item("materials", material), counts);
+            foreach (string slot in TextureSlots.Where(slot => TextureOf(file.Item("materials", material), slot) is JsonElement info && !HasImage(file, info)))
+                Name(counts, names, TextureWithoutImage, $"{MaterialLabel(file, material)}/{slot}");
+        }
+        CheckExpectedMaterials(file, options, counts, names);
 
         ImportFinding[] findings = [.. FindingIds
             .Where(id => counts[id] > 0 && !options.FixedFindings.Contains(id))
-            .Select(id => new ImportFinding(id, counts[id]))];
+            .Select(id => new ImportFinding(id, counts[id]) { Names = names[id] })];
         return new ImportCheckReport(findings);
     }
+
+    private static void Validate(ImportCheckOptions options)
+    {
+        string[] unknown = [.. options.FixedFindings.Where(id => !FindingIds.Contains(id))];
+        if (unknown.Length > 0)
+            throw new ArgumentException($"Unknown finding ids: {string.Join(", ", unknown)}.", nameof(options));
+        string[] unknownSlots = [.. options.ExpectedMaterials.Values.SelectMany(slots => slots).Where(slot => !TextureSlots.Contains(slot)).Distinct()];
+        if (unknownSlots.Length > 0)
+            throw new ArgumentException($"Unknown texture slots: {string.Join(", ", unknownSlots)}; known are {string.Join(", ", TextureSlots)}.", nameof(options));
+        if (!float.IsFinite(options.AcceptStripsBelow) || options.AcceptStripsBelow < 0f)
+            throw new ArgumentException("AcceptStripsBelow is a distance in mesh units, zero or more.", nameof(options));
+    }
+
+    private static void Name(Dictionary<string, int> counts, Dictionary<string, List<string>> names, string id, string name)
+    {
+        counts[id]++;
+        names[id].Add(name);
+    }
+
+    private static void CheckExpectedMaterials(GltfFile file, ImportCheckOptions options, Dictionary<string, int> counts, Dictionary<string, List<string>> names)
+    {
+        foreach ((string material, IReadOnlyCollection<string> slots) in options.ExpectedMaterials.OrderBy(expected => expected.Key, StringComparer.Ordinal))
+        {
+            int? found = Enumerable.Range(0, file.Count("materials"))
+                .Select(index => (int?)index)
+                .FirstOrDefault(index => file.Item("materials", index!.Value).TryGetProperty("name", out JsonElement name) && name.GetString() == material);
+            if (found is not int index)
+            {
+                Name(counts, names, ExpectedMaterialMissing, material);
+                continue;
+            }
+            foreach (string slot in TextureSlots.Where(slots.Contains).Where(slot => TextureOf(file.Item("materials", index), slot) is null))
+                Name(counts, names, ExpectedTextureMissing, $"{material}/{slot}");
+        }
+    }
+
+    private static JsonElement? TextureOf(JsonElement material, string slot)
+    {
+        JsonElement owner = material;
+        if (slot is "baseColor" or "metallicRoughness" && !material.TryGetProperty("pbrMetallicRoughness", out owner))
+            return null;
+        return owner.TryGetProperty(slot + "Texture", out JsonElement info) && info.ValueKind == JsonValueKind.Object ? info : null;
+    }
+
+    // A texture with no source leaves the import nothing to load (glTF allows it only when an extension supplies the image).
+    private static bool HasImage(GltfFile file, JsonElement info) =>
+        info.TryGetProperty("index", out JsonElement index) && file.Item("textures", index.GetInt32()).TryGetProperty("source", out _);
+
+    private static string MaterialLabel(GltfFile file, int material) => Label(file.Item("materials", material), material);
+
+    private static string Label(JsonElement element, int index) =>
+        element.TryGetProperty("name", out JsonElement name) && name.GetString() is { Length: > 0 } text ? text : index.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     // Each accessor a mesh primitive reads: its attributes, its indices and its morph targets.
     private static SortedSet<int> PrimitiveAccessors(GltfFile file)
@@ -212,7 +306,7 @@ public static class GltfImportCheck
         }
     }
 
-    private static void CheckMesh(GltfFile file, int meshIndex, ImportCheckOptions options, Dictionary<string, int> counts)
+    private static void CheckMesh(GltfFile file, int meshIndex, ImportCheckOptions options, Dictionary<string, int> counts, Dictionary<string, List<string>> names)
     {
         JsonElement mesh = file.Item("meshes", meshIndex);
         foreach (JsonElement primitive in mesh.GetProperty("primitives").EnumerateArray())
@@ -221,48 +315,62 @@ public static class GltfImportCheck
             int vertices = file.AccessorCount(attributes.GetProperty("POSITION").GetInt32());
             if (options.ImportVertexColours && attributes.TryGetProperty("COLOR_0", out _))
                 counts[VertexColoursLinearisedTwice] += vertices;
-            counts[NeutralBoneVertices] += NeutralBoneWeightedVertices(file, primitive, attributes);
+            counts[NeutralBoneVertices] += NeutralBoneWeightedVertices(file, NeutralJoints(file, meshIndex), attributes);
         }
         if (mesh.TryGetProperty("weights", out JsonElement weights))
             counts[MorphTargetWeightsIgnored] += weights.EnumerateArray().Count(weight => weight.GetDouble() != 0);
 
         GltfMeshConversion conversion = GltfToMesh.Convert(file, new GltfMeshOptions { MeshIndex = meshIndex, AllowedLosses = GltfToMesh.LossNames });
         counts[BoneInfluencesOver4] += conversion.Losses.FirstOrDefault(loss => loss.Name == GltfToMesh.BoneInfluencesOver4)?.Count ?? 0;
-        counts[EmptyBlendshapeStripped] += conversion.Mesh.BlendShapes.Count(shape => !SurvivesStrip(conversion.Mesh, shape));
+        string meshLabel = Label(mesh, meshIndex);
+        foreach (BlendShape shape in conversion.Mesh.BlendShapes)
+        {
+            float largest = LargestDelta(conversion.Mesh, shape);
+            bool accepted = largest < options.AcceptStripsBelow || options.AcceptedStrips.Contains(shape.Name) || options.AcceptedStrips.Contains($"{meshLabel}/{shape.Name}");
+            if (largest < BlendshapeKeepThreshold && !accepted)
+                Name(counts, names, EmptyBlendshapeStripped, $"{meshLabel}/{shape.Name}");
+        }
+        counts[UnnamedBlendshape] += conversion.Mesh.BlendShapes.Count(shape => shape.Name.Length == 0);
         counts[DuplicateBlendshapeName] += conversion.Mesh.BlendShapes.Count - conversion.Mesh.BlendShapes.Select(shape => shape.Name).Distinct(StringComparer.Ordinal).Count();
     }
 
-    private static int NeutralBoneWeightedVertices(GltfFile file, JsonElement primitive, JsonElement attributes)
+    private static int NeutralBoneWeightedVertices(GltfFile file, IReadOnlySet<int> neutral, JsonElement attributes)
     {
-        if (!SkinningAttributes.All(name => attributes.TryGetProperty(name, out _)) || NeutralJoint(file) is not int neutral)
+        if (!SkinningAttributes.All(name => attributes.TryGetProperty(name, out _)) || neutral.Count == 0)
             return 0;
         uint[] joints = file.ReadUnsigned(attributes.GetProperty("JOINTS_0").GetInt32());
         float[] weights = file.ReadFloats(attributes.GetProperty("WEIGHTS_0").GetInt32());
         int vertices = joints.Length / SlotCount, found = 0;
         for (int vertex = 0; vertex < vertices; vertex++)
-            if (Enumerable.Range(0, SlotCount).Any(slot => joints[vertex * SlotCount + slot] == neutral && weights[vertex * SlotCount + slot] > 0f))
+            if (Enumerable.Range(0, SlotCount).Any(slot => neutral.Contains((int)joints[vertex * SlotCount + slot]) && weights[vertex * SlotCount + slot] > 0f))
                 found++;
         return found;
     }
 
-    // The joint index of the node named neutral_bone in the first skin that lists it.
-    private static int? NeutralJoint(GltfFile file)
+    // The joint index of neutral_bone in the skin of each node that places this mesh. Assimp makes bones only from a node's
+    // skin, so a mesh no skinned node places imports rigid, whatever its JOINTS_0 names.
+    private static HashSet<int> NeutralJoints(GltfFile file, int meshIndex)
     {
-        for (int skin = 0; skin < file.Count("skins"); skin++)
+        var found = new HashSet<int>();
+        for (int nodeIndex = 0; nodeIndex < file.Count("nodes"); nodeIndex++)
         {
-            JsonElement[] joints = [.. file.Item("skins", skin).GetProperty("joints").EnumerateArray()];
+            JsonElement node = file.Item("nodes", nodeIndex);
+            if (!node.TryGetProperty("mesh", out JsonElement mesh) || mesh.GetInt32() != meshIndex || !node.TryGetProperty("skin", out JsonElement skin))
+                continue;
+            JsonElement[] joints = [.. file.Item("skins", skin.GetInt32()).GetProperty("joints").EnumerateArray()];
             for (int joint = 0; joint < joints.Length; joint++)
                 if (file.Item("nodes", joints[joint].GetInt32()).TryGetProperty("name", out JsonElement name) && name.GetString() == NeutralBoneName)
-                    return joint;
+                    found.Add(joint);
         }
-        return null;
+        return found;
     }
 
-    // MeshX.StripEmptyBlendshapes on the deltas ModelImporter.ImportMesh computes: Assimp stores each morphed position
-    // and normal as base plus delta; the importer subtracts the base position, and takes the difference of the two
-    // normals each normalized. Assimp drops TANGENT targets, so tangents never keep a shape.
-    private static bool SurvivesStrip(Mesh mesh, BlendShape shape)
+    // The largest delta component MeshX.StripEmptyBlendshapes measures, on the deltas ModelImporter.ImportMesh computes:
+    // Assimp stores each morphed position and normal as base plus delta; the importer subtracts the base position, and
+    // takes the difference of the two normals each normalized. Assimp drops TANGENT targets, so tangents never count.
+    private static float LargestDelta(Mesh mesh, BlendShape shape)
     {
+        float largest = 0f;
         foreach (BlendShapeFrame frame in shape.Frames)
         {
             Float3[] positions = frame.DensePositions(mesh.VertexCount);
@@ -270,21 +378,19 @@ public static class GltfImportCheck
             for (int vertex = 0; vertex < mesh.VertexCount; vertex++)
             {
                 Float3 basePosition = mesh.Positions[vertex];
-                if (Reaches(Subtract(Add(basePosition, positions[vertex]), basePosition)))
-                    return true;
+                largest = MathF.Max(largest, LargestComponent(Subtract(Add(basePosition, positions[vertex]), basePosition)));
                 if (normals is not null && mesh.Normals is not null)
                 {
                     Float3 baseNormal = mesh.Normals[vertex];
-                    if (Reaches(Subtract(Normalized(Add(baseNormal, normals[vertex])), Normalized(baseNormal))))
-                        return true;
+                    largest = MathF.Max(largest, LargestComponent(Subtract(Normalized(Add(baseNormal, normals[vertex])), Normalized(baseNormal))));
                 }
             }
         }
-        return false;
+        return largest;
     }
 
-    private static bool Reaches(Float3 delta) =>
-        MathF.Max(MathF.Max(MathF.Abs(delta.X), MathF.Abs(delta.Y)), MathF.Abs(delta.Z)) >= BlendshapeKeepThreshold;
+    private static float LargestComponent(Float3 delta) =>
+        MathF.Max(MathF.Max(MathF.Abs(delta.X), MathF.Abs(delta.Y)), MathF.Abs(delta.Z));
 
     private static Float3 Add(Float3 left, Float3 right) => new(left.X + right.X, left.Y + right.Y, left.Z + right.Z);
 

@@ -150,6 +150,10 @@ def misuse_cases(fixtures: Path, scratch: Path) -> list[MisuseCase]:
     model = (fixtures / IMPORT_CHECKS / "clean_triangle.glb").as_posix()
     malformed_json = scratch / "malformed.json"
     malformed_json.write_text('{"a": 1, "a": ', encoding="utf-8")
+    unknown_slot = scratch / "unknown_slot.json"
+    unknown_slot.write_text('{"Material": ["albedo"]}', encoding="utf-8")
+    slot_not_listed = scratch / "slot_not_listed.json"
+    slot_not_listed.write_text('{"Material": "baseColor"}', encoding="utf-8")
     package = (fixtures / "package").as_posix()
     tampered = scratch / "tampered"
     shutil.copytree(fixtures / "package", tampered)
@@ -169,6 +173,13 @@ def misuse_cases(fixtures: Path, scratch: Path) -> list[MisuseCase]:
         MisuseCase("check of a file that is no model", ("check", f"{out}/missing.txt"), MISUSED),
         MisuseCase("check fixing an unknown finding", ("check", f"{out}/missing.glb", "--fixed", "no-such-finding"), MISUSED),
         MisuseCase("check of a glb given a Blender", ("check", model, "--blender", FAILING_BLENDER), MISUSED),
+        MisuseCase("check failing on an unknown finding", ("check", model, "--fail-on", "no-such-finding"), MISUSED),
+        MisuseCase("check expecting an unknown texture slot", ("check", model, "--expect-materials", unknown_slot.as_posix()), MISUSED),
+        MisuseCase("check expecting slots that are not a list", ("check", model, "--expect-materials", slot_not_listed.as_posix()), MISUSED),
+        MisuseCase("check expecting from malformed JSON", ("check", model, "--expect-materials", malformed_json.as_posix()), MISUSED),
+        MisuseCase("check expecting from a missing file", ("check", model, "--expect-materials", f"{out}/missing.json"), MISUSED),
+        MisuseCase("check accepting strips below a negative distance", ("check", model, "--accept-strips-below", "-1"), MISUSED),
+        MisuseCase("check accepting strips below a word", ("check", model, "--accept-strips-below", "far"), MISUSED),
         MisuseCase("check of a malformed glb", ("check", garbage_model.as_posix()), FAILED),
         MisuseCase("check of a missing glb", ("check", f"{out}/missing.glb"), FAILED),
         MisuseCase("malformed typed JSON", ("convert", malformed_json.as_posix(), f"{out}/x.bson"), FAILED),
@@ -180,13 +191,13 @@ def misuse_cases(fixtures: Path, scratch: Path) -> list[MisuseCase]:
 
 def import_check_cases(fixtures: Path) -> list[ImportCheckCase]:
     manifest = _json(fixtures / IMPORT_CHECKS / IMPORT_CHECK_MANIFEST)
-    options = ("--import-vertex-colours",) if manifest["import_vertex_colours"] else ()
+    colours = ("--import-vertex-colours",) if manifest["import_vertex_colours"] else ()
     cases = [
         ImportCheckCase(
-            case["input"],
-            ((fixtures / IMPORT_CHECKS / case["input"]).as_posix(), *options),
-            SUCCEEDED if case["imports"] else REFUSED,
-            {"imports": case["imports"], "findings": case["findings"]},
+            case["name"],
+            ((fixtures / IMPORT_CHECKS / case["input"]).as_posix(), *colours, *check_options(fixtures / IMPORT_CHECKS, case["options"])),
+            case["exit"],
+            {"imports": case["imports"], "findings": case["findings"], **({"names": case["names"]} if "names" in case else {})},
         )
         for case in manifest["cases"]
     ]
@@ -197,6 +208,18 @@ def import_check_cases(fixtures: Path) -> list[ImportCheckCase]:
         {"imports": False, "blender": FAILING_BLENDER, "findings": {"blend-export-failed": 1}},
     ))
     return cases
+
+
+# A case's options, written as the check command's arguments.
+def check_options(folder: Path, options: dict) -> list[str]:
+    arguments = [argument for name in options.get("accept_strips", []) for argument in ("--accept-strip", name)]
+    if "accept_strips_below" in options:
+        arguments += ["--accept-strips-below", repr(options["accept_strips_below"])]
+    if "expect_materials" in options:
+        arguments += ["--expect-materials", (folder / options["expect_materials"]).as_posix()]
+    if options.get("fail_on"):
+        arguments += ["--fail-on", ",".join(options["fail_on"])]
+    return arguments
 
 
 def run_cli(language: Language, arguments: list[str] | tuple[str, ...]) -> subprocess.CompletedProcess:

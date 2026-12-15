@@ -9,17 +9,19 @@ internal static class ModelCheck
     // The check ran and the engine would refuse the file or crash on it.
     public const int Refused = 3;
 
-    private sealed record Options(bool ImportVertexColours, IReadOnlyList<string> FixedFindings, string? Blender);
+    // The check ran and reported a finding the caller named with --fail-on.
+    public const int Flagged = 4;
+
+    private sealed record Options(ImportCheckOptions Import, string? Blender, IReadOnlyList<string> FailOn);
 
     // Arguments are checked before the model is opened, so a bad one exits 2 even when the model is missing.
     public static int Run(string model, string[] arguments, TextWriter output)
     {
         bool isBlend = IsBlend(model);
         Options options = Parse(arguments, isBlend);
-        var import = new ImportCheckOptions
+        ImportCheckOptions import = options.Import with
         {
-            ImportVertexColours = options.ImportVertexColours,
-            FixedFindings = [.. options.FixedFindings.Where(id => isBlend || GltfImportCheck.FindingIds.Contains(id))],
+            FixedFindings = [.. options.Import.FixedFindings.Where(id => isBlend || GltfImportCheck.FindingIds.Contains(id))],
         };
         ImportCheckReport report;
         using var stream = new MemoryStream();
@@ -46,10 +48,24 @@ internal static class ModelCheck
             foreach (ImportFinding finding in report.Findings)
                 writer.WriteNumber(finding.Id, finding.Count);
             writer.WriteEndObject();
+            if (report.Findings.Any(finding => finding.Names.Count > 0))
+            {
+                writer.WriteStartObject("names");
+                foreach (ImportFinding finding in report.Findings.Where(finding => finding.Names.Count > 0))
+                {
+                    writer.WriteStartArray(finding.Id);
+                    foreach (string name in finding.Names)
+                        writer.WriteStringValue(name);
+                    writer.WriteEndArray();
+                }
+                writer.WriteEndObject();
+            }
             writer.WriteEndObject();
         }
         output.WriteLine(System.Text.Encoding.UTF8.GetString(stream.ToArray()));
-        return report.ImportsAtAll ? CommandLine.Succeeded : Refused;
+        if (!report.ImportsAtAll)
+            return Refused;
+        return report.Findings.Any(finding => options.FailOn.Contains(finding.Id)) ? Flagged : CommandLine.Succeeded;
     }
 
     private static bool IsBlend(string model) => Path.GetExtension(model).ToLowerInvariant() switch
@@ -63,6 +79,10 @@ internal static class ModelCheck
     {
         bool importVertexColours = false;
         var fixedFindings = new List<string>();
+        var failOn = new List<string>();
+        var acceptedStrips = new List<string>();
+        float acceptStripsBelow = 0f;
+        IReadOnlyDictionary<string, IReadOnlyCollection<string>> expectedMaterials = new Dictionary<string, IReadOnlyCollection<string>>();
         string? blender = null;
         for (int index = 0; index < arguments.Length; index++)
         {
@@ -74,6 +94,18 @@ internal static class ModelCheck
                 case "--fixed" when index + 1 < arguments.Length:
                     fixedFindings.AddRange(arguments[++index].Split(',', StringSplitOptions.RemoveEmptyEntries));
                     break;
+                case "--fail-on" when index + 1 < arguments.Length:
+                    failOn.AddRange(arguments[++index].Split(',', StringSplitOptions.RemoveEmptyEntries));
+                    break;
+                case "--accept-strip" when index + 1 < arguments.Length:
+                    acceptedStrips.Add(arguments[++index]);
+                    break;
+                case "--accept-strips-below" when index + 1 < arguments.Length:
+                    acceptStripsBelow = Distance(arguments[++index]);
+                    break;
+                case "--expect-materials" when index + 1 < arguments.Length:
+                    expectedMaterials = ExpectedMaterials(arguments[++index]);
+                    break;
                 case "--blender" when index + 1 < arguments.Length:
                     if (!isBlend)
                         throw new UsageException("--blender is for .blend files.");
@@ -83,9 +115,39 @@ internal static class ModelCheck
                     throw new UsageException($"Unknown options: {string.Join(' ', arguments[index..])}");
             }
         }
-        string[] unknown = [.. fixedFindings.Where(id => !BlendImportCheck.AllFindingIds.Contains(id))];
+        string[] unknown = [.. fixedFindings.Concat(failOn).Where(id => !BlendImportCheck.AllFindingIds.Contains(id)).Distinct()];
         if (unknown.Length > 0)
             throw new UsageException($"Unknown finding ids: {string.Join(", ", unknown)}.");
-        return new Options(importVertexColours, fixedFindings, blender);
+        var import = new ImportCheckOptions
+        {
+            ImportVertexColours = importVertexColours,
+            FixedFindings = fixedFindings,
+            AcceptedStrips = acceptedStrips,
+            AcceptStripsBelow = acceptStripsBelow,
+            ExpectedMaterials = expectedMaterials,
+        };
+        return new Options(import, blender, failOn);
+    }
+
+    private static float Distance(string text) =>
+        float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float distance) && float.IsFinite(distance) && distance >= 0f
+            ? distance
+            : throw new UsageException($"--accept-strips-below takes a distance in mesh units, zero or more, not '{text}'.");
+
+    private static IReadOnlyDictionary<string, IReadOnlyCollection<string>> ExpectedMaterials(string path)
+    {
+        IReadOnlyDictionary<string, IReadOnlyCollection<string>> expected;
+        try
+        {
+            expected = ImportCheckOptions.ReadExpectedMaterials(path);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+        {
+            throw new UsageException($"--expect-materials: {error.Message}");
+        }
+        string[] unknown = [.. expected.Values.SelectMany(slots => slots).Where(slot => !GltfImportCheck.TextureSlots.Contains(slot)).Distinct()];
+        if (unknown.Length > 0)
+            throw new UsageException($"Unknown texture slots: {string.Join(", ", unknown)}; known are {string.Join(", ", GltfImportCheck.TextureSlots)}.");
+        return expected;
     }
 }

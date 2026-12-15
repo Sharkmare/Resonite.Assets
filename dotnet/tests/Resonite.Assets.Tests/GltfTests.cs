@@ -15,6 +15,18 @@ public class GltfTests
     public static TheoryData<string> MalformedInputs() =>
         [.. Manifest()["malformed"]!.AsArray().Select(entry => entry!["input"]!.GetValue<string>())];
 
+    // The binary chunk cut out of the file by hand: header, JSON chunk header and JSON, then BIN's own 8-byte header.
+    [Fact]
+    public void A_buffer_is_the_glb_binary_chunk()
+    {
+        byte[] glb = File.ReadAllBytes(Path.Combine(FixtureFiles.Root, "gltf", "colours_normalized.glb"));
+        int jsonLength = BitConverter.ToInt32(glb, 12);
+        int binaryLength = BitConverter.ToInt32(glb, 20 + jsonLength);
+        using GltfFile file = GltfFile.Read(new MemoryStream(glb), baseDirectory: null);
+        Assert.Equal(glb.AsSpan(28 + jsonLength, binaryLength).ToArray(), file.Buffer(0).ToArray());
+        Assert.Throws<InvalidDataException>(() => file.Buffer(1));
+    }
+
     [Theory]
     [MemberData(nameof(MalformedInputs))]
     public void A_malformed_file_is_refused_as_invalid_data(string input)

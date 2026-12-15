@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import json
+import math
 import os
 import subprocess
 import tempfile
+import dataclasses
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -36,14 +39,23 @@ EMISSIVE_STRENGTH_IGNORED = "emissive-strength-ignored"
 MATERIAL_EXTENSION_IGNORED = "material-extension-ignored"
 SAMPLER_WRAP_MODE_LOST = "sampler-wrap-mode-lost"
 SAMPLER_FILTER_IGNORED = "sampler-filter-ignored"
+TEXTURE_WITHOUT_IMAGE = "texture-without-image"
+UNNAMED_BLENDSHAPE = "unnamed-blendshape"
+EXPECTED_MATERIAL_MISSING = "expected-material-missing"
+EXPECTED_TEXTURE_MISSING = "expected-texture-missing"
 
 FINDING_IDS = (
     NEGATIVE_TEXCOORD, SKIN_WITHOUT_INVERSE_BIND_MATRICES, BONE_INFLUENCES_OVER_4, EMPTY_BLENDSHAPE_STRIPPED, DUPLICATE_BLENDSHAPE_NAME,
     MORPH_TARGET_WEIGHTS_IGNORED, VERTEX_COLOURS_LINEARISED_TWICE, NEUTRAL_BONE_VERTICES,
     ACCESSOR_WITHOUT_BUFFER_VIEW, METALLIC_ROUGHNESS_FACTORS_IGNORED, METALLIC_ROUGHNESS_TEXTURE_MISREAD, OCCLUSION_TEXTURE_IGNORED,
     ALPHA_MODE_IGNORED, DOUBLE_SIDED_IGNORED, UNLIT_IGNORED, NORMAL_SCALE_IGNORED, TEXTURE_TRANSFORM_IGNORED, TEXTURE_UV_SET_IGNORED,
-    EMISSIVE_STRENGTH_IGNORED, MATERIAL_EXTENSION_IGNORED, SAMPLER_WRAP_MODE_LOST, SAMPLER_FILTER_IGNORED,
+    EMISSIVE_STRENGTH_IGNORED, MATERIAL_EXTENSION_IGNORED, SAMPLER_WRAP_MODE_LOST, SAMPLER_FILTER_IGNORED, TEXTURE_WITHOUT_IMAGE,
+    UNNAMED_BLENDSHAPE, EXPECTED_MATERIAL_MISSING, EXPECTED_TEXTURE_MISSING,
 )
+
+# The material textures the engine maps, by the name of their texture info in glTF without "Texture".
+TEXTURE_SLOTS = ("baseColor", "metallicRoughness", "normal", "occlusion", "emissive")
+PBR_SLOTS = ("baseColor", "metallicRoughness")
 BLOCKING = frozenset({NEGATIVE_TEXCOORD, SKIN_WITHOUT_INVERSE_BIND_MATRICES, ACCESSOR_WITHOUT_BUFFER_VIEW})
 
 BLEND_WITHOUT_BLENDER = "blend-without-blender"
@@ -78,12 +90,32 @@ class ImportCheckOptions:
     import_vertex_colours: bool = False
     # Findings a client no longer has, because a mod there fixes them; each must be a known finding id.
     fixed_findings: tuple[str, ...] | list[str] = ()
+    # What the caller requires of the file, not anything the import does: each material named here must exist, with a
+    # texture in each of its slots (TEXTURE_SLOTS).
+    expected_materials: dict[str, list[str]] = field(default_factory=dict)
+    # Blendshapes the caller agreed to lose to the import's strip, each a shape name or "mesh/shape".
+    accepted_strips: tuple[str, ...] | list[str] = ()
+    # A stripped blendshape whose largest delta component is under this, in mesh units, is accepted as well.
+    accept_strips_below: float = 0.0
 
 
+# The expected-materials file: a JSON object from material name to the array of texture slots it must have.
+def read_expected_materials(path: str | Path) -> dict[str, list[str]]:
+    document = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(document, dict):
+        raise ValueError(f"{path}: expected materials are a JSON object from material name to an array of texture slots.")
+    for material, slots in document.items():
+        if not isinstance(slots, list) or not all(isinstance(slot, str) for slot in slots):
+            raise ValueError(f"{path}: material '{material}' needs an array of texture slot names.")
+    return document
+
+
+# names lists what was counted, for the findings whose items have a name a caller acts on.
 @dataclass(frozen=True)
 class ImportFinding:
     id: str
     count: int
+    names: tuple[str, ...] = ()
 
 
 @dataclass
@@ -101,11 +133,10 @@ def check_file(path: str | Path, options: ImportCheckOptions | None = None) -> I
 
 def check(file: GltfFile, options: ImportCheckOptions | None = None) -> ImportCheckReport:
     options = options or ImportCheckOptions()
-    unknown = sorted(set(options.fixed_findings) - set(FINDING_IDS))
-    if unknown:
-        raise ValueError(f"Unknown finding ids: {', '.join(unknown)}.")
+    _validate(options)
 
     counts = dict.fromkeys(FINDING_IDS, 0)
+    names: dict[str, list[str]] = {finding_id: [] for finding_id in FINDING_IDS}
     counts[NEGATIVE_TEXCOORD] = sum(_negative_texcoords(file.item("materials", index)) for index in range(file.count("materials")))
     counts[SKIN_WITHOUT_INVERSE_BIND_MATRICES] = sum(
         "inverseBindMatrices" not in file.item("skins", index) for index in range(file.count("skins")))
@@ -113,12 +144,62 @@ def check(file: GltfFile, options: ImportCheckOptions | None = None) -> ImportCh
         "bufferView" not in file.item("accessors", index) and "sparse" not in file.item("accessors", index)
         for index in _primitive_accessors(file))
     for mesh_index in range(file.count("meshes")):
-        _check_mesh(file, mesh_index, options, counts)
+        _check_mesh(file, mesh_index, options, counts, names)
     for material_index in _used_materials(file):
-        _check_material(file, file.item("materials", material_index), counts)
+        material = file.item("materials", material_index)
+        _check_material(file, material, counts)
+        for slot in TEXTURE_SLOTS:
+            info = _texture_of(material, slot)
+            if info is not None and not _has_image(file, info):
+                _name(counts, names, TEXTURE_WITHOUT_IMAGE, f"{_label(material, material_index)}/{slot}")
+    _check_expected_materials(file, options, counts, names)
 
-    return ImportCheckReport([ImportFinding(finding_id, counts[finding_id]) for finding_id in FINDING_IDS
+    return ImportCheckReport([ImportFinding(finding_id, counts[finding_id], tuple(names[finding_id])) for finding_id in FINDING_IDS
                               if counts[finding_id] > 0 and finding_id not in options.fixed_findings])
+
+
+def _validate(options: ImportCheckOptions) -> None:
+    unknown = sorted(set(options.fixed_findings) - set(FINDING_IDS))
+    if unknown:
+        raise ValueError(f"Unknown finding ids: {', '.join(unknown)}.")
+    unknown_slots = sorted({slot for slots in options.expected_materials.values() for slot in slots} - set(TEXTURE_SLOTS))
+    if unknown_slots:
+        raise ValueError(f"Unknown texture slots: {', '.join(unknown_slots)}; known are {', '.join(TEXTURE_SLOTS)}.")
+    if not math.isfinite(options.accept_strips_below) or options.accept_strips_below < 0:
+        raise ValueError("accept_strips_below is a distance in mesh units, zero or more.")
+
+
+def _name(counts: dict[str, int], names: dict[str, list[str]], finding_id: str, name: str) -> None:
+    counts[finding_id] += 1
+    names[finding_id].append(name)
+
+
+def _check_expected_materials(file: GltfFile, options: ImportCheckOptions, counts: dict[str, int], names: dict[str, list[str]]) -> None:
+    materials = [file.item("materials", index) for index in range(file.count("materials"))]
+    for expected in sorted(options.expected_materials):
+        found = next((material for material in materials if material.get("name") == expected), None)
+        if found is None:
+            _name(counts, names, EXPECTED_MATERIAL_MISSING, expected)
+            continue
+        for slot in TEXTURE_SLOTS:
+            if slot in options.expected_materials[expected] and _texture_of(found, slot) is None:
+                _name(counts, names, EXPECTED_TEXTURE_MISSING, f"{expected}/{slot}")
+
+
+def _texture_of(material: dict, slot: str) -> dict | None:
+    owner = material.get("pbrMetallicRoughness") if slot in PBR_SLOTS else material
+    info = owner.get(slot + "Texture") if isinstance(owner, dict) else None
+    return info if isinstance(info, dict) else None
+
+
+# A texture with no source leaves the import nothing to load (glTF allows it only when an extension supplies the image).
+def _has_image(file: GltfFile, info: dict) -> bool:
+    return "index" in info and "source" in file.item("textures", info["index"])
+
+
+def _label(element: dict, index: int) -> str:
+    name = element.get("name")
+    return name if isinstance(name, str) and name else str(index)
 
 
 # Each accessor a mesh primitive reads: its attributes, its indices and its morph targets.
@@ -207,61 +288,74 @@ def _texture_infos(element):
         yield from _texture_infos(value)
 
 
-def _check_mesh(file: GltfFile, mesh_index: int, options: ImportCheckOptions, counts: dict[str, int]) -> None:
+def _check_mesh(file: GltfFile, mesh_index: int, options: ImportCheckOptions, counts: dict[str, int],
+                names: dict[str, list[str]]) -> None:
     mesh_element = file.item("meshes", mesh_index)
     for primitive in mesh_element["primitives"]:
         attributes = primitive["attributes"]
         vertices = file.accessor_count(attributes["POSITION"])
         if options.import_vertex_colours and "COLOR_0" in attributes:
             counts[VERTEX_COLOURS_LINEARISED_TWICE] += vertices
-        counts[NEUTRAL_BONE_VERTICES] += _neutral_bone_weighted_vertices(file, attributes)
+        counts[NEUTRAL_BONE_VERTICES] += _neutral_bone_weighted_vertices(file, _neutral_joints(file, mesh_index), attributes)
     counts[MORPH_TARGET_WEIGHTS_IGNORED] += sum(weight != 0 for weight in mesh_element.get("weights", []))
 
     conversion = to_mesh.convert(file, GltfMeshOptions(mesh_index=mesh_index, allowed_losses=to_mesh.LOSS_NAMES))
     counts[BONE_INFLUENCES_OVER_4] += next((loss.count for loss in conversion.losses if loss.name == to_mesh.BONE_INFLUENCES_OVER_4), 0)
     mesh = conversion.mesh
-    counts[EMPTY_BLENDSHAPE_STRIPPED] += sum(not _survives_strip(mesh, shape) for shape in mesh.blend_shapes)
+    mesh_label = _label(mesh_element, mesh_index)
+    for shape in mesh.blend_shapes:
+        largest = _largest_delta(mesh, shape)
+        accepted = (largest < options.accept_strips_below or shape.name in options.accepted_strips
+                    or f"{mesh_label}/{shape.name}" in options.accepted_strips)
+        if largest < BLENDSHAPE_KEEP_THRESHOLD and not accepted:
+            _name(counts, names, EMPTY_BLENDSHAPE_STRIPPED, f"{mesh_label}/{shape.name}")
+    counts[UNNAMED_BLENDSHAPE] += sum(not shape.name for shape in mesh.blend_shapes)
     counts[DUPLICATE_BLENDSHAPE_NAME] += len(mesh.blend_shapes) - len({shape.name for shape in mesh.blend_shapes})
 
 
-def _neutral_bone_weighted_vertices(file: GltfFile, attributes: dict) -> int:
-    neutral = _neutral_joint(file)
-    if neutral is None or not all(name in attributes for name in SKINNING_ATTRIBUTES):
+def _neutral_bone_weighted_vertices(file: GltfFile, neutral: set[int], attributes: dict) -> int:
+    if not neutral or not all(name in attributes for name in SKINNING_ATTRIBUTES):
         return 0
     joints = file.read_unsigned(attributes["JOINTS_0"]).reshape(-1, SLOT_COUNT)
     weights = file.read_floats(attributes["WEIGHTS_0"]).reshape(-1, SLOT_COUNT)
-    return int(np.count_nonzero(((joints == neutral) & (weights > 0)).any(axis=1)))
+    return int(np.count_nonzero((np.isin(joints, list(neutral)) & (weights > 0)).any(axis=1)))
 
 
-# The joint index of the node named neutral_bone in the first skin that lists it.
-def _neutral_joint(file: GltfFile) -> int | None:
-    for skin_index in range(file.count("skins")):
-        for joint, node in enumerate(file.item("skins", skin_index)["joints"]):
-            if file.item("nodes", node).get("name") == NEUTRAL_BONE_NAME:
-                return joint
-    return None
+# The joint index of neutral_bone in the skin of each node that places this mesh. Assimp makes bones only from a node's
+# skin, so a mesh no skinned node places imports rigid, whatever its JOINTS_0 names.
+def _neutral_joints(file: GltfFile, mesh_index: int) -> set[int]:
+    found = set()
+    for node_index in range(file.count("nodes")):
+        node = file.item("nodes", node_index)
+        if node.get("mesh") != mesh_index or "skin" not in node:
+            continue
+        for joint, joint_node in enumerate(file.item("skins", node["skin"])["joints"]):
+            if file.item("nodes", joint_node).get("name") == NEUTRAL_BONE_NAME:
+                found.add(joint)
+    return found
 
 
-# MeshX.StripEmptyBlendshapes on the deltas ModelImporter.ImportMesh computes: Assimp stores each morphed position and
-# normal as base plus delta; the importer subtracts the base position, and takes the difference of the two normals each
-# normalized. Assimp drops TANGENT targets, so tangents never keep a shape. All of it in single precision, as the engine.
-def _survives_strip(mesh: Mesh, shape: BlendShape) -> bool:
+# The largest delta component MeshX.StripEmptyBlendshapes measures, on the deltas ModelImporter.ImportMesh computes:
+# Assimp stores each morphed position and normal as base plus delta; the importer subtracts the base position, and takes
+# the difference of the two normals each normalized. Assimp drops TANGENT targets, so tangents never count. All of it in
+# single precision, as the engine.
+def _largest_delta(mesh: Mesh, shape: BlendShape) -> np.float32:
     count = mesh.vertex_count
     base_positions = np.asarray(mesh.positions, np.float32)
+    largest = np.float32(0)
     for frame in shape.frames:
         positions = frame.dense(frame.position_deltas, count).astype(np.float32, copy=False)
-        if _reaches((base_positions + positions) - base_positions):
-            return True
+        largest = max(largest, _largest_component((base_positions + positions) - base_positions))
         normals = frame.dense(frame.normal_deltas, count) if shape.has_normals else None
         if normals is not None and mesh.normals is not None:
             base_normals = np.asarray(mesh.normals, np.float32)
-            if _reaches(_normalized(base_normals + normals.astype(np.float32, copy=False)) - _normalized(base_normals)):
-                return True
-    return False
+            largest = max(largest, _largest_component(
+                _normalized(base_normals + normals.astype(np.float32, copy=False)) - _normalized(base_normals)))
+    return largest
 
 
-def _reaches(deltas: np.ndarray) -> bool:
-    return bool((np.abs(deltas) >= BLENDSHAPE_KEEP_THRESHOLD).any())
+def _largest_component(deltas: np.ndarray) -> np.float32:
+    return np.float32(np.abs(deltas).max()) if deltas.size else np.float32(0)
 
 
 # float3.Normalized: zero stays zero, anything else is scaled by 1 / sqrt(x*x + y*y + z*z), summed left to right.
@@ -356,8 +450,8 @@ def check_blend(blend_path: str | Path, options: BlendCheckOptions | None = None
     unknown = sorted(set(fixed) - set(ALL_FINDING_IDS))
     if unknown:
         raise ValueError(f"Unknown finding ids: {', '.join(unknown)}.")
-    gltf_options = ImportCheckOptions(options.import_options.import_vertex_colours,
-                                      [finding_id for finding_id in fixed if finding_id in FINDING_IDS])
+    gltf_options = dataclasses.replace(options.import_options,
+                                       fixed_findings=[finding_id for finding_id in fixed if finding_id in FINDING_IDS])
 
     blender = options.blender or find_blender(options.client_directory, options.search_locations)
     if blender is None:

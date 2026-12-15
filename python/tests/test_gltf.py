@@ -61,6 +61,17 @@ def test_attribute_numbers_are_plain_ascii_digits(case):
     assert {loss.name: loss.count for loss in conversion.losses} == case["losses"]
 
 
+# The binary chunk cut out of the file by hand: header, JSON chunk header and JSON, then BIN's own 8-byte header.
+def test_a_buffer_is_the_glb_binary_chunk():
+    glb = fixture_bytes("gltf/colours_normalized.glb")
+    json_length = int.from_bytes(glb[12:16], "little")
+    binary_length = int.from_bytes(glb[20 + json_length:24 + json_length], "little")
+    file = GltfFile.read(glb, None)
+    assert file.buffer(0) == glb[28 + json_length:28 + json_length + binary_length]
+    with pytest.raises(AssetFormatError):
+        file.buffer(1)
+
+
 def test_vertices_are_mirrored_on_x_and_triangles_reversed():
     mesh = converted("quad_attributes").mesh
 

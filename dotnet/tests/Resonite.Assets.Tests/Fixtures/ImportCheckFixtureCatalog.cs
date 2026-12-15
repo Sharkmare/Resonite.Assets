@@ -2,8 +2,22 @@ using System.Text.Json.Nodes;
 
 namespace Resonite.Assets.Tests.Fixtures;
 
-// A file that breaks one import rule each, with the findings the import check must report for it with vertex colours off.
-public sealed record ImportCheckCase(string Name, Func<TestGltf> Build, IReadOnlyDictionary<string, int> Findings);
+// A file that breaks one import rule each, with the findings the import check must report for it with vertex colours off,
+// under the case's options, and the names it must give.
+public sealed record ImportCheckCase(string Name, Func<TestGltf> Build, IReadOnlyDictionary<string, int> Findings)
+{
+    public ImportCheckCaseOptions Options { get; init; } = new();
+    public IReadOnlyDictionary<string, string[]> Names { get; init; } = new Dictionary<string, string[]>();
+}
+
+// The caller's side of a case: what the check is told to require or accept, and which findings fail the command.
+public sealed record ImportCheckCaseOptions
+{
+    public string[] AcceptedStrips { get; init; } = [];
+    public float AcceptStripsBelow { get; init; }
+    public IReadOnlyDictionary<string, string[]>? ExpectedMaterials { get; init; }
+    public string[] FailOn { get; init; } = [];
+}
 
 public static class ImportCheckFixtureCatalog
 {
@@ -18,12 +32,23 @@ public static class ImportCheckFixtureCatalog
         new("skin_without_inverse_bind_matrices", () => GltfFixtureCatalog.SixInfluences(withMatrices: false),
             new Dictionary<string, int> { ["skin-without-inverse-bind-matrices"] = 1, ["bone-influences-over-4"] = 1 }),
         new("influences_over_four", () => GltfFixtureCatalog.SixInfluences(withMatrices: true), new Dictionary<string, int> { ["bone-influences-over-4"] = 1 }),
-        new("faint_blendshape", FaintBlendshape, new Dictionary<string, int> { ["empty-blendshape-stripped"] = 1 }),
+        new("faint_blendshape", FaintBlendshape, new Dictionary<string, int> { ["empty-blendshape-stripped"] = 1 }) { Names = FaintNames },
+        new("faint_blendshape_accepted_by_name", FaintBlendshape, new Dictionary<string, int>()) { Options = new() { AcceptedStrips = ["Faint"] } },
+        new("faint_blendshape_accepted_in_mesh", FaintBlendshape, new Dictionary<string, int>()) { Options = new() { AcceptedStrips = ["Face/Faint"] } },
+        new("faint_blendshape_accepted_below", FaintBlendshape, new Dictionary<string, int>()) { Options = new() { AcceptStripsBelow = 0.00095f } },
+        new("faint_blendshape_fail_on", FaintBlendshape, new Dictionary<string, int> { ["empty-blendshape-stripped"] = 1 })
+        {
+            Options = new() { FailOn = ["empty-blendshape-stripped"] },
+            Names = FaintNames,
+        },
+        new("unnamed_blendshape", () => MorphTriangle([[0, 0.25f, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0.25f, 0, 0, 0, 0, 0]], ["Open"]),
+            new Dictionary<string, int> { ["unnamed-blendshape"] = 1 }),
         new("duplicate_blendshape_names", DuplicateBlendshapeNames, new Dictionary<string, int> { ["duplicate-blendshape-name"] = 1 }),
         new("morph_target_weights", MorphTargetWeights, new Dictionary<string, int> { ["morph-target-weights-ignored"] = 1 }),
         new("morph_normals_without_buffer_view", MorphNormalsWithoutBufferView, new Dictionary<string, int> { ["accessor-without-buffer-view"] = 1 }),
         new("joint_without_weights", JointWithoutWeights, new Dictionary<string, int>()),
         new("neutral_bone_vertices", NeutralBoneVertices, new Dictionary<string, int> { ["neutral-bone-vertices"] = 2 }),
+        new("neutral_bone_on_unskinned_mesh", NeutralBoneOnUnskinnedMesh, new Dictionary<string, int>()),
         new("vertex_colours", GltfFixtureCatalog.QuadAttributes, new Dictionary<string, int>()),
         new("engine_default_material", EngineDefaultMaterial, new Dictionary<string, int>()),
         new("default_pbr_factors", () => MaterialTriangle(_ => new JsonObject { ["name"] = "Default" }),
@@ -64,7 +89,25 @@ public static class ImportCheckFixtureCatalog
                 ["baseColorTexture"] = TextureInfo(gltf, sampler: new JsonObject { ["magFilter"] = 9728, ["minFilter"] = 9728 }),
             })),
             new Dictionary<string, int> { ["sampler-filter-ignored"] = 1 }),
+        new("texture_without_image", () => MaterialTriangle(gltf => Neutral(pbr: new JsonObject
+            {
+                ["baseColorTexture"] = new JsonObject { ["index"] = gltf.Add("textures", new JsonObject()) },
+            })),
+            new Dictionary<string, int> { ["texture-without-image"] = 1 })
+        {
+            Names = new Dictionary<string, string[]> { ["texture-without-image"] = ["Material/baseColor"] },
+        },
+        new("expected_materials", () => MaterialTriangle(gltf => Neutral(pbr: new JsonObject { ["baseColorTexture"] = TextureInfo(gltf) })),
+            new Dictionary<string, int> { ["expected-material-missing"] = 1, ["expected-texture-missing"] = 1 })
+        {
+            Options = new() { ExpectedMaterials = new Dictionary<string, string[]> { ["Material"] = ["baseColor", "normal"], ["Body"] = [] } },
+            Names = new Dictionary<string, string[]> { ["expected-material-missing"] = ["Body"], ["expected-texture-missing"] = ["Material/normal"] },
+        },
     ];
+
+    // A property, not a field: Cases above is initialised first and would read a field still null.
+    private static IReadOnlyDictionary<string, string[]> FaintNames =>
+        new Dictionary<string, string[]> { ["empty-blendshape-stripped"] = ["Face/Faint"] };
 
     private static readonly float[] TrianglePositions = [0, 0, 0, 1, 0, 0, 0, 1, 0];
     private static readonly float[] TriangleNormals = [0, 0, 1, 0, 0, 1, 0, 0, 1];
@@ -273,4 +316,15 @@ public static class ImportCheckFixtureCatalog
         ["Hips", "neutral_bone"],
         [0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
         [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
+
+    // Blender writes JOINTS_0 and WEIGHTS_0 on a prop that hangs in the armature without being skinned to it: its node
+    // has no skin, so the import makes it rigid and nothing names neutral_bone.
+    private static TestGltf NeutralBoneOnUnskinnedMesh()
+    {
+        TestGltf gltf = NeutralBoneVertices();
+        foreach (JsonNode? node in gltf.Array("nodes"))
+            if (node is JsonObject placed && placed.ContainsKey("mesh"))
+                placed.Remove("skin");
+        return gltf;
+    }
 }

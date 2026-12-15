@@ -19,9 +19,42 @@ def as_counts(checked):
     return {finding.id: finding.count for finding in checked.findings}
 
 
-@pytest.mark.parametrize("case", MANIFEST["cases"], ids=lambda case: case["input"])
+def manifest_options(case):
+    options = case["options"]
+    expected = options.get("expect_materials")
+    return ImportCheckOptions(
+        accepted_strips=options.get("accept_strips", []), accept_strips_below=options.get("accept_strips_below", 0.0),
+        expected_materials=import_checks.read_expected_materials(fixture_path(f"import_checks/{expected}")) if expected else {})
+
+
+@pytest.mark.parametrize("case", MANIFEST["cases"], ids=lambda case: case["name"])
 def test_reports_the_findings_the_manifest_lists(case):
-    assert as_counts(report(case["input"])) == case["findings"]
+    checked = report(case["input"], manifest_options(case))
+    assert as_counts(checked) == case["findings"]
+    assert {finding.id: list(finding.names) for finding in checked.findings if finding.names} == case.get("names", {})
+
+
+def test_an_unknown_texture_slot_is_refused():
+    with pytest.raises(ValueError):
+        report("clean_triangle.glb", ImportCheckOptions(expected_materials={"Material": ["albedo"]}))
+
+
+def test_a_negative_strip_distance_is_refused():
+    with pytest.raises(ValueError):
+        report("faint_blendshape.glb", ImportCheckOptions(accept_strips_below=-1.0))
+
+
+# Accepting below the shape's own delta keeps it reported: the distance is a bound, not a switch.
+def test_a_strip_distance_under_the_shape_accepts_nothing():
+    assert as_counts(report("faint_blendshape.glb", ImportCheckOptions(accept_strips_below=0.0008))) == {
+        import_checks.EMPTY_BLENDSHAPE_STRIPPED: 1}
+
+
+def test_expected_materials_must_be_an_object_of_slot_arrays(tmp_path):
+    path = tmp_path / "expected.json"
+    path.write_text('{"Material": "baseColor"}', encoding="utf-8")
+    with pytest.raises(ValueError):
+        import_checks.read_expected_materials(path)
 
 
 def test_a_fixed_finding_is_not_reported():

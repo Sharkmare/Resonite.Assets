@@ -88,6 +88,12 @@ class GltfFile:
         _require_readable(root)
         return cls(root, _load_buffers(root, glb_binary, base_directory))
 
+    # The bytes of one buffer as loaded: the GLB binary chunk, a data URI or a file beside the .gltf.
+    def buffer(self, index: int) -> bytes:
+        if not isinstance(index, int) or not 0 <= index < len(self._buffers):
+            raise AssetFormatError(f"buffers[{index}] does not exist.")
+        return self._buffers[index]
+
     def count(self, collection: str) -> int:
         return len(self.root.get(collection, ()))
 
