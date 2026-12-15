@@ -2,6 +2,7 @@
 name = "resonite-assets"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 description = "Readers and writers for Resonite asset formats: MeshX, AnimX, AnimJ, data trees and packages."
 publish = false
 

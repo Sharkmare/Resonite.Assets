@@ -50,4 +50,8 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is layered and [CONTRIBU
 
 ## Planned
 
-Converters for Blender, Unity `.anim` and glTF, an object model for writing saved objects, and the remaining engine formats (Gaussian splats, typed asset metadata). No license has been chosen yet.
+Converters for Blender, Unity `.anim` and glTF, an object model for writing saved objects, and the remaining engine formats (Gaussian splats, typed asset metadata).
+
+## License
+
+MIT, see [LICENSE](LICENSE). Dependencies keep their own licenses; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
