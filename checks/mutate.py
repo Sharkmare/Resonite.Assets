@@ -20,11 +20,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def in_line_endings_of(source, text):
+    """The text with the source's line endings, so a find written with \\n also matches a CRLF file."""
+    return text.replace("\n", "\r\n") if "\r\n" in source else text
+
+
 def load_set(path):
     mutation_set = json.loads(Path(path).read_text(encoding="utf-8"))
     for mutation in mutation_set["mutations"]:
-        source = (ROOT / mutation["file"]).read_text(encoding="utf-8")
-        count = source.count(mutation["find"])
+        source = (ROOT / mutation["file"]).read_bytes().decode("utf-8")
+        count = source.count(in_line_endings_of(source, mutation["find"]))
         if count != 1:
             raise SystemExit(f"{mutation['name']}: its find text occurs {count} times in {mutation['file']}, not once")
     return mutation_set
@@ -44,7 +49,8 @@ def try_mutation(mutation, command):
     original = path.read_bytes()
     try:
         text = original.decode("utf-8")
-        path.write_bytes(text.replace(mutation["find"], mutation["replace"]).encode("utf-8"))
+        find, replace = (in_line_endings_of(text, mutation[key]) for key in ("find", "replace"))
+        path.write_bytes(text.replace(find, replace).encode("utf-8"))
         return run_command(command)
     finally:
         path.write_bytes(original)
