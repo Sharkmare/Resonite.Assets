@@ -4,6 +4,8 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- AssimpChild.Main imports one file in a child process, for the imports that crash the process. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
     <ResoniteDir Condition="'$(ResoniteDir)' == '' And '$(RESONITE_DIR)' != ''">$(RESONITE_DIR)</ResoniteDir>
     <ResoniteDir Condition="'$(ResoniteDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Resonite</ResoniteDir>
     <HasEngine Condition="Exists('$(ResoniteDir)\Elements.Assets.dll')">true</HasEngine>
@@ -29,6 +31,17 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
+  <!-- BLENDER compiles the tests that export with a real Blender, found where Elements.Assets.BlenderInterface looks. -->
+  <ItemGroup>
+    <EngineBlender Include="$(ResoniteDir)\Tools\Blender\blender.exe" Condition="Exists('$(ResoniteDir)\Tools\Blender\blender.exe')" />
+    <EngineBlender Include="C:\Program Files\Blender Foundation\*\blender.exe;C:\Program Files (x86)\Blender Foundation\*\blender.exe" />
+    <EngineBlender Include="C:\Program Files (x86)\Steam\steamapps\common\Blender\blender.exe" Condition="Exists('C:\Program Files (x86)\Steam\steamapps\common\Blender\blender.exe')" />
+  </ItemGroup>
+  <Target Name="DefineBlender" BeforeTargets="CoreCompile" Condition="'@(EngineBlender)' != ''">
+    <PropertyGroup>
+      <DefineConstants>$(DefineConstants);BLENDER</DefineConstants>
+    </PropertyGroup>
+  </Target>
   <ItemGroup Condition="'$(HasEngine)' == 'true'">
     <AssemblyMetadata Include="ResoniteDir" Value="$(ResoniteDir)" />
   </ItemGroup>

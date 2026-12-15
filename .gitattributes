@@ -17,3 +17,4 @@ fixtures/** -text
 *.lz4bson binary
 *.7zbson binary
 *.resonitepackage binary
+*.blend binary

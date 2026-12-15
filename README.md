@@ -29,6 +29,12 @@ For Python, set `PYTHONPATH` to `python/src` and run `python -m resonite_assets`
 - [fixtures/](fixtures/README.md) holds golden files written by .NET and checked by those tests. The Python and Rust tests compare against them.
 - [conformance/](conformance/README.md) runs each language's command line on the output of the others.
 
+## Import checks
+
+`GltfImportCheck` in .NET, `resonite_assets.import_checks` in Python and `import_checks` in Rust read a `.glb` or `.gltf` and report what Resonite's model import will do to it: whether it imports at all, and what it loses or changes whatever import settings are chosen. A loss that follows only from a setting the user picked, such as leaving vertex colours off, is not reported. Each finding has an id. A client whose mods fix a finding passes that id as a fixed finding and it is no longer reported. All three report the same findings and counts for the files in `fixtures/import_checks/`. [docs/known-asset-bugs.md](docs/known-asset-bugs.md) describes every finding, who is responsible for it, and the upstream issue that tracks it.
+
+A `.blend` is checked the way the engine imports it (`BlendImportCheck`, `check_blend`): Blender is found where the engine looks for it, the file is exported to glb with the engine's own script and command line, and the glb is checked as above. The report names the Blender that was used. With several versions installed, the engine takes the first its folder listing returns, which is not always the newest. With no Blender found, or no glb written, the engine hands the file to Assimp's own `.blend` reader, which refuses what current Blender writes; the check reports that as a finding.
+
 ## Layout
 
 | Path | Contents |
@@ -38,8 +44,8 @@ For Python, set `PYTHONPATH` to `python/src` and run `python -m resonite_assets`
 | `rust/` | crate `resonite-assets` ([README](rust/README.md)) |
 | `fixtures/` | golden files |
 | `conformance/` | command-line contract and cross-language test driver |
-| `catalog/` | every format and conversion, with what the installed engine imports |
-| `docs/` | [format pages](docs/formats/) and [benchmarks](docs/benchmarks.md) |
+| `catalog/` | every format and conversion, with what the installed engine imports, and every import finding |
+| `docs/` | [format pages](docs/formats/), [known asset bugs](docs/known-asset-bugs.md) and [benchmarks](docs/benchmarks.md) |
 | `checks/` | test groups: `python checks/changed_tests.py` runs the tests for what changed |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is layered, [CONTRIBUTING.md](CONTRIBUTING.md) for how to change a format and [AI_POLICY.md](AI_POLICY.md) for using AI tools.

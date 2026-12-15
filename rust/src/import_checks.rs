@@ -1,0 +1,610 @@
+// What Resonite's model import does to a glTF or glb file, found from the file alone. Every finding is described,
+// with its engine source and who is responsible, in catalog/import_findings.json.
+
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
+
+use crate::error::{invalid_argument, invalid_data, invalid_operation, Result};
+use crate::gltf::file::integer_of;
+use crate::gltf::{to_mesh, GltfFile, GltfMeshOptions};
+use crate::json::Json;
+use crate::meshes::{BlendShape, Mesh};
+use crate::values::Float3;
+
+pub const NEGATIVE_TEXCOORD: &str = "negative-texcoord";
+pub const SKIN_WITHOUT_INVERSE_BIND_MATRICES: &str = "skin-without-inverse-bind-matrices";
+pub const BONE_INFLUENCES_OVER_4: &str = "bone-influences-over-4";
+pub const EMPTY_BLENDSHAPE_STRIPPED: &str = "empty-blendshape-stripped";
+pub const DUPLICATE_BLENDSHAPE_NAME: &str = "duplicate-blendshape-name";
+pub const MORPH_TARGET_WEIGHTS_IGNORED: &str = "morph-target-weights-ignored";
+pub const VERTEX_COLOURS_LINEARISED_TWICE: &str = "vertex-colours-linearised-twice";
+pub const NEUTRAL_BONE_VERTICES: &str = "neutral-bone-vertices";
+pub const ACCESSOR_WITHOUT_BUFFER_VIEW: &str = "accessor-without-buffer-view";
+
+pub const FINDING_IDS: [&str; 9] = [
+    NEGATIVE_TEXCOORD,
+    SKIN_WITHOUT_INVERSE_BIND_MATRICES,
+    BONE_INFLUENCES_OVER_4,
+    EMPTY_BLENDSHAPE_STRIPPED,
+    DUPLICATE_BLENDSHAPE_NAME,
+    MORPH_TARGET_WEIGHTS_IGNORED,
+    VERTEX_COLOURS_LINEARISED_TWICE,
+    NEUTRAL_BONE_VERTICES,
+    ACCESSOR_WITHOUT_BUFFER_VIEW,
+];
+
+pub const BLOCKING: [&str; 3] = [
+    NEGATIVE_TEXCOORD,
+    SKIN_WITHOUT_INVERSE_BIND_MATRICES,
+    ACCESSOR_WITHOUT_BUFFER_VIEW,
+];
+
+// MeshX.IsValidBlendshapeValue: a blendshape survives when some delta component reaches this, in mesh units.
+const BLENDSHAPE_KEEP_THRESHOLD: f32 = 0.001;
+
+// The joint Blender's glTF exporter adds at the armature root for vertices with no usable weight.
+const NEUTRAL_BONE_NAME: &str = "neutral_bone";
+
+const SLOT_COUNT: usize = 4;
+
+// The import settings a check is made against, where one decides whether a defect shows. A loss that follows only from a
+// setting the user chose is not a finding.
+#[derive(Clone, Debug, Default)]
+pub struct ImportCheckOptions {
+    // Off, as in the PBS preset (ModelImportSettings.PBS); only with it on are vertex colours linearised twice.
+    pub import_vertex_colours: bool,
+    // Findings a client no longer has, because a mod there fixes them; each must be a known finding id.
+    pub fixed_findings: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportFinding {
+    pub id: String,
+    pub count: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ImportCheckReport {
+    pub findings: Vec<ImportFinding>,
+}
+
+impl ImportCheckReport {
+    pub fn imports_at_all(&self) -> bool {
+        !self.findings.iter().any(|finding| {
+            BLOCKING.contains(&finding.id.as_str())
+                || BLEND_FINDING_IDS.contains(&finding.id.as_str())
+        })
+    }
+}
+
+pub fn check_file(
+    path: impl AsRef<Path>,
+    options: &ImportCheckOptions,
+) -> Result<ImportCheckReport> {
+    check(&GltfFile::read_file(path)?, options)
+}
+
+pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportCheckReport> {
+    let unknown: Vec<&str> = options
+        .fixed_findings
+        .iter()
+        .map(String::as_str)
+        .filter(|id| !FINDING_IDS.contains(id))
+        .collect();
+    if !unknown.is_empty() {
+        return Err(invalid_argument(format!(
+            "Unknown finding ids: {}.",
+            unknown.join(", ")
+        )));
+    }
+
+    let mut counts: BTreeMap<&str, usize> = FINDING_IDS.iter().map(|id| (*id, 0)).collect();
+    for material in file.items("materials") {
+        *counts.get_mut(NEGATIVE_TEXCOORD).unwrap() += negative_texcoords(material);
+    }
+    *counts.get_mut(SKIN_WITHOUT_INVERSE_BIND_MATRICES).unwrap() = file
+        .items("skins")
+        .iter()
+        .filter(|skin| skin.get("inverseBindMatrices").is_none())
+        .count();
+    let mut without_data = 0;
+    for accessor in primitive_accessors(file)? {
+        let accessor = file.item("accessors", accessor)?;
+        if accessor.get("bufferView").is_none() && accessor.get("sparse").is_none() {
+            without_data += 1;
+        }
+    }
+    *counts.get_mut(ACCESSOR_WITHOUT_BUFFER_VIEW).unwrap() = without_data;
+    for mesh_index in 0..file.count("meshes") {
+        check_mesh(file, mesh_index, options, &mut counts)?;
+    }
+
+    let fixed: HashSet<&str> = options.fixed_findings.iter().map(String::as_str).collect();
+    Ok(ImportCheckReport {
+        findings: FINDING_IDS
+            .iter()
+            .filter(|id| counts[*id] > 0 && !fixed.contains(*id))
+            .map(|id| ImportFinding {
+                id: (*id).to_owned(),
+                count: counts[*id],
+            })
+            .collect(),
+    })
+}
+
+fn number(value: &Json) -> Option<f64> {
+    match value {
+        Json::Number(text) => text.parse::<f64>().ok(),
+        _ => None,
+    }
+}
+
+// Each accessor a mesh primitive reads: its attributes, its indices and its morph targets.
+fn primitive_accessors(file: &GltfFile) -> Result<BTreeSet<usize>> {
+    let mut accessors = BTreeSet::new();
+    for mesh in file.items("meshes") {
+        let Some(Json::Array(primitives)) = mesh.get("primitives") else {
+            continue;
+        };
+        for primitive in primitives {
+            if let Some(Json::Object(attributes)) = primitive.get("attributes") {
+                for (name, value) in attributes {
+                    accessors.insert(index_of(value, name)?);
+                }
+            }
+            if let Some(indices) = primitive.get("indices") {
+                accessors.insert(index_of(indices, "indices")?);
+            }
+            if let Some(Json::Array(targets)) = primitive.get("targets") {
+                for target in targets {
+                    if let Json::Object(attributes) = target {
+                        for (name, value) in attributes {
+                            accessors.insert(index_of(value, name)?);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Ok(accessors)
+}
+
+// Every texture reference in a material, its extensions included, is an object holding "index"; one with a negative
+// texCoord makes Assimp refuse the file.
+fn negative_texcoords(element: &Json) -> usize {
+    match element {
+        Json::Object(properties) => properties
+            .iter()
+            .map(|(name, value)| {
+                if name == "texCoord" && number(value).is_some_and(|coordinate| coordinate < 0.0) {
+                    1
+                } else {
+                    negative_texcoords(value)
+                }
+            })
+            .sum(),
+        Json::Array(values) => values.iter().map(negative_texcoords).sum(),
+        _ => 0,
+    }
+}
+
+fn index_of(value: &Json, key: &str) -> Result<usize> {
+    usize::try_from(integer_of(value, key)?)
+        .map_err(|_| invalid_data(format!("'{key}' is negative.")))
+}
+
+fn check_mesh(
+    file: &GltfFile,
+    mesh_index: usize,
+    options: &ImportCheckOptions,
+    counts: &mut BTreeMap<&str, usize>,
+) -> Result<()> {
+    let mesh_element = file.item("meshes", mesh_index)?;
+    let Some(Json::Array(primitives)) = mesh_element.get("primitives") else {
+        return Err(invalid_data(format!(
+            "Mesh {mesh_index} has no primitives."
+        )));
+    };
+    for primitive in primitives {
+        let Some(attributes) = primitive.get("attributes") else {
+            return Err(invalid_data(format!(
+                "A primitive of mesh {mesh_index} has no attributes."
+            )));
+        };
+        let position = attributes.get("POSITION").ok_or_else(|| {
+            invalid_data(format!("A primitive of mesh {mesh_index} has no POSITION."))
+        })?;
+        let vertices = file.accessor_count(index_of(position, "POSITION")?)?;
+        if options.import_vertex_colours && attributes.get("COLOR_0").is_some() {
+            *counts.get_mut(VERTEX_COLOURS_LINEARISED_TWICE).unwrap() += vertices;
+        }
+        *counts.get_mut(NEUTRAL_BONE_VERTICES).unwrap() +=
+            neutral_bone_weighted_vertices(file, attributes)?;
+    }
+    if let Some(Json::Array(weights)) = mesh_element.get("weights") {
+        *counts.get_mut(MORPH_TARGET_WEIGHTS_IGNORED).unwrap() += weights
+            .iter()
+            .filter(|weight| number(weight).is_some_and(|value| value != 0.0))
+            .count();
+    }
+
+    let conversion = to_mesh::convert(
+        file,
+        &GltfMeshOptions {
+            mesh_index: Some(mesh_index),
+            allowed_losses: to_mesh::LOSS_NAMES
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect(),
+            ..GltfMeshOptions::default()
+        },
+    )?;
+    *counts.get_mut(BONE_INFLUENCES_OVER_4).unwrap() += conversion
+        .losses
+        .iter()
+        .find(|loss| loss.name == to_mesh::BONE_INFLUENCES_OVER_4)
+        .map_or(0, |loss| loss.count);
+    let mesh = &conversion.mesh;
+    *counts.get_mut(EMPTY_BLENDSHAPE_STRIPPED).unwrap() += mesh
+        .blend_shapes
+        .iter()
+        .filter(|shape| !survives_strip(mesh, shape))
+        .count();
+    let distinct: HashSet<&str> = mesh
+        .blend_shapes
+        .iter()
+        .map(|shape| shape.name.as_str())
+        .collect();
+    *counts.get_mut(DUPLICATE_BLENDSHAPE_NAME).unwrap() += mesh.blend_shapes.len() - distinct.len();
+    Ok(())
+}
+
+fn neutral_bone_weighted_vertices(file: &GltfFile, attributes: &Json) -> Result<usize> {
+    let (Some(joints), Some(weights)) = (attributes.get("JOINTS_0"), attributes.get("WEIGHTS_0"))
+    else {
+        return Ok(0);
+    };
+    let Some(neutral) = neutral_joint(file)? else {
+        return Ok(0);
+    };
+    let joints = file.read_unsigned(index_of(joints, "JOINTS_0")?)?;
+    let weights = file.read_floats(index_of(weights, "WEIGHTS_0")?)?;
+    Ok(joints
+        .chunks_exact(SLOT_COUNT)
+        .zip(weights.chunks_exact(SLOT_COUNT))
+        .filter(|(joints, weights)| {
+            joints
+                .iter()
+                .zip(weights.iter())
+                .any(|(joint, weight)| *joint as usize == neutral && *weight > 0.0)
+        })
+        .count())
+}
+
+// The joint index of the node named neutral_bone in the first skin that lists it.
+fn neutral_joint(file: &GltfFile) -> Result<Option<usize>> {
+    for skin in file.items("skins") {
+        let Some(Json::Array(joints)) = skin.get("joints") else {
+            continue;
+        };
+        for (joint, node) in joints.iter().enumerate() {
+            let node = file.item("nodes", index_of(node, "joints")?)?;
+            if node.get("name").and_then(Json::as_str) == Some(NEUTRAL_BONE_NAME) {
+                return Ok(Some(joint));
+            }
+        }
+    }
+    Ok(None)
+}
+
+// MeshX.StripEmptyBlendshapes on the deltas ModelImporter.ImportMesh computes: Assimp stores each morphed position and
+// normal as base plus delta; the importer subtracts the base position, and takes the difference of the two normals each
+// normalized. Assimp drops TANGENT targets, so tangents never keep a shape.
+fn survives_strip(mesh: &Mesh, shape: &BlendShape) -> bool {
+    let count = mesh.vertex_count();
+    shape.frames.iter().any(|frame| {
+        let positions = frame.dense_positions(count);
+        let normals = if shape.has_normals {
+            frame.dense_normals(count)
+        } else {
+            None
+        };
+        (0..count).any(|vertex| {
+            let base = mesh.positions[vertex];
+            if reaches(subtract(add(base, positions[vertex]), base)) {
+                return true;
+            }
+            match (&normals, &mesh.normals) {
+                (Some(normals), Some(base_normals)) => {
+                    let base_normal = base_normals[vertex];
+                    reaches(subtract(
+                        normalized(add(base_normal, normals[vertex])),
+                        normalized(base_normal),
+                    ))
+                }
+                _ => false,
+            }
+        })
+    })
+}
+
+fn reaches(delta: Float3) -> bool {
+    delta.x.abs().max(delta.y.abs()).max(delta.z.abs()) >= BLENDSHAPE_KEEP_THRESHOLD
+}
+
+fn add(left: Float3, right: Float3) -> Float3 {
+    Float3::new(left.x + right.x, left.y + right.y, left.z + right.z)
+}
+
+fn subtract(left: Float3, right: Float3) -> Float3 {
+    Float3::new(left.x - right.x, left.y - right.y, left.z - right.z)
+}
+
+// float3.Normalized: zero stays zero, anything else is scaled by 1 / sqrt(x*x + y*y + z*z).
+fn normalized(value: Float3) -> Float3 {
+    if value.x == 0.0 && value.y == 0.0 && value.z == 0.0 {
+        return value;
+    }
+    let scale = 1.0 / (value.x * value.x + value.y * value.y + value.z * value.z).sqrt();
+    Float3::new(value.x * scale, value.y * scale, value.z * scale)
+}
+
+pub const BLEND_WITHOUT_BLENDER: &str = "blend-without-blender";
+pub const BLEND_EXPORT_FAILED: &str = "blend-export-failed";
+pub const BLEND_FINDING_IDS: [&str; 2] = [BLEND_WITHOUT_BLENDER, BLEND_EXPORT_FAILED];
+
+// Where Elements.Assets.BlenderInterface looks for Blender, after Tools\Blender in the client's folder.
+pub const ENGINE_SEARCH_LOCATIONS: [&str; 3] = [
+    r"C:\Program Files",
+    r"C:\Program Files (x86)",
+    r"C:\Program Files (x86)\Steam\steamapps\common\Blender",
+];
+const BLENDER_EXECUTABLE: &str = "blender.exe";
+const FOUNDATION_FOLDER: &str = "blender foundation";
+const DEFAULT_CLIENT_DIRECTORY: &str = r"C:\Program Files (x86)\Steam\steamapps\common\Resonite";
+const DEFAULT_EXPORT_TIMEOUT: Duration = Duration::from_secs(600);
+const EXPORT_POLL_INTERVAL: Duration = Duration::from_millis(50);
+
+pub fn all_finding_ids() -> Vec<&'static str> {
+    BLEND_FINDING_IDS
+        .iter()
+        .chain(FINDING_IDS.iter())
+        .copied()
+        .collect()
+}
+
+// Finds Blender where BlenderInterface does: Tools\Blender\blender.exe in the client's folder, then the first
+// "Blender Foundation\*\blender.exe" in directory order under each search location, then blender.exe directly in a
+// location whose path says Blender. Directory order is the file system's, not sorted, as the engine sees it.
+pub fn find_blender(client_directory: &Path, search_locations: &[PathBuf]) -> Option<PathBuf> {
+    let local = client_directory
+        .join("Tools")
+        .join("Blender")
+        .join(BLENDER_EXECUTABLE);
+    if local.is_file() {
+        return Some(local);
+    }
+    for location in search_locations {
+        if !location.is_dir() {
+            continue;
+        }
+        if !location
+            .to_string_lossy()
+            .to_lowercase()
+            .contains("blender")
+        {
+            if let Some(found) = in_foundation_folder(location) {
+                return Some(found);
+            }
+        }
+        let direct = location.join(BLENDER_EXECUTABLE);
+        if direct.is_file() {
+            return Some(direct);
+        }
+    }
+    None
+}
+
+fn in_foundation_folder(location: &Path) -> Option<PathBuf> {
+    for foundation in std::fs::read_dir(location).ok()?.flatten() {
+        let is_foundation = foundation
+            .file_name()
+            .to_string_lossy()
+            .to_lowercase()
+            .contains(FOUNDATION_FOLDER);
+        if !is_foundation || !foundation.path().is_dir() {
+            continue;
+        }
+        for version in std::fs::read_dir(foundation.path()).ok()?.flatten() {
+            let candidate = version.path().join(BLENDER_EXECUTABLE);
+            if version.path().is_dir() && candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+pub fn engine_search_locations() -> Vec<PathBuf> {
+    ENGINE_SEARCH_LOCATIONS.iter().map(PathBuf::from).collect()
+}
+
+#[derive(Clone, Debug)]
+pub struct BlendCheckOptions {
+    pub import: ImportCheckOptions,
+    // The Blender to export with. Left out, it is found the way the engine finds it.
+    pub blender: Option<PathBuf>,
+    // The folder the client runs from, whose Tools\Blender the engine looks in first.
+    pub client_directory: PathBuf,
+    pub search_locations: Vec<PathBuf>,
+    // The engine waits for Blender without a limit; a check gives up after this and fails.
+    pub export_timeout: Duration,
+}
+
+impl Default for BlendCheckOptions {
+    fn default() -> Self {
+        BlendCheckOptions {
+            import: ImportCheckOptions::default(),
+            blender: None,
+            client_directory: PathBuf::from(
+                std::env::var("RESONITE_DIR")
+                    .unwrap_or_else(|_| DEFAULT_CLIENT_DIRECTORY.to_owned()),
+            ),
+            search_locations: engine_search_locations(),
+            export_timeout: DEFAULT_EXPORT_TIMEOUT,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct BlendImportReport {
+    pub blender: Option<PathBuf>,
+    pub export_exit_code: Option<i32>,
+    pub report: ImportCheckReport,
+}
+
+// BlenderInterface.ExportToGLTF: the output path with every slash made a doubled backslash and every character above
+// U+007F written as \uXXXX (one per UTF-16 unit, as .NET strings hold them), in a two-line script.
+pub fn export_script(output: &str) -> String {
+    let escaped = output.replace('/', "\\").replace('\\', "\\\\");
+    let text: String = escaped
+        .encode_utf16()
+        .map(|unit| match char::from_u32(u32::from(unit)) {
+            Some(character) if unit <= 0x7F => character.to_string(),
+            _ => format!("\\u{unit:04x}"),
+        })
+        .collect();
+    format!("import bpy\nbpy.ops.export_scene.gltf(filepath=u\"{text}\")")
+}
+
+// Runs the engine's export of one .blend to glb and returns Blender's exit code; the glb exists only if it worked.
+pub fn export_to_glb(
+    blender: &Path,
+    blend_path: &Path,
+    glb_path: &Path,
+    timeout: Duration,
+) -> Result<i32> {
+    let input = std::path::absolute(blend_path)?;
+    let output = std::path::absolute(glb_path)?;
+    let script = output.with_extension("export.py");
+    std::fs::write(&script, export_script(&output.to_string_lossy()))?;
+    let exit_code = run_blender(blender, &input, &script, timeout);
+    let _ = std::fs::remove_file(&script);
+    exit_code
+}
+
+fn run_blender(blender: &Path, input: &Path, script: &Path, timeout: Duration) -> Result<i32> {
+    let mut child = Command::new(blender)
+        .arg("--disable-autoexec")
+        .arg(input)
+        .arg("--background")
+        .arg("--python")
+        .arg(script)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(status.code().unwrap_or(-1));
+        }
+        if started.elapsed() > timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(invalid_operation(format!(
+                "Blender did not finish exporting {} within {timeout:?}.",
+                input.display()
+            )));
+        }
+        std::thread::sleep(EXPORT_POLL_INTERVAL);
+    }
+}
+
+pub fn check_blend(blend_path: &Path, options: &BlendCheckOptions) -> Result<BlendImportReport> {
+    if !blend_path.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("No such .blend file: {}", blend_path.display()),
+        )
+        .into());
+    }
+    let known = all_finding_ids();
+    let fixed = &options.import.fixed_findings;
+    let unknown: Vec<&str> = fixed
+        .iter()
+        .map(String::as_str)
+        .filter(|id| !known.contains(id))
+        .collect();
+    if !unknown.is_empty() {
+        return Err(invalid_argument(format!(
+            "Unknown finding ids: {}.",
+            unknown.join(", ")
+        )));
+    }
+    let gltf_options = ImportCheckOptions {
+        import_vertex_colours: options.import.import_vertex_colours,
+        fixed_findings: fixed
+            .iter()
+            .filter(|id| FINDING_IDS.contains(&id.as_str()))
+            .cloned()
+            .collect(),
+    };
+
+    let blender = options
+        .blender
+        .clone()
+        .or_else(|| find_blender(&options.client_directory, &options.search_locations));
+    let Some(blender) = blender else {
+        return Ok(BlendImportReport {
+            blender: None,
+            export_exit_code: None,
+            report: only(BLEND_WITHOUT_BLENDER, fixed),
+        });
+    };
+    let folder = scratch_folder()?;
+    let glb = folder.join("export.glb");
+    let outcome =
+        export_to_glb(&blender, blend_path, &glb, options.export_timeout).and_then(|exit_code| {
+            let report = if glb.is_file() {
+                check_file(&glb, &gltf_options)?
+            } else {
+                only(BLEND_EXPORT_FAILED, fixed)
+            };
+            Ok((exit_code, report))
+        });
+    let _ = std::fs::remove_dir_all(&folder);
+    let (exit_code, report) = outcome?;
+    Ok(BlendImportReport {
+        blender: Some(blender),
+        export_exit_code: Some(exit_code),
+        report,
+    })
+}
+
+fn only(id: &str, fixed: &[String]) -> ImportCheckReport {
+    ImportCheckReport {
+        findings: if fixed.iter().any(|fixed_id| fixed_id == id) {
+            Vec::new()
+        } else {
+            vec![ImportFinding {
+                id: id.to_owned(),
+                count: 1,
+            }]
+        },
+    }
+}
+
+fn scratch_folder() -> Result<PathBuf> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let folder = std::env::temp_dir().join(format!(
+        "resonite-assets-blend-{}-{}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&folder)?;
+    Ok(folder)
+}

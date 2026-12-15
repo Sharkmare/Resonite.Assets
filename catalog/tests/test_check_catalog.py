@@ -59,3 +59,50 @@ def test_every_engine_class_in_the_catalog_exists():
     measured = set(ENGINE_TABLE["classes"])
     named = {candidate.get(field) for candidate in CATALOG["formats"] for field in ("engine_class", "engine_secondary_class")} - {None}
     assert named <= measured
+
+
+import known_bugs  # noqa: E402
+
+FINDINGS = check_catalog.load_json(known_bugs.FINDINGS)
+
+
+def finding(findings, finding_id):
+    return next(candidate for candidate in findings["findings"] if candidate["id"] == finding_id)
+
+
+def test_the_findings_catalog_passes():
+    assert known_bugs.finding_problems(FINDINGS) == []
+
+
+@pytest.mark.parametrize(
+    "break_it, expected",
+    [
+        (lambda findings: finding(findings, "negative-texcoord").update(effect="explodes"), "effect 'explodes'"),
+        (lambda findings: finding(findings, "negative-texcoord").update(kind="feature"), "kind 'feature'"),
+        (lambda findings: finding(findings, "negative-texcoord").update(proof="hunch"), "proof 'hunch'"),
+        (lambda findings: finding(findings, "negative-texcoord").update(id="Negative_Texcoord"), "not kebab-case"),
+        (lambda findings: finding(findings, "negative-texcoord").pop("workaround"), "missing workaround"),
+        (lambda findings: finding(findings, "negative-texcoord").update(responsible=[]), "names nobody responsible"),
+        (lambda findings: finding(findings, "negative-texcoord")["responsible"][0].update(party="unity"), "party 'unity' has no tracker"),
+        (lambda findings: finding(findings, "negative-texcoord")["responsible"][0]["issues"][0].update(url="https://github.com/assimp/assimp/issues/1"), "is not on"),
+        (lambda findings: finding(findings, "negative-texcoord")["responsible"][0]["issues"][0].update(state="maybe"), "has state 'maybe'"),
+        (lambda findings: finding(findings, "negative-texcoord")["responsible"][0]["issues"][0].pop("checked"), "has no checked date"),
+        (lambda findings: finding(findings, "morph-target-weights-ignored")["fixed_by"].pop("setting"), "fixed_by needs a mod and a setting"),
+        (lambda findings: findings["findings"].append(copy.deepcopy(finding(findings, "negative-texcoord"))), "id appears twice"),
+    ],
+)
+def test_a_broken_finding_is_reported(break_it, expected):
+    findings = copy.deepcopy(FINDINGS)
+    break_it(findings)
+    assert any(expected in problem for problem in known_bugs.finding_problems(findings))
+
+
+def test_a_finding_without_an_issue_links_to_the_new_issue_page():
+    document = known_bugs.render_known_bugs(FINDINGS)
+    assert "[File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose)" in document
+    assert "[Resonite-Issues#5175](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/5175)" in document
+
+
+def test_the_fixed_by_mod_is_named_with_its_finding_id():
+    document = known_bugs.render_known_bugs(FINDINGS)
+    assert "Fixed by the mod EX0EngineFix (setting `GltfBlendShapeWeights`): pass `morph-target-weights-ignored`" in document

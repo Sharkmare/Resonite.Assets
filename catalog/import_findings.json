@@ -1,0 +1,174 @@
+{
+  "trackers": {
+    "assimp": {"name": "Assimp", "issues": "https://github.com/assimp/assimp/issues", "new_issue": "https://github.com/assimp/assimp/issues/new"},
+    "resonite": {"name": "Resonite", "issues": "https://github.com/Yellow-Dog-Man/Resonite-Issues/issues", "new_issue": "https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose"},
+    "blender-gltf": {"name": "Blender glTF add-on", "issues": "https://github.com/KhronosGroup/glTF-Blender-IO/issues", "new_issue": "https://github.com/KhronosGroup/glTF-Blender-IO/issues/new/choose"}
+  },
+  "effects": {
+    "crash": "The importing process dies.",
+    "refused": "Nothing is imported.",
+    "loses": "The import succeeds and drops data.",
+    "changes": "The import succeeds and the data arrives altered."
+  },
+  "kinds": {
+    "defect": "A bug: the responsible party handles valid input wrongly, or writes invalid output.",
+    "by-design": "The engine does this on purpose, or because of an import setting.",
+    "exporter-output": "Valid output of an exporter that imports in a way its author rarely wants."
+  },
+  "findings": [
+    {
+      "id": "negative-texcoord",
+      "formats": ["gltf"],
+      "effect": "refused",
+      "kind": "defect",
+      "counted_in": "texture references",
+      "summary": "A material texture names texCoord below 0. glTF requires a set index of 0 or more, and the engine's Assimp refuses the whole file, so no model arrives and only the log says why.",
+      "responsible": [
+        {"party": "blender-gltf", "role": "Writes texCoord -1 when a textured material sits on a mesh with no render-active UV map. The issue was closed as completed on 2026-12-12; files written by earlier add-on versions still carry the value.",
+         "issues": [{"url": "https://github.com/KhronosGroup/glTF-Blender-IO/issues/2816", "state": "closed", "checked": "2026-12-15"}]}
+      ],
+      "engine": ["Assimp glTF2 reader: Member \"texCoord\" was not of type \"uint\"", "FrooxEngine.ModelImporter.ImportModel: a null scene destroys the target slot"],
+      "proof": "assimp-oracle",
+      "workaround": "Give the mesh a UV map and make it active for rendering before export, or remove the texture from the material."
+    },
+    {
+      "id": "skin-without-inverse-bind-matrices",
+      "formats": ["gltf"],
+      "effect": "crash",
+      "kind": "defect",
+      "counted_in": "skins",
+      "summary": "A skin has no inverseBindMatrices. glTF says each matrix is then the identity; the native Assimp Resonite ships dies with an access violation instead, inside the process that imports.",
+      "responsible": [
+        {"party": "assimp", "role": "Crashed on a valid skin that leaves inverseBindMatrices out. The issue was closed as completed on 2025-04-29.",
+         "issues": [{"url": "https://github.com/assimp/assimp/issues/3465", "state": "closed", "checked": "2026-12-15"}]},
+        {"party": "resonite", "role": "Ships a native Assimp that still crashes on this file, and runs the import inside the client process.", "issues": []}
+      ],
+      "engine": ["Assimp glTF2 reader (native, run in process by FrooxEngine.ModelImporter.ImportModel)"],
+      "proof": "assimp-oracle",
+      "workaround": "Write inverseBindMatrices for every skin, identity matrices where the joint sits at the origin."
+    },
+    {
+      "id": "bone-influences-over-4",
+      "formats": ["gltf"],
+      "effect": "loses",
+      "kind": "by-design",
+      "counted_in": "vertices",
+      "summary": "A vertex has more than four non-zero joint influences. The four strongest are kept and rescaled to sum to one; a joint whose every weight was trimmed is removed from the skin.",
+      "responsible": [{"party": "resonite", "role": "BoneBinding holds four influences; the importer asks Assimp for LimitBoneWeights.", "issues": []}],
+      "engine": ["Elements.Assets.BoneBinding.AddBone", "FrooxEngine.ModelImporter.ImportModel: PostProcessSteps.LimitBoneWeights"],
+      "proof": "engine-oracle",
+      "workaround": "Limit every vertex to four influences in the source, choosing which to keep."
+    },
+    {
+      "id": "empty-blendshape-stripped",
+      "formats": ["gltf"],
+      "effect": "loses",
+      "kind": "by-design",
+      "counted_in": "blendshapes",
+      "summary": "No position, normal or tangent delta of a morph target reaches 0.001 mesh units in any component, so the import removes it and the indices of later shapes shift.",
+      "responsible": [{"party": "resonite", "role": "ModelImporter.ImportMesh calls MeshX.StripEmptyBlendshapes on every import.", "issues": []}],
+      "engine": ["Elements.Assets.MeshX.StripEmptyBlendshapes", "Elements.Assets.MeshX.IsValidBlendshapeValue"],
+      "proof": "engine-oracle",
+      "workaround": "Delete the shape, or make it move a vertex at least 0.001 mesh units."
+    },
+    {
+      "id": "duplicate-blendshape-name",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "by-design",
+      "counted_in": "blendshapes",
+      "summary": "A mesh has two morph targets of the same name. The import appends an underscore to the later one until the name is free.",
+      "responsible": [{"party": "resonite", "role": "ModelImporter.ImportMesh renames a duplicate blendshape.", "issues": []}],
+      "engine": ["FrooxEngine.ModelImporter.ImportMesh: Duplicate blendshape name"],
+      "proof": "engine-oracle",
+      "workaround": "Give every shape key of a mesh its own name."
+    },
+    {
+      "id": "morph-target-weights-ignored",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "blendshapes",
+      "summary": "A mesh sets a non-zero default morph target weight. Assimp reads it, and the imported renderer starts every blendshape weight at 0.",
+      "responsible": [{"party": "resonite", "role": "SkinnedMeshRenderer.SetupBlendShapes adds every weight as 0 and the importer never copies the file's weights.", "issues": []}],
+      "engine": ["FrooxEngine.SkinnedMeshRenderer.SetupBlendShapes"],
+      "proof": "decompile",
+      "fixed_by": {"mod": "EX0EngineFix", "setting": "GltfBlendShapeWeights"},
+      "workaround": "Set the blendshape weights on the SkinnedMeshRenderer after import."
+    },
+    {
+      "id": "vertex-colours-linearised-twice",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "vertices",
+      "summary": "glTF COLOR_0 is linear, and the importer reads it as sRGB and converts it to linear again, so colours arrive darker (0.5 becomes about 0.214).",
+      "responsible": [
+        {"party": "resonite", "role": "ModelImporter.ImportMesh builds an sRGB colorX from the linear value and takes LinearColor.",
+         "issues": [{"url": "https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/5175", "state": "open", "checked": "2026-12-15"}]}
+      ],
+      "engine": ["FrooxEngine.ModelImporter.ImportMesh: VertexColorChannels[0][m].ToEngine().LinearColor", "FrooxEngine.AssimpExtensions.ToEngine(Color4D)"],
+      "proof": "decompile",
+      "setting": "import_vertex_colours on",
+      "fixed_by": {"mod": "EX0EngineFix", "setting": "GltfVertexColourLinear"},
+      "workaround": "Store sRGB-encoded values in COLOR_0 before export, so the second conversion gives the intended colour."
+    },
+    {
+      "id": "neutral-bone-vertices",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "exporter-output",
+      "counted_in": "vertices",
+      "summary": "Vertices are weighted to a joint named neutral_bone, which Blender's exporter adds at the armature root for vertices with no usable weight. In Resonite they stay where the model was imported while the body moves.",
+      "responsible": [{"party": "blender-gltf", "role": "Binds unweighted vertices to an added neutral_bone joint.", "issues": []}],
+      "engine": [],
+      "proof": "assimp-oracle",
+      "workaround": "Weight every vertex to a real bone before export."
+    },
+    {
+      "id": "accessor-without-buffer-view",
+      "formats": ["gltf"],
+      "effect": "refused",
+      "kind": "defect",
+      "counted_in": "accessors",
+      "summary": "A mesh reads an accessor with neither bufferView nor sparse. glTF says every element is then zero, and the engine's Assimp refuses the whole file instead. Blender's exporter writes one for each shape key whose normals do not change, such as a key that slides vertices within a flat surface.",
+      "responsible": [
+        {"party": "assimp", "role": "Refuses a valid accessor that holds no data, with GLTF2: data is null when extracting data from accessors.", "issues": []}
+      ],
+      "engine": ["Assimp glTF2 reader: data is null when extracting data from accessors", "FrooxEngine.ModelImporter.ImportModel: a null scene destroys the target slot"],
+      "proof": "assimp-oracle",
+      "workaround": "Export with Shape Key Normals off in Blender's glTF exporter, or move the key's vertices off the surface by a little; a .blend imported through Resonite's own export cannot be told to do either."
+    },
+    {
+      "id": "blend-without-blender",
+      "formats": ["blend"],
+      "effect": "refused",
+      "kind": "defect",
+      "counted_in": "files",
+      "summary": "No Blender is where the engine looks (Tools\\Blender in the client's folder, a Blender Foundation folder under Program Files, Steam's Blender), so the .blend goes to Assimp's own .blend reader. That reader refused every file Blender 4.4 and 5.1 wrote when measured, compressed or not, and the client says nothing about why.",
+      "responsible": [
+        {"party": "resonite", "role": "Falls back to Assimp's .blend reader without telling the user that Blender is missing.",
+         "issues": [{"url": "https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/2211", "state": "open", "checked": "2026-12-15"}]},
+        {"party": "assimp", "role": "Documents its .blend reader as deprecated. It fails on compressed files with BLENDER magic bytes are missing and on an uncompressed Blender 4.4 file with BlenderDNA: Expected TYPE field.",
+         "issues": [{"url": "https://github.com/assimp/assimp/issues/5104", "state": "closed", "checked": "2026-12-15"}]}
+      ],
+      "engine": ["Elements.Assets.ModelPreimporter.Preimport", "Elements.Assets.BlenderInterface", "FrooxEngine.ModelImporter.ImportModel"],
+      "proof": "assimp-oracle",
+      "workaround": "Install Blender under C:\\Program Files\\Blender Foundation, or export the file to glb in Blender and import the glb."
+    },
+    {
+      "id": "blend-export-failed",
+      "formats": ["blend"],
+      "effect": "refused",
+      "kind": "defect",
+      "counted_in": "files",
+      "summary": "Blender was found but wrote no glb, for example because it could not open the file. The engine logs a warning and hands the .blend to Assimp's .blend reader, which refuses it.",
+      "responsible": [
+        {"party": "resonite", "role": "Ignores Blender's exit code and output, and falls back to Assimp instead of reporting the failed export.", "issues": []}
+      ],
+      "engine": ["Elements.Assets.BlenderInterface.ExportToGLTF", "FrooxEngine.ModelImporter.ImportModel: Preimport returned a file path, but the file doesn't exist"],
+      "proof": "decompile",
+      "workaround": "Open the file in Blender and fix what stops it loading, or export it to glb there and import the glb."
+    }
+  ]
+}

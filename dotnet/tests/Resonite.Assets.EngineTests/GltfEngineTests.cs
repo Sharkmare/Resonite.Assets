@@ -29,11 +29,11 @@ namespace Resonite.Assets.EngineTests;
 // - LimitBoneWeights removes a joint whose every weight it trimmed; the converter keeps every joint of the skin.
 public class GltfEngineTests
 {
-    private const PostProcessSteps ImporterFlags = PostProcessSteps.JoinIdenticalVertices | PostProcessSteps.ImproveCacheLocality
+    internal const PostProcessSteps ImporterFlags = PostProcessSteps.JoinIdenticalVertices | PostProcessSteps.ImproveCacheLocality
         | PostProcessSteps.PopulateArmatureData | PostProcessSteps.GenerateUVCoords | PostProcessSteps.FindInstances
         | PostProcessSteps.FlipWindingOrder | PostProcessSteps.LimitBoneWeights;
 
-    private static readonly MethodInfo PreprocessScene = EngineLibraries.FrooxEngine.GetType("FrooxEngine.ModelImporter")!
+    internal static readonly MethodInfo PreprocessScene = EngineLibraries.FrooxEngine.GetType("FrooxEngine.ModelImporter")!
         .GetMethod("PreprocessScene", BindingFlags.NonPublic | BindingFlags.Static)!;
 
     // A native access violation takes the test host down with it.
@@ -121,7 +121,7 @@ public class GltfEngineTests
     }
 
     // ModelImporter.ImportMesh, with ImportBones and ImportVertexColors on and every optional mesh step off.
-    private static EngineMeshX ImportMesh(List<int> indices, Scene scene)
+    internal static EngineMeshX ImportMesh(List<int> indices, Scene scene)
     {
         Assimp.Mesh[] meshes = [.. indices.Select(index => scene.Meshes[index])];
         int vertexCount = 0;

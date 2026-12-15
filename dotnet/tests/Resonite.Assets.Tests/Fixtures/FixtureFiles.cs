@@ -62,6 +62,9 @@ public static class FixtureFiles
 
         foreach ((string relativePath, byte[] bytes) in DdsFixtures.Generate())
             yield return ($"dds/{relativePath}", bytes);
+
+        foreach ((string relativePath, byte[] bytes) in ImportCheckFixtures.Generate())
+            yield return ($"{ImportCheckFixtures.Directory}/{relativePath}", bytes);
     }
 
     private static List<(string RelativePath, byte[] Bytes)> ExtractedPackage()

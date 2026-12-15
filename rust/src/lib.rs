@@ -5,6 +5,7 @@ pub mod conversion;
 pub mod datatrees;
 pub mod error;
 pub mod gltf;
+pub mod import_checks;
 pub mod json;
 pub mod meshes;
 pub mod packages;

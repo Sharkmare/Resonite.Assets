@@ -1,0 +1,70 @@
+using System.Text.Json;
+using Resonite.Assets.ImportChecks;
+using Resonite.Assets.Tests.Fixtures;
+
+namespace Resonite.Assets.Tests;
+
+public class ImportCheckTests
+{
+    private static string PathOf(string name) => Path.Combine(FixtureFiles.Root, ImportCheckFixtures.Directory, name);
+
+    public static TheoryData<string> Cases() => [.. ImportCheckFixtureCatalog.Cases.Select(importCase => importCase.Name)];
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void ReportsTheCataloguedFindings(string name)
+    {
+        ImportCheckCase importCase = ImportCheckFixtureCatalog.Cases.Single(candidate => candidate.Name == name);
+        ImportCheckReport report = GltfImportCheck.Check(PathOf($"{name}.glb"));
+        Assert.Equal(
+            importCase.Findings.OrderBy(finding => finding.Key, StringComparer.Ordinal),
+            report.Findings.Select(finding => KeyValuePair.Create(finding.Id, finding.Count)).OrderBy(finding => finding.Key, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void TheManifestMatchesTheCatalog()
+    {
+        using JsonDocument manifest = JsonDocument.Parse(File.ReadAllText(PathOf(ImportCheckFixtures.ManifestName)));
+        foreach (JsonElement entry in manifest.RootElement.GetProperty("cases").EnumerateArray())
+        {
+            string input = entry.GetProperty("input").GetString()!;
+            ImportCheckReport report = GltfImportCheck.Check(PathOf(input));
+            Assert.Equal(
+                entry.GetProperty("findings").EnumerateObject().Select(finding => (finding.Name, finding.Value.GetInt32())),
+                report.Findings.Select(finding => (finding.Id, finding.Count)).OrderBy(finding => finding.Id, StringComparer.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void AFixedFindingIsNotReported()
+    {
+        var options = new ImportCheckOptions { FixedFindings = [GltfImportCheck.MorphTargetWeightsIgnored] };
+        Assert.Empty(GltfImportCheck.Check(PathOf("morph_target_weights.glb"), options).Findings);
+    }
+
+    [Fact]
+    public void AnUnknownFixedFindingIsRefused() =>
+        Assert.Throws<ArgumentException>(() => GltfImportCheck.Check(PathOf("clean_triangle.glb"), new ImportCheckOptions { FixedFindings = ["no-such-finding"] }));
+
+    [Fact]
+    public void ImportingColoursReportsTheDoubleLinearisation()
+    {
+        ImportCheckReport report = GltfImportCheck.Check(PathOf("vertex_colours.glb"), new ImportCheckOptions { ImportVertexColours = true });
+        Assert.Equal([(GltfImportCheck.VertexColoursLinearisedTwice, 4)], report.Findings.Select(finding => (finding.Id, finding.Count)));
+    }
+
+    [Fact]
+    public void BlockersSayTheFileDoesNotImport()
+    {
+        Assert.False(GltfImportCheck.Check(PathOf("negative_texcoord.glb")).ImportsAtAll);
+        Assert.True(GltfImportCheck.Check(PathOf("faint_blendshape.glb")).ImportsAtAll);
+    }
+
+    [Fact]
+    public void EveryFindingIsCatalogued()
+    {
+        using JsonDocument catalog = JsonDocument.Parse(File.ReadAllText(Path.Combine(FixtureFiles.Root, "..", "catalog", "import_findings.json")));
+        string[] catalogued = [.. catalog.RootElement.GetProperty("findings").EnumerateArray().Select(finding => finding.GetProperty("id").GetString()!)];
+        Assert.Equal(catalogued.Order(StringComparer.Ordinal), BlendImportCheck.AllFindingIds.Order(StringComparer.Ordinal));
+    }
+}

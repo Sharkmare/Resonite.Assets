@@ -4,6 +4,8 @@ import re
 import sys
 from pathlib import Path
 
+import known_bugs
+
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "catalog" / "formats.json"
 ENGINE_TABLE = ROOT / "catalog" / "engine_imports.json"
@@ -122,7 +124,7 @@ def uncatalogued_engine_extensions(catalog, engine_table):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Check catalog/formats.json against the measured engine table and the repository.")
+    parser = argparse.ArgumentParser(description="Check catalog/formats.json and catalog/import_findings.json against the engine table, the repository and their docs.")
     parser.add_argument("--write-doc", action="store_true", help=f"regenerate the table in {FORMATS_DOC.relative_to(ROOT).as_posix()}")
     arguments = parser.parse_args(argv)
     catalog, engine_table = load_json(CATALOG), load_json(ENGINE_TABLE)
@@ -131,15 +133,24 @@ def main(argv=None):
     if arguments.write_doc:
         FORMATS_DOC.write_text(expected_document, encoding="utf-8", newline="\n")
         document = expected_document
+    findings = load_json(known_bugs.FINDINGS)
+    expected_bugs = known_bugs.render_known_bugs(findings)
+    if arguments.write_doc:
+        known_bugs.KNOWN_BUGS_DOC.write_text(expected_bugs, encoding="utf-8", newline="\n")
     sections = roadmap_sections(ROADMAP.read_text(encoding="utf-8"))
     problems = format_problems(catalog, engine_table, ROOT, sections) + conversion_problems(catalog, sections)
     if document != expected_document:
         problems.append(f"{FORMATS_DOC.relative_to(ROOT).as_posix()} is stale: run catalog/check_catalog.py --write-doc")
+    problems += known_bugs.finding_problems(findings)
+    bugs_doc = known_bugs.KNOWN_BUGS_DOC
+    if not bugs_doc.exists() or bugs_doc.read_text(encoding="utf-8") != expected_bugs:
+        problems.append(f"{bugs_doc.relative_to(ROOT).as_posix()} is stale: run catalog/check_catalog.py --write-doc")
     for problem in problems:
         print(problem)
     counts = {status: sum(entry["status"] == status for entry in catalog["formats"]) for status in sorted(STATUSES)}
     print(f"{len(catalog['formats'])} formats {counts}, {len(catalog['conversions'])} conversions, "
-          f"{len(uncatalogued_engine_extensions(catalog, engine_table))} engine extensions not catalogued, {len(problems)} problems")
+          f"{len(uncatalogued_engine_extensions(catalog, engine_table))} engine extensions not catalogued, "
+          f"{len(findings['findings'])} import findings, {len(problems)} problems")
     return 1 if problems else 0
 
 

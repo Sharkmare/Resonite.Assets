@@ -80,6 +80,10 @@ public sealed class TestGltf
     }
 
     // An accessor with no buffer view: zeros everywhere except the listed elements.
+    // An accessor with neither bufferView nor sparse: glTF reads every element as zero.
+    public int Zeros(int count, string type) =>
+        Add("accessors", new JsonObject { ["componentType"] = Float, ["count"] = count, ["type"] = type });
+
     public int Sparse(int count, string type, int[] elements, float[] values)
     {
         int indexView = View([.. elements.SelectMany(element => BitConverter.GetBytes((ushort)element))], null);
@@ -103,6 +107,9 @@ public sealed class TestGltf
         AddBounds(accessor, dense, Components(type));
         return Add("accessors", accessor);
     }
+
+    public int Image(byte[] bytes, string mimeType) =>
+        Add("images", new JsonObject { ["bufferView"] = View(bytes, null), ["mimeType"] = mimeType });
 
     public byte[] Glb()
     {

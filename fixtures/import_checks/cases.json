@@ -1,0 +1,66 @@
+{
+  "import_vertex_colours": false,
+  "cases": [
+    {
+      "input": "clean_triangle.glb",
+      "findings": {}
+    },
+    {
+      "input": "negative_texcoord.glb",
+      "findings": {
+        "negative-texcoord": 1
+      }
+    },
+    {
+      "input": "skin_without_inverse_bind_matrices.glb",
+      "findings": {
+        "bone-influences-over-4": 1,
+        "skin-without-inverse-bind-matrices": 1
+      }
+    },
+    {
+      "input": "influences_over_four.glb",
+      "findings": {
+        "bone-influences-over-4": 1
+      }
+    },
+    {
+      "input": "faint_blendshape.glb",
+      "findings": {
+        "empty-blendshape-stripped": 1
+      }
+    },
+    {
+      "input": "duplicate_blendshape_names.glb",
+      "findings": {
+        "duplicate-blendshape-name": 1
+      }
+    },
+    {
+      "input": "morph_target_weights.glb",
+      "findings": {
+        "morph-target-weights-ignored": 1
+      }
+    },
+    {
+      "input": "morph_normals_without_buffer_view.glb",
+      "findings": {
+        "accessor-without-buffer-view": 1
+      }
+    },
+    {
+      "input": "joint_without_weights.glb",
+      "findings": {}
+    },
+    {
+      "input": "neutral_bone_vertices.glb",
+      "findings": {
+        "neutral-bone-vertices": 2
+      }
+    },
+    {
+      "input": "vertex_colours.glb",
+      "findings": {}
+    }
+  ]
+}

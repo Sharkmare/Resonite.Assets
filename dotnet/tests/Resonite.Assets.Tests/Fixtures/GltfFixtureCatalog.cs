@@ -74,7 +74,7 @@ public static class GltfFixtureCatalog
 
     private static JsonObject Accessor(TestGltf gltf, int index) => (JsonObject)gltf.Array("accessors")[index]!;
 
-    private static TestGltf QuadAttributes()
+    internal static TestGltf QuadAttributes()
     {
         var gltf = new TestGltf();
         int[] positionAndNormal = gltf.Interleaved(4,
@@ -123,7 +123,7 @@ public static class GltfFixtureCatalog
         return gltf;
     }
 
-    private static TestGltf Skinned()
+    internal static TestGltf Skinned()
     {
         var gltf = new TestGltf();
         int position = gltf.Floats([0, 0, 0, 0, 1, 0, 0.5f, 1.5f, 0.25f, 0, 2, 0], "VEC3", withBounds: true);
@@ -150,7 +150,7 @@ public static class GltfFixtureCatalog
         return gltf;
     }
 
-    private static TestGltf SixInfluences(bool withMatrices)
+    internal static TestGltf SixInfluences(bool withMatrices)
     {
         var gltf = new TestGltf();
         int position = gltf.Floats([0, 0, 0, 1, 0, 0, 0, 1, 0], "VEC3", withBounds: true);
@@ -171,7 +171,7 @@ public static class GltfFixtureCatalog
         return gltf;
     }
 
-    private static TestGltf MorphTargets()
+    internal static TestGltf MorphTargets()
     {
         var gltf = new TestGltf();
         int position = gltf.Floats([0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0], "VEC3", withBounds: true);
@@ -215,7 +215,7 @@ public static class GltfFixtureCatalog
         return gltf;
     }
 
-    private static TestGltf Lossy()
+    internal static TestGltf Lossy()
     {
         var gltf = new TestGltf();
         int position = gltf.Floats([0, 0, 0, 1, 0, 0, 0, 1, 0], "VEC3", withBounds: true);
@@ -261,11 +261,11 @@ public static class GltfFixtureCatalog
         return gltf;
     }
 
-    private static int AddMesh(TestGltf gltf, string name, params JsonObject[] primitives) => AddMesh(gltf, name, primitives, skin: null, extraRoots: []);
+    internal static int AddMesh(TestGltf gltf, string name, params JsonObject[] primitives) => AddMesh(gltf, name, primitives, skin: null, extraRoots: []);
 
-    private static int AddMesh(TestGltf gltf, string name, JsonObject primitive, int skin, int[] extraRoots) => AddMesh(gltf, name, [primitive], skin, extraRoots);
+    internal static int AddMesh(TestGltf gltf, string name, JsonObject primitive, int skin, int[] extraRoots) => AddMesh(gltf, name, [primitive], skin, extraRoots);
 
-    private static int AddMesh(TestGltf gltf, string name, JsonObject[] primitives, int? skin, int[] extraRoots)
+    internal static int AddMesh(TestGltf gltf, string name, JsonObject[] primitives, int? skin, int[] extraRoots)
     {
         int mesh = gltf.Add("meshes", new JsonObject { ["name"] = name, ["primitives"] = new JsonArray([.. primitives]) });
         var node = new JsonObject { ["name"] = name, ["mesh"] = mesh };

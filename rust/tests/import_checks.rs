@@ -1,0 +1,300 @@
+mod common;
+
+use std::collections::BTreeMap;
+
+use common::{fixture, fixtures, read_fixture};
+use resonite_assets::error::Error;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use resonite_assets::import_checks::{
+    self, all_finding_ids, check_blend, check_file, export_script, find_blender, BlendCheckOptions,
+    ImportCheckOptions, ImportCheckReport,
+};
+use resonite_assets::json::Json;
+
+fn report(name: &str, options: &ImportCheckOptions) -> ImportCheckReport {
+    check_file(fixture(&format!("import_checks/{name}")), options).unwrap()
+}
+
+fn as_counts(checked: &ImportCheckReport) -> BTreeMap<String, usize> {
+    checked
+        .findings
+        .iter()
+        .map(|finding| (finding.id.clone(), finding.count))
+        .collect()
+}
+
+fn array(value: Option<&Json>) -> &[Json] {
+    match value {
+        Some(Json::Array(items)) => items,
+        _ => panic!("not an array"),
+    }
+}
+
+#[test]
+fn reports_the_findings_the_manifest_lists() {
+    let manifest = Json::parse(&read_fixture("import_checks/cases.json")).unwrap();
+    let cases = array(manifest.get("cases"));
+    assert!(!cases.is_empty());
+    for case in cases {
+        let input = case.get("input").and_then(Json::as_str).unwrap();
+        let Some(Json::Object(findings)) = case.get("findings") else {
+            panic!("{input}: no findings object");
+        };
+        let expected: BTreeMap<String, usize> = findings
+            .iter()
+            .map(|(id, count)| match count {
+                Json::Number(digits) => (id.clone(), digits.parse().unwrap()),
+                _ => panic!("{input}: count is not a number"),
+            })
+            .collect();
+        assert_eq!(
+            as_counts(&report(input, &ImportCheckOptions::default())),
+            expected,
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn a_fixed_finding_is_not_reported() {
+    let options = ImportCheckOptions {
+        fixed_findings: vec![import_checks::MORPH_TARGET_WEIGHTS_IGNORED.to_owned()],
+        ..ImportCheckOptions::default()
+    };
+    assert!(report("morph_target_weights.glb", &options)
+        .findings
+        .is_empty());
+}
+
+#[test]
+fn an_unknown_fixed_finding_is_refused() {
+    let options = ImportCheckOptions {
+        fixed_findings: vec!["no-such-finding".to_owned()],
+        ..ImportCheckOptions::default()
+    };
+    let refusal = check_file(fixture("import_checks/clean_triangle.glb"), &options).unwrap_err();
+    assert!(
+        matches!(refusal, Error::InvalidArgument(message) if message.contains("no-such-finding"))
+    );
+}
+
+#[test]
+fn importing_colours_reports_the_double_linearisation() {
+    let options = ImportCheckOptions {
+        import_vertex_colours: true,
+        ..ImportCheckOptions::default()
+    };
+    let expected = BTreeMap::from([(import_checks::VERTEX_COLOURS_LINEARISED_TWICE.to_owned(), 4)]);
+    assert_eq!(as_counts(&report("vertex_colours.glb", &options)), expected);
+}
+
+#[test]
+fn blockers_say_the_file_does_not_import() {
+    assert!(!report("negative_texcoord.glb", &ImportCheckOptions::default()).imports_at_all());
+    assert!(report("faint_blendshape.glb", &ImportCheckOptions::default()).imports_at_all());
+}
+
+#[test]
+fn every_finding_is_catalogued() {
+    let catalog_path = fixtures()
+        .join("..")
+        .join("catalog")
+        .join("import_findings.json");
+    let catalog = Json::parse(&std::fs::read(catalog_path).unwrap()).unwrap();
+    let mut catalogued: Vec<&str> = array(catalog.get("findings"))
+        .iter()
+        .map(|finding| finding.get("id").and_then(Json::as_str).unwrap())
+        .collect();
+    let mut known = all_finding_ids();
+    catalogued.sort_unstable();
+    known.sort_unstable();
+    assert_eq!(catalogued, known);
+}
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new() -> Scratch {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let folder = std::env::temp_dir().join(format!(
+            "resonite-assets-locator-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&folder).unwrap();
+        Scratch(folder)
+    }
+
+    fn path(&self, folders: &[&str]) -> PathBuf {
+        folders
+            .iter()
+            .fold(self.0.clone(), |path, folder| path.join(folder))
+    }
+
+    fn fake_executable(&self, folders: &[&str]) -> PathBuf {
+        let folder = self.path(folders);
+        std::fs::create_dir_all(&folder).unwrap();
+        let executable = folder.join("blender.exe");
+        std::fs::write(&executable, b"").unwrap();
+        executable
+    }
+
+    fn no_blender_anywhere(&self, import: ImportCheckOptions) -> BlendCheckOptions {
+        BlendCheckOptions {
+            import,
+            client_directory: self.path(&["client"]),
+            search_locations: Vec::new(),
+            ..BlendCheckOptions::default()
+        }
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn blend(name: &str) -> PathBuf {
+    fixture(&format!("blend/{name}.blend"))
+}
+
+#[test]
+fn the_clients_own_tools_folder_comes_first() {
+    let scratch = Scratch::new();
+    let tools = scratch.fake_executable(&["client", "Tools", "Blender"]);
+    scratch.fake_executable(&["programs", "Blender Foundation", "Blender 4.4"]);
+    let found = find_blender(&scratch.path(&["client"]), &[scratch.path(&["programs"])]);
+    assert_eq!(found, Some(tools));
+}
+
+#[test]
+fn a_foundation_folder_is_searched_one_level_down() {
+    let scratch = Scratch::new();
+    let installed = scratch.fake_executable(&["programs", "Blender Foundation", "Blender 4.4"]);
+    let found = find_blender(&scratch.path(&["client"]), &[scratch.path(&["programs"])]);
+    assert_eq!(found, Some(installed));
+}
+
+#[test]
+fn a_location_named_for_blender_is_used_directly() {
+    let scratch = Scratch::new();
+    let steam = scratch.fake_executable(&["steam", "Blender"]);
+    let locations = [
+        scratch.path(&["missing"]),
+        scratch.path(&["steam", "Blender"]),
+    ];
+    assert_eq!(
+        find_blender(&scratch.path(&["client"]), &locations),
+        Some(steam)
+    );
+}
+
+#[test]
+fn a_location_whose_path_says_blender_is_not_searched_for_a_foundation() {
+    let scratch = Scratch::new();
+    scratch.fake_executable(&[
+        "Blender Tools",
+        "programs",
+        "Blender Foundation",
+        "Blender 4.4",
+    ]);
+    let locations = [scratch.path(&["Blender Tools", "programs"])];
+    assert_eq!(find_blender(&scratch.path(&["client"]), &locations), None);
+}
+
+#[test]
+fn an_executable_outside_a_foundation_folder_is_not_found() {
+    let scratch = Scratch::new();
+    scratch.fake_executable(&["programs", "Tools", "Blender 4.4"]);
+    let locations = [scratch.path(&["programs"])];
+    assert_eq!(find_blender(&scratch.path(&["client"]), &locations), None);
+}
+
+#[test]
+fn without_blender_the_file_is_refused() {
+    let scratch = Scratch::new();
+    let options = scratch.no_blender_anywhere(ImportCheckOptions::default());
+    let checked = check_blend(&blend("textured_triangle"), &options).unwrap();
+    assert_eq!(checked.blender, None);
+    let expected = BTreeMap::from([(import_checks::BLEND_WITHOUT_BLENDER.to_owned(), 1)]);
+    assert_eq!(as_counts(&checked.report), expected);
+    assert!(!checked.report.imports_at_all());
+}
+
+#[test]
+fn a_fixed_blend_finding_is_not_reported() {
+    let scratch = Scratch::new();
+    let options = scratch.no_blender_anywhere(ImportCheckOptions {
+        fixed_findings: vec![import_checks::BLEND_WITHOUT_BLENDER.to_owned()],
+        ..ImportCheckOptions::default()
+    });
+    assert!(check_blend(&blend("textured_triangle"), &options)
+        .unwrap()
+        .report
+        .findings
+        .is_empty());
+}
+
+#[test]
+fn an_unknown_fixed_blend_finding_is_refused() {
+    let scratch = Scratch::new();
+    let options = scratch.no_blender_anywhere(ImportCheckOptions {
+        fixed_findings: vec!["no-such-finding".to_owned()],
+        ..ImportCheckOptions::default()
+    });
+    let refusal = check_blend(&blend("textured_triangle"), &options).unwrap_err();
+    assert!(
+        matches!(refusal, Error::InvalidArgument(message) if message.contains("no-such-finding"))
+    );
+}
+
+// cargo stands in for a Blender that runs and writes nothing.
+#[test]
+fn an_export_that_writes_nothing_is_reported() {
+    let options = BlendCheckOptions {
+        blender: Some(PathBuf::from(env!("CARGO"))),
+        ..BlendCheckOptions::default()
+    };
+    let checked = check_blend(&blend("textured_triangle"), &options).unwrap();
+    assert_ne!(checked.export_exit_code, Some(0));
+    let expected = BTreeMap::from([(import_checks::BLEND_EXPORT_FAILED.to_owned(), 1)]);
+    assert_eq!(as_counts(&checked.report), expected);
+}
+
+#[test]
+fn the_export_script_is_the_engines_two_lines() {
+    assert_eq!(
+        export_script("C:/Temp\\Gef\u{e4}\u{df}/model.glb"),
+        "import bpy\nbpy.ops.export_scene.gltf(filepath=u\"C:\\\\Temp\\\\Gef\\u00e4\\u00df\\\\model.glb\")"
+    );
+}
+
+#[test]
+fn the_check_reports_what_the_engines_export_gives() {
+    let options = BlendCheckOptions::default();
+    let Some(engine_blender) = find_blender(&options.client_directory, &options.search_locations)
+    else {
+        eprintln!("No Blender where the engine looks for one; the export cases did not run.");
+        return;
+    };
+    let cases: [(&str, Option<&str>); 5] = [
+        ("textured_triangle", None),
+        ("textured_without_uv", None),
+        ("shape_keys", Some(import_checks::EMPTY_BLENDSHAPE_STRIPPED)),
+        (
+            "rigid_shape_key",
+            Some(import_checks::ACCESSOR_WITHOUT_BUFFER_VIEW),
+        ),
+        ("not_a_blend", Some(import_checks::BLEND_EXPORT_FAILED)),
+    ];
+    for (name, finding) in cases {
+        let checked = check_blend(Path::new(&blend(name)), &options).unwrap();
+        assert_eq!(checked.blender.as_ref(), Some(&engine_blender), "{name}");
+        let expected: BTreeMap<String, usize> =
+            finding.map(|id| (id.to_owned(), 1)).into_iter().collect();
+        assert_eq!(as_counts(&checked.report), expected, "{name}");
+    }
+}
