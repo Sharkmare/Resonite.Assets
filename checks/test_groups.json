@@ -97,6 +97,7 @@
           "{root}/python/tests/test_gltf.py",
           "{root}/python/tests/test_dds.py",
           "{root}/python/tests/test_metallic_map.py",
+          "{root}/python/tests/test_fbx.py",
           "{root}/python/tests/test_import_checks.py",
           "{root}/python/tests/test_animations.py",
           "{root}/python/tests/test_datatrees.py",
@@ -137,6 +138,8 @@
           "dds",
           "--test",
           "metallic_map",
+          "--test",
+          "fbx",
           "--test",
           "import_checks",
           "--lib"

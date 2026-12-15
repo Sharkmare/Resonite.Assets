@@ -1,0 +1,93 @@
+[
+ {
+  "name": "FBXHeaderExtension",
+  "properties": [],
+  "children": [
+   {
+    "name": "FBXVersion",
+    "properties": [
+     "I:7400"
+    ],
+    "children": []
+   }
+  ]
+ },
+ {
+  "name": "Scalars",
+  "properties": [
+   "Y:-2",
+   "C:1",
+   "C:0",
+   "I:-70000",
+   "F:3dcccccd",
+   "D:81bac9a7b3b7302f",
+   "L:-1099511627776",
+   "S:Model\u0000\u0001Cube",
+   "R:00ff07"
+  ],
+  "children": []
+ },
+ {
+  "name": "Objects",
+  "properties": [],
+  "children": [
+   {
+    "name": "Geometry",
+    "properties": [
+     "L:123456789",
+     "S:Geometry\u0000\u0001Mesh",
+     "S:Mesh"
+    ],
+    "children": [
+     {
+      "name": "Vertices",
+      "properties": [
+       "d[9]:abeae97693e6dc9b6b51430175ea66bdcaf7fb24fc0ccc49ed2f4c4138950a99"
+      ],
+      "children": []
+     },
+     {
+      "name": "PolygonVertexIndex",
+      "properties": [
+       "i[3]:dcc8c8326970df5986d4493dfa763ab77031a99ec9f5b9cc424060dede040dcf"
+      ],
+      "children": []
+     },
+     {
+      "name": "Weights",
+      "properties": [
+       "f[2]:d556cc0117cefd62844a7ced63235c5da8f8225b0f23f1f50a68713b4b51f00b"
+      ],
+      "children": []
+     },
+     {
+      "name": "Ids",
+      "properties": [
+       "l[3]:818f834292b3daddcbfaa704e12704b5c8ef38dbb1d7444a43702d0c4ccb4864"
+      ],
+      "children": []
+     },
+     {
+      "name": "Flags",
+      "properties": [
+       "b[3]:85f90dfea1d8027e1463e5ca971a250110a20df0119d204a74220bc63516d15b"
+      ],
+      "children": []
+     },
+     {
+      "name": "Empty",
+      "properties": [
+       "i[0]:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ],
+      "children": []
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "NoProperties",
+  "properties": [],
+  "children": []
+ }
+]

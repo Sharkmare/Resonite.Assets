@@ -1,0 +1,71 @@
+[
+ {
+  "name": "FBXHeaderExtension",
+  "properties": [],
+  "children": [
+   {
+    "name": "FBXVersion",
+    "properties": [
+     "L:7400"
+    ],
+    "children": []
+   }
+  ]
+ },
+ {
+  "name": "Objects",
+  "properties": [],
+  "children": [
+   {
+    "name": "Geometry",
+    "properties": [
+     "L:123456789",
+     "S:Geometry::Mesh",
+     "S:Mesh"
+    ],
+    "children": [
+     {
+      "name": "Vertices",
+      "properties": [
+       "d[6]:31cdff720aab55a8dddfc4247f5140b705324e55695213d3d425466ed0da3c54"
+      ],
+      "children": []
+     },
+     {
+      "name": "PolygonVertexIndex",
+      "properties": [
+       "l[3]:1966d1dcee5dc21c3a0bfac0796e7e059288978d4089fb63694ed148071e8e67"
+      ],
+      "children": []
+     },
+     {
+      "name": "Shading",
+      "properties": [
+       "S:T"
+      ],
+      "children": []
+     },
+     {
+      "name": "Culling",
+      "properties": [
+       "S:CullingOff"
+      ],
+      "children": []
+     },
+     {
+      "name": "Name",
+      "properties": [
+       "S:a,b {c}: ;d"
+      ],
+      "children": []
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Empty",
+  "properties": [],
+  "children": []
+ }
+]

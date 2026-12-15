@@ -1,0 +1,29 @@
+{
+ "cases": [
+  {
+   "input": "binary_7400.fbx",
+   "outline": "binary_7400.outline.json",
+   "binary": true,
+   "version": 7400
+  },
+  {
+   "input": "binary_7500.fbx",
+   "outline": "binary_7500.outline.json",
+   "binary": true,
+   "version": 7500
+  },
+  {
+   "input": "ascii_7400.fbx",
+   "outline": "ascii_7400.outline.json",
+   "binary": false,
+   "version": 7400
+  }
+ ],
+ "malformed": [
+  "malformed/bad_magic.fbx",
+  "malformed/truncated.fbx",
+  "malformed/array_count_mismatch.fbx",
+  "malformed/end_offset_past_file.fbx",
+  "malformed/unknown_property_type.fbx"
+ ]
+}

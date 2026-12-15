@@ -9,11 +9,19 @@ The library converts a glTF mesh to MeshX and a MeshX to `.glb` in .NET, Python 
 - Add `convert` between `.glb`, `.gltf` and `.meshx` to the command line in all three languages at once, with `--allow-loss`, `--mesh` and the influence option, and let conformance check it.
 - Convert a whole glTF scene to a saved object (BRSON) or a ResonitePackage, carrying the meshes, materials, textures, node transforms and skeleton that a MeshX leaves out. It builds on [authoring saved objects](#authoring-saved-objects).
 
+## FBX files
+
+The library reads the node tree of a binary or ASCII FBX file as Assimp's tokenizers do, in .NET, Python and Rust; [docs/formats/fbx.md](docs/formats/fbx.md) describes it. Left to do:
+
+- Read meshes, skins and blend shapes out of the tree, and check them against the engine's Assimp import of the same file.
+- Add a real exported file to the fixtures beside the built ones.
+- Check FBX files for import findings, as glTF files are checked.
+
 ## Import checks
 
 The library reports what Resonite's import does to a glTF or `.blend` file, in .NET, Python and Rust; [docs/known-asset-bugs.md](docs/known-asset-bugs.md) lists its findings. Left to do:
 
-- Check FBX files.
+- Check FBX files ([FBX files](#fbx-files)).
 
 ## Streamed readers and writers
 

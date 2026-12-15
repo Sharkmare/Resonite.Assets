@@ -15,7 +15,7 @@
 
     {"id": "glb", "name": "glTF binary", "kind": "scene", "origin": "foreign", "extensions": ["glb"], "engine_class": "Model", "engine_secondary_class": "GaussianSplat", "status": "planned", "roadmap": "gltf-and-meshx", "doc": "docs/formats/gltf.md", "fixtures": "fixtures/gltf"},
     {"id": "gltf", "name": "glTF", "kind": "scene", "origin": "foreign", "extensions": ["gltf"], "engine_class": "Model", "status": "planned", "roadmap": "gltf-and-meshx", "doc": "docs/formats/gltf.md", "fixtures": "fixtures/gltf"},
-    {"id": "fbx", "name": "FBX", "kind": "scene", "origin": "foreign", "extensions": ["fbx"], "engine_class": "Model", "status": "catalogued"},
+    {"id": "fbx", "name": "FBX", "kind": "scene", "origin": "foreign", "extensions": ["fbx"], "engine_class": "Model", "status": "planned", "roadmap": "fbx-files", "doc": "docs/formats/fbx.md", "fixtures": "fixtures/fbx", "note": "The node tree of binary and ASCII files is read; meshes, skins and blend shapes are not yet."},
     {"id": "obj", "name": "Wavefront OBJ", "kind": "mesh", "origin": "foreign", "extensions": ["obj"], "engine_class": "Model", "status": "catalogued"},
     {"id": "collada", "name": "COLLADA", "kind": "scene", "origin": "foreign", "extensions": ["dae"], "engine_class": "Model", "status": "catalogued"},
     {"id": "blend", "name": "Blender file", "kind": "scene", "origin": "foreign", "extensions": ["blend"], "engine_class": "Model", "status": "catalogued", "note": "Listed through Assimp, whose Blender reader predates current Blender files."},

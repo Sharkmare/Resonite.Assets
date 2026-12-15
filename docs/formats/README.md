@@ -49,7 +49,7 @@ To add a format, add its entry to `catalog/formats.json`, then run `python catal
 |---|---|---|---|---|---|
 | [glTF binary](gltf.md) | .glb | scene | Model, also GaussianSplat | [planned](../../ROADMAP.md#gltf-and-meshx) |  |
 | [glTF](gltf.md) | .gltf | scene | Model | [planned](../../ROADMAP.md#gltf-and-meshx) |  |
-| FBX | .fbx | scene | Model | catalogued |  |
+| [FBX](fbx.md) | .fbx | scene | Model | [planned](../../ROADMAP.md#fbx-files) |  |
 | Wavefront OBJ | .obj | mesh | Model | catalogued |  |
 | COLLADA | .dae | scene | Model | catalogued |  |
 | Blender file | .blend | scene | Model | catalogued |  |
