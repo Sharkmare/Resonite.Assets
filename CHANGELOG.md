@@ -5,6 +5,16 @@ Do not edit it by hand: [CONTRIBUTING.md](CONTRIBUTING.md#changelog) says how a 
 
 ## Unreleased
 
+- LZ4: write the engine's bytes in every language with a port of its encoder (ab81a5e)
+- Animated image type shared by the APNG, GIF and WebP decoders (a411f05)
+- PNG and JPEG codecs: PNG read and write, JPEG read, in .NET (ad4f89f)
+- Time the .NET benchmarks with a Stopwatch runner (72c6531)
+- Rust: our own base64 in place of the base64 crate (edc2f1d)
+- Rust: DataTreeDictionary.children is now our own OrderedMap in place of IndexMap (49d7d38)
+- Rust packages: our own ZIP reader and writer; Error::Zip is removed and thiserror goes (4ae374d)
+- Rust zip: compile only the flate2 deflater (bb9af07)
+- Comments: one-line doc summaries, no wrapped stacks (4f8b4a0)
+- glTF: count mirrored nodes the import unmirrors, write joints that do not mirror (17beda7)
 - Comments: one line where one line does, doc comments on types (b63ecb3)
 - Catalog check: look cross-repository tests up in a checkout (af48e08)
 - Catalog: 12 glTF findings a Resonite.Objects package handles (efb6833)
