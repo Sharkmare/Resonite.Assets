@@ -58,6 +58,7 @@ To add a format, add its entry to `catalog/formats.json`, then run `python catal
 | SPZ gaussian splat | .spz | splat | GaussianSplat | catalogued |  |
 | SOG gaussian splat | .sog | splat | GaussianSplat | catalogued |  |
 | PNG | .png | texture | Texture | catalogued |  |
+| [DDS](dds.md) | .dds | texture | Texture | [planned](../../ROADMAP.md#dds-textures) |  |
 | WebP | .webp | texture | Texture | catalogued |  |
 | OpenEXR | .exr | texture | Texture | catalogued |  |
 | Cube LUT | .cube | volume | Volume | catalogued |  |

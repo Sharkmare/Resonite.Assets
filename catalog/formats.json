@@ -24,6 +24,7 @@
     {"id": "spz", "name": "SPZ gaussian splat", "kind": "splat", "origin": "foreign", "extensions": ["spz"], "engine_class": "GaussianSplat", "status": "catalogued"},
     {"id": "sog", "name": "SOG gaussian splat", "kind": "splat", "origin": "foreign", "extensions": ["sog"], "engine_class": "GaussianSplat", "status": "catalogued"},
     {"id": "png", "name": "PNG", "kind": "texture", "origin": "foreign", "extensions": ["png"], "engine_class": "Texture", "status": "catalogued"},
+    {"id": "dds", "name": "DDS", "kind": "texture", "origin": "foreign", "extensions": ["dds"], "engine_class": "Texture", "status": "planned", "roadmap": "dds-textures", "doc": "docs/formats/dds.md", "fixtures": "fixtures/dds", "note": "The uncompressed BGRA8, RGBA16F and RGBA32F layouts with a full mip chain, which the engine decodes without loss."},
     {"id": "webp", "name": "WebP", "kind": "texture", "origin": "foreign", "extensions": ["webp"], "engine_class": "Texture", "status": "catalogued", "note": "The format LocalDB.SaveAssetAsync writes a Bitmap2D in."},
     {"id": "exr", "name": "OpenEXR", "kind": "texture", "origin": "foreign", "extensions": ["exr"], "engine_class": "Texture", "status": "catalogued"},
     {"id": "cube-lut", "name": "Cube LUT", "kind": "volume", "origin": "foreign", "extensions": ["cube"], "engine_class": "Volume", "status": "catalogued", "note": "Converted to a 3dtex on import (Bitmap3D.LoadFromCUBE)."},

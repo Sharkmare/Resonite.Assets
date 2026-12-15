@@ -9,6 +9,12 @@ The library converts a glTF mesh to MeshX and a MeshX to `.glb` in .NET, Python 
 - Add `convert` between `.glb`, `.gltf` and `.meshx` to the command line in all three languages at once, with `--allow-loss`, `--mesh` and the influence option, and let conformance check it.
 - Convert a whole glTF scene to a saved object (BRSON) or a ResonitePackage, carrying the meshes, materials, textures, node transforms and skeleton that a MeshX leaves out. It builds on [authoring saved objects](#authoring-saved-objects).
 
+## DDS textures
+
+The library reads and writes the uncompressed DDS layouts the engine decodes without loss and builds their mip chains, in .NET, Python and Rust; [docs/formats/dds.md](docs/formats/dds.md) describes it. Left to do:
+
+- Add `.dds` to the command line in all three languages and let conformance check it.
+
 ## Unity animation clips
 
 Convert Unity `.anim` clips (YAML) to AnimX and back: float, vector and quaternion curves with their tangents, mapped to AnimX tracks by binding path.
