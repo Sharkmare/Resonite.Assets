@@ -8,6 +8,7 @@ pub mod gltf;
 pub mod json;
 pub mod meshes;
 pub mod packages;
+pub mod textures;
 pub mod values;
 
 pub use error::{Error, Result};

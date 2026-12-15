@@ -131,6 +131,8 @@
           "cli",
           "--test",
           "gltf",
+          "--test",
+          "dds",
           "--lib"
         ]
       ]
