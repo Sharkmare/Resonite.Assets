@@ -1,0 +1,174 @@
+{
+  "exclude": [
+    "**/bin/**",
+    "**/obj/**",
+    "rust/target/**",
+    "**/__pycache__/**",
+    "**/.pytest_cache/**",
+    "conformance/out/**",
+    "checks/.test_state.json"
+  ],
+  "must_be_run": [
+    "dotnet/tests/*/*.csproj",
+    "python/tests/test_*.py",
+    "rust/tests/*.rs",
+    "conformance/tests/test_*.py"
+  ],
+  "must_be_watched": [
+    "dotnet/src/**/*.cs",
+    "python/src/**/*.py",
+    "rust/src/**/*.rs",
+    "conformance/*.py"
+  ],
+  "groups": [
+    {
+      "id": "dotnet-unit",
+      "watch": [
+        "dotnet/*.props",
+        "dotnet/global.json",
+        "dotnet/src/**",
+        "dotnet/tests/Resonite.Assets.Tests/**",
+        "fixtures/**"
+      ],
+      "run": [
+        [
+          "dotnet",
+          "test",
+          "{root}/dotnet/tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj"
+        ]
+      ]
+    },
+    {
+      "id": "dotnet-engine-oracle",
+      "watch": [
+        "dotnet/*.props",
+        "dotnet/global.json",
+        "dotnet/src/Resonite.Assets/**",
+        "dotnet/tests/Resonite.Assets.EngineTests/**",
+        "fixtures/**"
+      ],
+      "run": [
+        [
+          "dotnet",
+          "test",
+          "{root}/dotnet/tests/Resonite.Assets.EngineTests/Resonite.Assets.EngineTests.csproj"
+        ]
+      ]
+    },
+    {
+      "id": "dotnet-benchmarks-build",
+      "watch": [
+        "dotnet/*.props",
+        "dotnet/src/Resonite.Assets/**",
+        "dotnet/benchmarks/**"
+      ],
+      "run": [
+        [
+          "dotnet",
+          "build",
+          "{root}/dotnet/benchmarks/Resonite.Assets.Benchmarks",
+          "-c",
+          "Release"
+        ]
+      ]
+    },
+    {
+      "id": "python",
+      "watch": [
+        "python/pyproject.toml",
+        "python/src/**",
+        "python/tests/**",
+        "fixtures/**"
+      ],
+      "run": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "{root}/python/tests/test_fixtures.py",
+          "{root}/python/tests/test_binary_and_compression.py",
+          "{root}/python/tests/test_meshes.py",
+          "{root}/python/tests/test_animations.py",
+          "{root}/python/tests/test_datatrees.py",
+          "{root}/python/tests/test_packages.py",
+          "{root}/python/tests/test_cli.py",
+          "{root}/python/tests/test_cross_language.py"
+        ]
+      ],
+      "env": {
+        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+        "PYTHONUTF8": "1"
+      }
+    },
+    {
+      "id": "rust",
+      "watch": [
+        "rust/Cargo.toml",
+        "rust/Cargo.lock",
+        "rust/src/**",
+        "rust/tests/**",
+        "rust/benches/**",
+        "fixtures/**"
+      ],
+      "run": [
+        [
+          "cargo",
+          "test",
+          "--offline",
+          "--manifest-path",
+          "{root}/rust/Cargo.toml",
+          "--test",
+          "fixtures",
+          "--test",
+          "cli",
+          "--lib"
+        ]
+      ]
+    },
+    {
+      "id": "conformance-driver",
+      "watch": [
+        "conformance/run_conformance.py",
+        "conformance/tests/**",
+        "fixtures/**"
+      ],
+      "run": [
+        [
+          "{python}",
+          "-m",
+          "pytest",
+          "-q",
+          "-p",
+          "no:cacheprovider",
+          "{root}/conformance/tests/test_run_conformance.py"
+        ]
+      ],
+      "env": {
+        "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
+        "PYTHONUTF8": "1"
+      }
+    },
+    {
+      "id": "conformance-cross-language",
+      "slow": true,
+      "watch": [
+        "conformance/**",
+        "fixtures/**",
+        "dotnet/src/**",
+        "python/src/**",
+        "rust/src/**",
+        "rust/Cargo.toml"
+      ],
+      "run": [
+        [
+          "{python}",
+          "{root}/conformance/run_conformance.py",
+          "--build"
+        ]
+      ]
+    }
+  ]
+}
