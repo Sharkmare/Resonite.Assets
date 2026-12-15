@@ -218,7 +218,7 @@
       "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: the StartTask that combines the roughness and metallic textures, if (metallicTex != null)"],
       "proof": "decompile",
       "workaround": "Swizzle the texture by hand to Resonite's layout (metallic in red, smoothness in alpha) and assign it as the Metallic Map.",
-      "package": {"route": "format-can", "how": "The package can carry a metallic map already in Resonite's layout.", "proof": "decompile", "engine": ["FrooxEngine.PBS_Metallic.MetallicMap"]}
+      "package": {"route": "avoids", "how": "MetallicMap.FromGltfMetallicRoughness repacks the texture to the layout the engine's PBS mapper builds, metallic (blue times metallicFactor) in RGB and smoothness (1 - green times roughnessFactor) in alpha, for the package's PBS_Metallic.MetallicMap; its import-matching option gives what the import builds instead.", "proof": "engine-oracle", "engine": ["FrooxEngine.ModelImportSettings.PBS: the delegate given to Bitmap2D.ForEachPixelUV", "FrooxEngine.PBS_Metallic.MetallicMap"], "test": "TheMapHasTheLayoutTheEngineBuildsFromSeparateImages"}
     },
     {
       "id": "occlusion-texture-ignored",

@@ -113,6 +113,25 @@ MeshX to `.glb`:
 | `uv-channels-3d-4d` | channels | Only the first two coordinates are written. |
 | `uv-flip-rounding` | UV values | As above, in the other direction. |
 
+## Metallic roughness textures
+
+A glTF `metallicRoughnessTexture` keeps roughness in green and metallic in blue (red is often occlusion). `PBS_Metallic.MetallicMap` takes the layout the engine's PBS mapper builds when it combines a metallic and a roughness image (`ModelImportSettings.PBS`): a linear texture with metallic in RGB and smoothness, `1 - roughness`, in alpha. The model import never builds it from a glTF texture (`metallic-roughness-texture-misread`), so a package carries the repacked map instead:
+
+```csharp
+RgbaImage map = MetallicMap.FromGltfMetallicRoughness(image, new GltfMetallicMapOptions { MetallicFactor = 1f, RoughnessFactor = 0.5f });
+```
+
+```python
+from resonite_assets.textures.metallic_map import GltfMetallicMapOptions, from_gltf_metallic_roughness
+metallic_map = from_gltf_metallic_roughness(image, GltfMetallicMapOptions(roughness_factor=0.5))
+```
+
+```rust
+let map = metallic_map::from_gltf_metallic_roughness(&image, &GltfMetallicMapOptions { roughness_factor: 0.5, ..Default::default() })?;
+```
+
+Metallic is `blue * metallicFactor` in all three colour channels and alpha is `1 - green * roughnessFactor`, so the factors are in the map. A factor outside 0 to 1 is refused. The image is decoded pixels (`RgbaImage`, or a float32 array of shape `(height, width, 4)` in Python): this library reads no PNG or JPEG. The import-matching option gives what the import makes of the texture instead: no metallic, and smoothness `1 - red`, with the factors ignored. The engine test `MetallicMapEngineTests` runs the engine's own composition delegate on engine bitmaps and compares both.
+
 ## Scene parts
 
 A MeshX holds one mesh. The converter warns about everything else in the file it leaves behind: materials, textures, animations, other meshes, cameras, lights, nodes that carry a transform, and default blendshape weights. A working Resonite item that needs them is a saved object (BRSON) or a ResonitePackage.

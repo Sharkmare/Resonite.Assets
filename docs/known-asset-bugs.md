@@ -128,7 +128,7 @@ A metallicRoughnessTexture reaches the engine as both a Metalness and a Roughnes
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: the StartTask that combines the roughness and metallic textures, if (metallicTex != null)`.
 - Proof: Read in the decompiled engine.
 - Workaround: Swizzle the texture by hand to Resonite's layout (metallic in red, smoothness in alpha) and assign it as the Metallic Map.
-- As a package (format-can): The package can carry a metallic map already in Resonite's layout. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.PBS_Metallic.MetallicMap`).
+- As a package (avoids): MetallicMap.FromGltfMetallicRoughness repacks the texture to the layout the engine's PBS mapper builds, metallic (blue times metallicFactor) in RGB and smoothness (1 - green times roughnessFactor) in alpha, for the package's PBS_Metallic.MetallicMap; its import-matching option gives what the import builds instead. This library's MeshX conversion, loaded by the engine's own MeshX code, gives the right result today. Proof: engine test `TheMapHasTheLayoutTheEngineBuildsFromSeparateImages` (`FrooxEngine.ModelImportSettings.PBS: the delegate given to Bitmap2D.ForEachPixelUV`; `FrooxEngine.PBS_Metallic.MetallicMap`).
 
 ### `occlusion-texture-ignored`
 
