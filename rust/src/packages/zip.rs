@@ -326,7 +326,11 @@ fn apply_extra_fields(entry: &mut Entry, raw_name: &[u8], extra: &[u8]) -> Resul
 
 // Only the fields whose 32-bit copy is saturated are present, in this order.
 fn apply_zip64_field(entry: &mut Entry, body: &[u8]) -> Result<()> {
-    let mut values = body.chunks_exact(8).map(|chunk| u64_at(chunk, 0));
+    let mut values = body
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .map(|chunk| u64::from_le_bytes(*chunk));
     let mut next = |field: &mut u64| -> Result<()> {
         if *field == ZIP64_THRESHOLD {
             *field = values.next().ok_or_else(|| {

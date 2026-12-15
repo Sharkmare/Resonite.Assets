@@ -364,10 +364,7 @@ fn triangles(indices: &[u32], mode: i64) -> Result<Vec<[u32; 3]>> {
                     indices.len()
                 )));
             }
-            indices
-                .chunks_exact(3)
-                .map(|corner| [corner[0], corner[1], corner[2]])
-                .collect()
+            indices.as_chunks::<3>().0.to_vec()
         }
         STRIP_MODE => (0..indices.len().saturating_sub(2))
             .map(|start| {

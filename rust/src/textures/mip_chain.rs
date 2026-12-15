@@ -324,7 +324,9 @@ pub fn alpha_coverage(alpha: &[f32], cutoff: f32) -> f64 {
 pub fn alpha_channel(image: &RgbaImage) -> Vec<f32> {
     image
         .pixels
-        .chunks_exact(CHANNELS)
+        .as_chunks::<CHANNELS>()
+        .0
+        .iter()
         .map(|texel| texel[3])
         .collect()
 }
@@ -387,7 +389,7 @@ impl<'a> PreparedSource<'a> {
     fn new(level_zero: &'a RgbaImage, settings: &'a ChainSettings) -> PreparedSource<'a> {
         let mut minimum = [f32::INFINITY; CHANNELS];
         let mut maximum = [f32::NEG_INFINITY; CHANNELS];
-        for texel in level_zero.pixels.chunks_exact(CHANNELS) {
+        for texel in level_zero.pixels.as_chunks::<CHANNELS>().0 {
             for channel in 0..CHANNELS {
                 minimum[channel] = net_min(minimum[channel], texel[channel]);
                 maximum[channel] = net_max(maximum[channel], texel[channel]);
@@ -410,7 +412,7 @@ impl<'a> PreparedSource<'a> {
         let (settings, level_zero) = (self.settings, self.level_zero);
         self.converted.get_or_insert_with(|| {
             let mut converted = level_zero.clone();
-            for texel in converted.pixels.chunks_exact_mut(CHANNELS) {
+            for texel in converted.pixels.as_chunks_mut::<CHANNELS>().0 {
                 for value in &mut texel[..3] {
                     if settings.normal_map {
                         *value = *value * 2.0 - 1.0;
@@ -433,7 +435,7 @@ impl<'a> PreparedSource<'a> {
             resample(self.level_zero, width, height, filter, edge)
         };
         let renormalises = converts && self.settings.normal_map;
-        for texel in resampled.pixels.chunks_exact_mut(CHANNELS) {
+        for texel in resampled.pixels.as_chunks_mut::<CHANNELS>().0 {
             if renormalises {
                 let (mut x, mut y, mut z) = (
                     f64::from(texel[0]),
@@ -463,7 +465,13 @@ impl<'a> PreparedSource<'a> {
         }
         if let (Some(target), Some(cutoff)) = (self.coverage, self.settings.alpha_cutoff) {
             let kept = preserve_coverage(&alpha_channel(&resampled), cutoff, target);
-            for (texel, alpha) in resampled.pixels.chunks_exact_mut(CHANNELS).zip(kept) {
+            for (texel, alpha) in resampled
+                .pixels
+                .as_chunks_mut::<CHANNELS>()
+                .0
+                .iter_mut()
+                .zip(kept)
+            {
                 texel[3] = alpha;
             }
         }

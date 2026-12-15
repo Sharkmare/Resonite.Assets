@@ -134,7 +134,9 @@ pub fn convert(mesh: &Mesh, options: &MeshGltfOptions) -> Result<MeshGltfConvers
             SubmeshTopology::Triangles => {
                 let reversed: Vec<i32> = submesh
                     .indices
-                    .chunks_exact(3)
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
                     .flat_map(|corner| [corner[2], corner[1], corner[0]])
                     .collect();
                 (4, writer.indices(&reversed))

@@ -698,8 +698,10 @@ fn neutral_bone_weighted_vertices(
     let joints = file.read_unsigned(index_of(joints, "JOINTS_0")?)?;
     let weights = file.read_floats(index_of(weights, "WEIGHTS_0")?)?;
     Ok(joints
-        .chunks_exact(SLOT_COUNT)
-        .zip(weights.chunks_exact(SLOT_COUNT))
+        .as_chunks::<SLOT_COUNT>()
+        .0
+        .iter()
+        .zip(weights.as_chunks::<SLOT_COUNT>().0)
         .filter(|(joints, weights)| {
             joints
                 .iter()

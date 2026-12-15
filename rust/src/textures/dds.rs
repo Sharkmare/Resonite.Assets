@@ -282,7 +282,7 @@ pub fn encode(storage: DdsStorage, levels: &[RgbaImage]) -> Result<Vec<u8>> {
     for level in levels {
         match storage {
             DdsStorage::Bgra8 => {
-                for texel in level.pixels.chunks_exact(CHANNELS) {
+                for texel in level.pixels.as_chunks::<CHANNELS>().0 {
                     file.extend([texel[2], texel[1], texel[0], texel[3]].map(to_byte));
                 }
             }
@@ -379,20 +379,26 @@ pub fn decode(file: &[u8]) -> Result<DdsImage> {
             let pixels: Vec<f32> = match payloads.storage {
                 DdsStorage::Bgra8 => payload
                     .bytes
-                    .chunks_exact(CHANNELS)
+                    .as_chunks::<CHANNELS>()
+                    .0
+                    .iter()
                     .flat_map(|texel| {
                         [texel[2], texel[1], texel[0], texel[3]].map(|byte| f32::from(byte) / 255.0)
                     })
                     .collect(),
                 DdsStorage::Rgba16F => payload
                     .bytes
-                    .chunks_exact(2)
-                    .map(|bytes| half::to_f32(u16::from_le_bytes([bytes[0], bytes[1]])))
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|bytes| half::to_f32(u16::from_le_bytes(*bytes)))
                     .collect(),
                 DdsStorage::Rgba32F => payload
                     .bytes
-                    .chunks_exact(4)
-                    .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|bytes| f32::from_le_bytes(*bytes))
                     .collect(),
             };
             RgbaImage {

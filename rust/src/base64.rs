@@ -2,7 +2,7 @@
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const PADDING: u8 = b'=';
 const NOT_IN_ALPHABET: u8 = 0xff;
-const SKIPPED: [u8; 4] = [b' ', b'\t', b'\r', b'\n'];
+const SKIPPED: [u8; 4] = *b" \t\r\n";
 
 const DECODE_TABLE: [u8; 256] = {
     let mut table = [NOT_IN_ALPHABET; 256];

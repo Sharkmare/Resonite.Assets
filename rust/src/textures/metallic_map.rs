@@ -44,7 +44,9 @@ pub fn from_gltf_metallic_roughness(
     require_factor(options.roughness_factor, "roughness_factor")?;
     let pixels = metallic_roughness
         .pixels
-        .chunks_exact(CHANNELS)
+        .as_chunks::<CHANNELS>()
+        .0
+        .iter()
         .flat_map(|texel| {
             let (metallic, roughness) = if options.match_import {
                 (0.0, texel[RED])

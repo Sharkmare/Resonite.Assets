@@ -285,18 +285,18 @@ impl BinaryTokenizer<'_> {
                     FbxProperty::Raw(bytes.to_vec())
                 }
             }
-            b'f' => FbxProperty::FloatArray(self.array::<f32, 4>(offset, limit, |chunk| {
-                f32::from_le_bytes(chunk.try_into().unwrap())
-            })?),
-            b'd' => FbxProperty::DoubleArray(self.array::<f64, 8>(offset, limit, |chunk| {
-                f64::from_le_bytes(chunk.try_into().unwrap())
-            })?),
-            b'l' => FbxProperty::LongArray(self.array::<i64, 8>(offset, limit, |chunk| {
-                i64::from_le_bytes(chunk.try_into().unwrap())
-            })?),
-            b'i' => FbxProperty::IntArray(self.array::<i32, 4>(offset, limit, |chunk| {
-                i32::from_le_bytes(chunk.try_into().unwrap())
-            })?),
+            b'f' => FbxProperty::FloatArray(
+                self.array::<f32, 4>(offset, limit, |chunk| f32::from_le_bytes(*chunk))?,
+            ),
+            b'd' => FbxProperty::DoubleArray(
+                self.array::<f64, 8>(offset, limit, |chunk| f64::from_le_bytes(*chunk))?,
+            ),
+            b'l' => FbxProperty::LongArray(
+                self.array::<i64, 8>(offset, limit, |chunk| i64::from_le_bytes(*chunk))?,
+            ),
+            b'i' => FbxProperty::IntArray(
+                self.array::<i32, 4>(offset, limit, |chunk| i32::from_le_bytes(*chunk))?,
+            ),
             b'b' => {
                 FbxProperty::BoolArray(self.array::<bool, 1>(offset, limit, |chunk| chunk[0] != 0)?)
             }
@@ -313,7 +313,7 @@ impl BinaryTokenizer<'_> {
         &self,
         offset: &mut u64,
         limit: u64,
-        convert: impl Fn(&[u8]) -> T,
+        convert: impl Fn(&[u8; SIZE]) -> T,
     ) -> Result<Vec<T>> {
         let header: [u8; 12] = self.scalar(offset, limit, "an array header")?;
         let count = u64::from(u32::from_le_bytes(header[0..4].try_into().unwrap()));
@@ -350,7 +350,7 @@ impl BinaryTokenizer<'_> {
             )));
         }
         *offset += stored;
-        Ok(raw.chunks_exact(SIZE).map(convert).collect())
+        Ok(raw.as_chunks::<SIZE>().0.iter().map(convert).collect())
     }
 }
 
