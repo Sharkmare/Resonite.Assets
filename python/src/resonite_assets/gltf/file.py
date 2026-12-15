@@ -1,0 +1,214 @@
+# A glTF 2.0 asset, from a .glb container or a .gltf file with its buffers beside it or embedded as data URIs.
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import struct
+from pathlib import Path
+from urllib.parse import unquote
+
+import numpy as np
+
+from ..binary import AssetFormatError
+
+GLB_MAGIC = b"glTF"
+JSON_CHUNK = 0x4E4F534A
+BINARY_CHUNK = 0x004E4942
+_BASE64_MARKER = ";base64,"
+_CHUNK_HEADER = struct.Struct("<II")
+
+# Extensions that change how data is stored; any other required extension makes the file unreadable here.
+READABLE_EXTENSIONS = frozenset({"KHR_mesh_quantization", "KHR_materials_unlit", "KHR_texture_transform"})
+
+
+class ComponentType:
+    BYTE = 5120
+    UNSIGNED_BYTE = 5121
+    SHORT = 5122
+    UNSIGNED_SHORT = 5123
+    UNSIGNED_INT = 5125
+    FLOAT = 5126
+
+
+_DTYPES = {
+    ComponentType.BYTE: np.dtype("<i1"),
+    ComponentType.UNSIGNED_BYTE: np.dtype("<u1"),
+    ComponentType.SHORT: np.dtype("<i2"),
+    ComponentType.UNSIGNED_SHORT: np.dtype("<u2"),
+    ComponentType.UNSIGNED_INT: np.dtype("<u4"),
+    ComponentType.FLOAT: np.dtype("<f4"),
+}
+_UNSIGNED = (ComponentType.UNSIGNED_BYTE, ComponentType.UNSIGNED_SHORT, ComponentType.UNSIGNED_INT)
+# The glTF specification's normalized integer divisors; signed values are clamped at -1.
+_NORMALIZED_DIVISORS = {
+    ComponentType.UNSIGNED_BYTE: (255, False),
+    ComponentType.BYTE: (127, True),
+    ComponentType.UNSIGNED_SHORT: (65535, False),
+    ComponentType.SHORT: (32767, True),
+}
+_COMPONENTS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
+
+
+def component_size(component_type: int) -> int:
+    dtype = _DTYPES.get(component_type)
+    if dtype is None:
+        raise AssetFormatError(f"Unknown accessor component type {component_type}.")
+    return dtype.itemsize
+
+
+def _components_of(accessor_type: str) -> int:
+    if accessor_type not in _COMPONENTS:
+        raise NotImplementedError(f"Accessor type {accessor_type} is not read.")
+    return _COMPONENTS[accessor_type]
+
+
+class GltfFile:
+    def __init__(self, root: dict, buffers: list[bytes]):
+        self.root = root
+        self._buffers = buffers
+
+    @classmethod
+    def read_file(cls, path: str | Path) -> GltfFile:
+        path = Path(path)
+        return cls.read(path.read_bytes(), path.resolve().parent)
+
+    # base_directory resolves buffer URIs that name files; None refuses them.
+    @classmethod
+    def read(cls, data: bytes, base_directory: str | Path | None) -> GltfFile:
+        json_bytes, glb_binary = _split_glb(data) if data[:4] == GLB_MAGIC else (data, None)
+        try:
+            root = json.loads(json_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise AssetFormatError(f"The glTF JSON cannot be read: {error}") from error
+        _require_readable(root)
+        return cls(root, _load_buffers(root, glb_binary, base_directory))
+
+    def count(self, collection: str) -> int:
+        return len(self.root.get(collection, ()))
+
+    def item(self, collection: str, index: int) -> dict:
+        return self.root[collection][index]
+
+    def accessor_count(self, accessor: int) -> int:
+        return self.item("accessors", accessor)["count"]
+
+    def accessor_components(self, accessor: int) -> int:
+        return _components_of(self.item("accessors", accessor)["type"])
+
+    # Every component as float32: normalized integers scaled as the glTF specification says, others converted as they are.
+    def read_floats(self, accessor: int) -> np.ndarray:
+        description = self.item("accessors", accessor)
+        component_type = description["componentType"]
+        values = self._read_components(description).astype(np.float32)
+        if not description.get("normalized", False) or component_type not in _NORMALIZED_DIVISORS:
+            return values
+        divisor, signed = _NORMALIZED_DIVISORS[component_type]
+        scaled = values / np.float32(divisor)
+        return np.maximum(scaled, np.float32(-1)) if signed else scaled
+
+    # Unsigned integer components (indices, joints); floats are refused.
+    def read_unsigned(self, accessor: int) -> np.ndarray:
+        description = self.item("accessors", accessor)
+        component_type = description["componentType"]
+        if component_type not in _UNSIGNED:
+            raise AssetFormatError(f"Accessor {accessor} has component type {component_type}, expected an unsigned integer.")
+        return self._read_components(description).astype(np.uint32)
+
+    def _read_components(self, description: dict) -> np.ndarray:
+        count = description["count"]
+        components = _components_of(description["type"])
+        dtype = _DTYPES.get(description["componentType"])
+        if dtype is None:
+            raise AssetFormatError(f"Unknown accessor component type {description['componentType']}.")
+        values = np.zeros(count * components, dtype)
+        if "bufferView" in description:
+            data, start, stride = self._view(description["bufferView"], components * dtype.itemsize)
+            start += description.get("byteOffset", 0)
+            try:
+                values = np.ndarray((count, components), dtype, buffer=data, offset=start, strides=(stride, dtype.itemsize)).reshape(-1).copy()
+            except (TypeError, ValueError) as error:
+                raise AssetFormatError(f"An accessor reaches past the end of its buffer: {error}") from error
+        if "sparse" in description:
+            self._apply_sparse(description["sparse"], values, components, dtype)
+        return values
+
+    def _apply_sparse(self, sparse: dict, values: np.ndarray, components: int, dtype: np.dtype) -> None:
+        count = sparse["count"]
+        indices = sparse["indices"]
+        index_type = indices["componentType"]
+        if index_type not in _UNSIGNED:
+            raise AssetFormatError(f"Component type {index_type} is not an unsigned integer.")
+        index_dtype = _DTYPES[index_type]
+        index_bytes, index_start, _ = self._view(indices["bufferView"], index_dtype.itemsize)
+        index_start += indices.get("byteOffset", 0)
+        sparse_values = sparse["values"]
+        value_bytes, value_start, _ = self._view(sparse_values["bufferView"], components * dtype.itemsize)
+        value_start += sparse_values.get("byteOffset", 0)
+        try:
+            elements = np.frombuffer(index_bytes, index_dtype, count, index_start)
+            replacements = np.frombuffer(value_bytes, dtype, count * components, value_start).reshape(count, components)
+        except ValueError as error:
+            raise AssetFormatError(f"A sparse accessor reaches past the end of its buffer: {error}") from error
+        values.reshape(-1, components)[elements.astype(np.int64)] = replacements
+
+    def _view(self, index: int, packed_element_size: int) -> tuple[bytes, int, int]:
+        view = self.item("bufferViews", index)
+        return self._buffers[view["buffer"]], view.get("byteOffset", 0), view.get("byteStride", packed_element_size)
+
+
+def _split_glb(data: bytes) -> tuple[bytes, bytes | None]:
+    if len(data) < 12:
+        raise AssetFormatError("The GLB header is cut short.")
+    version, length = struct.unpack_from("<II", data, 4)
+    if version != 2:
+        raise NotImplementedError(f"GLB version {version}; only 2 is read.")
+    length = min(length, len(data))
+    json_chunk = binary_chunk = None
+    position = 12
+    while position + _CHUNK_HEADER.size <= length:
+        chunk_length, chunk_type = _CHUNK_HEADER.unpack_from(data, position)
+        end = position + _CHUNK_HEADER.size + chunk_length
+        if end > len(data):
+            raise AssetFormatError("A GLB chunk reaches past the end of the file.")
+        chunk = data[position + _CHUNK_HEADER.size:end]
+        if chunk_type == JSON_CHUNK and json_chunk is None:
+            json_chunk = chunk
+        elif chunk_type == BINARY_CHUNK and binary_chunk is None:
+            binary_chunk = chunk
+        position = end
+    if json_chunk is None:
+        raise AssetFormatError("GLB has no JSON chunk.")
+    return json_chunk, binary_chunk
+
+
+def _require_readable(root: dict) -> None:
+    unreadable = [name for name in root.get("extensionsRequired", ()) if name not in READABLE_EXTENSIONS]
+    if unreadable:
+        raise NotImplementedError(f"The file requires glTF extensions this library does not read: {', '.join(unreadable)}.")
+
+
+def _load_buffers(root: dict, glb_binary: bytes | None, base_directory: str | Path | None) -> list[bytes]:
+    loaded = []
+    for index, buffer in enumerate(root.get("buffers", ())):
+        if "uri" in buffer:
+            loaded.append(_load_uri(buffer["uri"], base_directory))
+        elif index == 0 and glb_binary is not None:
+            loaded.append(glb_binary)
+        else:
+            raise AssetFormatError(f"Buffer {index} has no uri and no GLB binary chunk.")
+    return loaded
+
+
+def _load_uri(uri: str, base_directory: str | Path | None) -> bytes:
+    if uri.startswith("data:"):
+        marker = uri.find(_BASE64_MARKER)
+        if marker < 0:
+            raise NotImplementedError("A data URI buffer that is not base64.")
+        try:
+            return base64.b64decode(uri[marker + len(_BASE64_MARKER):], validate=True)
+        except binascii.Error as error:
+            raise AssetFormatError(f"A data URI buffer is not valid base64: {error}") from error
+    if base_directory is None:
+        raise AssetFormatError(f"Buffer '{uri}' is a separate file, and no folder was given to find it in.")
+    return (Path(base_directory) / unquote(uri)).read_bytes()

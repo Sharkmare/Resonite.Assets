@@ -1,0 +1,203 @@
+import json
+import math
+
+import numpy as np
+import pytest
+from conftest import fixture_bytes, fixture_path
+
+from resonite_assets import meshes
+from resonite_assets.compression import AssetEncoding
+from resonite_assets.conversion import ConversionLoss, LossRefusedError
+from resonite_assets.gltf import BoneInfluenceTrim, GltfFile, GltfMeshOptions, MeshGltfOptions, from_mesh, to_mesh
+from resonite_assets.meshes import ColorProfile, SubmeshTopology
+from resonite_assets.values import FLOAT4X4_IDENTITY
+
+CASES = json.loads(fixture_path("gltf/cases.json").read_text(encoding="utf-8"))
+CASES_BY_INPUT = {case["input"]: case for case in CASES["cases"]}
+
+
+def converted(name, allow=None, trim=BoneInfluenceTrim.RENORMALIZE):
+    case = CASES_BY_INPUT[f"{name}.glb"]
+    options = GltfMeshOptions(mesh_name=case["mesh"], allowed_losses=case["allow"] if allow is None else allow, influence_trim=trim)
+    return to_mesh.convert(GltfFile.read(fixture_bytes(f"gltf/{name}.glb"), None), options)
+
+
+def plain(mesh):
+    return meshes.to_bytes(mesh, AssetEncoding.PLAIN)
+
+
+def f32(value):
+    return float(np.float32(value))
+
+
+@pytest.mark.parametrize("case", CASES["cases"], ids=lambda case: case["input"])
+def test_every_case_converts_to_its_meshx_with_the_listed_losses(case):
+    options = GltfMeshOptions(mesh_name=case["mesh"], allowed_losses=case["allow"])
+    conversion = to_mesh.convert_file(fixture_path(f"gltf/{case['input']}"), options)
+
+    assert plain(conversion.mesh) == fixture_bytes(f"gltf/{case['output']}")
+    assert {loss.name: loss.count for loss in conversion.losses} == case["losses"]
+    assert len(conversion.warnings) == case["warnings"]
+
+
+@pytest.mark.parametrize("container", CASES["containers"], ids=lambda container: container["input"])
+def test_gltf_with_separate_or_embedded_buffers_converts_like_the_glb(container):
+    from_gltf = to_mesh.convert_file(fixture_path(f"gltf/{container['input']}")).mesh
+    from_glb = to_mesh.convert_file(fixture_path(f"gltf/{container['same_as']}")).mesh
+
+    assert plain(from_gltf) == plain(from_glb)
+
+
+def test_vertices_are_mirrored_on_x_and_triangles_reversed():
+    mesh = converted("quad_attributes").mesh
+
+    assert mesh.positions.tolist() == [[-0.0, 0, 0], [-1, 0, 0], [-1, 1, 0.25], [-0.0, 1, -0.5]]
+    assert math.copysign(1, mesh.positions[0, 0]) == -1
+    assert mesh.submeshes[0].indices.tolist() == [2, 1, 0, 3, 2, 0]
+    assert mesh.tangents[1].tolist() == [-0.0, f32(0.8), f32(-0.6), -1]
+
+
+def test_v_is_flipped_and_normalized_texcoords_are_scaled():
+    quantized = converted("normalized_texcoords").mesh
+
+    assert quantized.uv_channels[0].values[:4].tolist() == [0, 0, f32(np.float32(32768) / np.float32(65535)), 1]
+    assert quantized.uv_channels[0].values[7] == np.float32(1) - np.float32(2) / np.float32(65535)
+    assert quantized.uv_channels[1].values[:4].tolist() == [0, 0, f32(np.float32(128) / np.float32(255)), 1]
+
+
+def test_uv_flip_rounding_is_refused_unless_allowed():
+    with pytest.raises(LossRefusedError) as refused:
+        converted("normalized_texcoords", allow=[])
+
+    assert refused.value.losses == [ConversionLoss(to_mesh.UV_FLIP_ROUNDING, 2)]
+
+
+def test_colours_keep_their_values_under_the_srgb_profile():
+    mesh = converted("quad_attributes").mesh
+
+    assert mesh.color_profile == ColorProfile.sRGB
+    assert mesh.colors[2].tolist() == [0, f32(0.04), f32(0.0031), 0.25]
+
+
+def test_skin_names_bones_mirrors_bind_poses_and_sorts_influences():
+    mesh = converted("skinned").mesh
+
+    assert [bone.name for bone in mesh.bones] == ["Hips", "Spine", "nodes[2]"]
+    assert mesh.bones[1].bind_pose[1 * 4 + 3] == -1
+    assert mesh.bones[2].bind_pose[0 * 4 + 3] == 0.25
+    assert mesh.bones[2].bind_pose[0 * 4 + 2] == -mesh.bones[2].bind_pose[2 * 4 + 0] < 0
+    assert mesh.bone_indices[2].tolist() == [2, 1, 0, -1]
+    assert mesh.bone_weights[2].tolist() == [f32(0.5), f32(0.3), f32(0.2), 0]
+    assert mesh.bone_indices[0].tolist() == [0, -1, -1, -1]
+
+
+def test_trimmed_influences_are_refused_renormalized_or_kept():
+    with pytest.raises(LossRefusedError) as refused:
+        converted("six_influences", allow=[])
+    kept = converted("six_influences", trim=BoneInfluenceTrim.KEEP_WEIGHTS).mesh
+    renormalized = converted("six_influences").mesh
+
+    assert refused.value.losses == [ConversionLoss(to_mesh.BONE_INFLUENCES_OVER_4, 1)]
+    assert kept.bone_indices[0].tolist() == [0, 1, 2, 3]
+    assert kept.bone_weights[0].tolist() == [f32(0.3), f32(0.25), f32(0.2), f32(0.1)]
+    assert renormalized.bone_weights[0].tolist() == meshes.normalized_weights(kept.bone_weights[:1])[0].tolist()
+    assert renormalized.bone_indices[2].tolist() == [4, 6, -1, -1]
+
+
+def test_a_skin_without_inverse_bind_matrices_binds_with_identity():
+    mesh = converted("skin_without_inverse_bind_matrices").mesh
+
+    assert len(mesh.bones) == 7
+    assert all(bone.bind_pose == FLOAT4X4_IDENTITY for bone in mesh.bones)
+
+
+def test_morph_targets_become_named_blendshapes_with_mirrored_deltas():
+    mesh = converted("morph_targets").mesh
+    smile, blink = mesh.blend_shapes
+
+    assert [smile.name, blink.name] == ["Smile", "Blink"]
+    assert smile.has_normals and not smile.has_tangents
+    assert smile.frames[0].position_deltas[1].tolist() == [f32(-0.2), 0, f32(0.05)]
+    assert blink.frames[0].weight == 1
+    assert blink.frames[0].position_deltas.tolist() == [[-0.0, 0, 0], [-0.0, -0.25, 0], [-0.0, 0, 0], [-0.5, 0, -0.75]]
+    assert blink.frames[0].tangent_deltas[3].tolist() == [f32(0.1), 0, 0]
+
+
+def test_primitives_become_submeshes_and_shared_attributes_share_vertices():
+    mesh = converted("primitives").mesh
+
+    assert mesh.vertex_count == 20
+    assert [submesh.indices.tolist() for submesh in mesh.submeshes] == [
+        [2, 1, 0], [6, 5, 4, 6, 7, 5, 8, 7, 6], [3, 2, 0], [9, 11, 10, 9, 12, 11, 9, 13, 12], [16, 14, 15, 14], [19, 18, 17]]
+    assert mesh.submeshes[4].topology == SubmeshTopology.Points
+
+
+def test_every_unsupported_part_is_counted():
+    with pytest.raises(LossRefusedError) as refused:
+        converted("lossy", allow=[])
+
+    assert refused.value.losses == [ConversionLoss(name, 1) for name in (
+        to_mesh.COLOUR_SETS_BEYOND_FIRST, to_mesh.CUSTOM_ATTRIBUTES, to_mesh.LINE_PRIMITIVES, to_mesh.MORPH_TARGET_ATTRIBUTES, to_mesh.UNSKINNED_JOINTS)]
+
+
+def test_scene_parts_are_warned_about_and_a_mesh_is_chosen():
+    conversion = converted("scene_parts")
+    file = GltfFile.read(fixture_bytes("gltf/scene_parts.glb"), None)
+
+    assert conversion.mesh.vertex_count == 4
+    assert len(conversion.warnings) == 1 and "2 materials" in conversion.warnings[0] and "ResonitePackage" in conversion.warnings[0]
+    with pytest.raises(ValueError):
+        to_mesh.convert(file)
+    assert to_mesh.convert(file, GltfMeshOptions(mesh_index=0)).mesh.vertex_count == 3
+
+
+def test_an_unknown_loss_name_is_refused():
+    with pytest.raises(ValueError, match="no-such-loss"):
+        converted("skinned", allow=["no-such-loss"])
+
+
+# MeshX to glb and back gives the same MeshX bytes; the only allowed difference is UV rounding the writer reports.
+@pytest.mark.parametrize("case", CASES["cases"], ids=lambda case: case["input"])
+def test_converted_meshes_survive_glb_and_back(case):
+    original = to_mesh.convert_file(fixture_path(f"gltf/{case['input']}"), GltfMeshOptions(mesh_name=case["mesh"], allowed_losses=case["allow"])).mesh
+    written = from_mesh.convert(original, MeshGltfOptions(allowed_losses=[from_mesh.UV_FLIP_ROUNDING]))
+    read_back = to_mesh.convert(GltfFile.read(written.glb, None), GltfMeshOptions(allowed_losses=[to_mesh.UV_FLIP_ROUNDING])).mesh
+
+    if not written.losses:
+        assert plain(read_back) == plain(original)
+        return
+    assert [loss.name for loss in written.losses] == [from_mesh.UV_FLIP_ROUNDING]
+    assert np.array_equal(read_back.positions, original.positions)
+    for before, after in zip(original.uv_channels, read_back.uv_channels):
+        assert np.all(np.abs(before.values - after.values) <= 2.0 ** -24)
+
+
+def test_a_plain_meshx_survives_glb_and_back_exactly():
+    triangle = meshes.read(fixture_bytes("meshx/triangle.plain.meshx"))
+    glb = from_mesh.convert(triangle).glb
+
+    assert plain(to_mesh.convert(GltfFile.read(glb, None)).mesh) == fixture_bytes("meshx/triangle.plain.meshx")
+
+
+# The file holds one empty UV channel between used ones; MeshX drops the trailing empty channel on write.
+def test_meshx_parts_glb_cannot_hold_are_counted():
+    with pytest.raises(LossRefusedError) as full_static:
+        from_mesh.convert(meshes.read(fixture_bytes("meshx/full_static.plain.meshx")))
+    with pytest.raises(LossRefusedError) as blend_shapes:
+        from_mesh.convert(meshes.read(fixture_bytes("meshx/skinned_blendshapes.plain.meshx")))
+
+    assert full_static.value.losses == [
+        ConversionLoss(from_mesh.COLOUR_PROFILE_ROUNDING, 5),
+        ConversionLoss(from_mesh.EMPTY_SUBMESH_SLOTS, 1),
+        ConversionLoss(from_mesh.EMPTY_UV_CHANNELS, 1),
+        ConversionLoss(from_mesh.UV_CHANNELS_3D_4D, 2),
+    ]
+    assert [loss for loss in blend_shapes.value.losses if loss.name == from_mesh.BLENDSHAPE_FRAMES] == [ConversionLoss(from_mesh.BLENDSHAPE_FRAMES, 2)]
+
+
+def test_linear_colours_are_converted_with_the_engine_curve():
+    values = np.array([0.0, 0.002, 0.5, 1.0, -0.5], np.float32)
+
+    assert from_mesh.linear_to_srgb(values).tolist() == [0, f32(np.float32(12.92) * np.float32(0.002)),
+                                                         f32(np.power(np.float32(0.5), np.float32(5) / np.float32(12)) * np.float32(1.055) - np.float32(0.055)),
+                                                         1, -f32(np.power(np.float32(0.5), np.float32(5) / np.float32(12)) * np.float32(1.055) - np.float32(0.055))]

@@ -1,0 +1,301 @@
+# The inverse of to_mesh: every mapping it applies is undone here, so a MeshX written to .glb and read back is the same mesh.
+from __future__ import annotations
+
+import json
+import struct
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from ..conversion import ConversionLoss, LossLedger
+from ..meshes import Bone, ColorProfile, Mesh, SubmeshTopology
+from .file import BINARY_CHUNK, GLB_MAGIC, JSON_CHUNK, ComponentType
+from .to_mesh import flip_reverses
+
+BLENDSHAPE_FRAMES = "blendshape-frames"
+COLOUR_PROFILE_ROUNDING = "colour-profile-rounding"
+EMPTY_SUBMESH_SLOTS = "empty-submesh-slots"
+EMPTY_UV_CHANNELS = "empty-uv-channels"
+UV_CHANNELS_3D_4D = "uv-channels-3d-4d"
+UV_FLIP_ROUNDING = "uv-flip-rounding"
+LOSS_NAMES = (BLENDSHAPE_FRAMES, COLOUR_PROFILE_ROUNDING, EMPTY_SUBMESH_SLOTS, EMPTY_UV_CHANNELS, UV_CHANNELS_3D_4D, UV_FLIP_ROUNDING)
+
+ARRAY_BUFFER_TARGET = 34962
+ELEMENT_ARRAY_BUFFER_TARGET = 34963
+MAX_JOINTS_IN_UNSIGNED_SHORT = 65536
+_COMPONENTS = {"VEC2": 2, "VEC3": 3, "VEC4": 4}
+_ONE = np.float32(1)
+
+
+@dataclass
+class MeshGltfOptions:
+    allowed_losses: tuple[str, ...] | list[str] = ()
+    mesh_name: str = "Mesh"
+
+
+@dataclass
+class MeshGltfConversion:
+    glb: bytes
+    losses: list[ConversionLoss]
+
+
+def convert(mesh: Mesh, options: MeshGltfOptions | None = None) -> MeshGltfConversion:
+    options = options or MeshGltfOptions()
+    mesh.validate()
+    ledger = LossLedger(LOSS_NAMES, options.allowed_losses)
+    writer = _GlbWriter()
+    attributes: dict[str, int] = {}
+    vertex_count = mesh.vertex_count
+
+    attributes["POSITION"] = writer.floats(_mirror(mesh.positions), "VEC3", with_bounds=True)
+    if mesh.normals is not None:
+        attributes["NORMAL"] = writer.floats(_mirror(mesh.normals), "VEC3")
+    if mesh.tangents is not None:
+        tangents = mesh.tangents.astype(np.float32).copy()
+        tangents[:, 0] = -tangents[:, 0]
+        attributes["TANGENT"] = writer.floats(tangents, "VEC4")
+    _add_uv_channels(mesh, writer, attributes, ledger)
+    if mesh.colors is not None:
+        attributes["COLOR_0"] = writer.floats(_gltf_colours(mesh.colors.astype(np.float32), mesh.color_profile), "VEC4")
+        if mesh.color_profile != ColorProfile.sRGB:
+            ledger.add(COLOUR_PROFILE_ROUNDING, vertex_count)
+    if mesh.bone_indices is not None and mesh.bones:
+        if len(mesh.bones) > MAX_JOINTS_IN_UNSIGNED_SHORT:
+            raise ValueError(f"{len(mesh.bones)} bones; glTF joint indices stop at {MAX_JOINTS_IN_UNSIGNED_SHORT}.")
+        attributes["JOINTS_0"] = writer.unsigned_shorts(np.maximum(mesh.bone_indices, 0).astype(np.uint16))
+        attributes["WEIGHTS_0"] = writer.floats(mesh.bone_weights, "VEC4")
+    targets = _add_targets(mesh, writer, ledger)
+
+    primitives = []
+    for submesh in mesh.submeshes:
+        if submesh is None:
+            ledger.add(EMPTY_SUBMESH_SLOTS)
+            continue
+        if submesh.topology == SubmeshTopology.Points:
+            primitives.append((0, writer.indices(submesh.indices)))
+        else:
+            # to_mesh reverses (a, b, c) to (c, b, a); reversing again restores the file's order.
+            primitives.append((4, writer.indices(submesh.indices.reshape(-1, 3)[:, ::-1])))
+    losses = ledger.require_allowed()
+    return MeshGltfConversion(writer.finish(mesh, options.mesh_name, attributes, targets, primitives), losses)
+
+
+def write_file(path: str | Path, mesh: Mesh, options: MeshGltfOptions | None = None) -> list[ConversionLoss]:
+    conversion = convert(mesh, options)
+    Path(path).write_bytes(conversion.glb)
+    return conversion.losses
+
+
+def _mirror(values: np.ndarray) -> np.ndarray:
+    mirrored = values.astype(np.float32).reshape(-1, 3).copy()
+    mirrored[:, 0] = -mirrored[:, 0]
+    return mirrored
+
+
+def _add_uv_channels(mesh: Mesh, writer: _GlbWriter, attributes: dict[str, int], ledger: LossLedger) -> None:
+    stored = [index for index, channel in enumerate(mesh.uv_channels) if channel.stores_data]
+    last_stored = stored[-1] if stored else -1
+    for index, channel in enumerate(mesh.uv_channels):
+        if not channel.stores_data:
+            ledger.add(EMPTY_UV_CHANNELS)
+            if index < last_stored:
+                attributes[f"TEXCOORD_{index}"] = writer.floats(np.zeros((mesh.vertex_count, 2), np.float32), "VEC2")
+            continue
+        if channel.dimension > 2:
+            ledger.add(UV_CHANNELS_3D_4D)
+        values = channel.values.astype(np.float32).reshape(-1, channel.dimension)
+        v = values[:, 1].copy()
+        flipped = _ONE - v
+        ledger.add(UV_FLIP_ROUNDING, int(np.count_nonzero(~flip_reverses(v, flipped))))
+        attributes[f"TEXCOORD_{index}"] = writer.floats(np.stack([values[:, 0], flipped], axis=1), "VEC2")
+
+
+def _add_targets(mesh: Mesh, writer: _GlbWriter, ledger: LossLedger) -> list[dict[str, int]]:
+    targets = []
+    for shape in mesh.blend_shapes:
+        if len(shape.frames) != 1 or shape.frames[0].weight != 1:
+            ledger.add(BLENDSHAPE_FRAMES)
+        target = {}
+        if shape.frames:
+            frame = shape.frames[-1]
+            target["POSITION"] = writer.floats(_mirror(frame.dense(frame.position_deltas, mesh.vertex_count)), "VEC3", with_bounds=True)
+            normals = frame.dense(frame.normal_deltas, mesh.vertex_count)
+            if normals is not None:
+                target["NORMAL"] = writer.floats(_mirror(normals), "VEC3")
+            tangents = frame.dense(frame.tangent_deltas, mesh.vertex_count)
+            if tangents is not None:
+                target["TANGENT"] = writer.floats(_mirror(tangents), "VEC3")
+        else:
+            target["POSITION"] = writer.floats(np.zeros((mesh.vertex_count, 3), np.float32), "VEC3", with_bounds=True)
+        targets.append(target)
+    return targets
+
+
+# glTF colours are what the importer reads as sRGB, so a colour stored under another profile is converted
+# with the engine's own functions (ColorProfileHelper.ConvertProfile).
+def _gltf_colours(colors: np.ndarray, profile: ColorProfile) -> np.ndarray:
+    converted = colors.copy()
+    if profile == ColorProfile.Linear:
+        converted[:, :3] = linear_to_srgb(colors[:, :3])
+    elif profile == ColorProfile.sRGBAlpha:
+        converted[:, 3] = linear_to_srgb(srgb_to_linear(colors[:, 3]))
+    elif profile != ColorProfile.sRGB:
+        raise NotImplementedError(f"Colour profile {profile}.")
+    return converted
+
+
+def _signed(values: np.ndarray, convert_magnitude) -> np.ndarray:
+    values = values.astype(np.float32)
+    sign = np.where(values < 0, np.float32(-1), np.float32(1))
+    return (convert_magnitude(np.abs(values)) * sign).astype(np.float32)
+
+
+def linear_to_srgb(values: np.ndarray) -> np.ndarray:
+    def magnitude(value: np.ndarray) -> np.ndarray:
+        with np.errstate(invalid="ignore"):
+            curve = np.power(value, np.float32(5) / np.float32(12)) * np.float32(1.055) - np.float32(0.055)
+        return np.where(value >= 1, value, np.where(value <= np.float32(0.0031308), np.float32(12.92) * value, curve))
+    return _signed(values, magnitude)
+
+
+def srgb_to_linear(values: np.ndarray) -> np.ndarray:
+    def magnitude(value: np.ndarray) -> np.ndarray:
+        with np.errstate(invalid="ignore"):
+            curve = np.power((value + np.float32(0.055)) / np.float32(1.055), np.float32(2.4))
+        return np.where(value >= 1, value, np.where(value <= np.float32(0.04045), value / np.float32(12.92), curve))
+    return _signed(values, magnitude)
+
+
+def _json_string(value: str) -> str:
+    return json.dumps(value)
+
+
+# The shortest text that reads back as the same float32.
+def _json_floats(values) -> str:
+    return "[" + ",".join(str(np.float32(value)) for value in values) + "]"
+
+
+def _json_range(count: int) -> str:
+    return "[" + ",".join(str(index) for index in range(count)) + "]"
+
+
+def _json_object(entries: dict[str, int]) -> str:
+    return "{" + ",".join(f"{_json_string(name)}:{value}" for name, value in entries.items()) + "}"
+
+
+def _mirrored_matrix(matrix: tuple) -> list[float]:
+    return [-value if (index // 4 == 0) != (index % 4 == 0) else value for index, value in enumerate(matrix)]
+
+
+def _column_major(row_major: list[float]) -> list[float]:
+    return [row_major[row * 4 + column] for column in range(4) for row in range(4)]
+
+
+# Gauss-Jordan elimination in double precision, rounded to float at the end; None for a singular matrix.
+def _inverse(row_major: list[float]) -> list[float] | None:
+    augmented = [[float(row_major[row * 4 + column]) for column in range(4)] + [1.0 if row == column else 0.0 for column in range(4)]
+                 for row in range(4)]
+    for pivot in range(4):
+        best = pivot
+        for row in range(pivot + 1, 4):
+            if abs(augmented[row][pivot]) > abs(augmented[best][pivot]):
+                best = row
+        if abs(augmented[best][pivot]) < 1e-12:
+            return None
+        augmented[pivot], augmented[best] = augmented[best], augmented[pivot]
+        scale = augmented[pivot][pivot]
+        augmented[pivot] = [value / scale for value in augmented[pivot]]
+        for row in range(4):
+            if row == pivot:
+                continue
+            factor = augmented[row][pivot]
+            augmented[row] = [value - factor * pivot_value for value, pivot_value in zip(augmented[row], augmented[pivot])]
+    return [float(np.float32(augmented[row][4 + column])) for row in range(4) for column in range(4)]
+
+
+class _GlbWriter:
+    def __init__(self):
+        self._binary = bytearray()
+        self._buffer_views: list[str] = []
+        self._accessors: list[str] = []
+
+    def floats(self, values: np.ndarray, accessor_type: str, with_bounds: bool = False) -> int:
+        components = _COMPONENTS[accessor_type]
+        rows = values.astype("<f4").reshape(-1, components)
+        view = self._view(rows.tobytes(), ARRAY_BUFFER_TARGET)
+        bounds = ""
+        if with_bounds and len(rows):
+            bounds = f',"min":{_json_floats(rows.min(axis=0))},"max":{_json_floats(rows.max(axis=0))}'
+        return self._accessor(f'{{"bufferView":{view},"componentType":{ComponentType.FLOAT},"count":{len(rows)},"type":"{accessor_type}"{bounds}}}')
+
+    def unsigned_shorts(self, values: np.ndarray) -> int:
+        view = self._view(values.astype("<u2").tobytes(), ARRAY_BUFFER_TARGET)
+        return self._accessor(f'{{"bufferView":{view},"componentType":{ComponentType.UNSIGNED_SHORT},"count":{values.size // 4},"type":"VEC4"}}')
+
+    def indices(self, values: np.ndarray) -> int:
+        flat = values.astype("<u4").reshape(-1)
+        view = self._view(flat.tobytes(), ELEMENT_ARRAY_BUFFER_TARGET)
+        return self._accessor(f'{{"bufferView":{view},"componentType":{ComponentType.UNSIGNED_INT},"count":{flat.size},"type":"SCALAR"}}')
+
+    def inverse_bind_matrices(self, bones: list[Bone]) -> int:
+        values = [value for bone in bones for value in _column_major(_mirrored_matrix(bone.bind_pose))]
+        view = self._view(np.array(values, "<f4").tobytes(), 0)
+        return self._accessor(f'{{"bufferView":{view},"componentType":{ComponentType.FLOAT},"count":{len(bones)},"type":"MAT4"}}')
+
+    def _view(self, data: bytes, target: int) -> int:
+        self._pad()
+        offset = len(self._binary)
+        self._binary += data
+        target_json = f',"target":{target}' if target else ""
+        self._buffer_views.append(f'{{"buffer":0,"byteOffset":{offset},"byteLength":{len(data)}{target_json}}}')
+        return len(self._buffer_views) - 1
+
+    def _pad(self) -> None:
+        self._binary += bytes(-len(self._binary) % 4)
+
+    def _accessor(self, text: str) -> int:
+        self._accessors.append(text)
+        return len(self._accessors) - 1
+
+    def finish(self, mesh: Mesh, mesh_name: str, attributes: dict[str, int], targets: list[dict[str, int]], primitives: list[tuple[int, int]]) -> bytes:
+        skinned = mesh.bone_indices is not None and bool(mesh.bones)
+        inverse_bind_matrices = self.inverse_bind_matrices(mesh.bones) if skinned else None
+        self._pad()
+        nodes = []
+        if skinned:
+            for bone in mesh.bones:
+                nodes.append(f'{{"name":{_json_string(bone.name)}{_joint_matrix(bone)}}}')
+        skin_reference = ',"skin":0' if skinned else ""
+        nodes.append(f'{{"name":{_json_string(mesh_name)},"mesh":0{skin_reference}}}')
+
+        attribute_json = _json_object(attributes)
+        target_json = f',"targets":[{",".join(_json_object(target) for target in targets)}]' if targets else ""
+        primitive_json = ",".join(f'{{"attributes":{attribute_json},"indices":{indices},"mode":{mode}{target_json}}}' for mode, indices in primitives)
+        extras = f',"extras":{{"targetNames":[{",".join(_json_string(shape.name) for shape in mesh.blend_shapes)}]}}' if targets else ""
+        skins = f',"skins":[{{"inverseBindMatrices":{inverse_bind_matrices},"joints":{_json_range(len(mesh.bones))}}}]' if skinned else ""
+        text = ('{"asset":{"version":"2.0","generator":"Resonite.Assets"}'
+                f',"scene":0,"scenes":[{{"nodes":{_json_range(len(nodes))}}}]'
+                f',"nodes":[{",".join(nodes)}]'
+                f',"meshes":[{{"name":{_json_string(mesh_name)},"primitives":[{primitive_json}]{extras}}}]'
+                + skins
+                + f',"accessors":[{",".join(self._accessors)}]'
+                f',"bufferViews":[{",".join(self._buffer_views)}]'
+                f',"buffers":[{{"byteLength":{len(self._binary)}}}]}}')
+        return _container(text.encode("utf-8"), bytes(self._binary))
+
+
+# A joint node sits where its bind pose puts it, so the file opens in bind pose; to_mesh reads only the matrices.
+def _joint_matrix(bone: Bone) -> str:
+    joint_to_mesh = _inverse(_mirrored_matrix(bone.bind_pose))
+    return f',"matrix":{_json_floats(_column_major(joint_to_mesh))}' if joint_to_mesh is not None else ""
+
+
+def _container(json_bytes: bytes, binary: bytes) -> bytes:
+    json_padded = json_bytes + b" " * (-len(json_bytes) % 4)
+    binary_padded = binary + bytes(-len(binary) % 4)
+    total = 12 + 8 + len(json_padded) + (8 + len(binary_padded) if binary_padded else 0)
+    parts = [GLB_MAGIC, struct.pack("<II", 2, total), struct.pack("<II", len(json_padded), JSON_CHUNK), json_padded]
+    if binary_padded:
+        parts += [struct.pack("<II", len(binary_padded), BINARY_CHUNK), binary_padded]
+    return b"".join(parts)
