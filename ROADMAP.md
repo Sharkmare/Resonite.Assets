@@ -13,7 +13,6 @@ The library converts a glTF mesh to MeshX and a MeshX to `.glb` in .NET, Python 
 
 The library reports what Resonite's import does to a glTF or `.blend` file, in .NET, Python and Rust; [docs/known-asset-bugs.md](docs/known-asset-bugs.md) lists its findings. Left to do:
 
-- Add the material findings: alpha mode, double-sided, metallic-roughness and occlusion maps, factors.
 - Check FBX files.
 
 ## Streamed readers and writers

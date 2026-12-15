@@ -23,8 +23,21 @@ pub const MORPH_TARGET_WEIGHTS_IGNORED: &str = "morph-target-weights-ignored";
 pub const VERTEX_COLOURS_LINEARISED_TWICE: &str = "vertex-colours-linearised-twice";
 pub const NEUTRAL_BONE_VERTICES: &str = "neutral-bone-vertices";
 pub const ACCESSOR_WITHOUT_BUFFER_VIEW: &str = "accessor-without-buffer-view";
+pub const METALLIC_ROUGHNESS_FACTORS_IGNORED: &str = "metallic-roughness-factors-ignored";
+pub const METALLIC_ROUGHNESS_TEXTURE_MISREAD: &str = "metallic-roughness-texture-misread";
+pub const OCCLUSION_TEXTURE_IGNORED: &str = "occlusion-texture-ignored";
+pub const ALPHA_MODE_IGNORED: &str = "alpha-mode-ignored";
+pub const DOUBLE_SIDED_IGNORED: &str = "double-sided-ignored";
+pub const UNLIT_IGNORED: &str = "unlit-ignored";
+pub const NORMAL_SCALE_IGNORED: &str = "normal-scale-ignored";
+pub const TEXTURE_TRANSFORM_IGNORED: &str = "texture-transform-ignored";
+pub const TEXTURE_UV_SET_IGNORED: &str = "texture-uv-set-ignored";
+pub const EMISSIVE_STRENGTH_IGNORED: &str = "emissive-strength-ignored";
+pub const MATERIAL_EXTENSION_IGNORED: &str = "material-extension-ignored";
+pub const SAMPLER_WRAP_MODE_LOST: &str = "sampler-wrap-mode-lost";
+pub const SAMPLER_FILTER_IGNORED: &str = "sampler-filter-ignored";
 
-pub const FINDING_IDS: [&str; 9] = [
+pub const FINDING_IDS: [&str; 22] = [
     NEGATIVE_TEXCOORD,
     SKIN_WITHOUT_INVERSE_BIND_MATRICES,
     BONE_INFLUENCES_OVER_4,
@@ -34,6 +47,19 @@ pub const FINDING_IDS: [&str; 9] = [
     VERTEX_COLOURS_LINEARISED_TWICE,
     NEUTRAL_BONE_VERTICES,
     ACCESSOR_WITHOUT_BUFFER_VIEW,
+    METALLIC_ROUGHNESS_FACTORS_IGNORED,
+    METALLIC_ROUGHNESS_TEXTURE_MISREAD,
+    OCCLUSION_TEXTURE_IGNORED,
+    ALPHA_MODE_IGNORED,
+    DOUBLE_SIDED_IGNORED,
+    UNLIT_IGNORED,
+    NORMAL_SCALE_IGNORED,
+    TEXTURE_TRANSFORM_IGNORED,
+    TEXTURE_UV_SET_IGNORED,
+    EMISSIVE_STRENGTH_IGNORED,
+    MATERIAL_EXTENSION_IGNORED,
+    SAMPLER_WRAP_MODE_LOST,
+    SAMPLER_FILTER_IGNORED,
 ];
 
 pub const BLOCKING: [&str; 3] = [
@@ -49,6 +75,16 @@ const BLENDSHAPE_KEEP_THRESHOLD: f32 = 0.001;
 const NEUTRAL_BONE_NAME: &str = "neutral_bone";
 
 const SLOT_COUNT: usize = 4;
+
+// PBS_Metallic.OnAwake sets Metallic 0 and Smoothness 0.25, and the engine's PBS material mapper never changes them.
+const ENGINE_METALLIC: f32 = 0.0;
+const ENGINE_ROUGHNESS: f32 = 0.75;
+
+const REPEAT_WRAP: f32 = 10497.0;
+const NEAREST_FILTER: f32 = 9728.0;
+const UNLIT_EXTENSION: &str = "KHR_materials_unlit";
+const EMISSIVE_STRENGTH_EXTENSION: &str = "KHR_materials_emissive_strength";
+const TEXTURE_TRANSFORM_EXTENSION: &str = "KHR_texture_transform";
 
 // The import settings a check is made against, where one decides whether a defect shows. A loss that follows only from a
 // setting the user chose is not a finding.
@@ -121,6 +157,9 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
     for mesh_index in 0..file.count("meshes") {
         check_mesh(file, mesh_index, options, &mut counts)?;
     }
+    for material in used_materials(file)? {
+        check_material(file, file.item("materials", material)?, &mut counts)?;
+    }
 
     let fixed: HashSet<&str> = options.fixed_findings.iter().map(String::as_str).collect();
     Ok(ImportCheckReport {
@@ -188,6 +227,152 @@ fn negative_texcoords(element: &Json) -> usize {
             .sum(),
         Json::Array(values) => values.iter().map(negative_texcoords).sum(),
         _ => 0,
+    }
+}
+
+// The engine imports a material only when a mesh uses it (ModelImporter.ImportMaterial per mesh MaterialIndex).
+fn used_materials(file: &GltfFile) -> Result<BTreeSet<usize>> {
+    let mut materials = BTreeSet::new();
+    for mesh in file.items("meshes") {
+        if let Some(Json::Array(primitives)) = mesh.get("primitives") {
+            for primitive in primitives {
+                if let Some(material) = primitive.get("material") {
+                    materials.insert(index_of(material, "material")?);
+                }
+            }
+        }
+    }
+    Ok(materials)
+}
+
+// What ModelImportSettings.PBS, the import dialog's default material, does with a glTF material: it reads the base
+// and emissive colours and maps the texture slots by type, and reads nothing else Assimp hands it.
+fn check_material(
+    file: &GltfFile,
+    material: &Json,
+    counts: &mut BTreeMap<&str, usize>,
+) -> Result<()> {
+    let pbr = material.get("pbrMetallicRoughness");
+    let extensions = material.get("extensions");
+    let unlit = extensions
+        .and_then(|found| found.get(UNLIT_EXTENSION))
+        .is_some();
+    let mut textures = Vec::new();
+    texture_infos(material, &mut textures);
+    let mut samplers = Vec::new();
+    for info in &textures {
+        let texture = file.item(
+            "textures",
+            index_of(info.get("index").unwrap_or(&Json::Null), "index")?,
+        )?;
+        if let Some(sampler) = texture.get("sampler") {
+            samplers.push(file.item("samplers", index_of(sampler, "sampler")?)?);
+        }
+    }
+    let other_extension = match extensions {
+        Some(Json::Object(properties)) => properties
+            .iter()
+            .any(|(name, _)| name != UNLIT_EXTENSION && name != EMISSIVE_STRENGTH_EXTENSION),
+        _ => false,
+    };
+    let findings = [
+        (
+            METALLIC_ROUGHNESS_FACTORS_IGNORED,
+            !unlit
+                && (single(pbr, "metallicFactor", 1.0) != ENGINE_METALLIC
+                    || single(pbr, "roughnessFactor", 1.0) != ENGINE_ROUGHNESS),
+        ),
+        (
+            METALLIC_ROUGHNESS_TEXTURE_MISREAD,
+            pbr.and_then(|found| found.get("metallicRoughnessTexture"))
+                .is_some(),
+        ),
+        (
+            OCCLUSION_TEXTURE_IGNORED,
+            material.get("occlusionTexture").is_some(),
+        ),
+        (
+            ALPHA_MODE_IGNORED,
+            matches!(
+                material.get("alphaMode").and_then(Json::as_str),
+                Some("BLEND" | "MASK")
+            ),
+        ),
+        (
+            DOUBLE_SIDED_IGNORED,
+            matches!(material.get("doubleSided"), Some(Json::Bool(true))),
+        ),
+        (UNLIT_IGNORED, unlit),
+        (
+            NORMAL_SCALE_IGNORED,
+            single(material.get("normalTexture"), "scale", 1.0) != 1.0,
+        ),
+        (
+            TEXTURE_TRANSFORM_IGNORED,
+            textures.iter().any(|info| {
+                info.get("extensions")
+                    .and_then(|found| found.get(TEXTURE_TRANSFORM_EXTENSION))
+                    .is_some()
+            }),
+        ),
+        (
+            TEXTURE_UV_SET_IGNORED,
+            textures
+                .iter()
+                .any(|info| single(Some(info), "texCoord", 0.0) > 0.0),
+        ),
+        (
+            EMISSIVE_STRENGTH_IGNORED,
+            single(
+                extensions.and_then(|found| found.get(EMISSIVE_STRENGTH_EXTENSION)),
+                "emissiveStrength",
+                1.0,
+            ) != 1.0,
+        ),
+        (MATERIAL_EXTENSION_IGNORED, other_extension),
+        (
+            SAMPLER_WRAP_MODE_LOST,
+            samplers.iter().any(|sampler| {
+                single(Some(sampler), "wrapS", REPEAT_WRAP) != REPEAT_WRAP
+                    || single(Some(sampler), "wrapT", REPEAT_WRAP) != REPEAT_WRAP
+            }),
+        ),
+        (
+            SAMPLER_FILTER_IGNORED,
+            samplers
+                .iter()
+                .any(|sampler| single(Some(sampler), "magFilter", 0.0) == NEAREST_FILTER),
+        ),
+    ];
+    for (id, found) in findings {
+        if found {
+            *counts.get_mut(id).unwrap() += 1;
+        }
+    }
+    Ok(())
+}
+
+// Compared in single precision, as Assimp hands the engine a float.
+fn single(parent: Option<&Json>, name: &str, fallback: f32) -> f32 {
+    parent
+        .and_then(|found| found.get(name))
+        .and_then(number)
+        .map_or(fallback, |value| value as f32)
+}
+
+// Every texture reference in a material: an object under a key ending in "Texture" that holds an index, at any depth,
+// so the textures of material extensions count too.
+fn texture_infos<'a>(element: &'a Json, found: &mut Vec<&'a Json>) {
+    if let Json::Object(properties) = element {
+        for (name, value) in properties {
+            if name.ends_with("Texture")
+                && matches!(value, Json::Object(_))
+                && value.get("index").is_some()
+            {
+                found.push(value);
+            }
+            texture_infos(value, found);
+        }
     }
 }
 

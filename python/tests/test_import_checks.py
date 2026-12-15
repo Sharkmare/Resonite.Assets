@@ -125,8 +125,9 @@ ENGINE_BLENDER = import_checks.find_blender(import_checks.BlendCheckOptions().cl
 
 @pytest.mark.skipif(ENGINE_BLENDER is None, reason="No Blender where the engine looks for one.")
 @pytest.mark.parametrize("name, findings", [
-    ("textured_triangle", {}),
-    ("textured_without_uv", {}),
+    # Blender's default material: roughness 0.5, and backface culling off, which exports as doubleSided.
+    ("textured_triangle", {import_checks.METALLIC_ROUGHNESS_FACTORS_IGNORED: 1, import_checks.DOUBLE_SIDED_IGNORED: 1}),
+    ("textured_without_uv", {import_checks.METALLIC_ROUGHNESS_FACTORS_IGNORED: 1, import_checks.DOUBLE_SIDED_IGNORED: 1}),
     ("shape_keys", {import_checks.EMPTY_BLENDSHAPE_STRIPPED: 1}),
     ("rigid_shape_key", {import_checks.ACCESSOR_WITHOUT_BUFFER_VIEW: 1}),
     ("not_a_blend", {import_checks.BLEND_EXPORT_FAILED: 1}),

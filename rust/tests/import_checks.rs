@@ -280,21 +280,26 @@ fn the_check_reports_what_the_engines_export_gives() {
         eprintln!("No Blender where the engine looks for one; the export cases did not run.");
         return;
     };
-    let cases: [(&str, Option<&str>); 5] = [
-        ("textured_triangle", None),
-        ("textured_without_uv", None),
-        ("shape_keys", Some(import_checks::EMPTY_BLENDSHAPE_STRIPPED)),
+    // Blender's default material: roughness 0.5, and backface culling off, which exports as doubleSided.
+    let blender_material: &[&str] = &[
+        import_checks::METALLIC_ROUGHNESS_FACTORS_IGNORED,
+        import_checks::DOUBLE_SIDED_IGNORED,
+    ];
+    let cases: [(&str, &[&str]); 5] = [
+        ("textured_triangle", blender_material),
+        ("textured_without_uv", blender_material),
+        ("shape_keys", &[import_checks::EMPTY_BLENDSHAPE_STRIPPED]),
         (
             "rigid_shape_key",
-            Some(import_checks::ACCESSOR_WITHOUT_BUFFER_VIEW),
+            &[import_checks::ACCESSOR_WITHOUT_BUFFER_VIEW],
         ),
-        ("not_a_blend", Some(import_checks::BLEND_EXPORT_FAILED)),
+        ("not_a_blend", &[import_checks::BLEND_EXPORT_FAILED]),
     ];
-    for (name, finding) in cases {
+    for (name, findings) in cases {
         let checked = check_blend(Path::new(&blend(name)), &options).unwrap();
         assert_eq!(checked.blender.as_ref(), Some(&engine_blender), "{name}");
         let expected: BTreeMap<String, usize> =
-            finding.map(|id| (id.to_owned(), 1)).into_iter().collect();
+            findings.iter().map(|id| ((*id).to_owned(), 1)).collect();
         assert_eq!(as_counts(&checked.report), expected, "{name}");
     }
 }

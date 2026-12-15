@@ -169,6 +169,189 @@
       "engine": ["Elements.Assets.BlenderInterface.ExportToGLTF", "FrooxEngine.ModelImporter.ImportModel: Preimport returned a file path, but the file doesn't exist"],
       "proof": "decompile",
       "workaround": "Open the file in Blender and fix what stops it loading, or export it to glb there and import the glb."
+    },
+    {
+      "id": "metallic-roughness-factors-ignored",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "materials",
+      "summary": "A material's metallicFactor and roughnessFactor (1 and 1 when left out) are never read: every material comes in at PBS_Metallic's defaults, metallic 0 and smoothness 0.25. Reported when the file's values are not those, for materials that are not unlit.",
+      "responsible": [
+        {"party": "resonite", "role": "The PBS material mapper never reads $mat.metallicFactor or $mat.roughnessFactor, which Assimp hands it.", "issues": []}
+      ],
+      "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material", "FrooxEngine.PBS_Metallic.OnAwake: Smoothness 0.25, Metallic 0"],
+      "proof": "decompile",
+      "workaround": "Set Metallic and Smoothness on each imported material by hand."
+    },
+    {
+      "id": "metallic-roughness-texture-misread",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "materials",
+      "summary": "A metallicRoughnessTexture reaches the engine as both a Metalness and a Roughness slot. The engine builds the metallic map from them, but never loads the metallic image (it tests a variable it has just set to null) and reads roughness from the red channel, where glTF keeps occlusion; glTF's roughness is green and metallic blue. The material comes in with metallic 0 and smoothness from the wrong channel.",
+      "responsible": [
+        {"party": "resonite", "role": "The PBS material mapper combines Roughness and Metalness slots with the red channel and skips the metallic image.", "issues": [{"url": "https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/453", "state": "open", "checked": "2026-12-15"}, {"url": "https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/803", "state": "open", "checked": "2026-12-15"}]}
+      ],
+      "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: the StartTask that combines the roughness and metallic textures, if (metallicTex != null)"],
+      "proof": "decompile",
+      "workaround": "Swizzle the texture by hand to Resonite's layout (metallic in red, smoothness in alpha) and assign it as the Metallic Map."
+    },
+    {
+      "id": "occlusion-texture-ignored",
+      "formats": ["gltf"],
+      "effect": "loses",
+      "kind": "defect",
+      "counted_in": "materials",
+      "summary": "An occlusionTexture reaches the engine as a Lightmap slot, the type Assimp's glTF reader gives it, and the material mapper has no case for Lightmap, so the material gets no occlusion map.",
+      "responsible": [
+        {"party": "resonite", "role": "The PBS material mapper maps Ambient and AmbientOcclusion slots to the occlusion map, not Lightmap.", "issues": [{"url": "https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/803", "state": "open", "checked": "2026-12-15"}]}
+      ],
+      "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: the TextureType switch", "Assimp glTF2 reader: occlusionTexture as aiTextureType_LIGHTMAP"],
+      "proof": "decompile",
+      "workaround": "Assign the occlusion texture to the material's Occlusion Map by hand."
+    },
+    {
+      "id": "alpha-mode-ignored",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "materials",
+      "summary": "A material with alphaMode BLEND or MASK comes in opaque: the engine never reads alphaMode or alphaCutoff. With Texture Alpha on, as in the import dialog's default, a base colour texture that has transparent pixels turns the material to Cutout at 0.5 instead, whatever the file says.",
+      "responsible": [
+        {"party": "resonite", "role": "The PBS material mapper never reads $mat.gltf.alphaMode or $mat.gltf.alphaCutoff.", "issues": []}
+      ],
+      "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material", "FrooxEngine.ModelImportSettings.OnTextureTransparent"],
+      "proof": "decompile",
+      "workaround": "Set Blend Mode and Alpha Cutoff on each imported material by hand."
+    },
+    {
+      "id": "double-sided-ignored",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "materials",
+      "summary": "A material with doubleSided true comes in one-sided: the engine never reads the flag per material.",
+      "responsible": [
+        {"party": "resonite", "role": "The PBS material mapper never reads $mat.twosided.", "issues": []}
+      ],
+      "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material"],
+      "proof": "decompile",
+      "workaround": "Import with the PBS DualSided material when every material is double-sided, or set Sidedness on each material by hand."
+    },
+    {
+      "id": "unlit-ignored",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "materials",
+      "summary": "A material with KHR_materials_unlit comes in as a lit PBS material: the engine never reads the extension per material.",
+      "responsible": [
+        {"party": "resonite", "role": "The PBS material mapper never reads $mat.gltf.unlit.", "issues": []}
+      ],
+      "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material"],
+      "proof": "decompile",
+      "workaround": "Import with the Unlit material when every material is unlit, or replace the material by hand."
+    },
+    {
+      "id": "normal-scale-ignored",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "materials",
+      "summary": "A normalTexture scale other than 1 is never read: the material's Normal Scale stays 1.",
+      "responsible": [
+        {"party": "resonite", "role": "The PBS material mapper never reads $tex.scale, though PBS materials have Normal Scale.", "issues": []}
+      ],
+      "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material"],
+      "proof": "decompile",
+      "workaround": "Set Normal Scale on each imported material by hand."
+    },
+    {
+      "id": "texture-transform-ignored",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "materials",
+      "summary": "A texture with KHR_texture_transform is placed without its offset, scale and rotation: the engine never reads the transform, though PBS materials have Texture Scale and Texture Offset.",
+      "responsible": [
+        {"party": "resonite", "role": "The PBS material mapper never reads $tex.uvtrafo.", "issues": []}
+      ],
+      "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material"],
+      "proof": "decompile",
+      "workaround": "Set Texture Scale and Texture Offset on the material by hand; a rotation has no material field."
+    },
+    {
+      "id": "texture-uv-set-ignored",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "materials",
+      "summary": "A texture that reads a texCoord other than 0 is sampled with the first UV set: the engine never reads the texture's UV set.",
+      "responsible": [
+        {"party": "resonite", "role": "ModelImporter.ImportMaterial and the PBS material mapper never read TextureSlot.UVIndex.", "issues": []}
+      ],
+      "engine": ["FrooxEngine.ModelImporter.ImportMaterial", "FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate"],
+      "proof": "decompile",
+      "workaround": "Move the UVs the texture uses into the first UV set before export."
+    },
+    {
+      "id": "emissive-strength-ignored",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "materials",
+      "summary": "A KHR_materials_emissive_strength other than 1 is never read: the emissive colour comes in at the factor alone, without the strength that takes it above 1.",
+      "responsible": [
+        {"party": "resonite", "role": "The PBS material mapper never reads $mat.emissiveIntensity.", "issues": []}
+      ],
+      "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material"],
+      "proof": "decompile",
+      "workaround": "Multiply the material's Emissive Color by the strength by hand."
+    },
+    {
+      "id": "material-extension-ignored",
+      "formats": ["gltf"],
+      "effect": "loses",
+      "kind": "defect",
+      "counted_in": "materials",
+      "summary": "A material extension other than unlit and emissive strength (clearcoat, transmission, sheen, specular, IOR, volume, specular-glossiness and the rest) is never read.",
+      "responsible": [
+        {"party": "resonite", "role": "The PBS material mapper reads no material extension.", "issues": []}
+      ],
+      "engine": ["FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material"],
+      "proof": "decompile",
+      "workaround": "Rebuild what the extension does by hand, or bake it into the base textures before export."
+    },
+    {
+      "id": "sampler-wrap-mode-lost",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "materials",
+      "summary": "A texture whose sampler clamps or mirrors repeats instead: the Assimp Resonite ships writes no wrap mode for a texture that has a sampler, so the engine reads the default, Wrap. Current Assimp writes the sampler's wrap modes.",
+      "responsible": [
+        {"party": "assimp", "role": "The glTF2 reader in the shipped build drops wrapS and wrapT; current Assimp writes them.", "issues": []},
+        {"party": "resonite", "role": "Ships the native Assimp that came with AssimpNet 5.0.0-beta1.", "issues": []}
+      ],
+      "engine": ["FrooxEngine.ModelImporter.ImportMaterial: TextureSlot.WrapModeU and WrapModeV"],
+      "proof": "assimp-oracle",
+      "workaround": "Set the wrap modes on each imported texture by hand."
+    },
+    {
+      "id": "sampler-filter-ignored",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "materials",
+      "summary": "A texture whose sampler asks for nearest filtering is filtered smoothly: the engine reads only the import setting Force Point Filtering, never the file's sampler.",
+      "responsible": [
+        {"party": "resonite", "role": "ModelImporter.ImportMaterial takes the filter from ModelImportSettings.ForcePointFiltering alone.", "issues": []}
+      ],
+      "engine": ["FrooxEngine.ModelImporter.ImportMaterial: new TextureId(..., data.settings.ForcePointFiltering)"],
+      "proof": "decompile",
+      "workaround": "Import with Force Point Filtering when every texture is pixel art, or set Filter Mode on each texture by hand."
     }
   ]
 }

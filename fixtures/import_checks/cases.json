@@ -72,6 +72,102 @@
       "input": "vertex_colours.glb",
       "imports": true,
       "findings": {}
+    },
+    {
+      "input": "engine_default_material.glb",
+      "imports": true,
+      "findings": {}
+    },
+    {
+      "input": "default_pbr_factors.glb",
+      "imports": true,
+      "findings": {
+        "metallic-roughness-factors-ignored": 1
+      }
+    },
+    {
+      "input": "metallic_roughness_texture.glb",
+      "imports": true,
+      "findings": {
+        "metallic-roughness-texture-misread": 1
+      }
+    },
+    {
+      "input": "occlusion_texture.glb",
+      "imports": true,
+      "findings": {
+        "occlusion-texture-ignored": 1
+      }
+    },
+    {
+      "input": "alpha_modes.glb",
+      "imports": true,
+      "findings": {
+        "alpha-mode-ignored": 2
+      }
+    },
+    {
+      "input": "double_sided.glb",
+      "imports": true,
+      "findings": {
+        "double-sided-ignored": 1
+      }
+    },
+    {
+      "input": "unlit.glb",
+      "imports": true,
+      "findings": {
+        "unlit-ignored": 1
+      }
+    },
+    {
+      "input": "normal_scale.glb",
+      "imports": true,
+      "findings": {
+        "normal-scale-ignored": 1
+      }
+    },
+    {
+      "input": "texture_transform.glb",
+      "imports": true,
+      "findings": {
+        "texture-transform-ignored": 1
+      }
+    },
+    {
+      "input": "second_uv_set.glb",
+      "imports": true,
+      "findings": {
+        "texture-uv-set-ignored": 1
+      }
+    },
+    {
+      "input": "emissive_strength.glb",
+      "imports": true,
+      "findings": {
+        "emissive-strength-ignored": 1
+      }
+    },
+    {
+      "input": "material_extension.glb",
+      "imports": true,
+      "findings": {
+        "material-extension-ignored": 1
+      }
+    },
+    {
+      "input": "sampler_wrap_mode.glb",
+      "imports": true,
+      "findings": {
+        "sampler-wrap-mode-lost": 1
+      }
+    },
+    {
+      "input": "sampler_filter.glb",
+      "imports": true,
+      "findings": {
+        "sampler-filter-ignored": 1
+      }
     }
   ]
 }

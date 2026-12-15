@@ -25,6 +25,45 @@ public static class ImportCheckFixtureCatalog
         new("joint_without_weights", JointWithoutWeights, new Dictionary<string, int>()),
         new("neutral_bone_vertices", NeutralBoneVertices, new Dictionary<string, int> { ["neutral-bone-vertices"] = 2 }),
         new("vertex_colours", GltfFixtureCatalog.QuadAttributes, new Dictionary<string, int>()),
+        new("engine_default_material", EngineDefaultMaterial, new Dictionary<string, int>()),
+        new("default_pbr_factors", () => MaterialTriangle(_ => new JsonObject { ["name"] = "Default" }),
+            new Dictionary<string, int> { ["metallic-roughness-factors-ignored"] = 1 }),
+        new("metallic_roughness_texture", () => MaterialTriangle(gltf => Neutral(pbr: new JsonObject { ["metallicRoughnessTexture"] = TextureInfo(gltf) })),
+            new Dictionary<string, int> { ["metallic-roughness-texture-misread"] = 1 }),
+        new("occlusion_texture", () => MaterialTriangle(gltf => Neutral(new JsonObject { ["occlusionTexture"] = TextureInfo(gltf) })),
+            new Dictionary<string, int> { ["occlusion-texture-ignored"] = 1 }),
+        new("alpha_modes", AlphaModes, new Dictionary<string, int> { ["alpha-mode-ignored"] = 2 }),
+        new("double_sided", () => MaterialTriangle(_ => Neutral(new JsonObject { ["doubleSided"] = true })),
+            new Dictionary<string, int> { ["double-sided-ignored"] = 1 }),
+        new("unlit", () => MaterialTriangle(_ => new JsonObject { ["name"] = "Unlit", ["extensions"] = new JsonObject { ["KHR_materials_unlit"] = new JsonObject() } }),
+            new Dictionary<string, int> { ["unlit-ignored"] = 1 }),
+        new("normal_scale", () => MaterialTriangle(gltf => Neutral(new JsonObject { ["normalTexture"] = TextureInfo(gltf, new JsonObject { ["scale"] = 0.5 }) })),
+            new Dictionary<string, int> { ["normal-scale-ignored"] = 1 }),
+        new("texture_transform", () => MaterialTriangle(gltf => Neutral(pbr: new JsonObject { ["baseColorTexture"] = TextureInfo(gltf, new JsonObject { ["extensions"] = new JsonObject
+            {
+                ["KHR_texture_transform"] = new JsonObject { ["offset"] = new JsonArray(0.5, 0.25), ["scale"] = new JsonArray(2.0, 3.0) },
+            } }) })),
+            new Dictionary<string, int> { ["texture-transform-ignored"] = 1 }),
+        new("second_uv_set", () => MaterialTriangle(gltf => Neutral(pbr: new JsonObject { ["baseColorTexture"] = TextureInfo(gltf, new JsonObject { ["texCoord"] = 1 }) }), secondUvSet: true),
+            new Dictionary<string, int> { ["texture-uv-set-ignored"] = 1 }),
+        new("emissive_strength", () => MaterialTriangle(_ => Neutral(new JsonObject { ["emissiveFactor"] = new JsonArray(1.0, 1.0, 1.0),
+            ["extensions"] = new JsonObject { ["KHR_materials_emissive_strength"] = new JsonObject { ["emissiveStrength"] = 5.0 } } })),
+            new Dictionary<string, int> { ["emissive-strength-ignored"] = 1 }),
+        new("material_extension", () => MaterialTriangle(_ => Neutral(new JsonObject { ["extensions"] = new JsonObject
+            {
+                ["KHR_materials_clearcoat"] = new JsonObject { ["clearcoatFactor"] = 1.0 },
+            } })),
+            new Dictionary<string, int> { ["material-extension-ignored"] = 1 }),
+        new("sampler_wrap_mode", () => MaterialTriangle(gltf => Neutral(pbr: new JsonObject
+            {
+                ["baseColorTexture"] = TextureInfo(gltf, sampler: new JsonObject { ["wrapS"] = 33071, ["wrapT"] = 33648 }),
+            })),
+            new Dictionary<string, int> { ["sampler-wrap-mode-lost"] = 1 }),
+        new("sampler_filter", () => MaterialTriangle(gltf => Neutral(pbr: new JsonObject
+            {
+                ["baseColorTexture"] = TextureInfo(gltf, sampler: new JsonObject { ["magFilter"] = 9728, ["minFilter"] = 9728 }),
+            })),
+            new Dictionary<string, int> { ["sampler-filter-ignored"] = 1 }),
     ];
 
     private static readonly float[] TrianglePositions = [0, 0, 0, 1, 0, 0, 0, 1, 0];
@@ -54,7 +93,12 @@ public static class ImportCheckFixtureCatalog
         int material = gltf.Add("materials", new JsonObject
         {
             ["name"] = "Textured",
-            ["pbrMetallicRoughness"] = new JsonObject { ["baseColorTexture"] = new JsonObject { ["index"] = texture, ["texCoord"] = -1 } },
+            ["pbrMetallicRoughness"] = new JsonObject
+            {
+                ["baseColorTexture"] = new JsonObject { ["index"] = texture, ["texCoord"] = -1 },
+                ["metallicFactor"] = 0.0,
+                ["roughnessFactor"] = 0.75,
+            },
         });
         GltfFixtureCatalog.AddMesh(gltf, "Triangle", new JsonObject
         {
@@ -127,6 +171,96 @@ public static class ImportCheckFixtureCatalog
         }, skin, extraRoots: nodes);
         return gltf;
     }
+
+    // A material the engine's PBS mapper imports exactly as glTF means it: metallic 0 and roughness 0.75, which are
+    // PBS_Metallic's own defaults, opaque, one-sided, with no other setting.
+    private static JsonObject Neutral(JsonObject? extra = null) => Neutral(pbr: null, extra);
+
+    private static JsonObject Neutral(JsonObject? pbr, JsonObject? extra = null)
+    {
+        pbr ??= new JsonObject();
+        pbr["metallicFactor"] = 0.0;
+        pbr["roughnessFactor"] = 0.75;
+        var material = new JsonObject { ["name"] = "Material", ["pbrMetallicRoughness"] = pbr };
+        foreach ((string name, JsonNode? value) in extra ?? [])
+            material[name] = value?.DeepClone();
+        return material;
+    }
+
+    private static JsonObject TextureInfo(TestGltf gltf, JsonObject? extra = null) => TextureInfo(gltf, sampler: null, extra);
+
+    private static JsonObject TextureInfo(TestGltf gltf, JsonObject? sampler, JsonObject? extra = null)
+    {
+        var texture = new JsonObject { ["source"] = gltf.Image(WhitePixelPng, "image/png") };
+        if (sampler is not null)
+            texture["sampler"] = gltf.Add("samplers", sampler);
+        var info = new JsonObject { ["index"] = gltf.Add("textures", texture) };
+        foreach ((string name, JsonNode? value) in extra ?? [])
+            info[name] = value?.DeepClone();
+        return info;
+    }
+
+    private static TestGltf MaterialTriangle(Func<TestGltf, JsonObject> material, bool secondUvSet = false) =>
+        MaterialTriangles(gltf => [material(gltf)], secondUvSet);
+
+    // One triangle primitive per material, each using its own.
+    private static TestGltf MaterialTriangles(Func<TestGltf, JsonObject[]> materials, bool secondUvSet = false)
+    {
+        var gltf = new TestGltf();
+        int position = gltf.Floats(TrianglePositions, "VEC3", withBounds: true);
+        int normal = gltf.Floats(TriangleNormals, "VEC3");
+        int texcoord = gltf.Floats([0, 0, 1, 0, 0, 1], "VEC2");
+        int secondTexcoord = gltf.Floats([0.5f, 0.5f, 1, 0.5f, 0.5f, 1], "VEC2");
+        var primitives = new List<JsonObject>();
+        foreach (JsonObject material in materials(gltf))
+        {
+            var attributes = new JsonObject { ["POSITION"] = position, ["NORMAL"] = normal, ["TEXCOORD_0"] = texcoord };
+            if (secondUvSet)
+                attributes["TEXCOORD_1"] = secondTexcoord;
+            primitives.Add(new JsonObject { ["attributes"] = attributes, ["material"] = gltf.Add("materials", material) });
+        }
+        GltfFixtureCatalog.AddMesh(gltf, "Triangle", [.. primitives]);
+        DeclareExtensions(gltf);
+        return gltf;
+    }
+
+    // glTF requires every extension a file uses to be listed in extensionsUsed, and Assimp reads none that is not.
+    private static void DeclareExtensions(TestGltf gltf)
+    {
+        string[] used = [.. ExtensionNames(gltf.Root["materials"]).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+        if (used.Length > 0)
+            gltf.Root["extensionsUsed"] = new JsonArray([.. used.Select(name => (JsonNode)name)]);
+    }
+
+    private static IEnumerable<string> ExtensionNames(JsonNode? node) => node switch
+    {
+        JsonObject element => element.SelectMany(property => property.Key == "extensions" && property.Value is JsonObject extensions
+            ? extensions.Select(extension => extension.Key).Concat(extensions.SelectMany(extension => ExtensionNames(extension.Value)))
+            : ExtensionNames(property.Value)),
+        JsonArray items => items.SelectMany(ExtensionNames),
+        _ => [],
+    };
+
+    // A used material the engine imports as the file means it, beside an unused one that would break every material rule:
+    // the engine imports only the materials a mesh uses.
+    private static TestGltf EngineDefaultMaterial()
+    {
+        TestGltf gltf = MaterialTriangle(gltf => Neutral(pbr: new JsonObject { ["baseColorTexture"] = TextureInfo(gltf, sampler: new JsonObject { ["wrapS"] = 10497 }) },
+            new JsonObject { ["normalTexture"] = TextureInfo(gltf, new JsonObject { ["scale"] = 1.0 }), ["alphaMode"] = "OPAQUE", ["doubleSided"] = false }));
+        gltf.Add("materials", new JsonObject
+        {
+            ["name"] = "Unused",
+            ["doubleSided"] = true,
+            ["alphaMode"] = "BLEND",
+            ["occlusionTexture"] = TextureInfo(gltf),
+            ["extensions"] = new JsonObject { ["KHR_materials_unlit"] = new JsonObject() },
+        });
+        return gltf;
+    }
+
+    private static TestGltf AlphaModes() => MaterialTriangles(_ =>
+        [Neutral(new JsonObject { ["alphaMode"] = "BLEND" }), Neutral(new JsonObject { ["alphaMode"] = "MASK", ["alphaCutoff"] = 0.25 }),
+            Neutral(new JsonObject { ["alphaMode"] = "OPAQUE" })]);
 
     // Spine carries no weight on any vertex. The engine's Assimp still makes a bone for it, so nothing is reported.
     private static TestGltf JointWithoutWeights() => SkinnedTriangle(

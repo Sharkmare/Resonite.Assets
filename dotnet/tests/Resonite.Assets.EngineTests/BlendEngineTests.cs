@@ -27,16 +27,17 @@ public class BlendEngineTests
     private static readonly string Blender = BlenderLocator.Find(new BlendCheckOptions().ClientDirectory)!;
 
     [Theory]
-    [InlineData("textured_triangle", "")]
-    [InlineData("textured_without_uv", "")]
+    // Blender's default material: roughness 0.5, and backface culling off, which exports as doubleSided.
+    [InlineData("textured_triangle", "metallic-roughness-factors-ignored,double-sided-ignored")]
+    [InlineData("textured_without_uv", "metallic-roughness-factors-ignored,double-sided-ignored")]
     [InlineData("shape_keys", "empty-blendshape-stripped")]
     [InlineData("rigid_shape_key", "accessor-without-buffer-view")]
     [InlineData("not_a_blend", "blend-export-failed")]
-    public void TheCheckReportsWhatTheEnginesExportGives(string name, string finding)
+    public void TheCheckReportsWhatTheEnginesExportGives(string name, string findings)
     {
         BlendImportReport report = BlendImportCheck.Check(Blend(name));
         Assert.Equal(Blender, report.Blender);
-        Assert.Equal(finding == "" ? [] : [finding], report.Report.Findings.Select(found => found.Id));
+        Assert.Equal(findings.Split(','), report.Report.Findings.Select(found => found.Id));
     }
 
     private static T WithExport<T>(string name, Func<string, T> use)

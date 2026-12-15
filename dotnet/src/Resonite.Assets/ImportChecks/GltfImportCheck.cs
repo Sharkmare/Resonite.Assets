@@ -36,12 +36,27 @@ public static class GltfImportCheck
     public const string VertexColoursLinearisedTwice = "vertex-colours-linearised-twice";
     public const string NeutralBoneVertices = "neutral-bone-vertices";
     public const string AccessorWithoutBufferView = "accessor-without-buffer-view";
+    public const string MetallicRoughnessFactorsIgnored = "metallic-roughness-factors-ignored";
+    public const string MetallicRoughnessTextureMisread = "metallic-roughness-texture-misread";
+    public const string OcclusionTextureIgnored = "occlusion-texture-ignored";
+    public const string AlphaModeIgnored = "alpha-mode-ignored";
+    public const string DoubleSidedIgnored = "double-sided-ignored";
+    public const string UnlitIgnored = "unlit-ignored";
+    public const string NormalScaleIgnored = "normal-scale-ignored";
+    public const string TextureTransformIgnored = "texture-transform-ignored";
+    public const string TextureUvSetIgnored = "texture-uv-set-ignored";
+    public const string EmissiveStrengthIgnored = "emissive-strength-ignored";
+    public const string MaterialExtensionIgnored = "material-extension-ignored";
+    public const string SamplerWrapModeLost = "sampler-wrap-mode-lost";
+    public const string SamplerFilterIgnored = "sampler-filter-ignored";
 
     public static IReadOnlyList<string> FindingIds { get; } =
     [
         NegativeTexcoord, SkinWithoutInverseBindMatrices, BoneInfluencesOver4, EmptyBlendshapeStripped, DuplicateBlendshapeName,
         MorphTargetWeightsIgnored, VertexColoursLinearisedTwice, NeutralBoneVertices,
-        AccessorWithoutBufferView,
+        AccessorWithoutBufferView, MetallicRoughnessFactorsIgnored, MetallicRoughnessTextureMisread, OcclusionTextureIgnored,
+        AlphaModeIgnored, DoubleSidedIgnored, UnlitIgnored, NormalScaleIgnored, TextureTransformIgnored, TextureUvSetIgnored,
+        EmissiveStrengthIgnored, MaterialExtensionIgnored, SamplerWrapModeLost, SamplerFilterIgnored,
     ];
 
     public static IReadOnlySet<string> Blocking { get; } = new HashSet<string> { NegativeTexcoord, SkinWithoutInverseBindMatrices, AccessorWithoutBufferView };
@@ -53,6 +68,16 @@ public static class GltfImportCheck
     private const string NeutralBoneName = "neutral_bone";
 
     private const int SlotCount = 4;
+
+    // PBS_Metallic.OnAwake sets Metallic 0 and Smoothness 0.25, and the engine's PBS material mapper never changes them.
+    private const float EngineMetallic = 0f;
+    private const float EngineRoughness = 0.75f;
+
+    private const int RepeatWrap = 10497;
+    private const int NearestFilter = 9728;
+    private const string UnlitExtension = "KHR_materials_unlit";
+    private const string EmissiveStrengthExtension = "KHR_materials_emissive_strength";
+    private const string TextureTransformExtension = "KHR_texture_transform";
 
     private static readonly string[] SkinningAttributes = ["JOINTS_0", "WEIGHTS_0"];
 
@@ -77,6 +102,8 @@ public static class GltfImportCheck
             .Count(index => file.Item("accessors", index) is var accessor && !accessor.TryGetProperty("bufferView", out _) && !accessor.TryGetProperty("sparse", out _));
         for (int mesh = 0; mesh < file.Count("meshes"); mesh++)
             CheckMesh(file, mesh, options, counts);
+        foreach (int material in UsedMaterials(file))
+            CheckMaterial(file, file.Item("materials", material), counts);
 
         ImportFinding[] findings = [.. FindingIds
             .Where(id => counts[id] > 0 && !options.FixedFindings.Contains(id))
@@ -114,6 +141,76 @@ public static class GltfImportCheck
         JsonValueKind.Array => element.EnumerateArray().Sum(NegativeTexcoords),
         _ => 0,
     };
+
+    // The engine imports a material only when a mesh uses it (ModelImporter.ImportMaterial per mesh MaterialIndex).
+    private static SortedSet<int> UsedMaterials(GltfFile file)
+    {
+        var materials = new SortedSet<int>();
+        for (int mesh = 0; mesh < file.Count("meshes"); mesh++)
+            foreach (JsonElement primitive in file.Item("meshes", mesh).GetProperty("primitives").EnumerateArray())
+                if (primitive.TryGetProperty("material", out JsonElement material))
+                    materials.Add(material.GetInt32());
+        return materials;
+    }
+
+    // What ModelImportSettings.PBS, the import dialog's default material, does with a glTF material: it reads the base
+    // and emissive colours and maps the texture slots by type, and reads nothing else Assimp hands it.
+    private static void CheckMaterial(GltfFile file, JsonElement material, Dictionary<string, int> counts)
+    {
+        JsonElement? pbr = Child(material, "pbrMetallicRoughness");
+        JsonElement? extensions = Child(material, "extensions");
+        bool unlit = extensions is { } present && present.TryGetProperty(UnlitExtension, out _);
+        JsonElement[] textures = [.. TextureInfos(material)];
+        int[] samplers = [.. textures
+            .Select(texture => file.Item("textures", texture.GetProperty("index").GetInt32()))
+            .Where(texture => texture.TryGetProperty("sampler", out _))
+            .Select(texture => texture.GetProperty("sampler").GetInt32())];
+
+        Count(counts, MetallicRoughnessFactorsIgnored, !unlit
+            && (Number(pbr, "metallicFactor", 1) != EngineMetallic || Number(pbr, "roughnessFactor", 1) != EngineRoughness));
+        Count(counts, MetallicRoughnessTextureMisread, Child(pbr, "metallicRoughnessTexture") is not null);
+        Count(counts, OcclusionTextureIgnored, Child(material, "occlusionTexture") is not null);
+        Count(counts, AlphaModeIgnored, Child(material, "alphaMode")?.GetString() is "BLEND" or "MASK");
+        Count(counts, DoubleSidedIgnored, Child(material, "doubleSided")?.ValueKind == JsonValueKind.True);
+        Count(counts, UnlitIgnored, unlit);
+        Count(counts, NormalScaleIgnored, Number(Child(material, "normalTexture"), "scale", 1) != 1);
+        Count(counts, TextureTransformIgnored, textures.Any(texture => Child(Child(texture, "extensions"), TextureTransformExtension) is not null));
+        Count(counts, TextureUvSetIgnored, textures.Any(texture => Number(texture, "texCoord", 0) > 0));
+        Count(counts, EmissiveStrengthIgnored, Number(Child(extensions, EmissiveStrengthExtension), "emissiveStrength", 1) != 1);
+        Count(counts, MaterialExtensionIgnored, extensions?.EnumerateObject().Any(extension => extension.Name is not (UnlitExtension or EmissiveStrengthExtension)) == true);
+        Count(counts, SamplerWrapModeLost, samplers.Any(sampler =>
+            Number(file.Item("samplers", sampler), "wrapS", RepeatWrap) != RepeatWrap || Number(file.Item("samplers", sampler), "wrapT", RepeatWrap) != RepeatWrap));
+        Count(counts, SamplerFilterIgnored, samplers.Any(sampler => Number(file.Item("samplers", sampler), "magFilter", 0) == NearestFilter));
+    }
+
+    private static void Count(Dictionary<string, int> counts, string id, bool found)
+    {
+        if (found)
+            counts[id]++;
+    }
+
+    private static JsonElement? Child(JsonElement? parent, string name) =>
+        parent is { ValueKind: JsonValueKind.Object } element && element.TryGetProperty(name, out JsonElement child) ? child : null;
+
+    // Compared in single precision, as Assimp hands the engine a float.
+    private static float Number(JsonElement? parent, string name, float fallback) =>
+        Child(parent, name) is { ValueKind: JsonValueKind.Number } number ? (float)number.GetDouble() : fallback;
+
+    // Every texture reference in a material: an object under a key ending in "Texture" that holds an index, at any depth,
+    // so the textures of material extensions count too.
+    private static IEnumerable<JsonElement> TextureInfos(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+            yield break;
+        foreach (JsonProperty property in element.EnumerateObject())
+        {
+            if (property.Name.EndsWith("Texture", StringComparison.Ordinal) && property.Value.ValueKind == JsonValueKind.Object
+                && property.Value.TryGetProperty("index", out _))
+                yield return property.Value;
+            foreach (JsonElement nested in TextureInfos(property.Value))
+                yield return nested;
+        }
+    }
 
     private static void CheckMesh(GltfFile file, int meshIndex, ImportCheckOptions options, Dictionary<string, int> counts)
     {

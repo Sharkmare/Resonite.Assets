@@ -97,6 +97,164 @@ Blender was found but wrote no glb, for example because it could not open the fi
 - Proof: Read in the decompiled engine.
 - Workaround: Open the file in Blender and fix what stops it loading, or export it to glb there and import the glb.
 
+### `metallic-roughness-factors-ignored`
+
+A material's metallicFactor and roughnessFactor (1 and 1 when left out) are never read: every material comes in at PBS_Metallic's defaults, metallic 0 and smoothness 0.25. Reported when the file's values are not those, for materials that are not unlit.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: gltf. Counted in materials.
+- Responsible: Resonite. The PBS material mapper never reads $mat.metallicFactor or $mat.roughnessFactor, which Assimp hands it.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`; `FrooxEngine.PBS_Metallic.OnAwake: Smoothness 0.25, Metallic 0`.
+- Proof: Read in the decompiled engine.
+- Workaround: Set Metallic and Smoothness on each imported material by hand.
+
+### `metallic-roughness-texture-misread`
+
+A metallicRoughnessTexture reaches the engine as both a Metalness and a Roughness slot. The engine builds the metallic map from them, but never loads the metallic image (it tests a variable it has just set to null) and reads roughness from the red channel, where glTF keeps occlusion; glTF's roughness is green and metallic blue. The material comes in with metallic 0 and smoothness from the wrong channel.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: gltf. Counted in materials.
+- Responsible: Resonite. The PBS material mapper combines Roughness and Metalness slots with the red channel and skips the metallic image.
+- Upstream: [Resonite-Issues#453](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/453) (open when checked on 2026-12-15); [Resonite-Issues#803](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/803) (open when checked on 2026-12-15)
+- Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: the StartTask that combines the roughness and metallic textures, if (metallicTex != null)`.
+- Proof: Read in the decompiled engine.
+- Workaround: Swizzle the texture by hand to Resonite's layout (metallic in red, smoothness in alpha) and assign it as the Metallic Map.
+
+### `occlusion-texture-ignored`
+
+An occlusionTexture reaches the engine as a Lightmap slot, the type Assimp's glTF reader gives it, and the material mapper has no case for Lightmap, so the material gets no occlusion map.
+
+- Effect: loses. The import succeeds and drops data.
+- Formats: gltf. Counted in materials.
+- Responsible: Resonite. The PBS material mapper maps Ambient and AmbientOcclusion slots to the occlusion map, not Lightmap.
+- Upstream: [Resonite-Issues#803](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/803) (open when checked on 2026-12-15)
+- Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: the TextureType switch`; `Assimp glTF2 reader: occlusionTexture as aiTextureType_LIGHTMAP`.
+- Proof: Read in the decompiled engine.
+- Workaround: Assign the occlusion texture to the material's Occlusion Map by hand.
+
+### `alpha-mode-ignored`
+
+A material with alphaMode BLEND or MASK comes in opaque: the engine never reads alphaMode or alphaCutoff. With Texture Alpha on, as in the import dialog's default, a base colour texture that has transparent pixels turns the material to Cutout at 0.5 instead, whatever the file says.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: gltf. Counted in materials.
+- Responsible: Resonite. The PBS material mapper never reads $mat.gltf.alphaMode or $mat.gltf.alphaCutoff.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`; `FrooxEngine.ModelImportSettings.OnTextureTransparent`.
+- Proof: Read in the decompiled engine.
+- Workaround: Set Blend Mode and Alpha Cutoff on each imported material by hand.
+
+### `double-sided-ignored`
+
+A material with doubleSided true comes in one-sided: the engine never reads the flag per material.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: gltf. Counted in materials.
+- Responsible: Resonite. The PBS material mapper never reads $mat.twosided.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
+- Proof: Read in the decompiled engine.
+- Workaround: Import with the PBS DualSided material when every material is double-sided, or set Sidedness on each material by hand.
+
+### `unlit-ignored`
+
+A material with KHR_materials_unlit comes in as a lit PBS material: the engine never reads the extension per material.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: gltf. Counted in materials.
+- Responsible: Resonite. The PBS material mapper never reads $mat.gltf.unlit.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
+- Proof: Read in the decompiled engine.
+- Workaround: Import with the Unlit material when every material is unlit, or replace the material by hand.
+
+### `normal-scale-ignored`
+
+A normalTexture scale other than 1 is never read: the material's Normal Scale stays 1.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: gltf. Counted in materials.
+- Responsible: Resonite. The PBS material mapper never reads $tex.scale, though PBS materials have Normal Scale.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
+- Proof: Read in the decompiled engine.
+- Workaround: Set Normal Scale on each imported material by hand.
+
+### `texture-transform-ignored`
+
+A texture with KHR_texture_transform is placed without its offset, scale and rotation: the engine never reads the transform, though PBS materials have Texture Scale and Texture Offset.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: gltf. Counted in materials.
+- Responsible: Resonite. The PBS material mapper never reads $tex.uvtrafo.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
+- Proof: Read in the decompiled engine.
+- Workaround: Set Texture Scale and Texture Offset on the material by hand; a rotation has no material field.
+
+### `texture-uv-set-ignored`
+
+A texture that reads a texCoord other than 0 is sampled with the first UV set: the engine never reads the texture's UV set.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: gltf. Counted in materials.
+- Responsible: Resonite. ModelImporter.ImportMaterial and the PBS material mapper never read TextureSlot.UVIndex.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImporter.ImportMaterial`; `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate`.
+- Proof: Read in the decompiled engine.
+- Workaround: Move the UVs the texture uses into the first UV set before export.
+
+### `emissive-strength-ignored`
+
+A KHR_materials_emissive_strength other than 1 is never read: the emissive colour comes in at the factor alone, without the strength that takes it above 1.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: gltf. Counted in materials.
+- Responsible: Resonite. The PBS material mapper never reads $mat.emissiveIntensity.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
+- Proof: Read in the decompiled engine.
+- Workaround: Multiply the material's Emissive Color by the strength by hand.
+
+### `material-extension-ignored`
+
+A material extension other than unlit and emissive strength (clearcoat, transmission, sheen, specular, IOR, volume, specular-glossiness and the rest) is never read.
+
+- Effect: loses. The import succeeds and drops data.
+- Formats: gltf. Counted in materials.
+- Responsible: Resonite. The PBS material mapper reads no material extension.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
+- Proof: Read in the decompiled engine.
+- Workaround: Rebuild what the extension does by hand, or bake it into the base textures before export.
+
+### `sampler-wrap-mode-lost`
+
+A texture whose sampler clamps or mirrors repeats instead: the Assimp Resonite ships writes no wrap mode for a texture that has a sampler, so the engine reads the default, Wrap. Current Assimp writes the sampler's wrap modes.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: gltf. Counted in materials.
+- Responsible: Assimp. The glTF2 reader in the shipped build drops wrapS and wrapT; current Assimp writes them.
+- Upstream: No issue filed yet. [File one](https://github.com/assimp/assimp/issues/new) on the [Assimp tracker](https://github.com/assimp/assimp/issues).
+- Responsible: Resonite. Ships the native Assimp that came with AssimpNet 5.0.0-beta1.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImporter.ImportMaterial: TextureSlot.WrapModeU and WrapModeV`.
+- Proof: Imported through the Assimp Resonite ships, with the importer's flags.
+- Workaround: Set the wrap modes on each imported texture by hand.
+
+### `sampler-filter-ignored`
+
+A texture whose sampler asks for nearest filtering is filtered smoothly: the engine reads only the import setting Force Point Filtering, never the file's sampler.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: gltf. Counted in materials.
+- Responsible: Resonite. ModelImporter.ImportMaterial takes the filter from ModelImportSettings.ForcePointFiltering alone.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImporter.ImportMaterial: new TextureId(..., data.settings.ForcePointFiltering)`.
+- Proof: Read in the decompiled engine.
+- Workaround: Import with Force Point Filtering when every texture is pixel art, or set Filter Mode on each texture by hand.
+
 ## Exporter output
 
 Valid output of an exporter that imports in a way its author rarely wants.

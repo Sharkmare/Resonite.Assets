@@ -23,11 +23,26 @@ MORPH_TARGET_WEIGHTS_IGNORED = "morph-target-weights-ignored"
 VERTEX_COLOURS_LINEARISED_TWICE = "vertex-colours-linearised-twice"
 NEUTRAL_BONE_VERTICES = "neutral-bone-vertices"
 ACCESSOR_WITHOUT_BUFFER_VIEW = "accessor-without-buffer-view"
+METALLIC_ROUGHNESS_FACTORS_IGNORED = "metallic-roughness-factors-ignored"
+METALLIC_ROUGHNESS_TEXTURE_MISREAD = "metallic-roughness-texture-misread"
+OCCLUSION_TEXTURE_IGNORED = "occlusion-texture-ignored"
+ALPHA_MODE_IGNORED = "alpha-mode-ignored"
+DOUBLE_SIDED_IGNORED = "double-sided-ignored"
+UNLIT_IGNORED = "unlit-ignored"
+NORMAL_SCALE_IGNORED = "normal-scale-ignored"
+TEXTURE_TRANSFORM_IGNORED = "texture-transform-ignored"
+TEXTURE_UV_SET_IGNORED = "texture-uv-set-ignored"
+EMISSIVE_STRENGTH_IGNORED = "emissive-strength-ignored"
+MATERIAL_EXTENSION_IGNORED = "material-extension-ignored"
+SAMPLER_WRAP_MODE_LOST = "sampler-wrap-mode-lost"
+SAMPLER_FILTER_IGNORED = "sampler-filter-ignored"
 
 FINDING_IDS = (
     NEGATIVE_TEXCOORD, SKIN_WITHOUT_INVERSE_BIND_MATRICES, BONE_INFLUENCES_OVER_4, EMPTY_BLENDSHAPE_STRIPPED, DUPLICATE_BLENDSHAPE_NAME,
     MORPH_TARGET_WEIGHTS_IGNORED, VERTEX_COLOURS_LINEARISED_TWICE, NEUTRAL_BONE_VERTICES,
-    ACCESSOR_WITHOUT_BUFFER_VIEW,
+    ACCESSOR_WITHOUT_BUFFER_VIEW, METALLIC_ROUGHNESS_FACTORS_IGNORED, METALLIC_ROUGHNESS_TEXTURE_MISREAD, OCCLUSION_TEXTURE_IGNORED,
+    ALPHA_MODE_IGNORED, DOUBLE_SIDED_IGNORED, UNLIT_IGNORED, NORMAL_SCALE_IGNORED, TEXTURE_TRANSFORM_IGNORED, TEXTURE_UV_SET_IGNORED,
+    EMISSIVE_STRENGTH_IGNORED, MATERIAL_EXTENSION_IGNORED, SAMPLER_WRAP_MODE_LOST, SAMPLER_FILTER_IGNORED,
 )
 BLOCKING = frozenset({NEGATIVE_TEXCOORD, SKIN_WITHOUT_INVERSE_BIND_MATRICES, ACCESSOR_WITHOUT_BUFFER_VIEW})
 
@@ -43,6 +58,16 @@ BLENDSHAPE_KEEP_THRESHOLD = np.float32(0.001)
 NEUTRAL_BONE_NAME = "neutral_bone"
 
 SLOT_COUNT = 4
+
+# PBS_Metallic.OnAwake sets Metallic 0 and Smoothness 0.25, and the engine's PBS material mapper never changes them.
+ENGINE_METALLIC = np.float32(0.0)
+ENGINE_ROUGHNESS = np.float32(0.75)
+
+REPEAT_WRAP = 10497
+NEAREST_FILTER = 9728
+UNLIT_EXTENSION = "KHR_materials_unlit"
+EMISSIVE_STRENGTH_EXTENSION = "KHR_materials_emissive_strength"
+TEXTURE_TRANSFORM_EXTENSION = "KHR_texture_transform"
 SKINNING_ATTRIBUTES = ("JOINTS_0", "WEIGHTS_0")
 
 
@@ -89,6 +114,8 @@ def check(file: GltfFile, options: ImportCheckOptions | None = None) -> ImportCh
         for index in _primitive_accessors(file))
     for mesh_index in range(file.count("meshes")):
         _check_mesh(file, mesh_index, options, counts)
+    for material_index in _used_materials(file):
+        _check_material(file, file.item("materials", material_index), counts)
 
     return ImportCheckReport([ImportFinding(finding_id, counts[finding_id]) for finding_id in FINDING_IDS
                               if counts[finding_id] > 0 and finding_id not in options.fixed_findings])
@@ -120,6 +147,64 @@ def _negative_texcoords(element) -> int:
 
 def _is_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+# The engine imports a material only when a mesh uses it (ModelImporter.ImportMaterial per mesh MaterialIndex).
+def _used_materials(file: GltfFile) -> list[int]:
+    return sorted({primitive["material"] for mesh_index in range(file.count("meshes"))
+                   for primitive in file.item("meshes", mesh_index)["primitives"] if "material" in primitive})
+
+
+# What ModelImportSettings.PBS, the import dialog's default material, does with a glTF material: it reads the base and
+# emissive colours and maps the texture slots by type, and reads nothing else Assimp hands it.
+def _check_material(file: GltfFile, material: dict, counts: dict[str, int]) -> None:
+    pbr = _child(material, "pbrMetallicRoughness")
+    extensions = _child(material, "extensions")
+    unlit = isinstance(extensions, dict) and UNLIT_EXTENSION in extensions
+    textures = list(_texture_infos(material))
+    samplers = [file.item("samplers", texture["sampler"]) for texture in
+                (file.item("textures", info["index"]) for info in textures) if "sampler" in texture]
+    findings = {
+        METALLIC_ROUGHNESS_FACTORS_IGNORED: not unlit and (_number(pbr, "metallicFactor", 1) != ENGINE_METALLIC
+                                                           or _number(pbr, "roughnessFactor", 1) != ENGINE_ROUGHNESS),
+        METALLIC_ROUGHNESS_TEXTURE_MISREAD: _child(pbr, "metallicRoughnessTexture") is not None,
+        OCCLUSION_TEXTURE_IGNORED: _child(material, "occlusionTexture") is not None,
+        ALPHA_MODE_IGNORED: _child(material, "alphaMode") in ("BLEND", "MASK"),
+        DOUBLE_SIDED_IGNORED: _child(material, "doubleSided") is True,
+        UNLIT_IGNORED: unlit,
+        NORMAL_SCALE_IGNORED: _number(_child(material, "normalTexture"), "scale", 1) != 1,
+        TEXTURE_TRANSFORM_IGNORED: any(_child(_child(info, "extensions"), TEXTURE_TRANSFORM_EXTENSION) is not None for info in textures),
+        TEXTURE_UV_SET_IGNORED: any(_number(info, "texCoord", 0) > 0 for info in textures),
+        EMISSIVE_STRENGTH_IGNORED: _number(_child(extensions, EMISSIVE_STRENGTH_EXTENSION), "emissiveStrength", 1) != 1,
+        MATERIAL_EXTENSION_IGNORED: isinstance(extensions, dict)
+        and any(name not in (UNLIT_EXTENSION, EMISSIVE_STRENGTH_EXTENSION) for name in extensions),
+        SAMPLER_WRAP_MODE_LOST: any(_number(sampler, "wrapS", REPEAT_WRAP) != REPEAT_WRAP
+                                    or _number(sampler, "wrapT", REPEAT_WRAP) != REPEAT_WRAP for sampler in samplers),
+        SAMPLER_FILTER_IGNORED: any(_number(sampler, "magFilter", 0) == NEAREST_FILTER for sampler in samplers),
+    }
+    for finding_id, found in findings.items():
+        counts[finding_id] += bool(found)
+
+
+def _child(parent, name: str):
+    return parent.get(name) if isinstance(parent, dict) else None
+
+
+# Compared in single precision, as Assimp hands the engine a float.
+def _number(parent, name: str, fallback: float) -> np.float32:
+    value = _child(parent, name)
+    return np.float32(value if _is_number(value) else fallback)
+
+
+# Every texture reference in a material: an object under a key ending in "Texture" that holds an index, at any depth, so
+# the textures of material extensions count too.
+def _texture_infos(element):
+    if not isinstance(element, dict):
+        return
+    for name, value in element.items():
+        if name.endswith("Texture") and isinstance(value, dict) and "index" in value:
+            yield value
+        yield from _texture_infos(value)
 
 
 def _check_mesh(file: GltfFile, mesh_index: int, options: ImportCheckOptions, counts: dict[str, int]) -> None:
