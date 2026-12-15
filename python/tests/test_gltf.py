@@ -185,6 +185,27 @@ def test_converted_meshes_survive_glb_and_back(case):
         assert np.all(np.abs(before.values - after.values) <= 2.0 ** -24)
 
 
+@pytest.mark.parametrize("case", CASES["cases"], ids=lambda case: case["input"])
+def test_each_converted_mesh_is_written_as_the_dotnet_glb(case):
+    mesh = meshes.read(fixture_bytes(f"gltf/{case['output']}"))
+    written = from_mesh.convert(mesh, MeshGltfOptions(allowed_losses=from_mesh.LOSS_NAMES))
+    assert written.glb == fixture_bytes(f"gltf/{case['input'].removesuffix('.glb')}.written.glb")
+
+
+def test_json_numbers_are_written_as_dotnet_writes_them():
+    samples = json.loads(fixture_path("gltf/float_text.json").read_text(encoding="utf-8"))
+    for bits, text in samples:
+        value = np.array([int(bits, 16)], dtype=np.uint32).view(np.float32)[0]
+        assert from_mesh.json_float(value) == text, bits
+
+
+def test_a_non_finite_number_in_the_glb_json_is_refused():
+    triangle = meshes.read(fixture_bytes("meshx/triangle.plain.meshx"))
+    triangle.positions[0, 0] = np.nan
+    with pytest.raises(AssetFormatError):
+        from_mesh.convert(triangle)
+
+
 def test_a_plain_meshx_survives_glb_and_back_exactly():
     triangle = meshes.read(fixture_bytes("meshx/triangle.plain.meshx"))
     glb = from_mesh.convert(triangle).glb

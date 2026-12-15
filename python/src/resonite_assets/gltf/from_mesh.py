@@ -8,6 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..binary import AssetFormatError
 from ..conversion import ConversionLoss, LossLedger
 from ..meshes import Bone, ColorProfile, Mesh, SubmeshTopology
 from .file import BINARY_CHUNK, GLB_MAGIC, JSON_CHUNK, ComponentType
@@ -167,13 +168,44 @@ def srgb_to_linear(values: np.ndarray) -> np.ndarray:
     return _signed(values, magnitude)
 
 
+# The decimal exponents float.ToString("R") writes without an E.
+FIXED_EXPONENTS = (-4, 8)
+
+
 def _json_string(value: str) -> str:
     return json.dumps(value)
 
 
-# The shortest text that reads back as the same float32.
 def _json_floats(values) -> str:
-    return "[" + ",".join(str(np.float32(value)) for value in values) + "]"
+    return "[" + ",".join(json_float(value) for value in values) + "]"
+
+
+# float.ToString("R"): the shortest digits that read back as the same float32, fixed from 1E-04 up to below 1E+09.
+def json_float(value) -> str:
+    value = np.float32(value)
+    if not np.isfinite(value):
+        raise AssetFormatError(f"A glTF JSON number cannot be {value}.")
+    if value == 0:
+        return "-0" if np.signbit(value) else "0"
+    mantissa, exponent_text = np.format_float_scientific(value, unique=True, trim="-").split("e")
+    sign = "-" if mantissa.startswith("-") else ""
+    digits, exponent = mantissa.lstrip("-").replace(".", ""), int(exponent_text)
+    if FIXED_EXPONENTS[0] <= exponent <= FIXED_EXPONENTS[1]:
+        if exponent >= 0:
+            whole, fraction = digits[:exponent + 1].ljust(exponent + 1, "0"), digits[exponent + 1:]
+        else:
+            whole, fraction = "0", "0" * (-exponent - 1) + digits
+        return sign + whole + ("." + fraction if fraction else "")
+    scientific = digits[0] + ("." + digits[1:] if len(digits) > 1 else "")
+    return f"{sign}{scientific}E{'+' if exponent >= 0 else '-'}{abs(exponent):02d}"
+
+
+# Enumerable.Min and Max over each column: the first of equal values wins, so the sign of a zero comes from the data.
+def _bounds(rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    if not np.isfinite(rows).all():
+        raise AssetFormatError("A glTF accessor's bounds cannot hold NaN or infinity.")
+    columns = np.arange(rows.shape[1])
+    return rows[np.argmin(rows, axis=0), columns], rows[np.argmax(rows, axis=0), columns]
 
 
 def _json_range(count: int) -> str:
@@ -226,7 +258,8 @@ class _GlbWriter:
         view = self._view(rows.tobytes(), ARRAY_BUFFER_TARGET)
         bounds = ""
         if with_bounds and len(rows):
-            bounds = f',"min":{_json_floats(rows.min(axis=0))},"max":{_json_floats(rows.max(axis=0))}'
+            minimum, maximum = _bounds(rows)
+            bounds = f',"min":{_json_floats(minimum)},"max":{_json_floats(maximum)}'
         return self._accessor(f'{{"bufferView":{view},"componentType":{ComponentType.FLOAT},"count":{len(rows)},"type":"{accessor_type}"{bounds}}}')
 
     def unsigned_shorts(self, values: np.ndarray) -> int:

@@ -250,6 +250,14 @@ public class GltfTests
     }
 
     [Fact]
+    public void A_non_finite_number_in_the_glb_json_is_refused()
+    {
+        Mesh triangle = FixtureCatalog.Meshes["triangle"]();
+        triangle.Positions[0] = new Float3(float.NaN, 0f, 0f);
+        Assert.Throws<InvalidDataException>(() => MeshToGltf.Convert(triangle));
+    }
+
+    [Fact]
     public void A_plain_meshx_survives_glb_and_back_exactly()
     {
         Mesh triangle = FixtureCatalog.Meshes["triangle"]();

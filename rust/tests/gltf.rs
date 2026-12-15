@@ -543,3 +543,33 @@ fn attribute_numbers_are_plain_ascii_digits() {
         assert_eq!(conversion.losses, expected, "{input}");
     }
 }
+
+#[test]
+fn each_converted_mesh_is_written_as_the_dotnet_glb() {
+    let every_loss = MeshGltfOptions {
+        allowed_losses: from_mesh::LOSS_NAMES
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect(),
+        ..MeshGltfOptions::default()
+    };
+    for case in cases() {
+        let mesh = meshx::read(&read_fixture(&format!("gltf/{}", case.output))).unwrap();
+        let written = from_mesh::convert(&mesh, &every_loss).unwrap();
+        let stem = case.input.trim_end_matches(".glb");
+        assert!(
+            written.glb == read_fixture(&format!("gltf/{stem}.written.glb")),
+            "{stem}"
+        );
+    }
+}
+
+#[test]
+fn a_non_finite_number_in_the_glb_json_is_refused() {
+    let mut triangle = meshx::read(&read_fixture("meshx/triangle.plain.meshx")).unwrap();
+    triangle.positions[0] = Float3::new(f32::NAN, 0.0, 0.0);
+    assert!(matches!(
+        from_mesh::convert(&triangle, &MeshGltfOptions::default()),
+        Err(Error::InvalidData(_))
+    ));
+}

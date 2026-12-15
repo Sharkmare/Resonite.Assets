@@ -121,9 +121,12 @@ A MeshX holds one mesh. The converter warns about everything else in the file it
 
 The writer puts one mesh in the file, with one primitive per submesh, all sharing one set of accessors. Bones become joint nodes placed at the inverse of their bind pose, so the file opens in bind pose. Blendshapes become morph targets, named in `extras.targetNames`. Every mapping above is undone, so a MeshX written to `.glb` and converted back gives the same bytes, except for the losses the writer reported.
 
+JSON numbers are written as .NET's `float.ToString("R")` writes them: the shortest digits that read back as the same float, with an exact tie broken to the even digit, in fixed notation from `0.0001` up to below `1E+09` and as `1E-05` or `1E+20` outside it. Accessor bounds take the first of equal values, as `Enumerable.Min` and `Max` do, so `-0` and `0` come from the data. JSON has no NaN or infinity, so a mesh that would put one in the file is refused as invalid data. All three languages write the same bytes.
+
 ## Tests
 
 - `GltfTests` (.NET), `test_gltf.py` (Python) and `tests/gltf.rs` (Rust) check every mapping and loss on the fixtures, and that each converted fixture survives `.glb` and back.
 - `GltfEngineTests` imports every fixture with the Assimp library Resonite ships, the importer's flags, the engine's `PreprocessScene` and the steps of `ImportMesh`, and compares the result with the converter's corner by corner. Where the two differ on purpose, the test says which side does what.
 - `fixtures/gltf/cases.json` lists each input, the MeshX it gives, and the losses it reports. Each language converts every case to those exact bytes.
+- `NAME.written.glb` is the converted fixture mesh as .NET writes it, and every language writes the same bytes. `float_text.json` holds .NET's text for 4,000 floats: edge values, each power of ten and its neighbours, and values spread over every exponent.
 - `fixtures/gltf/malformed/` holds one file for each rule above, and every language refuses each one as invalid data. `odd/attribute_names.glb` checks that each language reads the same names as custom attributes.

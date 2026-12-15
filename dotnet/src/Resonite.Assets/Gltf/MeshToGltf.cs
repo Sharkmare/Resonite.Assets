@@ -326,8 +326,10 @@ public static class MeshToGltf
     {
         public static string String(string value) => "\"" + JsonEncodedText.Encode(value).ToString() + "\"";
 
-        // "R" gives the shortest text that reads back as the same float.
-        public static string Floats(IEnumerable<float> values) => "[" + string.Join(",", values.Select(value => value.ToString("R", CultureInfo.InvariantCulture))) + "]";
+        // "R" gives the shortest text that reads back as the same float. JSON has no NaN or infinity.
+        public static string Floats(IEnumerable<float> values) => "[" + string.Join(",", values.Select(value => float.IsFinite(value)
+            ? value.ToString("R", CultureInfo.InvariantCulture)
+            : throw new InvalidDataException($"A glTF JSON number cannot be {value}."))) + "]";
 
         public static string Range(int count) => "[" + string.Join(",", Enumerable.Range(0, count)) + "]";
 

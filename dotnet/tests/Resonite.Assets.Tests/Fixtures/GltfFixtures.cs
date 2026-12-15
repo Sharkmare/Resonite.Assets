@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -10,6 +11,33 @@ namespace Resonite.Assets.Tests.Fixtures;
 public static class GltfFixtures
 {
     public const string ManifestName = "cases.json";
+    public const string FloatTextName = "float_text.json";
+    private const int RandomFloatSamples = 4000;
+    private const uint SampleSeed = 0x9E3779B9;
+
+    // float.ToString("R") for edge values, each power of ten and its neighbours, and finite values spread over every exponent:
+    // the text glb JSON numbers must have in every language.
+    private static string FloatText()
+    {
+        var samples = new List<float> { 0f, -0f, float.Epsilon, -float.Epsilon, float.MaxValue, float.MinValue, 1.17549435e-38f, 16777216f, 123456789f };
+        for (int exponent = -45; exponent <= 38; exponent++)
+        {
+            float power = float.Parse($"1e{exponent}", CultureInfo.InvariantCulture);
+            samples.AddRange([power, MathF.BitDecrement(power), MathF.BitIncrement(power), -power]);
+        }
+        uint state = SampleSeed;
+        while (samples.Count < RandomFloatSamples)
+        {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            float value = BitConverter.UInt32BitsToSingle(state);
+            if (float.IsFinite(value))
+                samples.Add(value);
+        }
+        var entries = samples.Select(value => new JsonArray($"{BitConverter.SingleToUInt32Bits(value):X8}", value.ToString("R", CultureInfo.InvariantCulture)));
+        return new JsonArray([.. entries]).ToJsonString();
+    }
 
     public static IEnumerable<(string RelativePath, byte[] Bytes)> Generate()
     {
@@ -20,6 +48,7 @@ public static class GltfFixtures
             GltfMeshConversion conversion = Convert(glb, gltfCase);
             yield return ($"{gltfCase.Name}.glb", glb);
             yield return ($"{gltfCase.Name}.converted.plain.meshx", MeshXFormat.ToArray(conversion.Mesh, AssetEncoding.Plain));
+            yield return ($"{gltfCase.Name}.written.glb", MeshToGltf.Convert(conversion.Mesh, new MeshGltfOptions { AllowedLosses = MeshToGltf.LossNames }).Glb);
             cases.Add(new JsonObject
             {
                 ["input"] = $"{gltfCase.Name}.glb",
@@ -62,6 +91,7 @@ public static class GltfFixtures
         });
 
         var manifest = new JsonObject { ["cases"] = cases, ["containers"] = containers, ["malformed"] = malformed, ["attribute_names"] = named };
+        yield return (FloatTextName, Encoding.UTF8.GetBytes(FloatText() + "\n"));
         yield return (ManifestName, Encoding.UTF8.GetBytes(manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true, NewLine = "\n" }) + "\n"));
     }
 

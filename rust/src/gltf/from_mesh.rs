@@ -60,16 +60,19 @@ pub fn convert(mesh: &Mesh, options: &MeshGltfOptions) -> Result<MeshGltfConvers
     let vertex_count = mesh.vertex_count();
 
     let positions = mirrored(&mesh.positions);
-    attributes.push(("POSITION".into(), writer.floats(&positions, 3, true)));
+    attributes.push(("POSITION".into(), writer.floats(&positions, 3, true)?));
     if let Some(normals) = &mesh.normals {
-        attributes.push(("NORMAL".into(), writer.floats(&mirrored(normals), 3, false)));
+        attributes.push((
+            "NORMAL".into(),
+            writer.floats(&mirrored(normals), 3, false)?,
+        ));
     }
     if let Some(tangents) = &mesh.tangents {
         let values: Vec<f32> = tangents
             .iter()
             .flat_map(|tangent| [-tangent.x, tangent.y, tangent.z, tangent.w])
             .collect();
-        attributes.push(("TANGENT".into(), writer.floats(&values, 4, false)));
+        attributes.push(("TANGENT".into(), writer.floats(&values, 4, false)?));
     }
     add_uv_channels(mesh, &mut writer, &mut attributes, &mut ledger)?;
     if let Some(colors) = &mesh.colors {
@@ -77,7 +80,7 @@ pub fn convert(mesh: &Mesh, options: &MeshGltfOptions) -> Result<MeshGltfConvers
             .iter()
             .flat_map(|&color| gltf_colour(color, mesh.color_profile))
             .collect::<Vec<f32>>();
-        attributes.push(("COLOR_0".into(), writer.floats(&values, 4, false)));
+        attributes.push(("COLOR_0".into(), writer.floats(&values, 4, false)?));
         if mesh.color_profile != ColorProfile::SRgb {
             ledger.add(COLOUR_PROFILE_ROUNDING, vertex_count)?;
         }
@@ -98,7 +101,7 @@ pub fn convert(mesh: &Mesh, options: &MeshGltfOptions) -> Result<MeshGltfConvers
             .iter()
             .flat_map(|binding| binding.weights)
             .collect();
-        attributes.push(("WEIGHTS_0".into(), writer.floats(&weights, 4, false)));
+        attributes.push(("WEIGHTS_0".into(), writer.floats(&weights, 4, false)?));
     }
     let targets = add_targets(mesh, &mut writer, &mut ledger)?;
 
@@ -123,7 +126,7 @@ pub fn convert(mesh: &Mesh, options: &MeshGltfOptions) -> Result<MeshGltfConvers
     }
     let losses = ledger.require_allowed()?;
     Ok(MeshGltfConversion {
-        glb: writer.finish(mesh, &options.mesh_name, &attributes, &targets, &primitives),
+        glb: writer.finish(mesh, &options.mesh_name, &attributes, &targets, &primitives)?,
         losses,
     })
 }
@@ -160,7 +163,10 @@ fn add_uv_channels(
             ledger.add(EMPTY_UV_CHANNELS, 1)?;
             if last_stored.is_some_and(|last| index < last) {
                 let zeros = vec![0.0; mesh.vertex_count() * 2];
-                attributes.push((format!("TEXCOORD_{index}"), writer.floats(&zeros, 2, false)));
+                attributes.push((
+                    format!("TEXCOORD_{index}"),
+                    writer.floats(&zeros, 2, false)?,
+                ));
             }
             continue;
         }
@@ -179,7 +185,7 @@ fn add_uv_channels(
         }
         attributes.push((
             format!("TEXCOORD_{index}"),
-            writer.floats(&values, 2, false),
+            writer.floats(&values, 2, false)?,
         ));
     }
     Ok(())
@@ -201,24 +207,24 @@ fn add_targets(
             Some(frame) => {
                 target.push((
                     "POSITION".into(),
-                    writer.floats(&mirrored(&frame.dense_positions(vertex_count)), 3, true),
+                    writer.floats(&mirrored(&frame.dense_positions(vertex_count)), 3, true)?,
                 ));
                 if let Some(normals) = frame.dense_normals(vertex_count) {
                     target.push((
                         "NORMAL".into(),
-                        writer.floats(&mirrored(&normals), 3, false),
+                        writer.floats(&mirrored(&normals), 3, false)?,
                     ));
                 }
                 if let Some(tangents) = frame.dense_tangents(vertex_count) {
                     target.push((
                         "TANGENT".into(),
-                        writer.floats(&mirrored(&tangents), 3, false),
+                        writer.floats(&mirrored(&tangents), 3, false)?,
                     ));
                 }
             }
             None => target.push((
                 "POSITION".into(),
-                writer.floats(&vec![0.0; vertex_count * 3], 3, true),
+                writer.floats(&vec![0.0; vertex_count * 3], 3, true)?,
             )),
         }
         targets.push(target);
@@ -283,10 +289,83 @@ fn json_string(value: &str) -> String {
     Json::string(value).to_text(false)
 }
 
-// The shortest text that reads back as the same float.
-fn json_floats(values: &[f32]) -> String {
-    let texts: Vec<String> = values.iter().map(|value| format!("{value:?}")).collect();
-    format!("[{}]", texts.join(","))
+fn json_floats(values: &[f32]) -> Result<String> {
+    let texts: Vec<String> = values
+        .iter()
+        .map(|value| json_float(*value))
+        .collect::<Result<_>>()?;
+    Ok(format!("[{}]", texts.join(",")))
+}
+
+// The decimal exponents float.ToString("R") writes without an E.
+const FIXED_EXPONENTS: std::ops::RangeInclusive<i32> = -4..=8;
+
+// float.ToString("R"): the shortest digits that read back as the same float32, fixed from 1E-04 up to below 1E+09.
+pub(crate) fn json_float(value: f32) -> Result<String> {
+    if !value.is_finite() {
+        return Err(invalid_data(format!(
+            "A glTF JSON number cannot be {value}."
+        )));
+    }
+    let sign = if value.is_sign_negative() { "-" } else { "" };
+    if value == 0.0 {
+        return Ok(format!("{sign}0"));
+    }
+    // {:e} finds how many digits read back as this float but breaks an exact tie upward; .NET takes the nearest
+    // decimal of that length and breaks a tie to even, which is what the exact-precision form computes.
+    let shortest = format!("{:e}", value.abs());
+    let digit_count = shortest
+        .split_once('e')
+        .expect("{:e} writes an e")
+        .0
+        .replace('.', "")
+        .len();
+    let scientific = format!("{:.*e}", digit_count - 1, value.abs());
+    let (mantissa, exponent) = scientific.split_once('e').expect("{:e} writes an e");
+    let digits = mantissa.replace('.', "");
+    let exponent: i32 = exponent.parse().expect("{:e} writes an integer exponent");
+    if FIXED_EXPONENTS.contains(&exponent) {
+        let (whole, fraction) = if exponent >= 0 {
+            let width = exponent as usize + 1;
+            let whole = format!("{:0<width$}", &digits[..digits.len().min(width)]);
+            (whole, digits.get(width..).unwrap_or("").to_owned())
+        } else {
+            (
+                "0".to_owned(),
+                "0".repeat((-exponent - 1) as usize) + &digits,
+            )
+        };
+        let point = if fraction.is_empty() { "" } else { "." };
+        return Ok(format!("{sign}{whole}{point}{fraction}"));
+    }
+    let point = if digits.len() > 1 { "." } else { "" };
+    let exponent_sign = if exponent >= 0 { '+' } else { '-' };
+    Ok(format!(
+        "{sign}{}{point}{}E{exponent_sign}{:02}",
+        &digits[..1],
+        &digits[1..],
+        exponent.abs()
+    ))
+}
+
+// Enumerable.Min and Max over a column: the first of equal values wins, so the sign of a zero comes from the data.
+fn bounds(column: impl Iterator<Item = f32>) -> Result<(f32, f32)> {
+    let mut extremes: Option<(f32, f32)> = None;
+    for value in column {
+        if !value.is_finite() {
+            return Err(invalid_data(
+                "A glTF accessor's bounds cannot hold NaN or infinity.",
+            ));
+        }
+        extremes = Some(match extremes {
+            None => (value, value),
+            Some((low, high)) => (
+                if value < low { value } else { low },
+                if value > high { value } else { high },
+            ),
+        });
+    }
+    Ok(extremes.expect("bounds are written only for a non-empty accessor"))
 }
 
 fn json_range(count: usize) -> String {
@@ -374,7 +453,7 @@ struct GlbWriter {
 }
 
 impl GlbWriter {
-    fn floats(&mut self, values: &[f32], components: usize, with_bounds: bool) -> usize {
+    fn floats(&mut self, values: &[f32], components: usize, with_bounds: bool) -> Result<usize> {
         let accessor_type = ["SCALAR", "SCALAR", "VEC2", "VEC3", "VEC4"][components];
         let bytes: Vec<u8> = values
             .iter()
@@ -382,27 +461,26 @@ impl GlbWriter {
             .collect();
         let view = self.view(&bytes, ARRAY_BUFFER_TARGET);
         let count = values.len() / components;
-        let mut bounds = String::new();
+        let mut bounds_text = String::new();
         if with_bounds && count > 0 {
             let column = |component: usize| {
                 (0..count).map(move |element| values[element * components + component])
             };
-            let min: Vec<f32> = (0..components)
-                .map(|component| column(component).fold(f32::INFINITY, f32::min))
-                .collect();
-            let max: Vec<f32> = (0..components)
-                .map(|component| column(component).fold(f32::NEG_INFINITY, f32::max))
-                .collect();
-            bounds = format!(
+            let (min, max): (Vec<f32>, Vec<f32>) = (0..components)
+                .map(|component| bounds(column(component)))
+                .collect::<Result<Vec<_>>>()?
+                .into_iter()
+                .unzip();
+            bounds_text = format!(
                 ",\"min\":{},\"max\":{}",
-                json_floats(&min),
-                json_floats(&max)
+                json_floats(&min)?,
+                json_floats(&max)?
             );
         }
-        self.accessor(format!(
-            "{{\"bufferView\":{view},\"componentType\":{},\"count\":{count},\"type\":\"{accessor_type}\"{bounds}}}",
+        Ok(self.accessor(format!(
+            "{{\"bufferView\":{view},\"componentType\":{},\"count\":{count},\"type\":\"{accessor_type}\"{bounds_text}}}",
             component_type::FLOAT
-        ))
+        )))
     }
 
     fn unsigned_shorts(&mut self, values: &[u16]) -> usize {
@@ -479,7 +557,7 @@ impl GlbWriter {
         attributes: &Attributes,
         targets: &[Attributes],
         primitives: &[(u32, usize)],
-    ) -> Vec<u8> {
+    ) -> Result<Vec<u8>> {
         let skinned = mesh.bone_bindings.is_some() && !mesh.bones.is_empty();
         let inverse_bind_matrices = skinned.then(|| self.inverse_bind_matrices(&mesh.bones));
         self.pad();
@@ -489,7 +567,7 @@ impl GlbWriter {
                 nodes.push(format!(
                     "{{\"name\":{}{}}}",
                     json_string(&bone.name),
-                    joint_matrix(bone)
+                    joint_matrix(bone)?
                 ));
             }
         }
@@ -537,18 +615,21 @@ impl GlbWriter {
             self.buffer_views.join(","),
             self.binary.len()
         );
-        container(json.as_bytes(), &self.binary)
+        Ok(container(json.as_bytes(), &self.binary))
     }
 }
 
 // A joint node sits where its bind pose puts it, so the file opens in bind pose; to_mesh reads only the matrices.
-fn joint_matrix(bone: &Bone) -> String {
-    match inverse(&mirrored_matrix(&bone.bind_pose)) {
+fn joint_matrix(bone: &Bone) -> Result<String> {
+    Ok(match inverse(&mirrored_matrix(&bone.bind_pose)) {
         Some(joint_to_mesh) => {
-            format!(",\"matrix\":{}", json_floats(&column_major(&joint_to_mesh)))
+            format!(
+                ",\"matrix\":{}",
+                json_floats(&column_major(&joint_to_mesh))?
+            )
         }
         None => String::new(),
-    }
+    })
 }
 
 fn container(json: &[u8], binary: &[u8]) -> Vec<u8> {
@@ -605,5 +686,29 @@ mod tests {
             }
         }
         assert!(inverse(&[0.0; 16]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod json_number_tests {
+    use super::*;
+
+    // fixtures/gltf/float_text.json holds float.ToString("R") for each sample, as .NET wrote it.
+    #[test]
+    fn json_numbers_are_written_as_dotnet_writes_them() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/gltf/float_text.json");
+        let Json::Array(samples) = Json::parse(&std::fs::read(path).unwrap()).unwrap() else {
+            panic!("float_text.json is not an array")
+        };
+        for sample in samples {
+            let Json::Array(pair) = sample else {
+                panic!("a sample is not [bits, text]")
+            };
+            let (Some(bits), Some(text)) = (pair[0].as_str(), pair[1].as_str()) else {
+                panic!("a sample is not [bits, text]")
+            };
+            let value = f32::from_bits(u32::from_str_radix(bits, 16).unwrap());
+            assert_eq!(json_float(value).unwrap(), text, "{bits}");
+        }
     }
 }
