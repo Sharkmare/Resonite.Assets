@@ -1,4 +1,4 @@
-# The inverse of to_mesh: every mapping it applies is undone here, so a MeshX written to .glb and read back is the same mesh.
+"""The inverse of to_mesh, so a MeshX written to .glb and read back is the same mesh, but for the bind pose of a baked joint mirror."""
 from __future__ import annotations
 
 import json
@@ -35,6 +35,8 @@ class MeshGltfOptions:
     mesh_name: str = "Mesh"
     # Linear, as glTF defines COLOR_0, or sRGB, which comes out right through the import's second conversion.
     vertex_colour_profile: ColorProfile = ColorProfile.Linear
+    # Gives a joint whose bind pose mirrors the frame J times diag(-1, 1, 1), so the import places it right (negative-scale-node).
+    bake_joint_mirrors: bool = True
 
 
 @dataclass
@@ -83,7 +85,7 @@ def convert(mesh: Mesh, options: MeshGltfOptions | None = None) -> MeshGltfConve
             # to_mesh reverses (a, b, c) to (c, b, a); reversing again restores the file's order.
             primitives.append((4, writer.indices(submesh.indices.reshape(-1, 3)[:, ::-1])))
     losses = ledger.require_allowed()
-    return MeshGltfConversion(writer.finish(mesh, options.mesh_name, attributes, targets, primitives), losses)
+    return MeshGltfConversion(writer.finish(mesh, options.mesh_name, attributes, targets, primitives, options.bake_joint_mirrors), losses)
 
 
 def write_file(path: str | Path, mesh: Mesh, options: MeshGltfOptions | None = None) -> list[ConversionLoss]:
@@ -229,6 +231,19 @@ def _mirrored_matrix(matrix: tuple) -> list[float]:
     return [-value if (index // 4 == 0) != (index % 4 == 0) else value for index, value in enumerate(matrix)]
 
 
+# Negating the joint's own X makes its frame J times diag(-1, 1, 1), which does not mirror, and leaves J times the inverse bind as it was.
+def _written_inverse_bind(bone: Bone, bake_joint_mirrors: bool) -> list[float]:
+    inverse_bind = _mirrored_matrix(bone.bind_pose)
+    if not bake_joint_mirrors or _determinant_3x3(inverse_bind) >= 0:
+        return inverse_bind
+    return [-value for value in inverse_bind[:4]] + inverse_bind[4:]
+
+
+def _determinant_3x3(m: list[float]) -> float:
+    m = [float(value) for value in m]
+    return m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8])
+
+
 def _column_major(row_major: list[float]) -> list[float]:
     return [row_major[row * 4 + column] for column in range(4) for row in range(4)]
 
@@ -280,8 +295,8 @@ class _GlbWriter:
         view = self._view(flat.tobytes(), ELEMENT_ARRAY_BUFFER_TARGET)
         return self._accessor(f'{{"bufferView":{view},"componentType":{ComponentType.UNSIGNED_INT},"count":{flat.size},"type":"SCALAR"}}')
 
-    def inverse_bind_matrices(self, bones: list[Bone]) -> int:
-        values = [value for bone in bones for value in _column_major(_mirrored_matrix(bone.bind_pose))]
+    def inverse_bind_matrices(self, bones: list[Bone], bake_joint_mirrors: bool) -> int:
+        values = [value for bone in bones for value in _column_major(_written_inverse_bind(bone, bake_joint_mirrors))]
         view = self._view(np.array(values, "<f4").tobytes(), 0)
         return self._accessor(f'{{"bufferView":{view},"componentType":{ComponentType.FLOAT},"count":{len(bones)},"type":"MAT4"}}')
 
@@ -300,14 +315,15 @@ class _GlbWriter:
         self._accessors.append(text)
         return len(self._accessors) - 1
 
-    def finish(self, mesh: Mesh, mesh_name: str, attributes: dict[str, int], targets: list[dict[str, int]], primitives: list[tuple[int, int]]) -> bytes:
+    def finish(self, mesh: Mesh, mesh_name: str, attributes: dict[str, int], targets: list[dict[str, int]], primitives: list[tuple[int, int]],
+               bake_joint_mirrors: bool) -> bytes:
         skinned = mesh.bone_indices is not None and bool(mesh.bones)
-        inverse_bind_matrices = self.inverse_bind_matrices(mesh.bones) if skinned else None
+        inverse_bind_matrices = self.inverse_bind_matrices(mesh.bones, bake_joint_mirrors) if skinned else None
         self._pad()
         nodes = []
         if skinned:
             for bone in mesh.bones:
-                nodes.append(f'{{"name":{_json_string(bone.name)}{_joint_matrix(bone)}}}')
+                nodes.append(f'{{"name":{_json_string(bone.name)}{_joint_matrix(bone, bake_joint_mirrors)}}}')
         skin_reference = ',"skin":0' if skinned else ""
         nodes.append(f'{{"name":{_json_string(mesh_name)},"mesh":0{skin_reference}}}')
 
@@ -328,8 +344,8 @@ class _GlbWriter:
 
 
 # A joint node sits where its bind pose puts it, so the file opens in bind pose; to_mesh reads only the matrices.
-def _joint_matrix(bone: Bone) -> str:
-    joint_to_mesh = _inverse(_mirrored_matrix(bone.bind_pose))
+def _joint_matrix(bone: Bone, bake_joint_mirrors: bool) -> str:
+    joint_to_mesh = _inverse(_written_inverse_bind(bone, bake_joint_mirrors))
     return f',"matrix":{_json_floats(_column_major(joint_to_mesh))}' if joint_to_mesh is not None else ""
 
 

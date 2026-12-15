@@ -39,10 +39,11 @@ pub const SAMPLER_WRAP_MODE_LOST: &str = "sampler-wrap-mode-lost";
 pub const SAMPLER_FILTER_IGNORED: &str = "sampler-filter-ignored";
 pub const TEXTURE_WITHOUT_IMAGE: &str = "texture-without-image";
 pub const UNNAMED_BLENDSHAPE: &str = "unnamed-blendshape";
+pub const NEGATIVE_SCALE_NODE: &str = "negative-scale-node";
 pub const EXPECTED_MATERIAL_MISSING: &str = "expected-material-missing";
 pub const EXPECTED_TEXTURE_MISSING: &str = "expected-texture-missing";
 
-pub const FINDING_IDS: [&str; 26] = [
+pub const FINDING_IDS: [&str; 27] = [
     NEGATIVE_TEXCOORD,
     SKIN_WITHOUT_INVERSE_BIND_MATRICES,
     BONE_INFLUENCES_OVER_4,
@@ -67,6 +68,7 @@ pub const FINDING_IDS: [&str; 26] = [
     SAMPLER_FILTER_IGNORED,
     TEXTURE_WITHOUT_IMAGE,
     UNNAMED_BLENDSHAPE,
+    NEGATIVE_SCALE_NODE,
     EXPECTED_MATERIAL_MISSING,
     EXPECTED_TEXTURE_MISSING,
 ];
@@ -222,6 +224,17 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
             }
         }
     }
+    for node_index in imported_nodes(file)? {
+        let node = file.item("nodes", node_index)?;
+        if mirrors(node) {
+            name(
+                &mut counts,
+                &mut names,
+                NEGATIVE_SCALE_NODE,
+                label(node, node_index),
+            );
+        }
+    }
     check_expected_materials(file, options, &mut counts, &mut names);
 
     let fixed: HashSet<&str> = options.fixed_findings.iter().map(String::as_str).collect();
@@ -236,6 +249,52 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
             })
             .collect(),
     })
+}
+
+// Assimp imports the tree of the scene the file names, scene 0 when it names none, in node order here.
+fn imported_nodes(file: &GltfFile) -> Result<BTreeSet<usize>> {
+    let mut found = BTreeSet::new();
+    if file.count("scenes") == 0 {
+        return Ok(found);
+    }
+    let scene = match file.root().get("scene") {
+        Some(index) => index_of(index, "scene")?,
+        None => 0,
+    };
+    let mut pending = indices(file.item("scenes", scene)?.get("nodes"), "nodes")?;
+    while let Some(node_index) = pending.pop() {
+        if found.insert(node_index) {
+            let children = file.item("nodes", node_index)?.get("children");
+            pending.extend(indices(children, "children")?);
+        }
+    }
+    Ok(found)
+}
+
+fn indices(array: Option<&Json>, key: &str) -> Result<Vec<usize>> {
+    match array {
+        Some(Json::Array(items)) => items.iter().map(|item| index_of(item, key)).collect(),
+        _ => Ok(Vec::new()),
+    }
+}
+
+// float4x4.Decompose rebuilds the X axis from Y and Z, so a transform whose 3x3 part has a negative determinant loses its mirror.
+fn mirrors(node: &Json) -> bool {
+    let values = |key: &str| match node.get(key) {
+        Some(Json::Array(items)) => Some(
+            items
+                .iter()
+                .map(|item| number(item).unwrap_or(0.0))
+                .collect::<Vec<f64>>(),
+        ),
+        _ => None,
+    };
+    if let Some(m) = values("matrix").filter(|m| m.len() == 16) {
+        return m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9])
+            + m[8] * (m[1] * m[6] - m[2] * m[5])
+            < 0.0;
+    }
+    values("scale").is_some_and(|scale| scale.iter().product::<f64>() < 0.0)
 }
 
 fn number(value: &Json) -> Option<f64> {

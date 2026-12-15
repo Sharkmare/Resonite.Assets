@@ -97,6 +97,10 @@ public static class ImportCheckFixtureCatalog
         {
             Names = new Dictionary<string, string[]> { ["texture-without-image"] = ["Material/baseColor"] },
         },
+        new("negative_scale_node", NegativeScaleNode, new Dictionary<string, int> { ["negative-scale-node"] = 2 })
+        {
+            Names = new Dictionary<string, string[]> { ["negative-scale-node"] = ["Matrix Mirror", "Triangle"] },
+        },
         new("expected_materials", () => MaterialTriangle(gltf => Neutral(pbr: new JsonObject { ["baseColorTexture"] = TextureInfo(gltf) })),
             new Dictionary<string, int> { ["expected-material-missing"] = 1, ["expected-texture-missing"] = 1 })
         {
@@ -148,6 +152,27 @@ public static class ImportCheckFixtureCatalog
             ["attributes"] = new JsonObject { ["POSITION"] = position, ["NORMAL"] = normal },
             ["material"] = material,
         });
+        return gltf;
+    }
+
+    // Mirrored by its scale and by its matrix; Turned flips two axes, a rotation; Unplaced is in no scene, so never imported.
+    private static TestGltf NegativeScaleNode()
+    {
+        var gltf = new TestGltf();
+        int position = gltf.Floats(TrianglePositions, "VEC3", withBounds: true);
+        int normal = gltf.Floats(TriangleNormals, "VEC3");
+        int matrixMirror = gltf.Add("nodes", new JsonObject
+        {
+            ["name"] = "Matrix Mirror",
+            ["matrix"] = new JsonArray(1.0, 0.0, 0.0, 0.0, 0.0, -2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.5, 0.0, 0.0, 1.0),
+        });
+        int turned = gltf.Add("nodes", new JsonObject { ["name"] = "Turned", ["scale"] = new JsonArray(-1.0, -1.0, 1.0) });
+        gltf.Add("nodes", new JsonObject { ["name"] = "Unplaced", ["scale"] = new JsonArray(1.0, 1.0, -1.0) });
+        GltfFixtureCatalog.AddMesh(gltf, "Triangle", [new JsonObject { ["attributes"] = new JsonObject { ["POSITION"] = position, ["NORMAL"] = normal } }],
+            skin: null, extraRoots: [matrixMirror, turned]);
+        foreach (JsonNode? node in gltf.Array("nodes"))
+            if (node is JsonObject placed && placed.ContainsKey("mesh"))
+                placed["scale"] = new JsonArray(-1.0, 1.0, 1.0);
         return gltf;
     }
 

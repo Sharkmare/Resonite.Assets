@@ -8,6 +8,7 @@ use resonite_assets::gltf::{
     from_mesh, to_mesh, BoneInfluenceTrim, GltfFile, GltfMeshConversion, GltfMeshOptions,
     MeshGltfOptions,
 };
+use resonite_assets::import_checks::{self, ImportCheckOptions, ImportCheckReport};
 use resonite_assets::json::Json;
 use resonite_assets::meshes::{meshx, BoneBinding, ColorProfile, Mesh, SubmeshTopology};
 use resonite_assets::values::{Float3, Float4, Float4x4};
@@ -111,6 +112,68 @@ fn converted(name: &str) -> Mesh {
     converted_with(name, None, BoneInfluenceTrim::Renormalize)
         .unwrap()
         .mesh
+}
+
+fn with_mirrored_spine() -> Mesh {
+    let mut mesh = converted("skinned");
+    let pose = &mut mesh.bones[1].bind_pose;
+    pose.m00 = -pose.m00;
+    pose.m10 = -pose.m10;
+    pose.m20 = -pose.m20;
+    pose.m30 = -pose.m30;
+    mesh
+}
+
+fn written_and_read(mesh: &Mesh, bake_joint_mirrors: bool) -> (ImportCheckReport, Mesh) {
+    let options = MeshGltfOptions {
+        bake_joint_mirrors,
+        ..MeshGltfOptions::default()
+    };
+    let glb = from_mesh::convert(mesh, &options).unwrap().glb;
+    let file = GltfFile::read(&glb, None).unwrap();
+    let report = import_checks::check(&file, &ImportCheckOptions::default()).unwrap();
+    let read_back = to_mesh::convert(&file, &GltfMeshOptions::default())
+        .unwrap()
+        .mesh;
+    (report, read_back)
+}
+
+#[test]
+fn a_mirrored_joint_is_written_with_a_frame_that_does_not_mirror() {
+    let mesh = with_mirrored_spine();
+    let (report, read_back) = written_and_read(&mesh, true);
+    let pose = mesh.bones[1].bind_pose;
+
+    assert!(!report
+        .findings
+        .iter()
+        .any(|finding| finding.id == import_checks::NEGATIVE_SCALE_NODE));
+    assert_eq!(mesh.bones[0], read_back.bones[0]);
+    assert_eq!(mesh.bones[2], read_back.bones[2]);
+    assert_eq!(
+        Float4x4 {
+            m00: -pose.m00,
+            m01: -pose.m01,
+            m02: -pose.m02,
+            m03: -pose.m03,
+            ..pose
+        },
+        read_back.bones[1].bind_pose
+    );
+}
+
+#[test]
+fn without_the_bake_a_mirrored_joint_is_written_as_it_is() {
+    let mesh = with_mirrored_spine();
+    let (report, read_back) = written_and_read(&mesh, false);
+
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.id == import_checks::NEGATIVE_SCALE_NODE)
+        .unwrap();
+    assert_eq!(vec!["Spine".to_owned()], finding.names);
+    assert_eq!(mesh.bones, read_back.bones);
 }
 
 fn refused(name: &str) -> Vec<ConversionLoss> {

@@ -42,6 +42,7 @@ SAMPLER_WRAP_MODE_LOST = "sampler-wrap-mode-lost"
 SAMPLER_FILTER_IGNORED = "sampler-filter-ignored"
 TEXTURE_WITHOUT_IMAGE = "texture-without-image"
 UNNAMED_BLENDSHAPE = "unnamed-blendshape"
+NEGATIVE_SCALE_NODE = "negative-scale-node"
 EXPECTED_MATERIAL_MISSING = "expected-material-missing"
 EXPECTED_TEXTURE_MISSING = "expected-texture-missing"
 
@@ -51,7 +52,7 @@ FINDING_IDS = (
     ACCESSOR_WITHOUT_BUFFER_VIEW, METALLIC_ROUGHNESS_FACTORS_IGNORED, METALLIC_ROUGHNESS_TEXTURE_MISREAD, OCCLUSION_TEXTURE_IGNORED,
     ALPHA_MODE_IGNORED, DOUBLE_SIDED_IGNORED, UNLIT_IGNORED, NORMAL_SCALE_IGNORED, TEXTURE_TRANSFORM_IGNORED, TEXTURE_UV_SET_IGNORED,
     EMISSIVE_STRENGTH_IGNORED, MATERIAL_EXTENSION_IGNORED, SAMPLER_WRAP_MODE_LOST, SAMPLER_FILTER_IGNORED, TEXTURE_WITHOUT_IMAGE,
-    UNNAMED_BLENDSHAPE, EXPECTED_MATERIAL_MISSING, EXPECTED_TEXTURE_MISSING,
+    UNNAMED_BLENDSHAPE, NEGATIVE_SCALE_NODE, EXPECTED_MATERIAL_MISSING, EXPECTED_TEXTURE_MISSING,
 )
 
 # The material textures the engine maps, by the name of their texture info in glTF without "Texture".
@@ -156,6 +157,9 @@ def check(file: GltfFile, options: ImportCheckOptions | None = None) -> ImportCh
             info = _texture_of(material, slot)
             if info is not None and not _has_image(file, info):
                 _name(counts, names, TEXTURE_WITHOUT_IMAGE, f"{_label(material, material_index)}/{slot}")
+    for node_index in _imported_nodes(file):
+        if _mirrors(file.item("nodes", node_index)):
+            _name(counts, names, NEGATIVE_SCALE_NODE, _label(file.item("nodes", node_index), node_index))
     _check_expected_materials(file, options, counts, names)
 
     return ImportCheckReport([ImportFinding(finding_id, counts[finding_id], tuple(names[finding_id])) for finding_id in FINDING_IDS
@@ -188,6 +192,30 @@ def _check_expected_materials(file: GltfFile, options: ImportCheckOptions, count
         for slot in TEXTURE_SLOTS:
             if slot in options.expected_materials[expected] and _texture_of(found, slot) is None:
                 _name(counts, names, EXPECTED_TEXTURE_MISSING, f"{expected}/{slot}")
+
+
+# Assimp imports the tree of the scene the file names, scene 0 when it names none, in node order here.
+def _imported_nodes(file: GltfFile) -> list[int]:
+    if file.count("scenes") == 0:
+        return []
+    found: set[int] = set()
+    pending = list(_child(file.item("scenes", file.root.get("scene", 0)), "nodes") or [])
+    while pending:
+        node_index = pending.pop()
+        if node_index not in found:
+            found.add(node_index)
+            pending.extend(_child(file.item("nodes", node_index), "children") or [])
+    return sorted(found)
+
+
+# float4x4.Decompose rebuilds the X axis from Y and Z, so a transform whose 3x3 part has a negative determinant loses its mirror.
+def _mirrors(node: dict) -> bool:
+    matrix = node.get("matrix")
+    if isinstance(matrix, list):
+        m = [float(value) for value in matrix]
+        return m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0
+    scale = node.get("scale")
+    return isinstance(scale, list) and math.prod(float(value) for value in scale) < 0
 
 
 def _texture_of(material: dict, slot: str) -> dict | None:

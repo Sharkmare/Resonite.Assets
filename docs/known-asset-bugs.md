@@ -301,6 +301,19 @@ A texture whose sampler asks for nearest filtering is filtered smoothly: the eng
 - Workaround: Import with Force Point Filtering when every texture is pixel art, or set Filter Mode on each texture by hand.
 - As a package (avoids): A Resonite.Objects package sets the texture's filter mode and mip maps from the sampler. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `The_sampler_filter_reaches_the_texture` in [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects) (`FrooxEngine.StaticTextureProvider.FilterMode`).
 
+### `negative-scale-node`
+
+A node in the imported scene has a transform that mirrors: a negative scale, or a matrix whose 3x3 part has a negative determinant. Assimp and the engine's preprocess keep the mirror, then ModelImporter.ImportNode splits the matrix with float4x4.Decompose, which takes each scale as a column length and rebuilds X from Y and Z, so the slot arrives with its X axis flipped back and everything under it mirrored the wrong way. Two mirrors that make a rotation, such as scale (-1, -1, 1), are not counted.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: gltf. Counted in nodes.
+- Responsible: Resonite. Splits a node's matrix with float4x4.Decompose, which cannot return a negative scale, although Slot.LocalScale holds one.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImporter.ImportNode: node.Transform.ToEngine().Decompose(out position, out rotation, out scale)`; `Elements.Core.float4x4.Decompose: scale from column lengths, X axis from the cross product of Y and Z`.
+- Proof: Imported through Resonite's Assimp and the engine's own MeshX code.
+- Workaround: Apply the scale in the source before exporting, so the reflection is in the vertices, or write the file with this library, whose GLB writer gives every joint a frame that does not mirror.
+- As a package (format-can): Slot.LocalScale is a float3 that holds a negative scale, but nothing writes the node hierarchy into a package yet. The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet. Proof: read in the decompiled engine (`FrooxEngine.Slot.LocalScale: Sync<float3>`).
+
 ## Exporter output
 
 Valid output of an exporter that imports in a way its author rarely wants.

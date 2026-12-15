@@ -336,6 +336,22 @@
       }
     },
     {
+      "name": "negative_scale_node",
+      "input": "negative_scale_node.glb",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "negative-scale-node": 2
+      },
+      "names": {
+        "negative-scale-node": [
+          "Matrix Mirror",
+          "Triangle"
+        ]
+      }
+    },
+    {
       "name": "expected_materials",
       "input": "expected_materials.glb",
       "options": {

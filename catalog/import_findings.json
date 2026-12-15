@@ -442,6 +442,21 @@
       "package": {"route": "no", "how": "The file has no name to carry; the shape arrives unnamed.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX(string): the asset load runs no importer"], "test": "AnUnnamedBlendshapeStaysUnnamed"}
     },
     {
+      "id": "negative-scale-node",
+      "formats": ["gltf"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "nodes",
+      "summary": "A node in the imported scene has a transform that mirrors: a negative scale, or a matrix whose 3x3 part has a negative determinant. Assimp and the engine's preprocess keep the mirror, then ModelImporter.ImportNode splits the matrix with float4x4.Decompose, which takes each scale as a column length and rebuilds X from Y and Z, so the slot arrives with its X axis flipped back and everything under it mirrored the wrong way. Two mirrors that make a rotation, such as scale (-1, -1, 1), are not counted.",
+      "responsible": [
+        {"party": "resonite", "role": "Splits a node's matrix with float4x4.Decompose, which cannot return a negative scale, although Slot.LocalScale holds one.", "issues": []}
+      ],
+      "engine": ["FrooxEngine.ModelImporter.ImportNode: node.Transform.ToEngine().Decompose(out position, out rotation, out scale)", "Elements.Core.float4x4.Decompose: scale from column lengths, X axis from the cross product of Y and Z"],
+      "proof": "engine-oracle",
+      "workaround": "Apply the scale in the source before exporting, so the reflection is in the vertices, or write the file with this library, whose GLB writer gives every joint a frame that does not mirror.",
+      "package": {"route": "format-can", "how": "Slot.LocalScale is a float3 that holds a negative scale, but nothing writes the node hierarchy into a package yet.", "proof": "decompile", "engine": ["FrooxEngine.Slot.LocalScale: Sync<float3>"]}
+    },
+    {
       "id": "expected-material-missing",
       "formats": ["gltf"],
       "effect": "absent",

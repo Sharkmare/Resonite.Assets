@@ -81,6 +81,7 @@ public static class GltfImportCheck
     public const string SamplerFilterIgnored = "sampler-filter-ignored";
     public const string TextureWithoutImage = "texture-without-image";
     public const string UnnamedBlendshape = "unnamed-blendshape";
+    public const string NegativeScaleNode = "negative-scale-node";
     public const string ExpectedMaterialMissing = "expected-material-missing";
     public const string ExpectedTextureMissing = "expected-texture-missing";
 
@@ -91,7 +92,7 @@ public static class GltfImportCheck
         AccessorWithoutBufferView, MetallicRoughnessFactorsIgnored, MetallicRoughnessTextureMisread, OcclusionTextureIgnored,
         AlphaModeIgnored, DoubleSidedIgnored, UnlitIgnored, NormalScaleIgnored, TextureTransformIgnored, TextureUvSetIgnored,
         EmissiveStrengthIgnored, MaterialExtensionIgnored, SamplerWrapModeLost, SamplerFilterIgnored, TextureWithoutImage,
-        UnnamedBlendshape, ExpectedMaterialMissing, ExpectedTextureMissing,
+        UnnamedBlendshape, NegativeScaleNode, ExpectedMaterialMissing, ExpectedTextureMissing,
     ];
 
     // The material textures the engine maps, by the name of their texture info in glTF without "Texture".
@@ -145,6 +146,8 @@ public static class GltfImportCheck
             foreach (string slot in TextureSlots.Where(slot => TextureOf(file.Item("materials", material), slot) is JsonElement info && !HasImage(file, info)))
                 Name(counts, names, TextureWithoutImage, $"{MaterialLabel(file, material)}/{slot}");
         }
+        foreach (int node in ImportedNodes(file).Where(node => Mirrors(file.Item("nodes", node))))
+            Name(counts, names, NegativeScaleNode, Label(file.Item("nodes", node), node));
         CheckExpectedMaterials(file, options, counts, names);
 
         ImportFinding[] findings = [.. FindingIds
@@ -186,6 +189,35 @@ public static class GltfImportCheck
             foreach (string slot in TextureSlots.Where(slots.Contains).Where(slot => TextureOf(file.Item("materials", index), slot) is null))
                 Name(counts, names, ExpectedTextureMissing, $"{material}/{slot}");
         }
+    }
+
+    // Assimp imports the tree of the scene the file names, scene 0 when it names none, in node order here.
+    private static SortedSet<int> ImportedNodes(GltfFile file)
+    {
+        var found = new SortedSet<int>();
+        if (file.Count("scenes") == 0)
+            return found;
+        int scene = file.Root.TryGetProperty("scene", out JsonElement named) ? named.GetInt32() : 0;
+        var pending = new Stack<int>(Indices(Child(file.Item("scenes", scene), "nodes")));
+        while (pending.TryPop(out int node))
+            if (found.Add(node))
+                foreach (int child in Indices(Child(file.Item("nodes", node), "children")))
+                    pending.Push(child);
+        return found;
+    }
+
+    private static IEnumerable<int> Indices(JsonElement? array) =>
+        array is { ValueKind: JsonValueKind.Array } items ? items.EnumerateArray().Select(item => item.GetInt32()) : [];
+
+    // float4x4.Decompose rebuilds the X axis from Y and Z, so a transform whose 3x3 part has a negative determinant loses its mirror.
+    private static bool Mirrors(JsonElement node)
+    {
+        if (Child(node, "matrix") is { ValueKind: JsonValueKind.Array } matrix)
+        {
+            double[] m = [.. matrix.EnumerateArray().Select(value => value.GetDouble())];
+            return m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0;
+        }
+        return Child(node, "scale") is { ValueKind: JsonValueKind.Array } scale && scale.EnumerateArray().Aggregate(1.0, (product, value) => product * value.GetDouble()) < 0;
     }
 
     private static JsonElement? TextureOf(JsonElement material, string slot)

@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import math
 
@@ -5,7 +6,7 @@ import numpy as np
 import pytest
 from conftest import fixture_bytes, fixture_path
 
-from resonite_assets import meshes
+from resonite_assets import import_checks, meshes
 from resonite_assets.compression import AssetEncoding
 from resonite_assets.binary import AssetFormatError
 from resonite_assets.conversion import ConversionLoss, LossRefusedError
@@ -141,6 +142,40 @@ def test_skin_names_bones_mirrors_bind_poses_and_sorts_influences():
     assert mesh.bone_indices[2].tolist() == [2, 1, 0, -1]
     assert mesh.bone_weights[2].tolist() == [f32(0.5), f32(0.3), f32(0.2), 0]
     assert mesh.bone_indices[0].tolist() == [0, -1, -1, -1]
+
+
+def with_mirrored_spine():
+    mesh = converted("skinned").mesh
+    pose = list(mesh.bones[1].bind_pose)
+    for row in range(4):
+        pose[row * 4] = -pose[row * 4]
+    mesh.bones[1] = dataclasses.replace(mesh.bones[1], bind_pose=tuple(pose))
+    return mesh
+
+
+def written_and_read(mesh, bake_joint_mirrors):
+    glb = from_mesh.convert(mesh, MeshGltfOptions(bake_joint_mirrors=bake_joint_mirrors)).glb
+    file = GltfFile.read(glb, None)
+    return import_checks.check(file), to_mesh.convert(file).mesh
+
+
+def test_a_mirrored_joint_is_written_with_a_frame_that_does_not_mirror():
+    mesh = with_mirrored_spine()
+    report, read_back = written_and_read(mesh, True)
+    pose = mesh.bones[1].bind_pose
+
+    assert import_checks.NEGATIVE_SCALE_NODE not in [finding.id for finding in report.findings]
+    assert read_back.bones[0] == mesh.bones[0] and read_back.bones[2] == mesh.bones[2]
+    assert tuple(read_back.bones[1].bind_pose) == tuple(-value for value in pose[:4]) + tuple(pose[4:])
+
+
+def test_without_the_bake_a_mirrored_joint_is_written_as_it_is():
+    mesh = with_mirrored_spine()
+    report, read_back = written_and_read(mesh, False)
+
+    [finding] = [finding for finding in report.findings if finding.id == import_checks.NEGATIVE_SCALE_NODE]
+    assert list(finding.names) == ["Spine"]
+    assert read_back.bones == mesh.bones
 
 
 def test_trimmed_influences_are_refused_renormalized_or_kept():

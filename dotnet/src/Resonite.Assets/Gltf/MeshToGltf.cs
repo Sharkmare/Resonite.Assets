@@ -14,11 +14,13 @@ public sealed class MeshGltfOptions
     public string MeshName { get; init; } = "Mesh";
     /// Linear, as glTF defines COLOR_0, or sRGB, which comes out right through the import's second conversion.
     public ColorProfile VertexColourProfile { get; init; } = ColorProfile.Linear;
+    /// Gives a joint whose bind pose mirrors the frame J times diag(-1, 1, 1), so the import places it right (negative-scale-node).
+    public bool BakeJointMirrors { get; init; } = true;
 }
 
 public sealed record MeshGltfConversion(byte[] Glb, IReadOnlyList<ConversionLoss> Losses);
 
-// The inverse of GltfToMesh: every mapping it applies is undone here, so a MeshX written to .glb and read back is the same mesh.
+// The inverse of GltfToMesh, so a MeshX written to .glb and read back is the same mesh, but for the bind pose of a baked joint mirror.
 public static class MeshToGltf
 {
     public const string UvChannels3D4D = "uv-channels-3d-4d";
@@ -80,7 +82,7 @@ public static class MeshToGltf
                 : (4, writer.Indices(GltfTriangles(submesh.Indices))));
         }
         IReadOnlyList<ConversionLoss> losses = ledger.RequireAllowed();
-        return new MeshGltfConversion(writer.Finish(mesh, options.MeshName, attributes, targets, primitives), losses);
+        return new MeshGltfConversion(writer.Finish(mesh, options.MeshName, attributes, targets, primitives, options.BakeJointMirrors), losses);
     }
 
     public static IReadOnlyList<ConversionLoss> Write(string path, Mesh mesh, MeshGltfOptions? options = null)
@@ -236,11 +238,11 @@ public static class MeshToGltf
             return Accessor($"{{\"bufferView\":{view},\"componentType\":{GltfFile.ComponentType.UnsignedInt},\"count\":{values.Length},\"type\":\"SCALAR\"}}");
         }
 
-        public int InverseBindMatrices(IReadOnlyList<Bone> bones)
+        public int InverseBindMatrices(IReadOnlyList<Bone> bones, bool bakeJointMirrors)
         {
             var values = new float[bones.Count * 16];
             for (int bone = 0; bone < bones.Count; bone++)
-                ColumnMajor(MirroredMatrix(bones[bone].BindPose)).CopyTo(values, bone * 16);
+                ColumnMajor(WrittenInverseBind(bones[bone], bakeJointMirrors)).CopyTo(values, bone * 16);
             int view = View(values.Length * 4, 0, bytes =>
             {
                 for (int index = 0; index < values.Length; index++)
@@ -267,15 +269,16 @@ public static class MeshToGltf
             return accessors.Count - 1;
         }
 
-        public byte[] Finish(Mesh mesh, string meshName, Dictionary<string, int> attributes, List<Dictionary<string, int>> targets, List<(int Mode, int Indices)> primitives)
+        public byte[] Finish(Mesh mesh, string meshName, Dictionary<string, int> attributes, List<Dictionary<string, int>> targets, List<(int Mode, int Indices)> primitives,
+            bool bakeJointMirrors)
         {
-            int? inverseBindMatrices = mesh.BoneBindings is not null && mesh.Bones.Count > 0 ? InverseBindMatrices(mesh.Bones) : null;
+            int? inverseBindMatrices = mesh.BoneBindings is not null && mesh.Bones.Count > 0 ? InverseBindMatrices(mesh.Bones, bakeJointMirrors) : null;
             while (binary.Length % 4 != 0)
                 binary.WriteByte(0);
             var nodes = new List<string>();
             if (inverseBindMatrices is not null)
                 foreach (Bone bone in mesh.Bones)
-                    nodes.Add($"{{\"name\":{Json.String(bone.Name)}{JointMatrix(bone)}}}");
+                    nodes.Add($"{{\"name\":{Json.String(bone.Name)}{JointMatrix(bone, bakeJointMirrors)}}}");
             nodes.Add($"{{\"name\":{Json.String(meshName)},\"mesh\":0{(inverseBindMatrices is null ? "" : ",\"skin\":0")}}}");
 
             string attributeJson = Json.Object(attributes);
@@ -297,9 +300,9 @@ public static class MeshToGltf
         }
 
         // A joint node sits where its bind pose puts it, so the file opens in bind pose; GltfToMesh reads only the matrices.
-        private static string JointMatrix(Bone bone)
+        private static string JointMatrix(Bone bone, bool bakeJointMirrors)
         {
-            Float4x4? jointToMesh = Inverse(MirroredMatrix(bone.BindPose));
+            Float4x4? jointToMesh = Inverse(WrittenInverseBind(bone, bakeJointMirrors));
             return jointToMesh is Float4x4 matrix ? $",\"matrix\":{Json.Floats(ColumnMajor(matrix))}" : "";
         }
 
@@ -346,6 +349,24 @@ public static class MeshToGltf
         -matrix.M10, matrix.M11, matrix.M12, matrix.M13,
         -matrix.M20, matrix.M21, matrix.M22, matrix.M23,
         -matrix.M30, matrix.M31, matrix.M32, matrix.M33);
+
+    // Negating the joint's own X makes its frame J times diag(-1, 1, 1), which does not mirror, and leaves J times the inverse bind as it was.
+    private static Float4x4 WrittenInverseBind(Bone bone, bool bakeJointMirrors)
+    {
+        Float4x4 inverseBind = MirroredMatrix(bone.BindPose);
+        if (!bakeJointMirrors || Determinant3x3(inverseBind) >= 0)
+            return inverseBind;
+        return new Float4x4(
+            -inverseBind.M00, -inverseBind.M01, -inverseBind.M02, -inverseBind.M03,
+            inverseBind.M10, inverseBind.M11, inverseBind.M12, inverseBind.M13,
+            inverseBind.M20, inverseBind.M21, inverseBind.M22, inverseBind.M23,
+            inverseBind.M30, inverseBind.M31, inverseBind.M32, inverseBind.M33);
+    }
+
+    private static double Determinant3x3(Float4x4 matrix) =>
+        (double)matrix.M00 * ((double)matrix.M11 * matrix.M22 - (double)matrix.M12 * matrix.M21)
+        - (double)matrix.M01 * ((double)matrix.M10 * matrix.M22 - (double)matrix.M12 * matrix.M20)
+        + (double)matrix.M02 * ((double)matrix.M10 * matrix.M21 - (double)matrix.M11 * matrix.M20);
 
     private static float[] ColumnMajor(Float4x4 matrix) =>
     [

@@ -1,4 +1,4 @@
-// The inverse of to_mesh: every mapping it applies is undone here, so a MeshX written to .glb and read back is the same mesh.
+//! The inverse of to_mesh, so a MeshX written to .glb and read back is the same mesh, but for the bind pose of a baked joint mirror.
 use std::path::Path;
 
 use crate::conversion::{ConversionLoss, LossLedger};
@@ -34,6 +34,8 @@ pub struct MeshGltfOptions {
     pub mesh_name: String,
     /// Linear, as glTF defines COLOR_0, or sRGB, which comes out right through the import's second conversion.
     pub vertex_colour_profile: ColorProfile,
+    /// Gives a joint whose bind pose mirrors the frame J times diag(-1, 1, 1), so the import places it right (negative-scale-node).
+    pub bake_joint_mirrors: bool,
 }
 
 impl Default for MeshGltfOptions {
@@ -42,6 +44,7 @@ impl Default for MeshGltfOptions {
             allowed_losses: Vec::new(),
             mesh_name: "Mesh".to_owned(),
             vertex_colour_profile: ColorProfile::Linear,
+            bake_joint_mirrors: true,
         }
     }
 }
@@ -140,7 +143,14 @@ pub fn convert(mesh: &Mesh, options: &MeshGltfOptions) -> Result<MeshGltfConvers
     }
     let losses = ledger.require_allowed()?;
     Ok(MeshGltfConversion {
-        glb: writer.finish(mesh, &options.mesh_name, &attributes, &targets, &primitives)?,
+        glb: writer.finish(
+            mesh,
+            &options.mesh_name,
+            &attributes,
+            &targets,
+            &primitives,
+            options.bake_joint_mirrors,
+        )?,
         losses,
     })
 }
@@ -426,6 +436,23 @@ fn mirrored_matrix(matrix: &Float4x4) -> [f32; 16] {
     elements
 }
 
+// Negating the joint's own X makes its frame J times diag(-1, 1, 1), which does not mirror, and leaves J times the inverse bind as it was.
+fn written_inverse_bind(bone: &Bone, bake_joint_mirrors: bool) -> [f32; 16] {
+    let mut inverse_bind = mirrored_matrix(&bone.bind_pose);
+    if bake_joint_mirrors && determinant_3x3(&inverse_bind) < 0.0 {
+        for element in &mut inverse_bind[..4] {
+            *element = -*element;
+        }
+    }
+    inverse_bind
+}
+
+fn determinant_3x3(row_major: &[f32; 16]) -> f64 {
+    let m: [f64; 16] = row_major.map(f64::from);
+    m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8])
+        + m[2] * (m[4] * m[9] - m[5] * m[8])
+}
+
 fn column_major(row_major: &[f32; 16]) -> [f32; 16] {
     std::array::from_fn(|index| row_major[(index % 4) * 4 + index / 4])
 }
@@ -534,10 +561,10 @@ impl GlbWriter {
         ))
     }
 
-    fn inverse_bind_matrices(&mut self, bones: &[Bone]) -> usize {
+    fn inverse_bind_matrices(&mut self, bones: &[Bone], bake_joint_mirrors: bool) -> usize {
         let bytes: Vec<u8> = bones
             .iter()
-            .flat_map(|bone| column_major(&mirrored_matrix(&bone.bind_pose)))
+            .flat_map(|bone| column_major(&written_inverse_bind(bone, bake_joint_mirrors)))
             .flat_map(f32::to_le_bytes)
             .collect();
         let view = self.view(&bytes, 0);
@@ -582,9 +609,11 @@ impl GlbWriter {
         attributes: &Attributes,
         targets: &[Attributes],
         primitives: &[(u32, usize)],
+        bake_joint_mirrors: bool,
     ) -> Result<Vec<u8>> {
         let skinned = mesh.bone_bindings.is_some() && !mesh.bones.is_empty();
-        let inverse_bind_matrices = skinned.then(|| self.inverse_bind_matrices(&mesh.bones));
+        let inverse_bind_matrices =
+            skinned.then(|| self.inverse_bind_matrices(&mesh.bones, bake_joint_mirrors));
         self.pad();
         let mut nodes = Vec::new();
         if skinned {
@@ -592,7 +621,7 @@ impl GlbWriter {
                 nodes.push(format!(
                     "{{\"name\":{}{}}}",
                     json_string(&bone.name),
-                    joint_matrix(bone)?
+                    joint_matrix(bone, bake_joint_mirrors)?
                 ));
             }
         }
@@ -645,16 +674,18 @@ impl GlbWriter {
 }
 
 // A joint node sits where its bind pose puts it, so the file opens in bind pose; to_mesh reads only the matrices.
-fn joint_matrix(bone: &Bone) -> Result<String> {
-    Ok(match inverse(&mirrored_matrix(&bone.bind_pose)) {
-        Some(joint_to_mesh) => {
-            format!(
-                ",\"matrix\":{}",
-                json_floats(&column_major(&joint_to_mesh))?
-            )
-        }
-        None => String::new(),
-    })
+fn joint_matrix(bone: &Bone, bake_joint_mirrors: bool) -> Result<String> {
+    Ok(
+        match inverse(&written_inverse_bind(bone, bake_joint_mirrors)) {
+            Some(joint_to_mesh) => {
+                format!(
+                    ",\"matrix\":{}",
+                    json_floats(&column_major(&joint_to_mesh))?
+                )
+            }
+            None => String::new(),
+        },
+    )
 }
 
 fn container(json: &[u8], binary: &[u8]) -> Vec<u8> {

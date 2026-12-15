@@ -140,7 +140,9 @@ A MeshX holds one mesh. The converter warns about everything else in the file it
 
 ## MeshX to glb
 
-The writer puts one mesh in the file, with one primitive per submesh, all sharing one set of accessors. Bones become joint nodes placed at the inverse of their bind pose, so the file opens in bind pose. Blendshapes become morph targets, named in `extras.targetNames`. Every mapping above is undone, so a MeshX written to `.glb` and converted back gives the same bytes, except for the losses the writer reported.
+The writer puts one mesh in the file, with one primitive per submesh, all sharing one set of accessors. Bones become joint nodes placed at the inverse of their bind pose, so the file opens in bind pose. Blendshapes become morph targets, named in `extras.targetNames`. Every mapping above is undone, so a MeshX written to `.glb` and converted back gives the same bytes, except for the losses the writer reported and the joints below.
+
+A joint whose bind pose mirrors (its 3x3 part has a negative determinant) would be a node with a negative scale, and Resonite's model import places such a node with its X axis flipped back (`negative-scale-node`), so the mesh no longer sits on its bones. By default the writer gives that joint the frame J times diag(-1, 1, 1) instead, which does not mirror, and the matching inverse bind matrix, with row 0 negated: J times the inverse bind is unchanged, so every vertex rests where it did and the import places the joint right. Converted back, that bone's bind pose has row 0 negated. The option `BakeJointMirrors` (`bake_joint_mirrors`) set to false writes the joint as it is.
 
 JSON numbers are written as .NET's `float.ToString("R")` writes them: the shortest digits that read back as the same float, with an exact tie broken to the even digit, in fixed notation from `0.0001` up to below `1E+09` and as `1E-05` or `1E+20` outside it. Accessor bounds take the first of equal values, as `Enumerable.Min` and `Max` do, so `-0` and `0` come from the data. JSON has no NaN or infinity, so a mesh that would put one in the file is refused as invalid data. All three languages write the same bytes.
 

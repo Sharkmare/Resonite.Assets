@@ -275,6 +275,44 @@ public class GltfTests
 
     public static TheoryData<string> CaseNames() => [.. GltfFixtureCatalog.Cases.Select(gltfCase => gltfCase.Name)];
 
+    private static Mesh WithMirroredSpine()
+    {
+        Mesh mesh = Converted("skinned").Mesh;
+        Float4x4 pose = mesh.Bones[1].BindPose;
+        mesh.Bones[1] = mesh.Bones[1] with { BindPose = pose with { M00 = -pose.M00, M10 = -pose.M10, M20 = -pose.M20, M30 = -pose.M30 } };
+        return mesh;
+    }
+
+    private static (ImportChecks.ImportCheckReport Report, Mesh ReadBack) WrittenAndRead(Mesh mesh, bool bakeJointMirrors)
+    {
+        using GltfFile file = GltfFile.Read(new MemoryStream(MeshToGltf.Convert(mesh, new MeshGltfOptions { BakeJointMirrors = bakeJointMirrors }).Glb), null);
+        return (ImportChecks.GltfImportCheck.Check(file), GltfToMesh.Convert(file).Mesh);
+    }
+
+    [Fact]
+    public void A_mirrored_joint_is_written_with_a_frame_that_does_not_mirror()
+    {
+        Mesh mesh = WithMirroredSpine();
+        (ImportChecks.ImportCheckReport report, Mesh readBack) = WrittenAndRead(mesh, bakeJointMirrors: true);
+        Float4x4 pose = mesh.Bones[1].BindPose;
+
+        Assert.DoesNotContain(report.Findings, finding => finding.Id == ImportChecks.GltfImportCheck.NegativeScaleNode);
+        Assert.Equal(mesh.Bones[0], readBack.Bones[0]);
+        Assert.Equal(mesh.Bones[2], readBack.Bones[2]);
+        Assert.Equal(pose with { M00 = -pose.M00, M01 = -pose.M01, M02 = -pose.M02, M03 = -pose.M03 }, readBack.Bones[1].BindPose);
+    }
+
+    [Fact]
+    public void Without_the_bake_a_mirrored_joint_is_written_as_it_is()
+    {
+        Mesh mesh = WithMirroredSpine();
+        (ImportChecks.ImportCheckReport report, Mesh readBack) = WrittenAndRead(mesh, bakeJointMirrors: false);
+
+        ImportChecks.ImportFinding finding = Assert.Single(report.Findings, finding => finding.Id == ImportChecks.GltfImportCheck.NegativeScaleNode);
+        Assert.Equal(["Spine"], finding.Names);
+        Assert.Equal(mesh.Bones, readBack.Bones);
+    }
+
     // MeshX to glb and back gives the same MeshX bytes; the only allowed difference is UV rounding the writer reports.
     [Theory]
     [MemberData(nameof(CaseNames))]
