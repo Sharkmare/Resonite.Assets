@@ -1,0 +1,449 @@
+# Int32 and int64 stay apart so a tree rewrites to the same BSON; the engine reads both as long.
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import enum
+import math
+import re
+import struct
+from dataclasses import dataclass
+from pathlib import Path
+
+import brotli
+
+from . import jsontext
+from .binary import AssetFormatError, Reader, Writer
+from .compression import lz4_compress, lz4_decompress, lzma_compress, lzma_decompress
+from .jsontext import JsonNumber, JsonObject
+
+FRDT_MAGIC = b"FrDT"
+FRDT_VERSION = 0
+BROTLI_QUALITY = 9
+INT64_MIN, INT64_MAX = -(1 << 63), (1 << 63) - 1
+# DataTreeJson.MaxDepth: typed JSON nests at most this deep, reading or writing. The contract asks for 256.
+JSON_MAX_DEPTH = 1024
+# The engine reads BSON with no depth limit; this port goes as deep as its stack allows past the JSON limit.
+BSON_MAX_DEPTH = 2 * JSON_MAX_DEPTH
+
+
+class Int32(int):
+    def __new__(cls, value: int):
+        if not -(1 << 31) <= value < (1 << 31):
+            raise ValueError(f"{value} does not fit a 32-bit integer.")
+        return super().__new__(cls, value)
+
+    def __repr__(self) -> str:
+        return f"Int32({int(self)})"
+
+
+_TICKS_PER_SECOND = 10_000_000
+_TICKS_PER_MILLISECOND = 10_000
+_UNIX_EPOCH_TICKS = 621_355_968_000_000_000
+_MAX_TICKS = 3_155_378_975_999_999_999
+
+
+# System.DateTime in UTC at its own resolution: 100 ns ticks since 0001-01-01. Python's datetime stops at microseconds, which would lose the seventh fraction digit the engine writes.
+@dataclass(frozen=True, order=True)
+class Timestamp:
+    ticks: int
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.ticks <= _MAX_TICKS:
+            raise ValueError(f"{self.ticks} ticks is outside the range of a DateTime.")
+
+    @classmethod
+    def from_unix_milliseconds(cls, milliseconds: int) -> Timestamp:
+        return cls(_UNIX_EPOCH_TICKS + milliseconds * _TICKS_PER_MILLISECOND)
+
+    # Newtonsoft's BSON writer: (long)(time - UnixEpoch).TotalMilliseconds. TotalMilliseconds converts the ticks to a double before dividing, which rounds past 2^53 ticks, and the cast then truncates toward zero.
+    @property
+    def unix_milliseconds(self) -> int:
+        return int(float(self.ticks - _UNIX_EPOCH_TICKS) / _TICKS_PER_MILLISECOND)
+
+    # DateTime.ToString("O") for a UTC time.
+    def isoformat(self) -> str:
+        seconds, fraction = divmod(self.ticks, _TICKS_PER_SECOND)
+        moment = dt.datetime(1, 1, 1) + dt.timedelta(seconds=seconds)
+        return f"{moment:%Y-%m-%dT%H:%M:%S}.{fraction:07d}Z"
+
+    # DateTime.Parse with AssumeUniversal and AdjustToUniversal: an offset is applied and a time with no zone is UTC.
+    @classmethod
+    def parse(cls, text: str) -> Timestamp:
+        match = _ISO_TIME.fullmatch(text.strip())
+        if not match:
+            raise AssetFormatError(f"'{text}' is not a date.")
+        year, month, day, hour, minute, second, fraction, zone = match.groups()
+        moment = dt.datetime(int(year), int(month), int(day), int(hour or 0), int(minute or 0), int(second or 0))
+        fraction_ticks = round(int((fraction or "0").ljust(8, "0")[:8]) / 10)
+        if zone is None or zone == "Z":
+            offset = dt.timedelta()
+        else:
+            sign = -1 if zone[0] == "-" else 1
+            offset = sign * dt.timedelta(hours=int(zone[1:3]), minutes=int(zone[-2:]))
+        local_ticks = (moment - dt.datetime(1, 1, 1)) // dt.timedelta(microseconds=1) * 10 + fraction_ticks
+        return cls(local_ticks - offset // dt.timedelta(microseconds=1) * 10)
+
+
+_ISO_TIME = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?(Z|[+-]\d{2}:?\d{2})?")
+
+
+class DataTreeCompression(enum.IntEnum):
+    NONE = 0
+    LZ4 = 1
+    LZMA = 2
+    BROTLI = 3
+
+
+# Files with no FrDT header are told apart by extension.
+HEADERLESS_COMPRESSION = {".lz4bson": DataTreeCompression.LZ4, ".7zbson": DataTreeCompression.LZMA, ".brson": DataTreeCompression.BROTLI}
+
+
+def headerless_compression_for(path: str | Path) -> DataTreeCompression | None:
+    return HEADERLESS_COMPRESSION.get(Path(path).suffix.lower())
+
+
+class _Kind(enum.IntEnum):
+    DOUBLE = 0x01
+    STRING = 0x02
+    DOCUMENT = 0x03
+    ARRAY = 0x04
+    BINARY = 0x05
+    BOOLEAN = 0x08
+    DATE_TIME = 0x09
+    NULL = 0x0A
+    INT32 = 0x10
+    INT64 = 0x12
+
+
+_I32 = struct.Struct("<i")
+_I64 = struct.Struct("<q")
+_F64 = struct.Struct("<d")
+
+
+def bson_read(data: bytes) -> dict:
+    try:
+        with jsontext.recursion_allowance(BSON_MAX_DEPTH):
+            root, position = _read_document(data, 0, as_list=False)
+    except (IndexError, struct.error) as error:
+        raise AssetFormatError("Unable to read beyond the end of the BSON document.") from error
+    if position != len(data):
+        raise AssetFormatError(f"{len(data) - position} bytes follow the BSON document.")
+    return root
+
+
+def _strict_utf8(raw: bytes) -> str:
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise AssetFormatError(f"BSON text is not valid UTF-8: {error}") from error
+
+
+def _read_document(data: bytes, start: int, as_list: bool):
+    if start + 4 > len(data):
+        raise AssetFormatError(f"BSON document at {start} is cut short.")
+    length = _I32.unpack_from(data, start)[0]
+    end = start + length
+    if length < 5 or end > len(data):
+        raise AssetFormatError(f"BSON document at {start} claims {length} bytes.")
+    container: dict | list = [] if as_list else {}
+    position = start + 4
+    while True:
+        kind = data[position]
+        position += 1
+        if kind == 0:
+            break
+        terminator = data.find(b"\0", position)
+        if terminator < 0:
+            raise AssetFormatError("BSON key is not null terminated.")
+        key = _strict_utf8(data[position:terminator])
+        value, position = _read_element(data, terminator + 1, kind)
+        if as_list:
+            container.append(value)
+        elif key in container:
+            raise AssetFormatError(f"BSON document repeats the key '{key}'.")
+        else:
+            container[key] = value
+    if position != end:
+        raise AssetFormatError(f"BSON document at {start} ends at {position}, its length says {end}.")
+    return container, position
+
+
+def _read_element(data: bytes, position: int, kind: int):
+    if kind == _Kind.DOUBLE:
+        return _F64.unpack_from(data, position)[0], position + 8
+    if kind == _Kind.STRING:
+        byte_length = _I32.unpack_from(data, position)[0]
+        position += 4
+        if byte_length < 1 or position + byte_length > len(data) or data[position + byte_length - 1] != 0:
+            raise AssetFormatError("BSON string is not null terminated.")
+        return _strict_utf8(data[position:position + byte_length - 1]), position + byte_length
+    if kind == _Kind.DOCUMENT:
+        return _read_document(data, position, as_list=False)
+    if kind == _Kind.ARRAY:
+        return _read_document(data, position, as_list=True)
+    if kind == _Kind.BINARY:
+        binary_length = _I32.unpack_from(data, position)[0]
+        position += 5
+        if binary_length < 0 or position + binary_length > len(data):
+            raise AssetFormatError("BSON binary is cut short.")
+        return bytes(data[position:position + binary_length]), position + binary_length
+    if kind == _Kind.BOOLEAN:
+        return data[position] != 0, position + 1
+    if kind == _Kind.DATE_TIME:
+        milliseconds = _I64.unpack_from(data, position)[0]
+        try:
+            return Timestamp.from_unix_milliseconds(milliseconds), position + 8
+        except ValueError as error:
+            raise AssetFormatError(str(error)) from error
+    if kind == _Kind.NULL:
+        return None, position
+    if kind == _Kind.INT32:
+        return Int32(_I32.unpack_from(data, position)[0]), position + 4
+    if kind == _Kind.INT64:
+        return _I64.unpack_from(data, position)[0], position + 8
+    raise AssetFormatError(f"BSON element type 0x{kind:02X} does not occur in a data tree.")
+
+
+def bson_write(root: dict | list) -> bytes:
+    if not isinstance(root, (dict, list)):
+        raise TypeError("A BSON document root must be a dictionary or a list.")
+    output = bytearray()
+    with jsontext.recursion_allowance(BSON_MAX_DEPTH):
+        _write_document(output, root)
+    return bytes(output)
+
+
+def _write_document(output: bytearray, node: dict | list) -> None:
+    start = len(output)
+    output += b"\0\0\0\0"
+    items = node.items() if isinstance(node, dict) else ((str(index), child) for index, child in enumerate(node))
+    for key, child in items:
+        _write_element(output, key, child)
+    output.append(0)
+    _I32.pack_into(output, start, len(output) - start)
+
+
+def _write_header(output: bytearray, kind: _Kind, key: str) -> None:
+    if "\0" in key:
+        raise ValueError(f"BSON keys cannot contain a null character: '{key}'.")
+    output.append(kind)
+    output += key.encode("utf-8")
+    output.append(0)
+
+
+def _write_element(output: bytearray, key: str, value) -> None:
+    if isinstance(value, dict):
+        _write_header(output, _Kind.DOCUMENT, key)
+        _write_document(output, value)
+    elif isinstance(value, list):
+        _write_header(output, _Kind.ARRAY, key)
+        _write_document(output, value)
+    elif value is None:
+        _write_header(output, _Kind.NULL, key)
+    elif isinstance(value, bool):
+        _write_header(output, _Kind.BOOLEAN, key)
+        output.append(1 if value else 0)
+    elif isinstance(value, Int32):
+        _write_header(output, _Kind.INT32, key)
+        output += _I32.pack(value)
+    elif isinstance(value, int):
+        if not INT64_MIN <= value <= INT64_MAX:
+            raise ValueError(f"{value} does not fit a 64-bit integer.")
+        _write_header(output, _Kind.INT64, key)
+        output += _I64.pack(value)
+    elif isinstance(value, float):
+        _write_header(output, _Kind.DOUBLE, key)
+        output += _F64.pack(value)
+    elif isinstance(value, str):
+        _write_header(output, _Kind.STRING, key)
+        encoded = value.encode("utf-8")
+        output += _I32.pack(len(encoded) + 1)
+        output += encoded
+        output.append(0)
+    elif isinstance(value, Timestamp):
+        _write_header(output, _Kind.DATE_TIME, key)
+        output += _I64.pack(value.unix_milliseconds)
+    elif isinstance(value, (bytes, bytearray)):
+        _write_header(output, _Kind.BINARY, key)
+        output += _I32.pack(len(value))
+        output.append(0)
+        output += value
+    else:
+        raise TypeError(f"{type(value).__name__} is not a data tree value type.")
+
+
+def read_bson(data: bytes, headerless_compression: DataTreeCompression | None = None) -> bytes:
+    reader = Reader(data)
+    if data[:len(FRDT_MAGIC)] == FRDT_MAGIC:
+        reader.position = len(FRDT_MAGIC)
+        version = reader.int32()
+        if version > FRDT_VERSION:
+            raise AssetFormatError(f"FrDT version {version} is newer than the supported {FRDT_VERSION}.")
+        compression = reader.var_uint()
+    elif headerless_compression is not None:
+        compression = headerless_compression
+    else:
+        raise AssetFormatError("No FrDT header, and no compression was given for a headerless file.")
+    if compression == DataTreeCompression.LZ4:
+        return lz4_decompress(reader)
+    if compression == DataTreeCompression.LZMA:
+        return lzma_decompress(reader)
+    if compression == DataTreeCompression.BROTLI:
+        return _decompress_brotli(reader.rest())
+    raise AssetFormatError(f"The engine reads no data tree stored as {_compression_name(compression)}.")
+
+
+def _compression_name(compression: int) -> str:
+    return DataTreeCompression(compression).name if compression in DataTreeCompression._value2member_map_ else str(compression)
+
+
+# The BSON document opens with its own length; anything the Brotli stream holds after it is not read.
+def _decompress_brotli(stored: bytes) -> bytes:
+    try:
+        raw = brotli.decompress(stored)
+    except brotli.error as error:
+        raise AssetFormatError(f"Brotli stream does not decode: {error}") from error
+    if len(raw) < 4:
+        raise AssetFormatError("Unable to read beyond the end of the stream.")
+    length = _I32.unpack_from(raw, 0)[0]
+    if length < 4:
+        raise AssetFormatError(f"BSON document length {length} is shorter than its own prefix.")
+    if length > len(raw):
+        raise AssetFormatError("Unable to read beyond the end of the stream.")
+    return raw[:length]
+
+
+def write_bson(bson: bytes, compression: DataTreeCompression) -> bytes:
+    writer = Writer()
+    writer.raw(FRDT_MAGIC)
+    writer.int32(FRDT_VERSION)
+    writer.var_uint(compression)
+    if compression == DataTreeCompression.LZ4:
+        lz4_compress(bson, writer)
+    elif compression == DataTreeCompression.LZMA:
+        lzma_compress(bson, writer)
+    elif compression == DataTreeCompression.BROTLI:
+        writer.raw(brotli.compress(bson, quality=BROTLI_QUALITY))
+    else:
+        raise AssetFormatError(f"The engine reads no data tree stored as {_compression_name(compression)}.")
+    return writer.getvalue()
+
+
+def _require_dictionary(node) -> dict:
+    if not isinstance(node, dict):
+        raise AssetFormatError("The root of a data tree is a dictionary.")
+    return node
+
+
+def read(data: bytes, headerless_compression: DataTreeCompression | None = None) -> dict:
+    return _require_dictionary(bson_read(read_bson(data, headerless_compression)))
+
+
+def read_file(path: str | Path) -> dict:
+    return read(Path(path).read_bytes(), headerless_compression_for(path))
+
+
+def to_bytes(root: dict, compression: DataTreeCompression = DataTreeCompression.BROTLI) -> bytes:
+    return write_bson(bson_write(root), compression)
+
+
+def write_file(path: str | Path, root: dict, compression: DataTreeCompression = DataTreeCompression.BROTLI) -> None:
+    Path(path).write_bytes(to_bytes(root, compression))
+
+
+# A data tree as editable JSON that converts back to identical BSON. The values JSON cannot tell apart are wrapped: {"$int32": n}, {"$date": "ISO 8601"}, {"$binary": "base64"}, {"$double": "NaN"}. A bare integer is int64, the width the engine writes; a double always carries a fraction or an exponent.
+_INT32_TAG, _DATE_TAG, _BINARY_TAG, _DOUBLE_TAG = "$int32", "$date", "$binary", "$double"
+_NON_FINITE = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf}
+
+
+def json_dumps(node, indented: bool = True) -> str:
+    with jsontext.recursion_allowance(JSON_MAX_DEPTH):
+        return jsontext.dumps(_to_json(node, 0), indented)
+
+
+def _require_json_depth(depth: int) -> None:
+    if depth > JSON_MAX_DEPTH:
+        raise AssetFormatError(f"Typed JSON nests at most {JSON_MAX_DEPTH} levels deep.")
+
+
+# depth counts the containers already open around node, as Utf8JsonWriter does.
+def _to_json(node, depth: int):
+    if isinstance(node, (dict, list)):
+        _require_json_depth(depth + 1)
+    if isinstance(node, dict):
+        return {key: _to_json(child, depth + 1) for key, child in node.items()}
+    if isinstance(node, list):
+        return [_to_json(child, depth + 1) for child in node]
+    if isinstance(node, (Int32, Timestamp, bytes, bytearray)) or (isinstance(node, float) and not math.isfinite(node)):
+        _require_json_depth(depth + 1)
+    if node is None or isinstance(node, (bool, str)):
+        return node
+    if isinstance(node, Int32):
+        return {_INT32_TAG: int(node)}
+    if isinstance(node, int):
+        return int(node)
+    if isinstance(node, float):
+        if math.isfinite(node):
+            digits = jsontext.double_text(node)
+            return jsontext.JsonRaw(digits if any(marker in digits for marker in ".E") else digits + ".0")
+        return {_DOUBLE_TAG: "NaN" if math.isnan(node) else ("Infinity" if node > 0 else "-Infinity")}
+    if isinstance(node, Timestamp):
+        return {_DATE_TAG: node.isoformat()}
+    if isinstance(node, (bytes, bytearray)):
+        return {_BINARY_TAG: base64.b64encode(node).decode("ascii")}
+    raise TypeError(f"{type(node).__name__} is not a data tree value type.")
+
+
+def json_loads(text: str | bytes):
+    with jsontext.recursion_allowance(JSON_MAX_DEPTH):
+        return _from_json(jsontext.loads(text), 0)
+
+
+def _from_json(value, depth: int):
+    if isinstance(value, (JsonObject, list)):
+        _require_json_depth(depth + 1)
+    if isinstance(value, JsonObject):
+        tagged = _tagged(value)
+        if tagged is not _NOT_TAGGED:
+            return tagged
+        dictionary = {}
+        for key, child in value:
+            if key in dictionary:
+                raise AssetFormatError(f"The key '{key}' appears twice in one dictionary.")
+            dictionary[key] = _from_json(child, depth + 1)
+        return dictionary
+    if isinstance(value, list):
+        return [_from_json(child, depth + 1) for child in value]
+    if isinstance(value, JsonNumber):
+        if value.is_integer_literal:
+            return jsontext.integer(value, INT64_MIN, INT64_MAX)
+        return jsontext.double(value)
+    return value
+
+
+_NOT_TAGGED = object()
+
+
+def _tagged(value: JsonObject):
+    if len(value) != 1:
+        return _NOT_TAGGED
+    tag, content = value[0]
+    if tag == _INT32_TAG:
+        return Int32(jsontext.integer(content, -(1 << 31), (1 << 31) - 1))
+    if tag == _DATE_TAG:
+        return Timestamp.parse(jsontext.require_kind(content, str, "a date string"))
+    if tag == _BINARY_TAG:
+        try:
+            return base64.b64decode(jsontext.require_kind(content, str, "base64 text"), validate=True)
+        except ValueError as error:
+            raise AssetFormatError(f"Invalid base64: {error}") from error
+    if tag == _DOUBLE_TAG:
+        text = jsontext.require_kind(content, str, "a double as text")
+        if text in _NON_FINITE:
+            return _NON_FINITE[text]
+        try:
+            return float(text)
+        except ValueError as error:
+            raise AssetFormatError(f"'{text}' is not a double.") from error
+    return _NOT_TAGGED
