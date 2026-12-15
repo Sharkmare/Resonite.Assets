@@ -1,0 +1,15 @@
+{
+  "command": ["python", "{root}/checks/changed_tests.py", "--only", "python"],
+  "mutations": [
+    {"name": "a channel with in-betweens counts as renamed", "file": "python/src/resonite_assets/import_checks.py",
+     "find": "if shapes_in_channel == 1:", "replace": "if shapes_in_channel >= 1:"},
+    {"name": "any negative scale mirrors", "file": "python/src/resonite_assets/import_checks.py",
+     "find": "scale[0] * scale[1] * scale[2] < 0", "replace": "min(scale) < 0"},
+    {"name": "children of a model are not walked", "file": "python/src/resonite_assets/import_checks.py",
+     "find": "        pending += [child for child in scene.children(model) if child.name == \"Model\"][::-1]\n", "replace": ""},
+    {"name": "a dropped shape takes a name", "file": "python/src/resonite_assets/import_checks.py",
+     "find": "        if not _fbx_shape_arrives(shape):\n            continue\n        written", "replace": "        written"},
+    {"name": "a kept name counts as a duplicate", "file": "python/src/resonite_assets/import_checks.py",
+     "find": "if imported != written:", "replace": "if imported == written:"}
+  ]
+}

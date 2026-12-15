@@ -58,11 +58,14 @@ def convert_file(path: str | Path, options: FbxMeshOptions | None = None) -> Fbx
 
 def convert(document: FbxDocument, options: FbxMeshOptions | None = None) -> FbxMeshConversion:
     options = options or FbxMeshOptions()
+    scene = FbxScene(document)
+    return convert_model(scene, _select_model(scene, options), options)
+
+
+def convert_model(scene: FbxScene, model: FbxNode, options: FbxMeshOptions) -> FbxMeshConversion:
     if options.vertex_colour_profile not in (ColorProfile.Linear, ColorProfile.sRGB):
         raise ValueError(f"Vertex colours are stored as Linear or sRGB, not {options.vertex_colour_profile.name}.")
     ledger = LossLedger(LOSS_NAMES, options.allowed_losses)
-    scene = FbxScene(document)
-    model = _select_model(scene, options)
     geometries = [child for child in scene.children(model) if child.name == "Geometry" and object_kind(child) == "Mesh"]
     if len(geometries) != 1:
         raise AssetFormatError(f"Model '{object_name(model)}' has {len(geometries)} mesh geometries.")

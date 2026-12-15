@@ -13,7 +13,9 @@ from pathlib import Path
 import numpy as np
 
 from .fbx.document import FbxDocument
-from .fbx.scene import FbxScene, object_kind, object_name
+from .fbx import to_mesh as fbx_to_mesh
+from .fbx.scene import FbxScene, object_kind, object_name, vector3_property
+from .fbx.to_mesh import FbxBlendShapeLayout, FbxMeshOptions
 from .gltf import GltfFile, GltfMeshOptions, to_mesh
 from .meshes import BlendShape, Mesh
 
@@ -65,8 +67,11 @@ BLEND_EXPORT_FAILED = "blend-export-failed"
 BLEND_FINDING_IDS = (BLEND_WITHOUT_BLENDER, BLEND_EXPORT_FAILED)
 FBX_IN_BETWEEN_SHAPES_SPLIT = "fbx-in-between-shapes-split"
 FBX_SHAPE_WITHOUT_NORMALS_DROPPED = "fbx-shape-without-normals-dropped"
-FBX_FINDING_IDS = (FBX_IN_BETWEEN_SHAPES_SPLIT, FBX_SHAPE_WITHOUT_NORMALS_DROPPED)
+FBX_BLENDSHAPE_RENAMED = "fbx-blendshape-renamed"
+FBX_FINDING_IDS = (FBX_IN_BETWEEN_SHAPES_SPLIT, FBX_SHAPE_WITHOUT_NORMALS_DROPPED, FBX_BLENDSHAPE_RENAMED)
 ALL_FINDING_IDS = BLEND_FINDING_IDS + FINDING_IDS + FBX_FINDING_IDS
+# Every finding the FBX check reports, including the glTF findings it shares, in catalog order.
+FBX_CHECK_FINDING_IDS = (BONE_INFLUENCES_OVER_4, EMPTY_BLENDSHAPE_STRIPPED, DUPLICATE_BLENDSHAPE_NAME, *FBX_FINDING_IDS, NEGATIVE_SCALE_NODE)
 
 # MeshX.IsValidBlendshapeValue: a blendshape survives when some delta component reaches this, in mesh units.
 BLENDSHAPE_KEEP_THRESHOLD = np.float32(0.001)
@@ -502,33 +507,99 @@ def _only(finding_id: str, fixed) -> ImportCheckReport:
     return ImportCheckReport([] if finding_id in fixed else [ImportFinding(finding_id, 1)])
 
 
-# Counts what the model import does to the blendshapes of every mesh geometry in an FBX file.
+# What the model import does to the blendshapes, skins and node transforms of an FBX file.
 def check_fbx_file(path: str | Path, options: ImportCheckOptions | None = None) -> ImportCheckReport:
     return check_fbx(FbxDocument.read_file(path), options)
 
 
 def check_fbx(document: FbxDocument, options: ImportCheckOptions | None = None) -> ImportCheckReport:
     options = options or ImportCheckOptions()
+    _validate_fbx(options)
+    scene = FbxScene(document)
+    counts = dict.fromkeys(FBX_CHECK_FINDING_IDS, 0)
+    names: dict[str, list[str]] = {finding_id: [] for finding_id in FBX_CHECK_FINDING_IDS}
+    for model in (node for node in scene.objects if node.name == "Model" and object_kind(node) == "Mesh"):
+        geometry = next((child for child in scene.children(model) if child.name == "Geometry" and object_kind(child) == "Mesh"), None)
+        if geometry is not None:
+            _check_fbx_geometry(scene, model, geometry, options, counts, names)
+    for model in _imported_models(scene):
+        if _fbx_mirrors(model):
+            _name(counts, names, NEGATIVE_SCALE_NODE, object_name(model))
+    return ImportCheckReport([ImportFinding(finding_id, counts[finding_id], tuple(names[finding_id])) for finding_id in FBX_CHECK_FINDING_IDS
+                              if counts[finding_id] > 0 and finding_id not in options.fixed_findings])
+
+
+def _validate_fbx(options: ImportCheckOptions) -> None:
     unknown = sorted(set(options.fixed_findings) - set(ALL_FINDING_IDS))
     if unknown:
         raise ValueError(f"Unknown finding ids: {', '.join(unknown)}.")
-    scene = FbxScene(document)
-    counts = dict.fromkeys(FBX_FINDING_IDS, 0)
-    names: dict[str, list[str]] = {finding_id: [] for finding_id in FBX_FINDING_IDS}
-    for geometry in (node for node in scene.objects if node.name == "Geometry" and object_kind(node) == "Mesh"):
-        for channel in _fbx_children(scene, geometry, "BlendShape", "BlendShapeChannel"):
-            shapes = [child for child in scene.children(channel) if child.name == "Geometry" and object_kind(child) == "Shape"]
-            label = f"{object_name(geometry)}/{object_name(channel)}"
-            if len(shapes) > 1:
-                _name(counts, names, FBX_IN_BETWEEN_SHAPES_SPLIT, label)
-            for shape in shapes:
-                if shape.child("Normals") is None:
-                    _name(counts, names, FBX_SHAPE_WITHOUT_NORMALS_DROPPED, f"{label}.{object_name(shape)}")
-    return ImportCheckReport([ImportFinding(finding_id, counts[finding_id], tuple(names[finding_id])) for finding_id in FBX_FINDING_IDS
-                              if counts[finding_id] > 0 and finding_id not in options.fixed_findings])
+    if options.expected_materials:
+        raise ValueError("The FBX check reads no materials, so it cannot check expected ones.")
+    if not math.isfinite(options.accept_strips_below) or options.accept_strips_below < 0:
+        raise ValueError("accept_strips_below is a distance in mesh units, zero or more.")
+
+
+def _check_fbx_geometry(scene: FbxScene, model, geometry, options: ImportCheckOptions, counts: dict[str, int], names: dict[str, list[str]]) -> None:
+    geometry_label = object_name(geometry)
+    shapes = []
+    for channel in _fbx_children(scene, geometry, "BlendShape", "BlendShapeChannel"):
+        in_channel = [child for child in scene.children(channel) if child.name == "Geometry" and object_kind(child) == "Shape"]
+        if len(in_channel) > 1:
+            _name(counts, names, FBX_IN_BETWEEN_SHAPES_SPLIT, f"{geometry_label}/{object_name(channel)}")
+        shapes += [(channel, shape, len(in_channel)) for shape in in_channel]
+    for channel, shape, _ in shapes:
+        if not _fbx_shape_arrives(shape):
+            _name(counts, names, FBX_SHAPE_WITHOUT_NORMALS_DROPPED, f"{geometry_label}/{object_name(channel)}.{object_name(shape)}")
+
+    conversion = fbx_to_mesh.convert_model(scene, model, FbxMeshOptions(
+        allowed_losses=fbx_to_mesh.LOSS_NAMES, blend_shape_layout=FbxBlendShapeLayout.PER_SHAPE_AS_IMPORTED))
+    counts[BONE_INFLUENCES_OVER_4] += next((loss.count for loss in conversion.losses if loss.name == fbx_to_mesh.BONE_INFLUENCES_OVER_4), 0)
+
+    # The import drops a shape without normals before renaming duplicates.
+    taken: set[str] = set()
+    for index, (channel, shape, shapes_in_channel) in enumerate(shapes):
+        if not _fbx_shape_arrives(shape):
+            continue
+        written = f"{object_name(channel)}.{object_name(shape)}"
+        imported = written
+        while imported in taken:
+            imported += "_"
+        taken.add(imported)
+        if imported != written:
+            counts[DUPLICATE_BLENDSHAPE_NAME] += 1
+        if shapes_in_channel == 1:
+            _name(counts, names, FBX_BLENDSHAPE_RENAMED, f"{geometry_label}/{object_name(channel)}")
+        largest = _largest_delta(conversion.mesh, conversion.mesh.blend_shapes[index])
+        accepted = (largest < options.accept_strips_below or imported in options.accepted_strips
+                    or f"{geometry_label}/{imported}" in options.accepted_strips)
+        if largest < BLENDSHAPE_KEEP_THRESHOLD and not accepted:
+            _name(counts, names, EMPTY_BLENDSHAPE_STRIPPED, f"{geometry_label}/{imported}")
+
+
+# Assimp's ShapeGeometry skips a shape that lacks Indexes, Vertices or Normals.
+def _fbx_shape_arrives(shape) -> bool:
+    return shape.child("Normals") is not None
 
 
 def _fbx_children(scene: FbxScene, geometry, deformer_kind: str, channel_kind: str):
     for deformer in scene.children(geometry):
         if deformer.name == "Deformer" and object_kind(deformer) == deformer_kind:
             yield from (child for child in scene.children(deformer) if child.name == "Deformer" and object_kind(child) == channel_kind)
+
+
+def _imported_models(scene: FbxScene):
+    seen: set[int] = set()
+    pending = [node for node in scene.root_children() if node.name == "Model"][::-1]
+    while pending:
+        model = pending.pop()
+        if id(model) in seen:
+            continue
+        seen.add(id(model))
+        yield model
+        pending += [child for child in scene.children(model) if child.name == "Model"][::-1]
+
+
+# Only Lcl Scaling can mirror a node: rotations keep the handedness.
+def _fbx_mirrors(model) -> bool:
+    scale = vector3_property(model, "Lcl Scaling")
+    return scale is not None and scale[0] * scale[1] * scale[2] < 0

@@ -113,6 +113,7 @@ public sealed class CommandLineTests : IDisposable
     [InlineData("check", "a.glb", "--fixed", "no-such-finding")]
     [InlineData("check", "a.glb", "--blender", "blender.exe")]
     [InlineData("check", "a.glb", "--fixed")]
+    [InlineData("check", "a.fbx", "--expect-materials", "materials.json")]
     public void Check_misuse_exits_with_the_usage_code_before_the_model_is_opened(params string[] args) =>
         Assert.Equal(CommandLine.Misused, Run(args));
 

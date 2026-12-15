@@ -1,0 +1,15 @@
+{
+  "command": ["dotnet", "test", "{root}/dotnet/tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj", "--filter", "FullyQualifiedName~ImportCheckTests"],
+  "mutations": [
+    {"name": "a channel with in-betweens counts as renamed", "file": "dotnet/src/Resonite.Assets/ImportChecks/FbxImportCheck.cs",
+     "find": "if (shape.ShapesInChannel == 1)", "replace": "if (shape.ShapesInChannel >= 1)"},
+    {"name": "any negative scale mirrors", "file": "dotnet/src/Resonite.Assets/ImportChecks/FbxImportCheck.cs",
+     "find": "scale[0] * scale[1] * scale[2] < 0", "replace": "(scale[0] < 0 || scale[1] < 0 || scale[2] < 0)"},
+    {"name": "children of a model are not walked", "file": "dotnet/src/Resonite.Assets/ImportChecks/FbxImportCheck.cs",
+     "find": "                pending.Push(child);", "replace": "                _ = child;"},
+    {"name": "a dropped shape takes a name", "file": "dotnet/src/Resonite.Assets/ImportChecks/FbxImportCheck.cs",
+     "find": "            if (!Arrives(shape))\n                continue;\n", "replace": ""},
+    {"name": "a kept name counts as a duplicate", "file": "dotnet/src/Resonite.Assets/ImportChecks/FbxImportCheck.cs",
+     "find": "if (imported != written)", "replace": "if (imported == written)"}
+  ]
+}

@@ -3,7 +3,7 @@ using Resonite.Assets.ImportChecks;
 
 namespace Resonite.Assets.Cli;
 
-// resonite-assets check: what Resonite's model import does to a glTF, glb or .blend file, written as a JSON report.
+// resonite-assets check: a JSON report of what Resonite's model import does to a model file.
 internal static class ModelCheck
 {
     // The check ran and the engine would refuse the file or crash on it.
@@ -14,21 +14,33 @@ internal static class ModelCheck
 
     private sealed record Options(ImportCheckOptions Import, string? Blender, IReadOnlyList<string> FailOn);
 
+    private enum ModelKind
+    {
+        Gltf,
+        Fbx,
+        Blend,
+    }
+
     // Arguments are checked before the model is opened, so a bad one exits 2 even when the model is missing.
     public static int Run(string model, string[] arguments, TextWriter output)
     {
-        bool isBlend = IsBlend(model);
-        Options options = Parse(arguments, isBlend);
+        ModelKind kind = KindOf(model);
+        Options options = Parse(arguments, kind);
         ImportCheckOptions import = options.Import with
         {
-            FixedFindings = [.. options.Import.FixedFindings.Where(id => isBlend || GltfImportCheck.FindingIds.Contains(id))],
+            FixedFindings = [.. options.Import.FixedFindings.Where(id => kind switch
+            {
+                ModelKind.Gltf => GltfImportCheck.FindingIds.Contains(id),
+                ModelKind.Fbx => FbxImportCheck.CheckFindingIds.Contains(id),
+                _ => true,
+            })],
         };
         ImportCheckReport report;
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, NewLine = "\n" }))
         {
             writer.WriteStartObject();
-            if (isBlend)
+            if (kind == ModelKind.Blend)
             {
                 BlendImportReport blendReport = BlendImportCheck.Check(model, new BlendCheckOptions { Import = import, Blender = options.Blender });
                 report = blendReport.Report;
@@ -41,7 +53,7 @@ internal static class ModelCheck
             }
             else
             {
-                report = GltfImportCheck.Check(model, import);
+                report = kind == ModelKind.Fbx ? FbxImportCheck.Check(model, import) : GltfImportCheck.Check(model, import);
                 writer.WriteBoolean("imports", report.ImportsAtAll);
             }
             writer.WriteStartObject("findings");
@@ -68,14 +80,15 @@ internal static class ModelCheck
         return report.Findings.Any(finding => options.FailOn.Contains(finding.Id)) ? Flagged : CommandLine.Succeeded;
     }
 
-    private static bool IsBlend(string model) => Path.GetExtension(model).ToLowerInvariant() switch
+    private static ModelKind KindOf(string model) => Path.GetExtension(model).ToLowerInvariant() switch
     {
-        ".glb" or ".gltf" => false,
-        ".blend" => true,
-        var extension => throw new UsageException($"check reads .glb, .gltf and .blend files, not {extension}."),
+        ".glb" or ".gltf" => ModelKind.Gltf,
+        ".fbx" => ModelKind.Fbx,
+        ".blend" => ModelKind.Blend,
+        var extension => throw new UsageException($"check reads .glb, .gltf, .fbx and .blend files, not {extension}."),
     };
 
-    private static Options Parse(string[] arguments, bool isBlend)
+    private static Options Parse(string[] arguments, ModelKind kind)
     {
         bool importVertexColours = false;
         var fixedFindings = new List<string>();
@@ -104,10 +117,12 @@ internal static class ModelCheck
                     acceptStripsBelow = Distance(arguments[++index]);
                     break;
                 case "--expect-materials" when index + 1 < arguments.Length:
+                    if (kind == ModelKind.Fbx)
+                        throw new UsageException("--expect-materials is for glTF and .blend files; the FBX check reads no materials.");
                     expectedMaterials = ExpectedMaterials(arguments[++index]);
                     break;
                 case "--blender" when index + 1 < arguments.Length:
-                    if (!isBlend)
+                    if (kind != ModelKind.Blend)
                         throw new UsageException("--blender is for .blend files.");
                     blender = arguments[++index];
                     break;

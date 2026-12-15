@@ -405,4 +405,8 @@ fn check_misuse_exits_with_the_usage_code_before_the_model_is_opened() {
     assert_exit(MISUSED, &["check", "a.glb", "--fixed", "no-such-finding"]);
     assert_exit(MISUSED, &["check", "a.glb", "--blender", "blender.exe"]);
     assert_exit(MISUSED, &["check", "a.glb", "--fixed"]);
+    assert_exit(
+        MISUSED,
+        &["check", "a.fbx", "--expect-materials", "materials.json"],
+    );
 }

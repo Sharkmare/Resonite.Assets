@@ -69,6 +69,15 @@ pub fn convert_file(path: impl AsRef<Path>, options: &FbxMeshOptions) -> Result<
 }
 
 pub fn convert(document: &FbxDocument, options: &FbxMeshOptions) -> Result<FbxMeshConversion> {
+    let scene = Scene::new(document);
+    convert_model(&scene, select_model(&scene, options)?, options)
+}
+
+pub(crate) fn convert_model(
+    scene: &Scene,
+    model: &FbxNode,
+    options: &FbxMeshOptions,
+) -> Result<FbxMeshConversion> {
     if !matches!(
         options.vertex_colour_profile,
         ColorProfile::Linear | ColorProfile::SRgb
@@ -79,8 +88,6 @@ pub fn convert(document: &FbxDocument, options: &FbxMeshOptions) -> Result<FbxMe
         )));
     }
     let mut ledger = LossLedger::new(&LOSS_NAMES, &options.allowed_losses)?;
-    let scene = Scene::new(document);
-    let model = select_model(&scene, options)?;
     let geometries: Vec<&FbxNode> = scene
         .children(model)
         .into_iter()
@@ -95,7 +102,7 @@ pub fn convert(document: &FbxDocument, options: &FbxMeshOptions) -> Result<FbxMe
     }
     let mut warnings = Vec::new();
     let mut mesh = MeshBuilder::new(
-        &scene,
+        scene,
         geometries[0],
         options.influence_trim,
         options.blend_shape_layout,
@@ -190,6 +197,40 @@ fn as_integer(property: &FbxProperty) -> Option<i64> {
     }
 }
 
+fn as_number(property: &FbxProperty) -> Option<f64> {
+    match property {
+        FbxProperty::Double(value) => Some(*value),
+        FbxProperty::Float(value) => Some(f64::from(*value)),
+        FbxProperty::Long(value) => Some(*value as f64),
+        FbxProperty::Int(value) => Some(f64::from(*value)),
+        FbxProperty::Short(value) => Some(f64::from(*value)),
+        _ => None,
+    }
+}
+
+/// A three-number Properties70 property such as "Lcl Scaling", or None when the object lacks it.
+pub(crate) fn vector3_property(node: &FbxNode, name: &str) -> Result<Option<[f64; 3]>> {
+    let Some(property) = node.child("Properties70").and_then(|properties| {
+        properties.children.iter().find(|entry| {
+            entry.name == "P"
+                && entry.properties.len() >= 7
+                && text_of(&entry.properties[0]) == Some(name)
+        })
+    }) else {
+        return Ok(None);
+    };
+    match (
+        as_number(&property.properties[4]),
+        as_number(&property.properties[5]),
+        as_number(&property.properties[6]),
+    ) {
+        (Some(x), Some(y), Some(z)) => Ok(Some([x, y, z])),
+        _ => Err(invalid_data(format!(
+            "Property '{name}' is not three numbers."
+        ))),
+    }
+}
+
 fn text(node: Option<&FbxNode>) -> Option<&str> {
     node.and_then(|node| node.properties.first())
         .and_then(text_of)
@@ -268,6 +309,19 @@ impl<'document> Scene<'document> {
             by_id,
             children_of,
         }
+    }
+
+    /// The objects connected to the scene root, id 0.
+    pub(crate) fn root_children(&self) -> Vec<&'document FbxNode> {
+        self.children_of
+            .get(&0)
+            .map(|children| {
+                children
+                    .iter()
+                    .filter_map(|child| self.by_id.get(child).copied())
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     pub(crate) fn children(&self, node: &FbxNode) -> Vec<&'document FbxNode> {

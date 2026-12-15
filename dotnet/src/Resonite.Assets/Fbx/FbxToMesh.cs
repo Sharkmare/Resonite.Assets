@@ -40,11 +40,15 @@ public static class FbxToMesh
     public static FbxMeshConversion Convert(FbxDocument document, FbxMeshOptions? options = null)
     {
         options ??= new FbxMeshOptions();
+        var scene = new FbxScene(document);
+        return ConvertModel(scene, SelectModel(scene, options), options);
+    }
+
+    internal static FbxMeshConversion ConvertModel(FbxScene scene, FbxNode model, FbxMeshOptions options)
+    {
         if (options.VertexColourProfile is not (ColorProfile.Linear or ColorProfile.sRGB))
             throw new ArgumentException($"Vertex colours are stored as Linear or sRGB, not {options.VertexColourProfile}.", nameof(options));
         var ledger = new LossLedger(LossNames, options.AllowedLosses);
-        var scene = new FbxScene(document);
-        FbxNode model = SelectModel(scene, options);
         FbxNode geometry = scene.Children(model).SingleOrDefault(child => child.Name == "Geometry" && FbxScene.Kind(child) == "Mesh")
             ?? throw new InvalidDataException($"Model '{FbxScene.ObjectName(model)}' has no mesh geometry.");
         var warnings = new List<string>();

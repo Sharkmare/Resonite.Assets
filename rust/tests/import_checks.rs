@@ -405,10 +405,107 @@ fn an_fbx_channel_with_in_betweens_and_a_shape_without_normals_are_counted() {
         )],
         summary("synthetic_shape_without_normals", &options)
     );
-    assert!(summary("blender_shape_keys", &options).is_empty());
     let fixed = ImportCheckOptions {
         fixed_findings: vec![import_checks::FBX_IN_BETWEEN_SHAPES_SPLIT.to_owned()],
         ..ImportCheckOptions::default()
     };
     assert!(summary("synthetic_in_between", &fixed).is_empty());
+}
+
+fn fbx_summary(name: &str, options: &ImportCheckOptions) -> Vec<(String, usize, String)> {
+    import_checks::check_fbx_file(fixture(&format!("fbx/{name}.fbx")), options)
+        .unwrap()
+        .findings
+        .into_iter()
+        .map(|finding| (finding.id, finding.count, finding.names.join(",")))
+        .collect()
+}
+
+fn finding(id: &str, count: usize, names: &str) -> (String, usize, String) {
+    (id.to_owned(), count, names.to_owned())
+}
+
+#[test]
+fn an_fbx_file_reports_renamed_duplicate_and_empty_shapes_under_their_imported_names() {
+    let renamed = finding(
+        import_checks::FBX_BLENDSHAPE_RENAMED,
+        4,
+        "Face/Open,Face/Smile,Face/Smile,Face/Still",
+    );
+    assert_eq!(
+        vec![finding(
+            import_checks::FBX_BLENDSHAPE_RENAMED,
+            2,
+            "Shapes/Raise,Shapes/Widen"
+        )],
+        fbx_summary("blender_shape_keys", &ImportCheckOptions::default())
+    );
+    assert_eq!(
+        vec![
+            finding(
+                import_checks::EMPTY_BLENDSHAPE_STRIPPED,
+                1,
+                "Face/Still.Still"
+            ),
+            finding(import_checks::DUPLICATE_BLENDSHAPE_NAME, 1, ""),
+            renamed.clone(),
+        ],
+        fbx_summary(
+            "synthetic_blendshape_findings",
+            &ImportCheckOptions::default()
+        )
+    );
+    let accepted = vec![
+        finding(import_checks::DUPLICATE_BLENDSHAPE_NAME, 1, ""),
+        renamed,
+    ];
+    let by_name = ImportCheckOptions {
+        accepted_strips: vec!["Still.Still".to_owned()],
+        ..ImportCheckOptions::default()
+    };
+    let by_size = ImportCheckOptions {
+        accept_strips_below: 0.0005,
+        ..ImportCheckOptions::default()
+    };
+    assert_eq!(
+        accepted,
+        fbx_summary("synthetic_blendshape_findings", &by_name)
+    );
+    assert_eq!(
+        accepted,
+        fbx_summary("synthetic_blendshape_findings", &by_size)
+    );
+}
+
+#[test]
+fn an_fbx_file_reports_five_influences_and_mirrored_nodes() {
+    let options = ImportCheckOptions::default();
+    assert_eq!(
+        vec![finding(import_checks::BONE_INFLUENCES_OVER_4, 1, "")],
+        fbx_summary("synthetic_five_influences", &options)
+    );
+    assert_eq!(
+        vec![finding(
+            import_checks::NEGATIVE_SCALE_NODE,
+            2,
+            "Mirror,Depth Mirror"
+        )],
+        fbx_summary("synthetic_mirrored_nodes", &options)
+    );
+    assert!(fbx_summary("blender_skinned", &options).is_empty());
+}
+
+#[test]
+fn the_fbx_check_refuses_expected_materials_and_unknown_ids() {
+    let path = fixture("fbx/blender_shape_keys.fbx");
+    let materials = ImportCheckOptions {
+        expected_materials: [("Body".to_owned(), Vec::new())].into_iter().collect(),
+        ..ImportCheckOptions::default()
+    };
+    let unknown = ImportCheckOptions {
+        fixed_findings: vec!["no-such-finding".to_owned()],
+        ..ImportCheckOptions::default()
+    };
+    assert!(import_checks::check_fbx_file(&path, &materials).is_err());
+    assert!(import_checks::check_fbx_file(&path, &unknown).is_err());
 }

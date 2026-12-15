@@ -63,7 +63,7 @@
     },
     {
       "id": "bone-influences-over-4",
-      "formats": ["gltf"],
+      "formats": ["gltf", "fbx"],
       "effect": "loses",
       "kind": "by-design",
       "counted_in": "vertices",
@@ -76,7 +76,7 @@
     },
     {
       "id": "empty-blendshape-stripped",
-      "formats": ["gltf"],
+      "formats": ["gltf", "fbx"],
       "effect": "loses",
       "kind": "by-design",
       "counted_in": "blendshapes",
@@ -89,7 +89,7 @@
     },
     {
       "id": "duplicate-blendshape-name",
-      "formats": ["gltf"],
+      "formats": ["gltf", "fbx"],
       "effect": "changes",
       "kind": "by-design",
       "counted_in": "blendshapes",
@@ -125,6 +125,19 @@
       "proof": "engine-oracle",
       "workaround": "Write a Normals array, even of zeros, for every shape.",
       "package": {"route": "avoids", "how": "The converter keeps the shape with position deltas only, and the engine's MeshX loads it as a blendshape without normals.", "proof": "engine-oracle", "engine": ["Elements.Assets.BlendShape.HasNormals"], "test": "A_shape_without_normals_reaches_the_engine_mesh"}
+    },
+    {
+      "id": "fbx-blendshape-renamed",
+      "formats": ["fbx"],
+      "effect": "changes",
+      "kind": "by-design",
+      "counted_in": "blendshapes",
+      "summary": "A blendshape channel holds one shape. The import names the blendshape \"channel.shape\", so a channel Blender wrote as Smile arrives as Smile.Smile and a driver that names the channel finds nothing. A channel with in-between shapes is counted by fbx-in-between-shapes-split instead.",
+      "responsible": [{"party": "assimp", "role": "The engine's Assimp names each anim mesh of an FBX file after its channel and its Shape geometry, joined by a dot.", "issues": []}],
+      "engine": ["FrooxEngine.ModelImporter.ImportMesh: AddDenseBlendShape(baseAnimMesh.Name)"],
+      "proof": "engine-oracle",
+      "workaround": "Name blendshapes \"channel.shape\" in the drivers that read the imported mesh, or rename them after import.",
+      "package": {"route": "avoids", "how": "The converter's PerChannel blendshape layout names each blendshape after its channel, and the engine's MeshX loads the name as written.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX(string): the asset load runs no importer"], "test": "The_converted_mesh_keeps_the_channel_names_the_import_renames"}
     },
     {
       "id": "morph-target-weights-ignored",
@@ -443,7 +456,7 @@
     },
     {
       "id": "negative-scale-node",
-      "formats": ["gltf"],
+      "formats": ["gltf", "fbx"],
       "effect": "changes",
       "kind": "defect",
       "counted_in": "nodes",

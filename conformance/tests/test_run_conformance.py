@@ -51,6 +51,7 @@ def test_copying_language_fails_every_engine_lz4_write(tmp_path):
 def test_import_check_cases_cover_every_import_fixture():
     inputs = {case.arguments[0].rsplit("/", 1)[-1] for case in conformance.import_check_cases(FIXTURES)}
     assert {path.name for path in (FIXTURES / "import_checks").glob("*.glb")} <= inputs
+    assert {path.name for pattern in ("blender_*.fbx", "synthetic_*.fbx") for path in (FIXTURES / "fbx").glob(pattern)} <= inputs
 
 
 def test_copying_language_fails_every_import_check():

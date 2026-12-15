@@ -15,6 +15,13 @@ pub const REFUSED: i32 = 3;
 // The check ran and reported a finding the caller named with --fail-on.
 pub const FLAGGED: i32 = 4;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ModelKind {
+    Gltf,
+    Fbx,
+    Blend,
+}
+
 #[derive(Default)]
 struct CheckArguments {
     import_vertex_colours: bool,
@@ -28,20 +35,24 @@ struct CheckArguments {
 
 /// resonite-assets check; arguments are validated before the model opens, so a bad one exits 2.
 pub fn run(model: &str, arguments: &[&str], output: &mut dyn Write) -> Result<i32, CliError> {
-    let is_blend = is_blend(model)?;
-    let parsed = parse_arguments(arguments, is_blend)?;
+    let kind = kind_of(model)?;
+    let parsed = parse_arguments(arguments, kind)?;
     let import = ImportCheckOptions {
         import_vertex_colours: parsed.import_vertex_colours,
         fixed_findings: parsed
             .fixed_findings
             .into_iter()
-            .filter(|id| is_blend || import_checks::FINDING_IDS.contains(&id.as_str()))
+            .filter(|id| match kind {
+                ModelKind::Gltf => import_checks::FINDING_IDS.contains(&id.as_str()),
+                ModelKind::Fbx => import_checks::FBX_CHECK_FINDING_IDS.contains(&id.as_str()),
+                ModelKind::Blend => true,
+            })
             .collect(),
         expected_materials: parsed.expected_materials,
         accepted_strips: parsed.accepted_strips,
         accept_strips_below: parsed.accept_strips_below,
     };
-    let (report, mut document) = if is_blend {
+    let (report, mut document) = if kind == ModelKind::Blend {
         let options = BlendCheckOptions {
             import,
             blender: parsed.blender,
@@ -61,7 +72,11 @@ pub fn run(model: &str, arguments: &[&str], output: &mut dyn Write) -> Result<i3
         ];
         (blend_report.report, document)
     } else {
-        let report = import_checks::check_file(model, &import)?;
+        let report = if kind == ModelKind::Fbx {
+            import_checks::check_fbx_file(model, &import)?
+        } else {
+            import_checks::check_file(model, &import)?
+        };
         let document = vec![("imports".to_owned(), imports(&report))];
         (report, document)
     };
@@ -132,21 +147,22 @@ fn imports(report: &ImportCheckReport) -> Json {
     Json::Bool(report.imports_at_all())
 }
 
-fn is_blend(model: &str) -> Result<bool, CliError> {
+fn kind_of(model: &str) -> Result<ModelKind, CliError> {
     let extension = Path::new(model)
         .extension()
         .map(|extension| format!(".{}", extension.to_string_lossy().to_lowercase()))
         .unwrap_or_default();
     match extension.as_str() {
-        ".glb" | ".gltf" => Ok(false),
-        ".blend" => Ok(true),
+        ".glb" | ".gltf" => Ok(ModelKind::Gltf),
+        ".fbx" => Ok(ModelKind::Fbx),
+        ".blend" => Ok(ModelKind::Blend),
         _ => Err(CliError::Usage(format!(
-            "check reads .glb, .gltf and .blend files, not {extension}."
+            "check reads .glb, .gltf, .fbx and .blend files, not {extension}."
         ))),
     }
 }
 
-fn parse_arguments(arguments: &[&str], is_blend: bool) -> Result<CheckArguments, CliError> {
+fn parse_arguments(arguments: &[&str], kind: ModelKind) -> Result<CheckArguments, CliError> {
     let mut parsed = CheckArguments::default();
     let mut index = 0;
     while index < arguments.len() {
@@ -180,11 +196,16 @@ fn parse_arguments(arguments: &[&str], is_blend: bool) -> Result<CheckArguments,
                 parsed.accept_strips_below = distance(arguments[index])?;
             }
             "--expect-materials" if has_value => {
+                if kind == ModelKind::Fbx {
+                    return Err(CliError::Usage(
+                        "--expect-materials is for glTF and .blend files; the FBX check reads no materials.".into(),
+                    ));
+                }
                 index += 1;
                 parsed.expected_materials = expected_materials(arguments[index])?;
             }
             "--blender" if has_value => {
-                if !is_blend {
+                if kind != ModelKind::Blend {
                     return Err(CliError::Usage("--blender is for .blend files.".into()));
                 }
                 index += 1;

@@ -17,7 +17,7 @@ resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--fai
 |---|---|
 | 0 | Success. |
 | 1 | The input could not be read or the output could not be written: malformed or truncated input, wrong JSON types, a changed package asset. One line on stderr says why. |
-| 2 | Bad arguments: an unknown command, extension or encoding, two kinds of asset in one `convert`, an `--encoding` the output format has no use for (`.animj`, `.bson`, `.json`), a `package tree` output that is not a data tree, or for `check` an unknown finding id or texture slot, an expected-materials file that cannot be read or is not an object of slot arrays, a negative or non-numeric `--accept-strips-below`, or a `--blender` for a file that is not `.blend`. Checked before the input is opened. |
+| 2 | Bad arguments: an unknown command, extension or encoding, two kinds of asset in one `convert`, an `--encoding` the output format has no use for (`.animj`, `.bson`, `.json`), a `package tree` output that is not a data tree, or for `check` an unknown finding id or texture slot, `--expect-materials` for an `.fbx` file, an expected-materials file that cannot be read or is not an object of slot arrays, a negative or non-numeric `--accept-strips-below`, or a `--blender` for a file that is not `.blend`. Checked before the input is opened. |
 | 3 | `check` ran, and Resonite would refuse the file or crash on it. |
 | 4 | `check` ran, the file imports, and a finding named with `--fail-on` was reported. |
 
@@ -42,7 +42,7 @@ The file extension sets the format of both input and output:
 
 ## Checking a model
 
-`check` reads a `.glb`, `.gltf` or `.blend` file and prints what Resonite's model import does to it, as JSON on stdout:
+`check` reads a `.glb`, `.gltf`, `.fbx` or `.blend` file and prints what Resonite's model import does to it, as JSON on stdout:
 
 ```json
 {
@@ -58,10 +58,10 @@ The file extension sets the format of both input and output:
 - `imports` is false when the engine would refuse the file or crash on it, and the exit code is then 3.
 - `--import-vertex-colours` checks an import with Import Vertex Colors on. It is off by default, as in the engine's PBS preset.
 - `--fixed ID[,ID]` names findings a client's mods fix. They are left out of the report. It may be given more than once.
-- `names` appears when a reported finding names what it counted: `empty-blendshape-stripped` as `mesh/shape`, `texture-without-image` and `expected-texture-missing` as `material/slot`, and `expected-material-missing` as the material. A mesh or material with no name is given by its index.
+- `names` appears when a reported finding names what it counted: `empty-blendshape-stripped` as `mesh/shape`, `texture-without-image` and `expected-texture-missing` as `material/slot`, and `expected-material-missing` as the material. A mesh or material with no name is given by its index. In an FBX file the mesh is its geometry, `fbx-in-between-shapes-split` and `fbx-blendshape-renamed` name `geometry/channel`, `fbx-shape-without-normals-dropped` names `geometry/channel.shape`, and `negative-scale-node` names the node.
 - `--fail-on ID[,ID]` makes the command exit 4 when one of those findings is reported, so a build can stop on what it cares about while every other finding is still reported. It may be given more than once.
-- `--expect-materials FILE` reads a JSON object from material name to the texture slots it must have, such as `{"Body": ["baseColor", "normal"], "Eyes": []}`. The slots are `baseColor`, `metallicRoughness`, `normal`, `occlusion` and `emissive`. A material missing from the file is `expected-material-missing`, and a slot without a texture is `expected-texture-missing`.
-- `--accept-strip NAME` accepts losing one blendshape to the import's strip, given as `shape` (in every mesh) or `mesh/shape`. It may be given more than once. `--accept-strips-below UNITS` accepts losing every stripped blendshape whose largest delta component is under that many mesh units: `0.000001` passes empty divider keys and keeps reporting real shapes.
+- `--expect-materials FILE` (glTF and `.blend` only: the FBX check reads no materials) reads a JSON object from material name to the texture slots it must have, such as `{"Body": ["baseColor", "normal"], "Eyes": []}`. The slots are `baseColor`, `metallicRoughness`, `normal`, `occlusion` and `emissive`. A material missing from the file is `expected-material-missing`, and a slot without a texture is `expected-texture-missing`.
+- `--accept-strip NAME` accepts losing one blendshape to the import's strip, given as `shape` (in every mesh) or `mesh/shape`, under the name the import gives it (`channel.shape` in an FBX file). It may be given more than once. `--accept-strips-below UNITS` accepts losing every stripped blendshape whose largest delta component is under that many mesh units: `0.000001` passes empty divider keys and keeps reporting real shapes.
 - A `.blend` report also has `blender`, the Blender that exported it (null when none was found), and `export_exit_code`, its exit code (null when it did not run). `--blender` picks the Blender instead of searching where the engine does.
 
 ## Converting to and from other formats
@@ -95,7 +95,7 @@ Key order is kept. Implementations read and write trees at least 256 levels deep
 1. **Decoding.** Each language converts every fixture to plain, and the result has to equal the golden plain file byte for byte. Compressed MeshX and AnimX go to `NAME.plain.*`, AnimJ to `NAME.imported.plain.animx`, data tree files and typed JSON to `NAME.bson`.
 2. **Writing.** Each language writes every encoding from the golden plain files, and every language decodes those files back to the golden plain bytes. LZ4 files (`lz4` MeshX and AnimX, `.lz4bson`) have to equal the fixture byte for byte, since every language writes the engine's LZ4; LZMA, Brotli and JSON text can differ between languages.
 3. **Packages.** Each language packs `fixtures/package/`, and every language reads the result back. The main tree has to equal the golden BSON, assets and variants have to match byte for byte, and records have to match as JSON except the main record's `assetUri`, which changes when the Brotli bytes do.
-4. **Import checks.** Each language checks every case in `fixtures/import_checks/cases.json`, with the case's options as arguments, and the report, names and exit code have to match what the case gives. Each also checks `fixtures/blend/not_a_blend.blend` with a `--blender` that writes no glb, which has to give `blend-export-failed`. The real Blender exports are left to each language's own tests.
+4. **Import checks.** Each language checks every case in `fixtures/import_checks/cases.json` and `fixtures/fbx/checks.json`, with the case's options as arguments, and the report, names and exit code have to match what the case gives. Each also checks `fixtures/blend/not_a_blend.blend` with a `--blender` that writes no glb, which has to give `blend-export-failed`. The real Blender exports are left to each language's own tests.
 5. **Bad arguments.** A fixed list of bad commands has to return the exit codes above.
 
 ## Running it

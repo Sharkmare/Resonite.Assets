@@ -31,6 +31,10 @@ internal sealed class FbxScene
         }
     }
 
+    /// <summary>The objects connected to the scene root, id 0.</summary>
+    public IEnumerable<FbxNode> RootChildren =>
+        childrenOf.TryGetValue(0, out List<long>? children) ? children.Where(byId.ContainsKey).Select(child => byId[child]) : [];
+
     public IEnumerable<FbxNode> Children(FbxNode node) =>
         idOf.TryGetValue(node, out long id) && childrenOf.TryGetValue(id, out List<long>? children)
             ? children.Where(byId.ContainsKey).Select(child => byId[child])
@@ -58,6 +62,26 @@ internal sealed class FbxScene
     };
 
     public static string? Text(FbxProperty property) => property.Value as string;
+
+    public static double? AsDouble(FbxProperty property) => property.Value switch
+    {
+        double value => value,
+        float value => value,
+        long value => value,
+        int value => value,
+        short value => value,
+        _ => null,
+    };
+
+    /// <summary>A three-number Properties70 property such as "Lcl Scaling", or null when the object lacks it.</summary>
+    public static double[]? Vector3Property(FbxNode node, string name)
+    {
+        FbxNode? property = node.Child("Properties70")?.Children.FirstOrDefault(entry => entry.Name == "P" && entry.Properties.Count >= 7 && Text(entry.Properties[0]) == name);
+        if (property is null)
+            return null;
+        double?[] values = [.. property.Properties.Skip(4).Take(3).Select(AsDouble)];
+        return values.All(value => value is not null) ? [.. values.Select(value => value!.Value)] : throw new InvalidDataException($"Property '{name}' is not three numbers.");
+    }
 
     public static string? Text(FbxNode? node) => node is { Properties.Count: > 0 } ? Text(node.Properties[0]) : null;
 

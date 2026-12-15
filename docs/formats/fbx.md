@@ -97,7 +97,23 @@ Each row was measured by importing the fixtures, and patched copies of them, wit
 - **Blendshapes.** The import makes a blendshape of every shape in a channel, names it `channel.shape` and gives it a single frame at weight 1, so a channel's in-between shapes become shapes of their own (`fbx-in-between-shapes-split`). The default blendshape layout, `PerChannel`, makes one blendshape per channel, named after the channel, and each shape in it becomes a frame at its `FullWeights` value over 100; the engine hands every frame with its weight to the renderer. A channel with one shape has one frame at weight 1. The `PerShapeAsImported` layout splits and names the shapes as the import does, for matching the drivers of a model that was imported; it loses the in-between weighting as the import does.
 - **Shapes without normals.** The engine's Assimp drops a shape whose geometry has no `Normals` array (`fbx-shape-without-normals-dropped`). The converter keeps it, with position deltas only.
 
-`FbxImportCheck.Check` in .NET, `import_checks.check_fbx_file` in Python and `import_checks::check_fbx_file` in Rust count both blendshape findings in a file, named `geometry/channel` and `geometry/channel.shape`.
+- **Blendshape names.** The import names the blendshape of a single-shape channel `channel.shape` as well, so a channel Blender wrote as `Smile` arrives as `Smile.Smile` (`fbx-blendshape-renamed`). The `PerChannel` layout keeps the channel's name.
+
+### Checking a file
+
+`FbxImportCheck.Check` in .NET, `import_checks.check_fbx_file` in Python and `import_checks::check_fbx_file` in Rust count what the import does to every mesh of a file, and `resonite-assets check` reads `.fbx` with them. The engine tests (`FbxImportCheckEngineTests`) compare each count with the engine's import of the same fixture.
+
+| Finding | Counted when | Named |
+|---|---|---|
+| `fbx-in-between-shapes-split` | a channel holds more than one shape | `geometry/channel` |
+| `fbx-shape-without-normals-dropped` | a shape has no `Normals` array | `geometry/channel.shape` |
+| `fbx-blendshape-renamed` | a channel holds one shape, which arrives as `channel.shape` | `geometry/channel` |
+| `duplicate-blendshape-name` | an arriving shape takes a name already taken, and the import appends `_` | |
+| `empty-blendshape-stripped` | no delta of an arriving shape reaches 0.001 mesh units | `geometry/channel.shape`, under its imported name |
+| `bone-influences-over-4` | a control point has more than four cluster weights | |
+| `negative-scale-node` | a model under the scene root has an `Lcl Scaling` whose product is negative; a scale such as (-1, -1, 1) is a rotation and is not counted | the node |
+
+`--accept-strip` and `--accept-strips-below` work as for glTF. The check reads no materials yet, so `--expect-materials` is refused for `.fbx`.
 - **Colours.** An FBX file says nothing about the colour space of its vertex colours, and Blender's exporter writes them as sRGB unless told otherwise. The converter therefore stores them under the sRGB profile by default, so the renderer converts them to linear at upload. The import reads them as sRGB as well, so both draw the same colours. glTF differs because its specification says `COLOR_0` holds linear values, so the glTF converter's default is Linear ([gltf.md](gltf.md)). `VertexColourProfile` `Linear` stores the same values as Linear; `sRGBAlpha` is refused.
 
 ### Losses
@@ -116,4 +132,4 @@ A geometry without `Vertices` or `PolygonVertexIndex`, a corner that names a mis
 
 `fixtures/fbx/build_fbx_fixtures.py` writes a binary file at versions 7400 and 7500 and an ASCII file, each with an outline of the tree it was written from. The outline holds every value as text and every array as its count and SHA-256, so it is independent of the readers. Each language reads each file and must give its outline exactly, and refuses every file in `fixtures/fbx/malformed/`.
 
-`fixtures/fbx/export_blender_fixtures.py`, run in Blender 4.4, exports the mesh cases: polygons with two materials and two UV maps, a skinned strip, shape keys, and a mesh with tangents. Three files are written by hand for what Blender does not export: `synthetic_mesh.fbx` (a line, a point, a second colour set and indexed UVs), `synthetic_in_between.fbx` (a channel with an in-between shape) and `synthetic_shape_without_normals.fbx`. `conversions.json` lists each case with its MeshX, the losses it allows and the losses it reports. The .NET tests write the MeshX files (`RESONITE_ASSETS_WRITE_FIXTURES=1`) and the engine tests compare each one with the engine's import of the same file.
+`fixtures/fbx/export_blender_fixtures.py`, run in Blender 4.4, exports the mesh cases: polygons with two materials and two UV maps, a skinned strip, shape keys, and a mesh with tangents. Six files are written by hand for what Blender does not export: `synthetic_mesh.fbx` (a line, a point, a second colour set and indexed UVs), `synthetic_in_between.fbx` (a channel with an in-between shape), `synthetic_shape_without_normals.fbx`, `synthetic_blendshape_findings.fbx` (a duplicate channel name and a shape that moves nothing), `synthetic_five_influences.fbx` (a vertex in five clusters) and `synthetic_mirrored_nodes.fbx` (a mirror, a mirror in depth, and a turn of two mirrors). `checks.json` gives each file's `check` report, which the conformance runner holds every language to. `conversions.json` lists each case with its MeshX, the losses it allows and the losses it reports. The .NET tests write the MeshX files (`RESONITE_ASSETS_WRITE_FIXTURES=1`) and the engine tests compare each one with the engine's import of the same file.

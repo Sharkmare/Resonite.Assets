@@ -101,7 +101,7 @@ public static class GltfImportCheck
     public static IReadOnlySet<string> Blocking { get; } = new HashSet<string> { NegativeTexcoord, SkinWithoutInverseBindMatrices, AccessorWithoutBufferView };
 
     // MeshX.IsValidBlendshapeValue: a blendshape survives when some delta component reaches this, in mesh units.
-    private const float BlendshapeKeepThreshold = 0.001f;
+    internal const float BlendshapeKeepThreshold = 0.001f;
 
     // The joint Blender's glTF exporter adds at the armature root for vertices with no usable weight.
     private const string NeutralBoneName = "neutral_bone";
@@ -403,7 +403,7 @@ public static class GltfImportCheck
     // The largest delta component MeshX.StripEmptyBlendshapes measures, on the deltas ModelImporter.ImportMesh computes:
     // Assimp stores each morphed position and normal as base plus delta; the importer subtracts the base position, and
     // takes the difference of the two normals each normalized. Assimp drops TANGENT targets, so tangents never count.
-    private static float LargestDelta(Mesh mesh, BlendShape shape)
+    internal static float LargestDelta(Mesh mesh, BlendShape shape)
     {
         float largest = 0f;
         foreach (BlendShapeFrame frame in shape.Frames)

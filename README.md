@@ -46,7 +46,7 @@ For Python, set `PYTHONPATH` to `python/src` and run `python -m resonite_assets`
 
 A `.blend` is checked the way the engine imports it (`BlendImportCheck`, `check_blend`): Blender is found where the engine looks for it, the file is exported to glb with the engine's own script and command line, and the glb is checked as above. The report names the Blender that was used. With several versions installed, the engine takes the first its folder listing returns, which is not always the newest. With no Blender found, or no glb written, the engine hands the file to Assimp's own `.blend` reader, which refuses what current Blender writes; the check reports that as a finding.
 
-An FBX file is checked from its node tree (`FbxImportCheck`, `check_fbx`) for what the import does to its blendshapes: a channel's in-between shapes split into shapes of their own, and a shape without normals dropped. The `check` command does not read `.fbx` yet.
+An FBX file is checked from its node tree (`FbxImportCheck`, `check_fbx`): a channel's in-between shapes split into shapes of their own, a shape without normals dropped, a single-shape channel renamed `channel.shape`, duplicate and empty blendshapes, vertices with more than four bone influences, and nodes whose scale mirrors. Its materials are not checked yet.
 
 ## Layout
 

@@ -114,8 +114,42 @@ public class ImportCheckTests
         Assert.Equal((FbxImportCheck.InBetweenShapesSplit, 1, "Face/Smile"), (split.Id, split.Count, Assert.Single(split.Names)));
         ImportFinding dropped = Assert.Single(withoutNormals.Findings);
         Assert.Equal((FbxImportCheck.ShapeWithoutNormalsDropped, 1, "Face/Blink.Blink"), (dropped.Id, dropped.Count, Assert.Single(dropped.Names)));
-        Assert.Empty(FbxImportCheck.Check(FixtureFiles.PathOf("fbx/blender_shape_keys.fbx")).Findings);
         Assert.Empty(FbxImportCheck.Check(FixtureFiles.PathOf("fbx/synthetic_in_between.fbx"), new ImportCheckOptions { FixedFindings = [FbxImportCheck.InBetweenShapesSplit] }).Findings);
+    }
+
+    private static (string Id, int Count, string Names)[] FbxSummary(string name, ImportCheckOptions? options = null) =>
+        [.. FbxImportCheck.Check(FixtureFiles.PathOf($"fbx/{name}.fbx"), options).Findings.Select(finding => (finding.Id, finding.Count, string.Join(",", finding.Names)))];
+
+    [Fact]
+    public void An_fbx_file_reports_renamed_duplicate_and_empty_shapes_under_their_imported_names()
+    {
+        Assert.Equal([(FbxImportCheck.BlendshapeRenamed, 2, "Shapes/Raise,Shapes/Widen")], FbxSummary("blender_shape_keys"));
+        Assert.Equal(
+            [
+                (GltfImportCheck.EmptyBlendshapeStripped, 1, "Face/Still.Still"),
+                (GltfImportCheck.DuplicateBlendshapeName, 1, ""),
+                (FbxImportCheck.BlendshapeRenamed, 4, "Face/Open,Face/Smile,Face/Smile,Face/Still"),
+            ],
+            FbxSummary("synthetic_blendshape_findings"));
+        (string, int, string)[] accepted = [(GltfImportCheck.DuplicateBlendshapeName, 1, ""), (FbxImportCheck.BlendshapeRenamed, 4, "Face/Open,Face/Smile,Face/Smile,Face/Still")];
+        Assert.Equal(accepted, FbxSummary("synthetic_blendshape_findings", new ImportCheckOptions { AcceptedStrips = ["Still.Still"] }));
+        Assert.Equal(accepted, FbxSummary("synthetic_blendshape_findings", new ImportCheckOptions { AcceptStripsBelow = 0.0005f }));
+    }
+
+    [Fact]
+    public void An_fbx_file_reports_five_influences_and_mirrored_nodes()
+    {
+        Assert.Equal([(GltfImportCheck.BoneInfluencesOver4, 1, "")], FbxSummary("synthetic_five_influences"));
+        Assert.Equal([(GltfImportCheck.NegativeScaleNode, 2, "Mirror,Depth Mirror")], FbxSummary("synthetic_mirrored_nodes"));
+        Assert.Empty(FbxSummary("blender_skinned"));
+    }
+
+    [Fact]
+    public void The_fbx_check_refuses_expected_materials_and_unknown_ids()
+    {
+        string path = FixtureFiles.PathOf("fbx/blender_shape_keys.fbx");
+        Assert.Throws<ArgumentException>(() => FbxImportCheck.Check(path, new ImportCheckOptions { ExpectedMaterials = new Dictionary<string, IReadOnlyCollection<string>> { ["Body"] = [] } }));
+        Assert.Throws<ArgumentException>(() => FbxImportCheck.Check(path, new ImportCheckOptions { FixedFindings = ["no-such-finding"] }));
     }
 
     [Fact]

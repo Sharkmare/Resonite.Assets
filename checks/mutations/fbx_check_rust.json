@@ -1,0 +1,15 @@
+{
+  "command": ["cargo", "test", "--offline", "--manifest-path", "{root}/rust/Cargo.toml", "--test", "import_checks"],
+  "mutations": [
+    {"name": "a channel with in-betweens counts as renamed", "file": "rust/src/import_checks.rs",
+     "find": "if imported.shapes_in_channel == 1 {", "replace": "if imported.shapes_in_channel >= 1 {"},
+    {"name": "any negative scale mirrors", "file": "rust/src/import_checks.rs",
+     "find": "scale[0] * scale[1] * scale[2] < 0.0", "replace": "scale.iter().any(|axis| *axis < 0.0)"},
+    {"name": "children of a model are not walked", "file": "rust/src/import_checks.rs",
+     "find": "        models.push(model);\n        pending.extend(", "replace": "        models.push(model);\n        pending.truncate(pending.len());\n        let _ = ("},
+    {"name": "a dropped shape takes a name", "file": "rust/src/import_checks.rs",
+     "find": "        if !fbx_shape_arrives(imported.shape) {\n            continue;\n        }\n        let written", "replace": "        let written"},
+    {"name": "a kept name counts as a duplicate", "file": "rust/src/import_checks.rs",
+     "find": "if imported_name != written {", "replace": "if imported_name == written {"}
+  ]
+}

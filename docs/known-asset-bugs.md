@@ -306,7 +306,7 @@ A texture whose sampler asks for nearest filtering is filtered smoothly: the eng
 A node in the imported scene has a transform that mirrors: a negative scale, or a matrix whose 3x3 part has a negative determinant. Assimp and the engine's preprocess keep the mirror, then ModelImporter.ImportNode splits the matrix with float4x4.Decompose, which takes each scale as a column length and rebuilds X from Y and Z, so the slot arrives with its X axis flipped back and everything under it mirrored the wrong way. Two mirrors that make a rotation, such as scale (-1, -1, 1), are not counted.
 
 - Effect: changes. The import succeeds and the data arrives altered.
-- Formats: gltf. Counted in nodes.
+- Formats: gltf, fbx. Counted in nodes.
 - Responsible: Resonite. Splits a node's matrix with float4x4.Decompose, which cannot return a negative scale, although Slot.LocalScale holds one.
 - Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
 - Engine source: `FrooxEngine.ModelImporter.ImportNode: node.Transform.ToEngine().Decompose(out position, out rotation, out scale)`; `Elements.Core.float4x4.Decompose: scale from column lengths, X axis from the cross product of Y and Z`.
@@ -338,7 +338,7 @@ The engine does this on purpose, or because of an import setting.
 A vertex has more than four non-zero joint influences. The four strongest are kept and rescaled to sum to one; a joint whose every weight was trimmed is removed from the skin.
 
 - Effect: loses. The import succeeds and drops data.
-- Formats: gltf. Counted in vertices.
+- Formats: gltf, fbx. Counted in vertices.
 - Responsible: Resonite. BoneBinding holds four influences; the importer asks Assimp for LimitBoneWeights.
 - Engine source: `Elements.Assets.BoneBinding.AddBone`; `FrooxEngine.ModelImporter.ImportModel: PostProcessSteps.LimitBoneWeights`.
 - Proof: Imported through Resonite's Assimp and the engine's own MeshX code.
@@ -350,7 +350,7 @@ A vertex has more than four non-zero joint influences. The four strongest are ke
 No position, normal or tangent delta of a morph target reaches 0.001 mesh units in any component, so the import removes it and the indices of later shapes shift.
 
 - Effect: loses. The import succeeds and drops data.
-- Formats: gltf. Counted in blendshapes.
+- Formats: gltf, fbx. Counted in blendshapes.
 - Responsible: Resonite. ModelImporter.ImportMesh calls MeshX.StripEmptyBlendshapes on every import.
 - Engine source: `Elements.Assets.MeshX.StripEmptyBlendshapes`; `Elements.Assets.MeshX.IsValidBlendshapeValue`.
 - Proof: Imported through Resonite's Assimp and the engine's own MeshX code.
@@ -362,12 +362,24 @@ No position, normal or tangent delta of a morph target reaches 0.001 mesh units 
 A mesh has two morph targets of the same name. The import appends an underscore to the later one until the name is free.
 
 - Effect: changes. The import succeeds and the data arrives altered.
-- Formats: gltf. Counted in blendshapes.
+- Formats: gltf, fbx. Counted in blendshapes.
 - Responsible: Resonite. ModelImporter.ImportMesh renames a duplicate blendshape.
 - Engine source: `FrooxEngine.ModelImporter.ImportMesh: Duplicate blendshape name`.
 - Proof: Imported through Resonite's Assimp and the engine's own MeshX code.
 - Workaround: Give every shape key of a mesh its own name.
 - As a package (no): The engine's MeshX refuses two shapes of one name, so the converter renames the later one as the import does. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: engine test `DuplicateBlendshapeNamesArriveRenamedAsTheImportRenamesThem` (`Elements.Assets.MeshX: BlendShape with given key already exists`).
+
+### `fbx-blendshape-renamed`
+
+A blendshape channel holds one shape. The import names the blendshape "channel.shape", so a channel Blender wrote as Smile arrives as Smile.Smile and a driver that names the channel finds nothing. A channel with in-between shapes is counted by fbx-in-between-shapes-split instead.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: fbx. Counted in blendshapes.
+- Responsible: Assimp. The engine's Assimp names each anim mesh of an FBX file after its channel and its Shape geometry, joined by a dot.
+- Engine source: `FrooxEngine.ModelImporter.ImportMesh: AddDenseBlendShape(baseAnimMesh.Name)`.
+- Proof: Imported through Resonite's Assimp and the engine's own MeshX code.
+- Workaround: Name blendshapes "channel.shape" in the drivers that read the imported mesh, or rename them after import.
+- As a package (avoids): The converter's PerChannel blendshape layout names each blendshape after its channel, and the engine's MeshX loads the name as written. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `The_converted_mesh_keeps_the_channel_names_the_import_renames` (`Elements.Assets.MeshX(string): the asset load runs no importer`).
 
 ## File problems
 

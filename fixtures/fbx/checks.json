@@ -1,0 +1,203 @@
+{
+  "import_vertex_colours": false,
+  "cases": [
+    {
+      "name": "blender_polygons",
+      "input": "blender_polygons.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {}
+    },
+    {
+      "name": "blender_skinned",
+      "input": "blender_skinned.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {}
+    },
+    {
+      "name": "blender_tangents",
+      "input": "blender_tangents.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {}
+    },
+    {
+      "name": "blender_shape_keys",
+      "input": "blender_shape_keys.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "fbx-blendshape-renamed": 2
+      },
+      "names": {
+        "fbx-blendshape-renamed": [
+          "Shapes/Raise",
+          "Shapes/Widen"
+        ]
+      }
+    },
+    {
+      "name": "synthetic_mesh",
+      "input": "synthetic_mesh.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "fbx-blendshape-renamed": 1
+      },
+      "names": {
+        "fbx-blendshape-renamed": [
+          "Synthetic/Lift"
+        ]
+      }
+    },
+    {
+      "name": "synthetic_in_between",
+      "input": "synthetic_in_between.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "fbx-in-between-shapes-split": 1
+      },
+      "names": {
+        "fbx-in-between-shapes-split": [
+          "Face/Smile"
+        ]
+      }
+    },
+    {
+      "name": "synthetic_shape_without_normals",
+      "input": "synthetic_shape_without_normals.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "fbx-shape-without-normals-dropped": 1
+      },
+      "names": {
+        "fbx-shape-without-normals-dropped": [
+          "Face/Blink.Blink"
+        ]
+      }
+    },
+    {
+      "name": "synthetic_blendshape_findings",
+      "input": "synthetic_blendshape_findings.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "fbx-blendshape-renamed": 4,
+        "empty-blendshape-stripped": 1,
+        "duplicate-blendshape-name": 1
+      },
+      "names": {
+        "fbx-blendshape-renamed": [
+          "Face/Open",
+          "Face/Smile",
+          "Face/Smile",
+          "Face/Still"
+        ],
+        "empty-blendshape-stripped": [
+          "Face/Still.Still"
+        ]
+      }
+    },
+    {
+      "name": "synthetic_blendshape_findings accepting Still",
+      "input": "synthetic_blendshape_findings.fbx",
+      "options": {
+        "accept_strips": [
+          "Face/Still.Still"
+        ]
+      },
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "fbx-blendshape-renamed": 4,
+        "duplicate-blendshape-name": 1
+      },
+      "names": {
+        "fbx-blendshape-renamed": [
+          "Face/Open",
+          "Face/Smile",
+          "Face/Smile",
+          "Face/Still"
+        ]
+      }
+    },
+    {
+      "name": "synthetic_blendshape_findings accepting strips below 0.0005",
+      "input": "synthetic_blendshape_findings.fbx",
+      "options": {
+        "accept_strips_below": 0.0005
+      },
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "fbx-blendshape-renamed": 4,
+        "duplicate-blendshape-name": 1
+      },
+      "names": {
+        "fbx-blendshape-renamed": [
+          "Face/Open",
+          "Face/Smile",
+          "Face/Smile",
+          "Face/Still"
+        ]
+      }
+    },
+    {
+      "name": "synthetic_five_influences",
+      "input": "synthetic_five_influences.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "bone-influences-over-4": 1
+      }
+    },
+    {
+      "name": "synthetic_mirrored_nodes",
+      "input": "synthetic_mirrored_nodes.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "negative-scale-node": 2
+      },
+      "names": {
+        "negative-scale-node": [
+          "Mirror",
+          "Depth Mirror"
+        ]
+      }
+    },
+    {
+      "name": "synthetic_mirrored_nodes failing on the mirror",
+      "input": "synthetic_mirrored_nodes.fbx",
+      "options": {
+        "fail_on": [
+          "negative-scale-node"
+        ]
+      },
+      "imports": true,
+      "exit": 4,
+      "findings": {
+        "negative-scale-node": 2
+      },
+      "names": {
+        "negative-scale-node": [
+          "Mirror",
+          "Depth Mirror"
+        ]
+      }
+    }
+  ]
+}

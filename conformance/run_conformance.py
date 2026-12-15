@@ -24,6 +24,8 @@ MAIN_RECORD = "R-Main.record"
 MAIN_TREE_JSON = "R-Main.tree.json"
 IMPORT_CHECKS = "import_checks"
 IMPORT_CHECK_MANIFEST = "cases.json"
+FBX = "fbx"
+FBX_CHECK_MANIFEST = "checks.json"
 # Any program that exits without writing the glb stands in for a Blender whose export failed.
 FAILING_BLENDER = sys.executable
 
@@ -190,17 +192,7 @@ def misuse_cases(fixtures: Path, scratch: Path) -> list[MisuseCase]:
 
 
 def import_check_cases(fixtures: Path) -> list[ImportCheckCase]:
-    manifest = _json(fixtures / IMPORT_CHECKS / IMPORT_CHECK_MANIFEST)
-    colours = ("--import-vertex-colours",) if manifest["import_vertex_colours"] else ()
-    cases = [
-        ImportCheckCase(
-            case["name"],
-            ((fixtures / IMPORT_CHECKS / case["input"]).as_posix(), *colours, *check_options(fixtures / IMPORT_CHECKS, case["options"])),
-            case["exit"],
-            {"imports": case["imports"], "findings": case["findings"], **({"names": case["names"]} if "names" in case else {})},
-        )
-        for case in manifest["cases"]
-    ]
+    cases = _manifest_cases(fixtures / IMPORT_CHECKS, IMPORT_CHECK_MANIFEST) + _manifest_cases(fixtures / FBX, FBX_CHECK_MANIFEST)
     cases.append(ImportCheckCase(
         "blend/not_a_blend.blend with a Blender that writes nothing",
         ((fixtures / "blend/not_a_blend.blend").as_posix(), "--blender", FAILING_BLENDER),
@@ -208,6 +200,20 @@ def import_check_cases(fixtures: Path) -> list[ImportCheckCase]:
         {"imports": False, "blender": FAILING_BLENDER, "findings": {"blend-export-failed": 1}},
     ))
     return cases
+
+
+def _manifest_cases(folder: Path, manifest_name: str) -> list[ImportCheckCase]:
+    manifest = _json(folder / manifest_name)
+    colours = ("--import-vertex-colours",) if manifest["import_vertex_colours"] else ()
+    return [
+        ImportCheckCase(
+            f"{folder.name}/{case['name']}",
+            ((folder / case["input"]).as_posix(), *colours, *check_options(folder, case["options"])),
+            case["exit"],
+            {"imports": case["imports"], "findings": case["findings"], **({"names": case["names"]} if "names" in case else {})},
+        )
+        for case in manifest["cases"]
+    ]
 
 
 # A case's options, written as the check command's arguments.

@@ -179,6 +179,35 @@ def test_an_fbx_channel_with_in_betweens_and_a_shape_without_normals_are_counted
         (import_checks.FBX_IN_BETWEEN_SHAPES_SPLIT, 1, ("Face/Smile",))]
     assert [(finding.id, finding.count, finding.names) for finding in without_normals.findings] == [
         (import_checks.FBX_SHAPE_WITHOUT_NORMALS_DROPPED, 1, ("Face/Blink.Blink",))]
-    assert import_checks.check_fbx_file(fixture_path("fbx/blender_shape_keys.fbx")).findings == []
     fixed = import_checks.ImportCheckOptions(fixed_findings=[import_checks.FBX_IN_BETWEEN_SHAPES_SPLIT])
     assert import_checks.check_fbx_file(fixture_path("fbx/synthetic_in_between.fbx"), fixed).findings == []
+
+
+def fbx_summary(name, options=None):
+    report = import_checks.check_fbx_file(fixture_path(f"fbx/{name}.fbx"), options)
+    return [(finding.id, finding.count, finding.names) for finding in report.findings]
+
+
+def test_an_fbx_file_reports_renamed_duplicate_and_empty_shapes_under_their_imported_names():
+    renamed = (import_checks.FBX_BLENDSHAPE_RENAMED, 4, ("Face/Open", "Face/Smile", "Face/Smile", "Face/Still"))
+    assert fbx_summary("blender_shape_keys") == [(import_checks.FBX_BLENDSHAPE_RENAMED, 2, ("Shapes/Raise", "Shapes/Widen"))]
+    assert fbx_summary("synthetic_blendshape_findings") == [
+        (import_checks.EMPTY_BLENDSHAPE_STRIPPED, 1, ("Face/Still.Still",)), (import_checks.DUPLICATE_BLENDSHAPE_NAME, 1, ()), renamed]
+    accepted = [(import_checks.DUPLICATE_BLENDSHAPE_NAME, 1, ()), renamed]
+    assert fbx_summary("synthetic_blendshape_findings", import_checks.ImportCheckOptions(accepted_strips=["Still.Still"])) == accepted
+    assert fbx_summary("synthetic_blendshape_findings", import_checks.ImportCheckOptions(accept_strips_below=0.0005)) == accepted
+
+
+def test_an_fbx_file_reports_five_influences_and_mirrored_nodes():
+    assert fbx_summary("synthetic_five_influences") == [(import_checks.BONE_INFLUENCES_OVER_4, 1, ())]
+    assert fbx_summary("synthetic_mirrored_nodes") == [(import_checks.NEGATIVE_SCALE_NODE, 2, ("Mirror", "Depth Mirror"))]
+    assert fbx_summary("blender_skinned") == []
+
+
+@pytest.mark.parametrize("options", [
+    import_checks.ImportCheckOptions(expected_materials={"Body": []}),
+    import_checks.ImportCheckOptions(fixed_findings=["no-such-finding"]),
+])
+def test_the_fbx_check_refuses_expected_materials_and_unknown_ids(options):
+    with pytest.raises(ValueError):
+        import_checks.check_fbx_file(fixture_path("fbx/blender_shape_keys.fbx"), options)

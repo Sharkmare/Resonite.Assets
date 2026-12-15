@@ -175,6 +175,7 @@ def test_check_leaves_out_a_finding_a_mod_fixes():
     ("check", "a.glb", "--fixed", "no-such-finding"),
     ("check", "a.glb", "--blender", "blender.exe"),
     ("check", "a.glb", "--fixed"),
+    ("check", "a.fbx", "--expect-materials", "materials.json"),
 ])
 def test_check_misuse_exits_with_the_usage_code_before_the_model_is_opened(args):
     assert run(*args)[0] == cli.MISUSED

@@ -21,7 +21,7 @@ public static class CommandLine
         The extension names the format: .meshx, .animx, .animj, .bson, .json (data tree as typed JSON),
         .brson, .lz4bson, .7zbson (data tree files) and .resonitepackage.
         convert stays within one kind: mesh to mesh, animation to animation, data tree to data tree.
-        check reads .glb, .gltf or .blend and prints what Resonite's model import does to it; exit 3 means it would not import.
+        check reads .glb, .gltf, .fbx or .blend and prints what Resonite's model import does to it; exit 3 means it would not import.
         """;
 
     public static int Run(string[] args, TextWriter output, TextWriter errors)

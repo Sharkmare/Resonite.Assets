@@ -7,8 +7,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::error::{invalid_argument, invalid_data, invalid_operation, Result};
-use crate::fbx::to_mesh::{kind, object_name, Scene};
+use crate::fbx::to_mesh::{self as fbx_to_mesh, kind, object_name, vector3_property, Scene};
 use crate::fbx::FbxDocument;
+use crate::fbx::{FbxBlendShapeLayout, FbxMeshOptions, FbxNode};
 use crate::gltf::file::integer_of;
 use crate::gltf::{to_mesh, GltfFile, GltfMeshOptions};
 use crate::json::Json;
@@ -1051,12 +1052,24 @@ fn scratch_folder() -> Result<PathBuf> {
 
 pub const FBX_IN_BETWEEN_SHAPES_SPLIT: &str = "fbx-in-between-shapes-split";
 pub const FBX_SHAPE_WITHOUT_NORMALS_DROPPED: &str = "fbx-shape-without-normals-dropped";
-pub const FBX_FINDING_IDS: [&str; 2] = [
+pub const FBX_BLENDSHAPE_RENAMED: &str = "fbx-blendshape-renamed";
+pub const FBX_FINDING_IDS: [&str; 3] = [
     FBX_IN_BETWEEN_SHAPES_SPLIT,
     FBX_SHAPE_WITHOUT_NORMALS_DROPPED,
+    FBX_BLENDSHAPE_RENAMED,
+];
+/// Every finding the FBX check reports, the glTF ones it shares included, in the catalog's order.
+pub const FBX_CHECK_FINDING_IDS: [&str; 7] = [
+    BONE_INFLUENCES_OVER_4,
+    EMPTY_BLENDSHAPE_STRIPPED,
+    DUPLICATE_BLENDSHAPE_NAME,
+    FBX_IN_BETWEEN_SHAPES_SPLIT,
+    FBX_SHAPE_WITHOUT_NORMALS_DROPPED,
+    FBX_BLENDSHAPE_RENAMED,
+    NEGATIVE_SCALE_NODE,
 ];
 
-// Counts what the model import does to the blendshapes of every mesh geometry in an FBX file.
+// What the model import does to the blendshapes, skins and node transforms of an FBX file.
 pub fn check_fbx_file(
     path: impl AsRef<Path>,
     options: &ImportCheckOptions,
@@ -1068,8 +1081,55 @@ pub fn check_fbx(
     document: &FbxDocument,
     options: &ImportCheckOptions,
 ) -> Result<ImportCheckReport> {
+    validate_fbx(options)?;
+    let scene = Scene::new(document);
+    let mut counts: BTreeMap<&str, usize> =
+        FBX_CHECK_FINDING_IDS.iter().map(|id| (*id, 0)).collect();
+    let mut names: BTreeMap<&str, Vec<String>> = FBX_CHECK_FINDING_IDS
+        .iter()
+        .map(|id| (*id, Vec::new()))
+        .collect();
+    for model in scene
+        .objects
+        .iter()
+        .filter(|node| node.name == "Model" && kind(node) == "Mesh")
+    {
+        if let Some(geometry) = scene
+            .children(model)
+            .into_iter()
+            .find(|child| child.name == "Geometry" && kind(child) == "Mesh")
+        {
+            check_fbx_geometry(&scene, model, geometry, options, &mut counts, &mut names)?;
+        }
+    }
+    for model in imported_models(&scene) {
+        if fbx_mirrors(model)? {
+            name(
+                &mut counts,
+                &mut names,
+                NEGATIVE_SCALE_NODE,
+                object_name(model),
+            );
+        }
+    }
+    Ok(ImportCheckReport {
+        findings: FBX_CHECK_FINDING_IDS
+            .iter()
+            .filter(|id| {
+                counts[**id] > 0 && !options.fixed_findings.iter().any(|fixed| fixed == **id)
+            })
+            .map(|id| ImportFinding {
+                id: (*id).to_owned(),
+                count: counts[*id],
+                names: names[*id].clone(),
+            })
+            .collect(),
+    })
+}
+
+fn validate_fbx(options: &ImportCheckOptions) -> Result<()> {
     let known = all_finding_ids();
-    let unknown: Vec<&str> = options
+    let unknown: BTreeSet<&str> = options
         .fixed_findings
         .iter()
         .map(String::as_str)
@@ -1078,50 +1138,163 @@ pub fn check_fbx(
     if !unknown.is_empty() {
         return Err(invalid_argument(format!(
             "Unknown finding ids: {}.",
-            unknown.join(", ")
+            unknown.into_iter().collect::<Vec<_>>().join(", ")
         )));
     }
-    let scene = Scene::new(document);
-    let mut names: BTreeMap<&str, Vec<String>> =
-        FBX_FINDING_IDS.iter().map(|id| (*id, Vec::new())).collect();
-    for geometry in scene
-        .objects
-        .iter()
-        .filter(|node| node.name == "Geometry" && kind(node) == "Mesh")
-    {
-        for deformer in scene.children_of_kind(geometry, "Deformer", "BlendShape") {
-            for channel in scene.children_of_kind(deformer, "Deformer", "BlendShapeChannel") {
-                let shapes = scene.children_of_kind(channel, "Geometry", "Shape");
-                let label = format!("{}/{}", object_name(geometry), object_name(channel));
-                if shapes.len() > 1 {
-                    names
-                        .get_mut(FBX_IN_BETWEEN_SHAPES_SPLIT)
-                        .unwrap()
-                        .push(label.clone());
-                }
-                for shape in shapes
-                    .iter()
-                    .filter(|shape| shape.child("Normals").is_none())
-                {
-                    names
-                        .get_mut(FBX_SHAPE_WITHOUT_NORMALS_DROPPED)
-                        .unwrap()
-                        .push(format!("{label}.{}", object_name(shape)));
-                }
+    if !options.expected_materials.is_empty() {
+        return Err(invalid_argument(
+            "The FBX check reads no materials, so it cannot check expected ones.",
+        ));
+    }
+    if !options.accept_strips_below.is_finite() || options.accept_strips_below < 0.0 {
+        return Err(invalid_argument(
+            "accept_strips_below is a distance in mesh units, zero or more.",
+        ));
+    }
+    Ok(())
+}
+
+struct ImportedShape<'document> {
+    channel: &'document FbxNode,
+    shape: &'document FbxNode,
+    shapes_in_channel: usize,
+}
+
+fn check_fbx_geometry(
+    scene: &Scene,
+    model: &FbxNode,
+    geometry: &FbxNode,
+    options: &ImportCheckOptions,
+    counts: &mut BTreeMap<&str, usize>,
+    names: &mut BTreeMap<&str, Vec<String>>,
+) -> Result<()> {
+    let geometry_label = object_name(geometry);
+    let mut shapes = Vec::new();
+    for deformer in scene.children_of_kind(geometry, "Deformer", "BlendShape") {
+        for channel in scene.children_of_kind(deformer, "Deformer", "BlendShapeChannel") {
+            let in_channel = scene.children_of_kind(channel, "Geometry", "Shape");
+            if in_channel.len() > 1 {
+                name(
+                    counts,
+                    names,
+                    FBX_IN_BETWEEN_SHAPES_SPLIT,
+                    format!("{geometry_label}/{}", object_name(channel)),
+                );
             }
+            let shapes_in_channel = in_channel.len();
+            shapes.extend(in_channel.into_iter().map(|shape| ImportedShape {
+                channel,
+                shape,
+                shapes_in_channel,
+            }));
         }
     }
-    Ok(ImportCheckReport {
-        findings: FBX_FINDING_IDS
-            .iter()
-            .filter(|id| {
-                !names[**id].is_empty() && !options.fixed_findings.iter().any(|fixed| fixed == **id)
-            })
-            .map(|id| ImportFinding {
-                id: (*id).to_owned(),
-                count: names[*id].len(),
-                names: names[*id].clone(),
-            })
-            .collect(),
-    })
+    for imported in shapes
+        .iter()
+        .filter(|imported| !fbx_shape_arrives(imported.shape))
+    {
+        name(
+            counts,
+            names,
+            FBX_SHAPE_WITHOUT_NORMALS_DROPPED,
+            format!(
+                "{geometry_label}/{}.{}",
+                object_name(imported.channel),
+                object_name(imported.shape)
+            ),
+        );
+    }
+
+    let conversion = fbx_to_mesh::convert_model(
+        scene,
+        model,
+        &FbxMeshOptions {
+            allowed_losses: fbx_to_mesh::LOSS_NAMES
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect(),
+            blend_shape_layout: FbxBlendShapeLayout::PerShapeAsImported,
+            ..FbxMeshOptions::default()
+        },
+    )?;
+    *counts.get_mut(BONE_INFLUENCES_OVER_4).unwrap() += conversion
+        .losses
+        .iter()
+        .find(|loss| loss.name == fbx_to_mesh::BONE_INFLUENCES_OVER_4)
+        .map_or(0, |loss| loss.count);
+
+    // The import drops a shape without normals before renaming duplicates.
+    let mut taken = HashSet::new();
+    for (index, imported) in shapes.iter().enumerate() {
+        if !fbx_shape_arrives(imported.shape) {
+            continue;
+        }
+        let written = format!(
+            "{}.{}",
+            object_name(imported.channel),
+            object_name(imported.shape)
+        );
+        let mut imported_name = written.clone();
+        while !taken.insert(imported_name.clone()) {
+            imported_name.push('_');
+        }
+        if imported_name != written {
+            *counts.get_mut(DUPLICATE_BLENDSHAPE_NAME).unwrap() += 1;
+        }
+        if imported.shapes_in_channel == 1 {
+            name(
+                counts,
+                names,
+                FBX_BLENDSHAPE_RENAMED,
+                format!("{geometry_label}/{}", object_name(imported.channel)),
+            );
+        }
+        let largest = largest_delta(&conversion.mesh, &conversion.mesh.blend_shapes[index]);
+        let in_geometry = format!("{geometry_label}/{imported_name}");
+        let accepted = largest < options.accept_strips_below
+            || options
+                .accepted_strips
+                .iter()
+                .any(|accepted| *accepted == imported_name || *accepted == in_geometry);
+        if largest < BLENDSHAPE_KEEP_THRESHOLD && !accepted {
+            name(counts, names, EMPTY_BLENDSHAPE_STRIPPED, in_geometry);
+        }
+    }
+    Ok(())
+}
+
+// Assimp's ShapeGeometry skips a shape that lacks Indexes, Vertices or Normals.
+fn fbx_shape_arrives(shape: &FbxNode) -> bool {
+    shape.child("Normals").is_some()
+}
+
+fn imported_models<'document>(scene: &Scene<'document>) -> Vec<&'document FbxNode> {
+    let mut seen = HashSet::new();
+    let mut models = Vec::new();
+    let mut pending: Vec<&FbxNode> = scene
+        .root_children()
+        .into_iter()
+        .filter(|node| node.name == "Model")
+        .rev()
+        .collect();
+    while let Some(model) = pending.pop() {
+        if !seen.insert(std::ptr::from_ref(model)) {
+            continue;
+        }
+        models.push(model);
+        pending.extend(
+            scene
+                .children(model)
+                .into_iter()
+                .filter(|node| node.name == "Model")
+                .rev(),
+        );
+    }
+    models
+}
+
+// Only Lcl Scaling can mirror a node: rotations keep the handedness.
+fn fbx_mirrors(model: &FbxNode) -> Result<bool> {
+    Ok(vector3_property(model, "Lcl Scaling")?
+        .is_some_and(|scale| scale[0] * scale[1] * scale[2] < 0.0))
 }

@@ -21,6 +21,7 @@ public static class FbxFixtures
         ("synthetic_mesh", [FbxToMesh.ColourSetsBeyondFirst, FbxToMesh.LinePolygons]),
         ("synthetic_in_between", []),
         ("synthetic_shape_without_normals", []),
+        ("synthetic_five_influences", [FbxToMesh.BoneInfluencesOver4]),
     ];
 
     public static IEnumerable<(string RelativePath, byte[] Bytes)> Generate()

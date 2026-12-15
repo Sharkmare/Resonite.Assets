@@ -54,6 +54,17 @@
       "allow": [],
       "losses": {},
       "warnings": 0
+    },
+    {
+      "input": "synthetic_five_influences.fbx",
+      "output": "synthetic_five_influences.converted.plain.meshx",
+      "allow": [
+        "bone-influences-over-4"
+      ],
+      "losses": {
+        "bone-influences-over-4": 1
+      },
+      "warnings": 0
     }
   ]
 }

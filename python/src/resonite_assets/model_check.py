@@ -14,6 +14,8 @@ REFUSED = 3
 # The check ran and reported a finding the caller named with --fail-on.
 FLAGGED = 4
 
+GLTF, FBX, BLEND = "gltf", "fbx", "blend"
+
 
 class UsageError(Exception):
     pass
@@ -32,18 +34,20 @@ class CheckArguments:
 
 def run(model: str, arguments: list[str], output: TextIO) -> int:
     """resonite-assets check; arguments are validated before the model opens, so a bad one exits 2."""
-    is_blend = _is_blend(model)
-    parsed = parse_arguments(arguments, is_blend)
-    fixed = [finding_id for finding_id in parsed.fixed_findings if is_blend or finding_id in import_checks.FINDING_IDS]
+    kind = _kind(model)
+    parsed = parse_arguments(arguments, kind)
+    known = {GLTF: import_checks.FINDING_IDS, FBX: import_checks.FBX_CHECK_FINDING_IDS, BLEND: import_checks.ALL_FINDING_IDS}[kind]
+    fixed = [finding_id for finding_id in parsed.fixed_findings if finding_id in known]
     import_options = ImportCheckOptions(parsed.import_vertex_colours, fixed, parsed.expected_materials, parsed.accepted_strips,
                                         parsed.accept_strips_below)
-    if is_blend:
+    if kind == BLEND:
         blend_report = import_checks.check_blend(model, BlendCheckOptions(import_options, parsed.blender))
         report = blend_report.report
         document = {"imports": report.imports_at_all, "blender": blend_report.blender,
                     "export_exit_code": blend_report.export_exit_code}
     else:
-        report = import_checks.check_file(model, import_options)
+        check = import_checks.check_fbx_file if kind == FBX else import_checks.check_file
+        report = check(model, import_options)
         document = {"imports": report.imports_at_all}
     document["findings"] = {finding.id: finding.count for finding in report.findings}
     names = {finding.id: list(finding.names) for finding in report.findings if finding.names}
@@ -55,16 +59,15 @@ def run(model: str, arguments: list[str], output: TextIO) -> int:
     return FLAGGED if any(finding.id in parsed.fail_on for finding in report.findings) else 0
 
 
-def _is_blend(model: str) -> bool:
+def _kind(model: str) -> str:
     extension = Path(model).suffix.lower()
-    if extension in (".glb", ".gltf"):
-        return False
-    if extension == ".blend":
-        return True
-    raise UsageError(f"check reads .glb, .gltf and .blend files, not {extension}.")
+    kind = {".glb": GLTF, ".gltf": GLTF, ".fbx": FBX, ".blend": BLEND}.get(extension)
+    if kind is None:
+        raise UsageError(f"check reads .glb, .gltf, .fbx and .blend files, not {extension}.")
+    return kind
 
 
-def parse_arguments(arguments: list[str], is_blend: bool) -> CheckArguments:
+def parse_arguments(arguments: list[str], kind: str) -> CheckArguments:
     parsed = CheckArguments()
     index = 0
     while index < len(arguments):
@@ -85,10 +88,12 @@ def parse_arguments(arguments: list[str], is_blend: bool) -> CheckArguments:
             index += 1
             parsed.accept_strips_below = _distance(arguments[index])
         elif option == "--expect-materials" and has_value:
+            if kind == FBX:
+                raise UsageError("--expect-materials is for glTF and .blend files; the FBX check reads no materials.")
             index += 1
             parsed.expected_materials = _expected_materials(arguments[index])
         elif option == "--blender" and has_value:
-            if not is_blend:
+            if kind != BLEND:
                 raise UsageError("--blender is for .blend files.")
             index += 1
             parsed.blender = arguments[index]
