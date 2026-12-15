@@ -11,10 +11,12 @@ from pathlib import Path
 
 import numpy as np
 
+from .fbx.document import FbxDocument
+from .fbx.scene import FbxScene, object_kind, object_name
 from .gltf import GltfFile, GltfMeshOptions, to_mesh
 from .meshes import BlendShape, Mesh
 
-# What Resonite's model import does to a glTF or glb file, found from the file alone. Every finding is described,
+# What Resonite's model import does to a glTF, glb or FBX file, found from the file alone. Every finding is described,
 # with its engine source and who is responsible, in catalog/import_findings.json.
 
 NEGATIVE_TEXCOORD = "negative-texcoord"
@@ -61,7 +63,10 @@ BLOCKING = frozenset({NEGATIVE_TEXCOORD, SKIN_WITHOUT_INVERSE_BIND_MATRICES, ACC
 BLEND_WITHOUT_BLENDER = "blend-without-blender"
 BLEND_EXPORT_FAILED = "blend-export-failed"
 BLEND_FINDING_IDS = (BLEND_WITHOUT_BLENDER, BLEND_EXPORT_FAILED)
-ALL_FINDING_IDS = BLEND_FINDING_IDS + FINDING_IDS
+FBX_IN_BETWEEN_SHAPES_SPLIT = "fbx-in-between-shapes-split"
+FBX_SHAPE_WITHOUT_NORMALS_DROPPED = "fbx-shape-without-normals-dropped"
+FBX_FINDING_IDS = (FBX_IN_BETWEEN_SHAPES_SPLIT, FBX_SHAPE_WITHOUT_NORMALS_DROPPED)
+ALL_FINDING_IDS = BLEND_FINDING_IDS + FINDING_IDS + FBX_FINDING_IDS
 
 # MeshX.IsValidBlendshapeValue: a blendshape survives when some delta component reaches this, in mesh units.
 BLENDSHAPE_KEEP_THRESHOLD = np.float32(0.001)
@@ -468,3 +473,35 @@ def check_blend(blend_path: str | Path, options: BlendCheckOptions | None = None
 
 def _only(finding_id: str, fixed) -> ImportCheckReport:
     return ImportCheckReport([] if finding_id in fixed else [ImportFinding(finding_id, 1)])
+
+
+# Counts what the model import does to the blendshapes of every mesh geometry in an FBX file.
+def check_fbx_file(path: str | Path, options: ImportCheckOptions | None = None) -> ImportCheckReport:
+    return check_fbx(FbxDocument.read_file(path), options)
+
+
+def check_fbx(document: FbxDocument, options: ImportCheckOptions | None = None) -> ImportCheckReport:
+    options = options or ImportCheckOptions()
+    unknown = sorted(set(options.fixed_findings) - set(ALL_FINDING_IDS))
+    if unknown:
+        raise ValueError(f"Unknown finding ids: {', '.join(unknown)}.")
+    scene = FbxScene(document)
+    counts = dict.fromkeys(FBX_FINDING_IDS, 0)
+    names: dict[str, list[str]] = {finding_id: [] for finding_id in FBX_FINDING_IDS}
+    for geometry in (node for node in scene.objects if node.name == "Geometry" and object_kind(node) == "Mesh"):
+        for channel in _fbx_children(scene, geometry, "BlendShape", "BlendShapeChannel"):
+            shapes = [child for child in scene.children(channel) if child.name == "Geometry" and object_kind(child) == "Shape"]
+            label = f"{object_name(geometry)}/{object_name(channel)}"
+            if len(shapes) > 1:
+                _name(counts, names, FBX_IN_BETWEEN_SHAPES_SPLIT, label)
+            for shape in shapes:
+                if shape.child("Normals") is None:
+                    _name(counts, names, FBX_SHAPE_WITHOUT_NORMALS_DROPPED, f"{label}.{object_name(shape)}")
+    return ImportCheckReport([ImportFinding(finding_id, counts[finding_id], tuple(names[finding_id])) for finding_id in FBX_FINDING_IDS
+                              if counts[finding_id] > 0 and finding_id not in options.fixed_findings])
+
+
+def _fbx_children(scene: FbxScene, geometry, deformer_kind: str, channel_kind: str):
+    for deformer in scene.children(geometry):
+        if deformer.name == "Deformer" and object_kind(deformer) == deformer_kind:
+            yield from (child for child in scene.children(deformer) if child.name == "Deformer" and object_kind(child) == channel_kind)

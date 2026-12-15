@@ -40,6 +40,20 @@
         "line-polygons": 1
       },
       "warnings": 0
+    },
+    {
+      "input": "synthetic_in_between.fbx",
+      "output": "synthetic_in_between.converted.plain.meshx",
+      "allow": [],
+      "losses": {},
+      "warnings": 0
+    },
+    {
+      "input": "synthetic_shape_without_normals.fbx",
+      "output": "synthetic_shape_without_normals.converted.plain.meshx",
+      "allow": [],
+      "losses": {},
+      "warnings": 0
     }
   ]
 }

@@ -1,4 +1,4 @@
 from .document import FbxDocument, FbxNode, FbxProperty
-from .to_mesh import FbxMeshConversion, FbxMeshOptions
+from .to_mesh import FbxBlendShapeLayout, FbxMeshConversion, FbxMeshOptions
 
-__all__ = ["FbxDocument", "FbxMeshConversion", "FbxMeshOptions", "FbxNode", "FbxProperty"]
+__all__ = ["FbxBlendShapeLayout", "FbxDocument", "FbxMeshConversion", "FbxMeshOptions", "FbxNode", "FbxProperty"]

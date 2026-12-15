@@ -119,6 +119,15 @@ public class FbxToMeshTests
         Assert.Equal([1f, 2f], shape.Frames.Select(frame => frame.PositionDeltas.Max(delta => delta.Z)));
     }
 
+    [Fact]
+    public void Shapes_can_be_split_and_named_as_the_import_names_them()
+    {
+        Mesh mesh = Converted("synthetic_in_between", new FbxMeshOptions { BlendShapeLayout = FbxBlendShapeLayout.PerShapeAsImported }).Mesh;
+        Assert.Equal(["Smile.Half", "Smile.Full"], mesh.BlendShapes.Select(shape => shape.Name));
+        Assert.All(mesh.BlendShapes, shape => Assert.Equal(1f, Assert.Single(shape.Frames).Weight));
+        Assert.Equal([0.25f, 0.5f], mesh.BlendShapes.Select(shape => shape.Frames[0].PositionDeltas.Max(delta => delta.Y)));
+    }
+
     [Theory]
     [InlineData("0,1,-5")]
     [InlineData("0,1,2")]

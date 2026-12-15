@@ -13,6 +13,16 @@ public sealed class FbxMeshOptions
     public BoneInfluenceTrim InfluenceTrim { get; init; } = BoneInfluenceTrim.Renormalize;
     // Blender's FBX exporter writes vertex colours as sRGB unless told otherwise, so sRGB keeps what the author painted.
     public ColorProfile VertexColourProfile { get; init; } = ColorProfile.sRGB;
+    public FbxBlendShapeLayout BlendShapeLayout { get; init; } = FbxBlendShapeLayout.PerChannel;
+}
+
+public enum FbxBlendShapeLayout
+{
+    // One blendshape per channel, named after it; the channel's in-between shapes are its frames at their full weights.
+    PerChannel,
+    // One single-frame blendshape per shape, named "channel.shape", as the model import makes them. For matching the
+    // drivers of an imported model; the in-between weighting is lost, as it is in the import.
+    PerShapeAsImported,
 }
 
 public sealed record FbxMeshConversion(Mesh Mesh, IReadOnlyList<ConversionLoss> Losses, IReadOnlyList<string> Warnings);
@@ -42,7 +52,7 @@ public static class FbxToMesh
         FbxNode geometry = scene.Children(model).SingleOrDefault(child => child.Name == "Geometry" && FbxScene.Kind(child) == "Mesh")
             ?? throw new InvalidDataException($"Model '{FbxScene.ObjectName(model)}' has no mesh geometry.");
         var warnings = new List<string>();
-        Mesh mesh = new MeshBuilder(scene, geometry, ledger, options.InfluenceTrim, warnings).Build();
+        Mesh mesh = new MeshBuilder(scene, geometry, ledger, options.InfluenceTrim, options.BlendShapeLayout, warnings).Build();
         if (mesh.Colors is not null)
             mesh.ColorProfile = options.VertexColourProfile;
         mesh.Validate();
@@ -69,7 +79,7 @@ public static class FbxToMesh
     // become one vertex, as Assimp's JoinIdenticalVertices leaves them.
     private readonly record struct Corner(int ControlPoint, int Normal, int Tangent, int Binormal, int Colour, string Uvs);
 
-    private sealed class MeshBuilder(FbxScene scene, FbxNode geometry, LossLedger ledger, BoneInfluenceTrim influenceTrim, List<string> warnings)
+    private sealed class MeshBuilder(FbxScene scene, FbxNode geometry, LossLedger ledger, BoneInfluenceTrim influenceTrim, FbxBlendShapeLayout blendShapeLayout, List<string> warnings)
     {
         private double[] controlPoints = [];
         private readonly List<int[]> polygons = [];
@@ -321,8 +331,9 @@ public static class FbxToMesh
             })];
         }
 
-        // A channel is one blendshape, named as the author named it; each shape in it is a frame at its full weight.
-        // Assimp instead makes a shape of every frame and names it "channel.shape".
+        // PerChannel: a channel is one blendshape, named as the author named it, and each shape in it is a frame at its
+        // full weight. PerShapeAsImported: Assimp makes an anim mesh of every shape named "channel.shape", and
+        // ModelImporter.ImportMesh makes each one a blendshape with a single frame at weight 1.
         private void AddBlendShapes(Mesh mesh, List<int> vertexControlPoints)
         {
             var taken = new HashSet<string>(StringComparer.Ordinal);
@@ -333,13 +344,16 @@ public static class FbxToMesh
                     FbxNode[] shapes = [.. scene.Children(channel).Where(child => child.Name == "Geometry" && FbxScene.Kind(child) == "Shape")];
                     if (shapes.Length == 0)
                         continue;
+                    if (blendShapeLayout == FbxBlendShapeLayout.PerShapeAsImported)
+                    {
+                        foreach (FbxNode shape in shapes)
+                            mesh.BlendShapes.Add(SingleFrameShape(UniqueName($"{FbxScene.ObjectName(channel)}.{FbxScene.ObjectName(shape)}", taken), Frame(shape, 1f, vertexControlPoints, mesh)));
+                        continue;
+                    }
                     double[] fullWeights = FbxScene.Doubles(channel.Child("FullWeights"), "FullWeights") ?? [];
                     if (shapes.Length > 1 && fullWeights.Length < shapes.Length)
                         throw new InvalidDataException($"Blendshape channel '{FbxScene.ObjectName(channel)}' has {shapes.Length} shapes and {fullWeights.Length} full weights.");
-                    string name = FbxScene.ObjectName(channel);
-                    while (!taken.Add(name))
-                        name += "_";
-                    var blendShape = new BlendShape(name);
+                    var blendShape = new BlendShape(UniqueName(FbxScene.ObjectName(channel), taken));
                     for (int shape = 0; shape < shapes.Length; shape++)
                         blendShape.Frames.Add(Frame(shapes[shape], shapes.Length == 1 ? 1f : (float)(fullWeights[shape] / 100.0), vertexControlPoints, mesh));
                     blendShape.HasNormals = blendShape.Frames.All(frame => frame.NormalDeltas is not null);
@@ -349,6 +363,21 @@ public static class FbxToMesh
                     mesh.BlendShapes.Add(blendShape);
                 }
             }
+        }
+
+        // ModelImporter.ImportMesh appends an underscore to a name already taken.
+        private static string UniqueName(string name, HashSet<string> taken)
+        {
+            while (!taken.Add(name))
+                name += "_";
+            return name;
+        }
+
+        private static BlendShape SingleFrameShape(string name, BlendShapeFrame frame)
+        {
+            var blendShape = new BlendShape(name) { HasNormals = frame.NormalDeltas is not null };
+            blendShape.Frames.Add(frame);
+            return blendShape;
         }
 
         private BlendShapeFrame Frame(FbxNode shape, float weight, List<int> vertexControlPoints, Mesh mesh)

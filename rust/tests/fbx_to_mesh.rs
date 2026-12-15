@@ -5,7 +5,7 @@ use resonite_assets::compression::AssetEncoding;
 use resonite_assets::conversion::ConversionLoss;
 use resonite_assets::error::Error;
 use resonite_assets::fbx::to_mesh::{self, FbxMeshConversion, LOSS_NAMES};
-use resonite_assets::fbx::{FbxDocument, FbxMeshOptions};
+use resonite_assets::fbx::{FbxBlendShapeLayout, FbxDocument, FbxMeshOptions};
 use resonite_assets::json::Json;
 use resonite_assets::meshes::{meshx, ColorProfile, Mesh};
 
@@ -236,6 +236,41 @@ fn the_shapes_of_one_channel_are_its_frames_at_their_full_weights() {
         })
         .collect();
     assert_eq!(vec![1.0, 2.0], lifts);
+}
+
+#[test]
+fn shapes_can_be_split_and_named_as_the_import_names_them() {
+    let mesh = converted_with(
+        "synthetic_in_between",
+        FbxMeshOptions {
+            blend_shape_layout: FbxBlendShapeLayout::PerShapeAsImported,
+            ..FbxMeshOptions::default()
+        },
+    )
+    .unwrap()
+    .mesh;
+    let names: Vec<&str> = mesh
+        .blend_shapes
+        .iter()
+        .map(|shape| shape.name.as_str())
+        .collect();
+    assert_eq!(vec!["Smile.Half", "Smile.Full"], names);
+    for shape in &mesh.blend_shapes {
+        let weights: Vec<f32> = shape.frames.iter().map(|frame| frame.weight).collect();
+        assert_eq!(vec![1.0], weights);
+    }
+    let lifts: Vec<f32> = mesh
+        .blend_shapes
+        .iter()
+        .map(|shape| {
+            shape.frames[0]
+                .position_deltas
+                .iter()
+                .map(|delta| delta.y)
+                .fold(0.0, f32::max)
+        })
+        .collect();
+    assert_eq!(vec![0.25, 0.5], lifts);
 }
 
 #[test]

@@ -75,7 +75,7 @@ public static class BlendImportCheck
 
     public static IReadOnlyList<string> FindingIds { get; } = [BlendWithoutBlender, BlendExportFailed];
 
-    public static IReadOnlyList<string> AllFindingIds { get; } = [.. FindingIds, .. GltfImportCheck.FindingIds];
+    public static IReadOnlyList<string> AllFindingIds { get; } = [.. FindingIds, .. GltfImportCheck.FindingIds, .. FbxImportCheck.FindingIds];
 
     public static BlendImportReport Check(string blendPath, BlendCheckOptions? options = null)
     {

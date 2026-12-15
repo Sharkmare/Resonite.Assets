@@ -20,6 +20,8 @@ public static class FbxFixtures
         ("blender_shape_keys", []),
         ("blender_tangents", []),
         ("synthetic_mesh", [FbxToMesh.ColourSetsBeyondFirst, FbxToMesh.LinePolygons]),
+        ("synthetic_in_between", []),
+        ("synthetic_shape_without_normals", []),
     ];
 
     public static IEnumerable<(string RelativePath, byte[] Bytes)> Generate()

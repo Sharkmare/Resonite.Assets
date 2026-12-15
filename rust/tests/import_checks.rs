@@ -377,3 +377,38 @@ fn the_check_reports_what_the_engines_export_gives() {
         assert_eq!(as_counts(&checked.report), expected, "{name}");
     }
 }
+
+#[test]
+fn an_fbx_channel_with_in_betweens_and_a_shape_without_normals_are_counted() {
+    let options = ImportCheckOptions::default();
+    let summary = |name: &str, options: &ImportCheckOptions| -> Vec<(String, usize, Vec<String>)> {
+        import_checks::check_fbx_file(fixture(&format!("fbx/{name}.fbx")), options)
+            .unwrap()
+            .findings
+            .into_iter()
+            .map(|finding| (finding.id, finding.count, finding.names))
+            .collect()
+    };
+    assert_eq!(
+        vec![(
+            import_checks::FBX_IN_BETWEEN_SHAPES_SPLIT.to_owned(),
+            1,
+            vec!["Face/Smile".to_owned()]
+        )],
+        summary("synthetic_in_between", &options)
+    );
+    assert_eq!(
+        vec![(
+            import_checks::FBX_SHAPE_WITHOUT_NORMALS_DROPPED.to_owned(),
+            1,
+            vec!["Face/Blink.Blink".to_owned()]
+        )],
+        summary("synthetic_shape_without_normals", &options)
+    );
+    assert!(summary("blender_shape_keys", &options).is_empty());
+    let fixed = ImportCheckOptions {
+        fixed_findings: vec![import_checks::FBX_IN_BETWEEN_SHAPES_SPLIT.to_owned()],
+        ..ImportCheckOptions::default()
+    };
+    assert!(summary("synthetic_in_between", &fixed).is_empty());
+}

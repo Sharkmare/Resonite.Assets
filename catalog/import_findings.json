@@ -101,6 +101,32 @@
       "package": {"route": "no", "how": "The engine's MeshX refuses two shapes of one name, so the converter renames the later one as the import does.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX: BlendShape with given key already exists"], "test": "DuplicateBlendshapeNamesArriveRenamedAsTheImportRenamesThem"}
     },
     {
+      "id": "fbx-in-between-shapes-split",
+      "formats": ["fbx"],
+      "effect": "loses",
+      "kind": "defect",
+      "counted_in": "blendshapes",
+      "summary": "A blendshape channel holds in-between shapes. The import makes every shape a blendshape of its own named \"channel.shape\", each a single frame at weight 1, so the channel's weight no longer passes through its in-betweens.",
+      "responsible": [{"party": "resonite", "role": "ModelImporter.ImportMesh makes each Assimp anim mesh a blendshape with one frame at weight 1 and does not read the anim mesh's weight.", "issues": []}],
+      "engine": ["FrooxEngine.ModelImporter.ImportMesh: AddDenseBlendShape(name).AddFrame(1f)"],
+      "proof": "engine-oracle",
+      "workaround": "Drive the split shapes from one weight after import, or make each in-between a shape key of its own in the source.",
+      "package": {"route": "avoids", "how": "The converter keeps a channel as one blendshape whose in-between shapes are frames at their full weights, and the engine hands every frame with its weight to the renderer. The PerShapeAsImported blendshape layout gives the import's names and split instead.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshBufferGenerator.EnsureValidBlendshapeLayout: a BlendshapeBufferDescriptor per frame with frame.Weight"], "test": "In_between_frames_reach_the_renderer_with_their_weights"}
+    },
+    {
+      "id": "fbx-shape-without-normals-dropped",
+      "formats": ["fbx"],
+      "effect": "loses",
+      "kind": "defect",
+      "counted_in": "blendshapes",
+      "summary": "A blendshape's Shape geometry has no Normals array. The import drops the shape; with a Normals array, even of zeros, it arrives.",
+      "responsible": [{"party": "assimp", "role": "The engine's Assimp makes no anim mesh of a Shape geometry that lacks Normals.", "issues": []}],
+      "engine": ["FrooxEngine.ModelImporter.ImportModel: AssimpContext.ImportFile"],
+      "proof": "engine-oracle",
+      "workaround": "Write a Normals array, even of zeros, for every shape.",
+      "package": {"route": "avoids", "how": "The converter keeps the shape with position deltas only, and the engine's MeshX loads it as a blendshape without normals.", "proof": "engine-oracle", "engine": ["Elements.Assets.BlendShape.HasNormals"], "test": "A_shape_without_normals_reaches_the_engine_mesh"}
+    },
+    {
       "id": "morph-target-weights-ignored",
       "formats": ["gltf"],
       "effect": "changes",

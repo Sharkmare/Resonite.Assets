@@ -8,7 +8,7 @@ from resonite_assets import meshes
 from resonite_assets.binary import AssetFormatError
 from resonite_assets.compression import AssetEncoding
 from resonite_assets.conversion import LossRefusedError
-from resonite_assets.fbx import FbxDocument, FbxMeshOptions
+from resonite_assets.fbx import FbxBlendShapeLayout, FbxDocument, FbxMeshOptions
 from resonite_assets.fbx import to_mesh
 from resonite_assets.meshes import ColorProfile
 
@@ -110,6 +110,13 @@ def test_the_shapes_of_one_channel_are_its_frames_at_their_full_weights():
     assert shape.name == "Smile"
     assert [frame.weight for frame in shape.frames] == [float(np.float32(0.4)), 1.0]
     assert [float(frame.position_deltas[:, 2].max()) for frame in shape.frames] == [1.0, 2.0]
+
+
+def test_shapes_can_be_split_and_named_as_the_import_names_them():
+    mesh = converted("synthetic_in_between", FbxMeshOptions(blend_shape_layout=FbxBlendShapeLayout.PER_SHAPE_AS_IMPORTED)).mesh
+    assert [shape.name for shape in mesh.blend_shapes] == ["Smile.Half", "Smile.Full"]
+    assert all([frame.weight for frame in shape.frames] == [1.0] for shape in mesh.blend_shapes)
+    assert [float(shape.frames[0].position_deltas[:, 1].max()) for shape in mesh.blend_shapes] == [0.25, 0.5]
 
 
 @pytest.mark.parametrize("indices", ["0,1,-5", "0,1,2"])

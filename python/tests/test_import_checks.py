@@ -169,3 +169,16 @@ def test_the_check_reports_what_the_engines_export_gives(name, findings):
     checked = import_checks.check_blend(blend(name))
     assert checked.blender == ENGINE_BLENDER
     assert as_counts(checked.report) == findings
+
+
+def test_an_fbx_channel_with_in_betweens_and_a_shape_without_normals_are_counted():
+    in_between = import_checks.check_fbx_file(fixture_path("fbx/synthetic_in_between.fbx"))
+    without_normals = import_checks.check_fbx_file(fixture_path("fbx/synthetic_shape_without_normals.fbx"))
+
+    assert [(finding.id, finding.count, finding.names) for finding in in_between.findings] == [
+        (import_checks.FBX_IN_BETWEEN_SHAPES_SPLIT, 1, ("Face/Smile",))]
+    assert [(finding.id, finding.count, finding.names) for finding in without_normals.findings] == [
+        (import_checks.FBX_SHAPE_WITHOUT_NORMALS_DROPPED, 1, ("Face/Blink.Blink",))]
+    assert import_checks.check_fbx_file(fixture_path("fbx/blender_shape_keys.fbx")).findings == []
+    fixed = import_checks.ImportCheckOptions(fixed_findings=[import_checks.FBX_IN_BETWEEN_SHAPES_SPLIT])
+    assert import_checks.check_fbx_file(fixture_path("fbx/synthetic_in_between.fbx"), fixed).findings == []

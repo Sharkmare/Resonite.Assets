@@ -4,6 +4,7 @@
 # ascending material index, as Assimp splits it.
 from __future__ import annotations
 
+import enum
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from ..engine_import import engine_bindings, mirrored_column_major
 from ..gltf.to_mesh import BoneInfluenceTrim
 from ..meshes import BlendShape, BlendShapeFrame, Bone, ColorProfile, Mesh, Submesh, SubmeshTopology, UvChannel
 from .document import FbxDocument, FbxNode
+from .scene import FbxScene, as_integer, object_kind, object_name
 
 BONE_INFLUENCES_OVER_4 = "bone-influences-over-4"
 COLOUR_SETS_BEYOND_FIRST = "colour-sets-beyond-first"
@@ -28,6 +30,14 @@ _ONE = np.float32(1)
 _HUNDRED = 100.0
 
 
+class FbxBlendShapeLayout(enum.Enum):
+    # One blendshape per channel, named after it; the channel's in-between shapes are its frames at their full weights.
+    PER_CHANNEL = "per-channel"
+    # One single-frame blendshape per shape, named "channel.shape", as the model import makes them. For matching the
+    # drivers of an imported model; the in-between weighting is lost, as it is in the import.
+    PER_SHAPE_AS_IMPORTED = "per-shape-as-imported"
+
+
 @dataclass
 class FbxMeshOptions:
     # The name of the mesh's model node, as the import names its slot. Needed when the file has more than one mesh.
@@ -36,6 +46,7 @@ class FbxMeshOptions:
     influence_trim: BoneInfluenceTrim = BoneInfluenceTrim.RENORMALIZE
     # Blender's FBX exporter writes vertex colours as sRGB unless told otherwise, so sRGB keeps what the author painted.
     vertex_colour_profile: ColorProfile = ColorProfile.sRGB
+    blend_shape_layout: FbxBlendShapeLayout = FbxBlendShapeLayout.PER_CHANNEL
 
 
 @dataclass
@@ -54,21 +65,21 @@ def convert(document: FbxDocument, options: FbxMeshOptions | None = None) -> Fbx
     if options.vertex_colour_profile not in (ColorProfile.Linear, ColorProfile.sRGB):
         raise ValueError(f"Vertex colours are stored as Linear or sRGB, not {options.vertex_colour_profile.name}.")
     ledger = LossLedger(LOSS_NAMES, options.allowed_losses)
-    scene = _Scene(document)
+    scene = FbxScene(document)
     model = _select_model(scene, options)
-    geometries = [child for child in scene.children(model) if child.name == "Geometry" and _kind(child) == "Mesh"]
+    geometries = [child for child in scene.children(model) if child.name == "Geometry" and object_kind(child) == "Mesh"]
     if len(geometries) != 1:
         raise AssetFormatError(f"Model '{object_name(model)}' has {len(geometries)} mesh geometries.")
     warnings: list[str] = []
-    mesh = _MeshBuilder(scene, geometries[0], ledger, options.influence_trim, warnings).build()
+    mesh = _MeshBuilder(scene, geometries[0], ledger, options.influence_trim, options.blend_shape_layout, warnings).build()
     if mesh.colors is not None:
         mesh.color_profile = options.vertex_colour_profile
     mesh.validate()
     return FbxMeshConversion(mesh, ledger.require_allowed(), warnings)
 
 
-def _select_model(scene: "_Scene", options: FbxMeshOptions) -> FbxNode:
-    models = [node for node in scene.objects if node.name == "Model" and _kind(node) == "Mesh"]
+def _select_model(scene: "FbxScene", options: FbxMeshOptions) -> FbxNode:
+    models = [node for node in scene.objects if node.name == "Model" and object_kind(node) == "Mesh"]
     if options.mesh_name is not None:
         matches = [model for model in models if object_name(model) == options.mesh_name]
         if len(matches) != 1:
@@ -82,22 +93,12 @@ def _select_model(scene: "_Scene", options: FbxMeshOptions) -> FbxNode:
     raise ValueError(f"The file has {len(models)} meshes ({names}); choose one by name.")
 
 
-# Binary files write "Name\0\x01Class", ASCII files "Class::Name"; the import names a node by the Name part.
-def object_name(node: FbxNode) -> str:
-    full = node.properties[1].value if len(node.properties) > 1 and isinstance(node.properties[1].value, str) else ""
-    if "\x00\x01" in full:
-        return full[:full.index("\x00\x01")]
-    if "::" in full:
-        return full[full.index("::") + 2:]
-    return full
-
-
-def _kind(node: FbxNode) -> str:
-    return node.properties[2].value if len(node.properties) > 2 and isinstance(node.properties[2].value, str) else ""
-
-
-def _as_int(value) -> int | None:
-    return int(value) if isinstance(value, (int, np.integer)) and not isinstance(value, bool) else None
+# ModelImporter.ImportMesh appends an underscore to a name already taken.
+def _unique_name(name: str, taken: set[str]) -> str:
+    while name in taken:
+        name += "_"
+    taken.add(name)
+    return name
 
 
 def _text(node: FbxNode | None) -> str | None:
@@ -105,7 +106,7 @@ def _text(node: FbxNode | None) -> str | None:
 
 
 def _integer(node: FbxNode | None) -> int | None:
-    return _as_int(node.properties[0].value) if node is not None and node.properties else None
+    return as_integer(node.properties[0].value) if node is not None and node.properties else None
 
 
 def _doubles(node: FbxNode | None, what: str) -> np.ndarray | None:
@@ -126,37 +127,6 @@ def _ints(node: FbxNode | None, what: str) -> np.ndarray | None:
     if values.size and (values.min() < _INT32_MIN or values.max() > _INT32_MAX):
         raise AssetFormatError(f"{what} is not an integer array.")
     return values.astype(np.int64)
-
-
-# The objects of an FBX document and the connections between them. An object is a child of Objects whose first
-# property is its id; a connection "C" names a child id, then a parent id, and children keep the order the file lists.
-class _Scene:
-    def __init__(self, document: FbxDocument):
-        objects_node = document.node("Objects")
-        self.objects = objects_node.children if objects_node is not None else []
-        self._by_id: dict[int, FbxNode] = {}
-        self._id_of: dict[int, int] = {}
-        for node in self.objects:
-            identifier = _as_int(node.properties[0].value) if node.properties else None
-            if identifier is None:
-                continue
-            self._by_id.setdefault(identifier, node)
-            self._id_of.setdefault(id(node), identifier)
-        self._children_of: dict[int, list[int]] = {}
-        connections = document.node("Connections")
-        for connection in connections.children if connections is not None else []:
-            if connection.name != "C" or len(connection.properties) < 3:
-                continue
-            child, parent = _as_int(connection.properties[1].value), _as_int(connection.properties[2].value)
-            if child is None or parent is None:
-                continue
-            self._children_of.setdefault(parent, []).append(child)
-
-    def children(self, node: FbxNode) -> list[FbxNode]:
-        identifier = self._id_of.get(id(node))
-        if identifier is None:
-            return []
-        return [self._by_id[child] for child in self._children_of.get(identifier, []) if child in self._by_id]
 
 
 _INDEX_NAMES = {"Colors": "ColorIndex", "Normals": "NormalsIndex", "Tangents": "TangentsIndex", "Binormals": "BinormalsIndex"}
@@ -209,11 +179,13 @@ def _engine_tangent(normal, tangent, bitangent) -> tuple:
 
 
 class _MeshBuilder:
-    def __init__(self, scene: _Scene, geometry: FbxNode, ledger: LossLedger, influence_trim: BoneInfluenceTrim, warnings: list[str]):
+    def __init__(self, scene: FbxScene, geometry: FbxNode, ledger: LossLedger, influence_trim: BoneInfluenceTrim,
+                 blend_shape_layout: FbxBlendShapeLayout, warnings: list[str]):
         self._scene = scene
         self._geometry = geometry
         self._ledger = ledger
         self._influence_trim = influence_trim
+        self._blend_shape_layout = blend_shape_layout
         self._warnings = warnings
         self._control_points = np.zeros(0)
         self._polygons: list[list[int]] = []
@@ -360,7 +332,7 @@ class _MeshBuilder:
                 element_type = _text(reference.child("Type")) or ""
                 typed_index = _integer(reference.child("TypedIndex")) or 0
                 element = next((child for child in self._geometry.children if child.name == element_type and child.properties
-                                and _as_int(child.properties[0].value) == typed_index), None)
+                                and as_integer(child.properties[0].value) == typed_index), None)
                 if element is None:
                     self._warnings.append(f"A layer names {element_type} {typed_index}, which the geometry does not have.")
                     continue
@@ -393,7 +365,7 @@ class _MeshBuilder:
             raise AssetFormatError(f"The material layer maps {len(values)} values {mapping}; the geometry has {len(self._polygons)} polygons.")
 
     def _children(self, node: FbxNode, name: str, kind: str) -> list[FbxNode]:
-        return [child for child in self._scene.children(node) if child.name == name and _kind(child) == kind]
+        return [child for child in self._scene.children(node) if child.name == name and object_kind(child) == kind]
 
     def _add_skin(self, mesh: Mesh, vertex_control_points: list[int]) -> None:
         skins = self._children(self._geometry, "Deformer", "Skin")
@@ -431,8 +403,9 @@ class _MeshBuilder:
         mesh.bone_indices, mesh.bone_weights, trimmed = engine_bindings(per_vertex, self._influence_trim == BoneInfluenceTrim.RENORMALIZE)
         self._ledger.add(BONE_INFLUENCES_OVER_4, trimmed)
 
-    # A channel is one blendshape, named as the author named it; each shape in it is a frame at its full weight.
-    # Assimp instead makes a shape of every frame and names it "channel.shape".
+    # PER_CHANNEL: a channel is one blendshape, named as the author named it, and each shape in it is a frame at its
+    # full weight. PER_SHAPE_AS_IMPORTED: Assimp makes an anim mesh of every shape named "channel.shape", and
+    # ModelImporter.ImportMesh makes each one a blendshape with a single frame at weight 1.
     def _add_blend_shapes(self, mesh: Mesh, vertex_control_points: list[int]) -> None:
         taken: set[str] = set()
         for deformer in self._children(self._geometry, "Deformer", "BlendShape"):
@@ -440,14 +413,17 @@ class _MeshBuilder:
                 shapes = self._children(channel, "Geometry", "Shape")
                 if not shapes:
                     continue
+                if self._blend_shape_layout == FbxBlendShapeLayout.PER_SHAPE_AS_IMPORTED:
+                    for shape in shapes:
+                        frame = self._frame(shape, 1.0, vertex_control_points, mesh)
+                        name = _unique_name(f"{object_name(channel)}.{object_name(shape)}", taken)
+                        mesh.blend_shapes.append(BlendShape(name, has_normals=frame.normal_deltas is not None, frames=[frame]))
+                    continue
                 full_weights = _doubles(channel.child("FullWeights"), "FullWeights")
                 full_weights = full_weights if full_weights is not None else np.zeros(0)
                 if len(shapes) > 1 and len(full_weights) < len(shapes):
                     raise AssetFormatError(f"Blendshape channel '{object_name(channel)}' has {len(shapes)} shapes and {len(full_weights)} full weights.")
-                name = object_name(channel)
-                while name in taken:
-                    name += "_"
-                taken.add(name)
+                name = _unique_name(object_name(channel), taken)
                 frames = [self._frame(shape, 1.0 if len(shapes) == 1 else float(np.float32(full_weights[index] / _HUNDRED)), vertex_control_points, mesh)
                           for index, shape in enumerate(shapes)]
                 has_normals = all(frame.normal_deltas is not None for frame in frames)

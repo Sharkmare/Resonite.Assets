@@ -34,6 +34,32 @@ A skin has no inverseBindMatrices. glTF says each matrix is then the identity; t
 - Workaround: Write inverseBindMatrices for every skin, identity matrices where the joint sits at the origin.
 - As a package (avoids): The converter gives every joint the identity bind pose glTF prescribes, and the engine loads it. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `ASkinWithoutInverseBindMatricesLoadsWithIdentityBindPoses` (`Elements.Assets.MeshX(string): the asset load runs no importer`; `Elements.Assets.Bone.BindPose`).
 
+### `fbx-in-between-shapes-split`
+
+A blendshape channel holds in-between shapes. The import makes every shape a blendshape of its own named "channel.shape", each a single frame at weight 1, so the channel's weight no longer passes through its in-betweens.
+
+- Effect: loses. The import succeeds and drops data.
+- Formats: fbx. Counted in blendshapes.
+- Responsible: Resonite. ModelImporter.ImportMesh makes each Assimp anim mesh a blendshape with one frame at weight 1 and does not read the anim mesh's weight.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImporter.ImportMesh: AddDenseBlendShape(name).AddFrame(1f)`.
+- Proof: Imported through Resonite's Assimp and the engine's own MeshX code.
+- Workaround: Drive the split shapes from one weight after import, or make each in-between a shape key of its own in the source.
+- As a package (avoids): The converter keeps a channel as one blendshape whose in-between shapes are frames at their full weights, and the engine hands every frame with its weight to the renderer. The PerShapeAsImported blendshape layout gives the import's names and split instead. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `In_between_frames_reach_the_renderer_with_their_weights` (`Elements.Assets.MeshBufferGenerator.EnsureValidBlendshapeLayout: a BlendshapeBufferDescriptor per frame with frame.Weight`).
+
+### `fbx-shape-without-normals-dropped`
+
+A blendshape's Shape geometry has no Normals array. The import drops the shape; with a Normals array, even of zeros, it arrives.
+
+- Effect: loses. The import succeeds and drops data.
+- Formats: fbx. Counted in blendshapes.
+- Responsible: Assimp. The engine's Assimp makes no anim mesh of a Shape geometry that lacks Normals.
+- Upstream: No issue filed yet. [File one](https://github.com/assimp/assimp/issues/new) on the [Assimp tracker](https://github.com/assimp/assimp/issues).
+- Engine source: `FrooxEngine.ModelImporter.ImportModel: AssimpContext.ImportFile`.
+- Proof: Imported through Resonite's Assimp and the engine's own MeshX code.
+- Workaround: Write a Normals array, even of zeros, for every shape.
+- As a package (avoids): The converter keeps the shape with position deltas only, and the engine's MeshX loads it as a blendshape without normals. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `A_shape_without_normals_reaches_the_engine_mesh` (`Elements.Assets.BlendShape.HasNormals`).
+
 ### `morph-target-weights-ignored`
 
 A mesh sets a non-zero default morph target weight. Assimp reads it, and the imported renderer starts every blendshape weight at 0.

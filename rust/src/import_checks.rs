@@ -1,4 +1,4 @@
-// What Resonite's model import does to a glTF or glb file, found from the file alone. Every finding is described,
+// What Resonite's model import does to a glTF, glb or FBX file, found from the file alone. Every finding is described,
 // with its engine source and who is responsible, in catalog/import_findings.json.
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::error::{invalid_argument, invalid_data, invalid_operation, Result};
+use crate::fbx::to_mesh::{kind, object_name, Scene};
+use crate::fbx::FbxDocument;
 use crate::gltf::file::integer_of;
 use crate::gltf::{to_mesh, GltfFile, GltfMeshOptions};
 use crate::json::Json;
@@ -750,6 +752,7 @@ pub fn all_finding_ids() -> Vec<&'static str> {
     BLEND_FINDING_IDS
         .iter()
         .chain(FINDING_IDS.iter())
+        .chain(FBX_FINDING_IDS.iter())
         .copied()
         .collect()
 }
@@ -986,4 +989,81 @@ fn scratch_folder() -> Result<PathBuf> {
     ));
     std::fs::create_dir_all(&folder)?;
     Ok(folder)
+}
+
+pub const FBX_IN_BETWEEN_SHAPES_SPLIT: &str = "fbx-in-between-shapes-split";
+pub const FBX_SHAPE_WITHOUT_NORMALS_DROPPED: &str = "fbx-shape-without-normals-dropped";
+pub const FBX_FINDING_IDS: [&str; 2] = [
+    FBX_IN_BETWEEN_SHAPES_SPLIT,
+    FBX_SHAPE_WITHOUT_NORMALS_DROPPED,
+];
+
+// Counts what the model import does to the blendshapes of every mesh geometry in an FBX file.
+pub fn check_fbx_file(
+    path: impl AsRef<Path>,
+    options: &ImportCheckOptions,
+) -> Result<ImportCheckReport> {
+    check_fbx(&FbxDocument::read_file(path)?, options)
+}
+
+pub fn check_fbx(
+    document: &FbxDocument,
+    options: &ImportCheckOptions,
+) -> Result<ImportCheckReport> {
+    let known = all_finding_ids();
+    let unknown: Vec<&str> = options
+        .fixed_findings
+        .iter()
+        .map(String::as_str)
+        .filter(|id| !known.contains(id))
+        .collect();
+    if !unknown.is_empty() {
+        return Err(invalid_argument(format!(
+            "Unknown finding ids: {}.",
+            unknown.join(", ")
+        )));
+    }
+    let scene = Scene::new(document);
+    let mut names: BTreeMap<&str, Vec<String>> =
+        FBX_FINDING_IDS.iter().map(|id| (*id, Vec::new())).collect();
+    for geometry in scene
+        .objects
+        .iter()
+        .filter(|node| node.name == "Geometry" && kind(node) == "Mesh")
+    {
+        for deformer in scene.children_of_kind(geometry, "Deformer", "BlendShape") {
+            for channel in scene.children_of_kind(deformer, "Deformer", "BlendShapeChannel") {
+                let shapes = scene.children_of_kind(channel, "Geometry", "Shape");
+                let label = format!("{}/{}", object_name(geometry), object_name(channel));
+                if shapes.len() > 1 {
+                    names
+                        .get_mut(FBX_IN_BETWEEN_SHAPES_SPLIT)
+                        .unwrap()
+                        .push(label.clone());
+                }
+                for shape in shapes
+                    .iter()
+                    .filter(|shape| shape.child("Normals").is_none())
+                {
+                    names
+                        .get_mut(FBX_SHAPE_WITHOUT_NORMALS_DROPPED)
+                        .unwrap()
+                        .push(format!("{label}.{}", object_name(shape)));
+                }
+            }
+        }
+    }
+    Ok(ImportCheckReport {
+        findings: FBX_FINDING_IDS
+            .iter()
+            .filter(|id| {
+                !names[**id].is_empty() && !options.fixed_findings.iter().any(|fixed| fixed == **id)
+            })
+            .map(|id| ImportFinding {
+                id: (*id).to_owned(),
+                count: names[*id].len(),
+                names: names[*id].clone(),
+            })
+            .collect(),
+    })
 }

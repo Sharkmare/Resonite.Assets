@@ -13,13 +13,13 @@ The library converts a glTF mesh to MeshX and a MeshX to `.glb` in .NET, Python 
 
 The library reads the node tree of a binary or ASCII FBX file as Assimp's tokenizers do, and converts a mesh with its skin and blend shapes to MeshX, checked against the engine's Assimp import, in .NET, Python and Rust; [docs/formats/fbx.md](docs/formats/fbx.md) describes it. Left to do:
 
-- Check FBX files for import findings, as glTF files are checked.
+- Check FBX files for import findings as glTF files are checked: the library counts the blendshape findings; the rest of what the import does (materials, node transforms, skins) and `.fbx` in the `check` command are left.
 
 ## Import checks
 
-The library reports what Resonite's import does to a glTF or `.blend` file, in .NET, Python and Rust; [docs/known-asset-bugs.md](docs/known-asset-bugs.md) lists its findings. Left to do:
+The library reports what Resonite's import does to a glTF or `.blend` file, and to the blendshapes of an FBX file, in .NET, Python and Rust; [docs/known-asset-bugs.md](docs/known-asset-bugs.md) lists its findings. Left to do:
 
-- Check FBX files ([FBX files](#fbx-files)).
+- Check the rest of an FBX file, and read `.fbx` in the `check` command ([FBX files](#fbx-files)).
 
 ## Streamed readers and writers
 

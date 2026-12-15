@@ -105,6 +105,20 @@ public class ImportCheckTests
     }
 
     [Fact]
+    public void AnFbxChannelWithInBetweensAndAShapeWithoutNormalsAreCounted()
+    {
+        ImportCheckReport inBetween = FbxImportCheck.Check(FixtureFiles.PathOf("fbx/synthetic_in_between.fbx"));
+        ImportCheckReport withoutNormals = FbxImportCheck.Check(FixtureFiles.PathOf("fbx/synthetic_shape_without_normals.fbx"));
+
+        ImportFinding split = Assert.Single(inBetween.Findings);
+        Assert.Equal((FbxImportCheck.InBetweenShapesSplit, 1, "Face/Smile"), (split.Id, split.Count, Assert.Single(split.Names)));
+        ImportFinding dropped = Assert.Single(withoutNormals.Findings);
+        Assert.Equal((FbxImportCheck.ShapeWithoutNormalsDropped, 1, "Face/Blink.Blink"), (dropped.Id, dropped.Count, Assert.Single(dropped.Names)));
+        Assert.Empty(FbxImportCheck.Check(FixtureFiles.PathOf("fbx/blender_shape_keys.fbx")).Findings);
+        Assert.Empty(FbxImportCheck.Check(FixtureFiles.PathOf("fbx/synthetic_in_between.fbx"), new ImportCheckOptions { FixedFindings = [FbxImportCheck.InBetweenShapesSplit] }).Findings);
+    }
+
+    [Fact]
     public void EveryFindingIsCatalogued()
     {
         using JsonDocument catalog = JsonDocument.Parse(File.ReadAllText(Path.Combine(FixtureFiles.Root, "..", "catalog", "import_findings.json")));

@@ -28,6 +28,16 @@ pub const LOSS_NAMES: [&str; 3] = [
 const MAXIMUM_UV_SETS: usize = 8;
 const HUNDRED: f64 = 100.0;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FbxBlendShapeLayout {
+    // One blendshape per channel, named after it; the channel's in-between shapes are its frames at their full weights.
+    #[default]
+    PerChannel,
+    // One single-frame blendshape per shape, named "channel.shape", as the model import makes them. For matching the
+    // drivers of an imported model; the in-between weighting is lost, as it is in the import.
+    PerShapeAsImported,
+}
+
 #[derive(Clone, Debug)]
 pub struct FbxMeshOptions {
     // The name of the mesh's model node, as the import names its slot. Needed when the file has more than one mesh.
@@ -36,6 +46,7 @@ pub struct FbxMeshOptions {
     pub influence_trim: BoneInfluenceTrim,
     // Blender's FBX exporter writes vertex colours as sRGB unless told otherwise, so sRGB keeps what the author painted.
     pub vertex_colour_profile: ColorProfile,
+    pub blend_shape_layout: FbxBlendShapeLayout,
 }
 
 impl Default for FbxMeshOptions {
@@ -45,6 +56,7 @@ impl Default for FbxMeshOptions {
             allowed_losses: Vec::new(),
             influence_trim: BoneInfluenceTrim::Renormalize,
             vertex_colour_profile: ColorProfile::SRgb,
+            blend_shape_layout: FbxBlendShapeLayout::PerChannel,
         }
     }
 }
@@ -86,8 +98,13 @@ pub fn convert(document: &FbxDocument, options: &FbxMeshOptions) -> Result<FbxMe
         )));
     }
     let mut warnings = Vec::new();
-    let mut mesh = MeshBuilder::new(&scene, geometries[0], options.influence_trim)
-        .build(&mut ledger, &mut warnings)?;
+    let mut mesh = MeshBuilder::new(
+        &scene,
+        geometries[0],
+        options.influence_trim,
+        options.blend_shape_layout,
+    )
+    .build(&mut ledger, &mut warnings)?;
     if mesh.colors.is_some() {
         mesh.color_profile = options.vertex_colour_profile;
     }
@@ -156,7 +173,15 @@ pub fn object_name(node: &FbxNode) -> String {
     }
 }
 
-fn kind(node: &FbxNode) -> &str {
+// ModelImporter.ImportMesh appends an underscore to a name already taken.
+fn unique_name(mut name: String, taken: &mut HashSet<String>) -> String {
+    while !taken.insert(name.clone()) {
+        name.push('_');
+    }
+    name
+}
+
+pub(crate) fn kind(node: &FbxNode) -> &str {
     node.properties.get(2).and_then(text_of).unwrap_or("")
 }
 
@@ -209,14 +234,14 @@ fn integers(node: Option<&FbxNode>, what: &str) -> Result<Option<Vec<i32>>> {
 
 // The objects of an FBX document and the connections between them. An object is a child of Objects whose first
 // property is its id; a connection "C" names a child id, then a parent id, and children keep the order the file lists.
-struct Scene<'document> {
-    objects: &'document [FbxNode],
+pub(crate) struct Scene<'document> {
+    pub(crate) objects: &'document [FbxNode],
     by_id: HashMap<i64, &'document FbxNode>,
     children_of: HashMap<i64, Vec<i64>>,
 }
 
 impl<'document> Scene<'document> {
-    fn new(document: &'document FbxDocument) -> Self {
+    pub(crate) fn new(document: &'document FbxDocument) -> Self {
         let objects = document
             .node("Objects")
             .map(|node| node.children.as_slice())
@@ -250,7 +275,7 @@ impl<'document> Scene<'document> {
         }
     }
 
-    fn children(&self, node: &FbxNode) -> Vec<&'document FbxNode> {
+    pub(crate) fn children(&self, node: &FbxNode) -> Vec<&'document FbxNode> {
         let Some(id) = node.properties.first().and_then(as_integer) else {
             return Vec::new();
         };
@@ -272,7 +297,7 @@ impl<'document> Scene<'document> {
             .unwrap_or_default()
     }
 
-    fn children_of_kind(
+    pub(crate) fn children_of_kind(
         &self,
         node: &FbxNode,
         name: &str,
@@ -431,6 +456,7 @@ struct MeshBuilder<'scene, 'document> {
     scene: &'scene Scene<'document>,
     geometry: &'document FbxNode,
     influence_trim: BoneInfluenceTrim,
+    blend_shape_layout: FbxBlendShapeLayout,
     control_points: Vec<f64>,
     polygons: Vec<Vec<usize>>,
     polygon_corners: Vec<Vec<usize>>,
@@ -447,11 +473,13 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
         scene: &'scene Scene<'document>,
         geometry: &'document FbxNode,
         influence_trim: BoneInfluenceTrim,
+        blend_shape_layout: FbxBlendShapeLayout,
     ) -> Self {
         MeshBuilder {
             scene,
             geometry,
             influence_trim,
+            blend_shape_layout,
             control_points: Vec::new(),
             polygons: Vec::new(),
             polygon_corners: Vec::new(),
@@ -838,8 +866,9 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
         Ok(())
     }
 
-    // A channel is one blendshape, named as the author named it; each shape in it is a frame at its full weight.
-    // Assimp instead makes a shape of every frame and names it "channel.shape".
+    // PerChannel: a channel is one blendshape, named as the author named it, and each shape in it is a frame at its
+    // full weight. PerShapeAsImported: Assimp makes an anim mesh of every shape named "channel.shape", and
+    // ModelImporter.ImportMesh makes each one a blendshape with a single frame at weight 1.
     fn add_blend_shapes(&self, mesh: &mut Mesh, vertex_control_points: &[usize]) -> Result<()> {
         let mut taken = HashSet::new();
         for deformer in self
@@ -854,6 +883,24 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
                 if shapes.is_empty() {
                     continue;
                 }
+                if self.blend_shape_layout == FbxBlendShapeLayout::PerShapeAsImported {
+                    for shape in &shapes {
+                        let frame =
+                            self.frame(shape, 1.0, vertex_control_points, mesh.normals.is_some())?;
+                        let name = unique_name(
+                            format!("{}.{}", object_name(channel), object_name(shape)),
+                            &mut taken,
+                        );
+                        mesh.blend_shapes.push(BlendShape {
+                            name,
+                            storage: BlendShapeStorage::DENSE,
+                            has_normals: frame.normal_deltas.is_some(),
+                            has_tangents: false,
+                            frames: vec![frame],
+                        });
+                    }
+                    continue;
+                }
                 let full_weights =
                     doubles(channel.child("FullWeights"), "FullWeights")?.unwrap_or_default();
                 if shapes.len() > 1 && full_weights.len() < shapes.len() {
@@ -864,10 +911,7 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
                         full_weights.len()
                     )));
                 }
-                let mut name = object_name(channel);
-                while !taken.insert(name.clone()) {
-                    name.push('_');
-                }
+                let name = unique_name(object_name(channel), &mut taken);
                 let mut frames = Vec::with_capacity(shapes.len());
                 for (index, shape) in shapes.iter().enumerate() {
                     let weight = if shapes.len() == 1 {
