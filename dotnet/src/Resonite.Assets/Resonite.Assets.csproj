@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PackageId>Resonite.Assets</PackageId>
+    <Description>Readers and writers for Resonite asset formats: MeshX, AnimX, AnimJ, data trees and packages.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="K4os.Compression.LZ4" />
+    <PackageReference Include="LZMA-SDK" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Resonite.Assets.Tests" />
+  </ItemGroup>
+</Project>

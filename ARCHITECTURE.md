@@ -1,0 +1,45 @@
+# Architecture
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `dotnet/` | The .NET 11 reference implementation: the `Resonite.Assets` library, the `resonite-assets` command line, unit tests, engine tests and benchmarks. |
+| `python/` | The Python implementation: package `resonite_assets`, its command line (`python -m resonite_assets`), tests and benchmarks. |
+| `rust/` | The Rust implementation: crate `resonite-assets`, its command line, tests and benchmarks. |
+| `fixtures/` | Golden files, written by the .NET fixture catalog. |
+| `conformance/` | The command-line contract and the driver that runs each language against the others. |
+| `docs/formats/` | One page per format, naming the engine source it was read from. |
+| `checks/` | Test groups for the Hive change-aware runner. |
+
+## Sources
+
+The format rules come from the engine: the decompiled `Elements.Core`, `Elements.Assets`, `FrooxEngine` and `SkyFrost.Base` of the installed build. The format pages and the code comments name the engine type each rule comes from.
+
+`dotnet/tests/Resonite.Assets.EngineTests` loads the installed Resonite assemblies. It has the engine read what the library writes, and compares the engine's output with the library's. Set `RESONITE_ASSETS_CORPUS` to a folder to run the same comparison on every mesh, animation and package main tree in it.
+
+The golden files in `fixtures/` are written by .NET and pass the engine tests. Python and Rust cannot load the engine, so their tests compare against these files instead.
+
+```
+engine (decompile, installed DLLs)
+   |  engine tests: same bytes both ways, on fixtures and on real files
+.NET implementation
+   |  writes
+fixtures/
+   |  Python and Rust decode and write to the golden bytes
+Python, Rust
+   |  conformance driver: each language reads what the others wrote
+   |  engine tests on their output (RESONITE_ASSETS_FOREIGN)
+```
+
+## Layers
+
+Each implementation has the same five layers. Code in one layer only calls the layers below it.
+
+1. **Binary**: varints, enum names, arrays of unmanaged values.
+2. **Compression**: the LZ4 chunk stream, the LZMA envelope, Brotli, and the asset payload MeshX and AnimX share.
+3. **Values**: the 40 element types of the AnimX table, with their binary and JSON forms.
+4. **Formats**: MeshX, AnimX, AnimJ, data trees (BSON, FrDT files, typed JSON) and packages.
+5. **Command line**: argument parsing and the extension table.
+
+Put code that two formats need in the lowest layer both use. Converters to outside formats (Blender, Unity, glTF) go on top of layer 4 and call the format writers rather than writing bytes themselves.

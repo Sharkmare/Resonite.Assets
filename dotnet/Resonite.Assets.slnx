@@ -1,0 +1,5 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Resonite.Assets/Resonite.Assets.csproj" />
+  </Folder>
+</Solution>

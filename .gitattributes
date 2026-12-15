@@ -1,0 +1,19 @@
+* text=auto eol=lf
+
+*.cs text eol=lf
+*.py text eol=lf
+*.rs text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.toml text eol=lf
+
+# Golden files are compared byte for byte; no line ending may ever be touched.
+fixtures/** -text
+*.meshx binary
+*.animx binary
+*.animj -text
+*.bson binary
+*.brson binary
+*.lz4bson binary
+*.7zbson binary
+*.resonitepackage binary
