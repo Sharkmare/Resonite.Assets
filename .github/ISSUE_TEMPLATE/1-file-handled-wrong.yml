@@ -1,0 +1,106 @@
+name: A file we handle wrong
+description: Send us an asset this library fails to read, write, convert or check correctly.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A file that breaks the library is the most useful report you can send. One file and the command that fails on it is usually enough for us to find the cause and add the case to the tests.
+
+        **Issues are public.** Anything you attach or link here can be downloaded by anyone. Send only files you made yourself or have permission to share.
+
+        **Attaching the file.** GitHub accepts only some file types and sizes in a form (`.zip`, `.gz` and `.tar.gz` up to 25 MB, among others). It refuses `.meshx`, `.animx`, `.brson`, `.resonitepackage`, `.glb`, `.gltf`, `.fbx` and `.blend` as they are, so put the file in a `.zip` first. A file over 25 MB after zipping goes in by link instead: any file host that lets us download it without signing in.
+  - type: dropdown
+    id: format
+    attributes:
+      label: Format
+      description: The format of the file that goes wrong. Pick more than one for a conversion.
+      multiple: true
+      options:
+        - MeshX
+        - AnimX
+        - AnimJ
+        - Data tree (BSON, .brson, .lz4bson, .7zbson or typed JSON)
+        - ResonitePackage
+        - glTF or GLB
+        - FBX
+        - Blender (.blend)
+        - Another format (name it below)
+    validations:
+      required: true
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      description: Which implementation you used. If you tried more than one, pick each, and say below whether they agree.
+      multiple: true
+      options:
+        - .NET library
+        - .NET command line
+        - Python
+        - Rust
+    validations:
+      required: true
+  - type: upload
+    id: file
+    attributes:
+      label: The file
+      description: Zipped, as above. Leave this empty if you link the file below.
+    validations:
+      accept: ".zip,.gz,.tar.gz,.txt,.json,.log"
+  - type: input
+    id: file-link
+    attributes:
+      label: Link to the file
+      description: Only when the file is too large to attach.
+      placeholder: https://
+  - type: textarea
+    id: what-you-ran
+    attributes:
+      label: What you ran
+      description: The command line, or the library call with its options. Enough for us to run the same thing.
+      placeholder: |
+        python -m resonite_assets convert model.glb model.meshx
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: The output, the exception with its stack trace, or what is wrong in the file that was written. Paste the text, not a screenshot of it.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What Resonite or the tool that made the file shows for it. For a check, say what the import in Resonite actually did. A screenshot helps here.
+    validations:
+      required: true
+  - type: input
+    id: library-version
+    attributes:
+      label: Resonite.Assets version
+      description: The commit you built (`git rev-parse --short HEAD`), or the Python or Rust package version.
+    validations:
+      required: true
+  - type: input
+    id: resonite-version
+    attributes:
+      label: Resonite version
+      description: The build of Resonite that made or reads the file, if it matters for this report.
+      placeholder: "2026.12.15.39"
+  - type: input
+    id: made-with
+    attributes:
+      label: Made with
+      description: The program and version that wrote the file, if it was not Resonite (Blender 4.5, Unity, an exporter).
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: Sharing
+      options:
+        - label: I have the right to share this file publicly, and I understand that anyone can download it from this issue.
+          required: true
+title: "[File] "
+labels: ["bug"]

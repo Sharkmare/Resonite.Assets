@@ -1,0 +1,53 @@
+name: Bug report
+description: Something in the library, the command line, the tests or the docs is wrong, and no particular file shows it.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If a file shows the problem, use **A file we handle wrong** instead: the file is what lets us reproduce it.
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      multiple: true
+      options:
+        - .NET library
+        - .NET command line
+        - Python
+        - Rust
+        - Conformance driver or catalog
+        - Documentation
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did and what went wrong. Paste output and stack traces as text.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: If the engine behaves differently from the library, name the engine type or the Resonite behaviour you compared against.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The shortest steps or code that show it.
+  - type: input
+    id: library-version
+    attributes:
+      label: Resonite.Assets version
+      description: The commit you built (`git rev-parse --short HEAD`), or the Python or Rust package version.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, and the .NET SDK, Python or Rust version you used.
+labels: ["bug"]

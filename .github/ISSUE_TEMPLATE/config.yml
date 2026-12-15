@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Resonite itself imports or loads the file wrong
+    url: https://github.com/Yellow-Dog-Man/Resonite-Issues/issues
+    about: When the engine, not this library, mishandles a file, report it to Resonite. docs/known-asset-bugs.md lists the engine issues already filed.
+  - name: Saving objects, or the Resonite Code text
+    url: https://github.com/Sharkmare/Resonite.Objects/issues
+    about: Problems with resonite-objects (save, read, import-gltf) belong in Resonite.Objects.

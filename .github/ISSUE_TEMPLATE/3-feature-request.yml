@@ -1,0 +1,25 @@
+name: Feature request
+description: Ask for a format, a conversion, an import check or a change to the API.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [docs/formats/README.md](https://github.com/Sharkmare/Resonite.Assets/blob/main/docs/formats/README.md) lists every format with its status, and [ROADMAP.md](https://github.com/Sharkmare/Resonite.Assets/blob/main/ROADMAP.md) the planned work. Check there first; if your request is already planned, say what you need from it.
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: What you are trying to do, and what the library does not let you do yet.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would solve it
+      description: The format, conversion, option or call you have in mind, and in which languages you need it.
+  - type: textarea
+    id: example
+    attributes:
+      label: Example files
+      description: A sample of the format helps us most. Zip it and attach it, or link it. Issues are public, so share only files you have the right to share.
+labels: ["enhancement"]
