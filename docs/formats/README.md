@@ -47,8 +47,8 @@ To add a format, add its entry to `catalog/formats.json`, then run `python catal
 
 | Format | Extensions | Kind | Engine imports as | Status | Wiki |
 |---|---|---|---|---|---|
-| glTF binary | .glb | scene | Model, also GaussianSplat | [planned](../../ROADMAP.md#gltf-and-meshx) |  |
-| glTF | .gltf | scene | Model | [planned](../../ROADMAP.md#gltf-and-meshx) |  |
+| [glTF binary](gltf.md) | .glb | scene | Model, also GaussianSplat | [planned](../../ROADMAP.md#gltf-and-meshx) |  |
+| [glTF](gltf.md) | .gltf | scene | Model | [planned](../../ROADMAP.md#gltf-and-meshx) |  |
 | FBX | .fbx | scene | Model | catalogued |  |
 | Wavefront OBJ | .obj | mesh | Model | catalogued |  |
 | COLLADA | .dae | scene | Model | catalogued |  |

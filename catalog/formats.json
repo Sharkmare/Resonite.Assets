@@ -13,8 +13,8 @@
 
     {"id": "typed-json", "name": "Typed JSON data tree", "kind": "data-tree", "origin": "resonite-assets", "extensions": ["json"], "engine_class": "Object", "status": "implemented", "doc": "docs/formats/datatree.md", "fixtures": "fixtures/datatree", "note": "This repository's editable text form. The engine imports .json as plain JSON and does not read the typed wrappers."},
 
-    {"id": "glb", "name": "glTF binary", "kind": "scene", "origin": "foreign", "extensions": ["glb"], "engine_class": "Model", "engine_secondary_class": "GaussianSplat", "status": "planned", "roadmap": "gltf-and-meshx"},
-    {"id": "gltf", "name": "glTF", "kind": "scene", "origin": "foreign", "extensions": ["gltf"], "engine_class": "Model", "status": "planned", "roadmap": "gltf-and-meshx"},
+    {"id": "glb", "name": "glTF binary", "kind": "scene", "origin": "foreign", "extensions": ["glb"], "engine_class": "Model", "engine_secondary_class": "GaussianSplat", "status": "planned", "roadmap": "gltf-and-meshx", "doc": "docs/formats/gltf.md", "fixtures": "fixtures/gltf"},
+    {"id": "gltf", "name": "glTF", "kind": "scene", "origin": "foreign", "extensions": ["gltf"], "engine_class": "Model", "status": "planned", "roadmap": "gltf-and-meshx", "doc": "docs/formats/gltf.md", "fixtures": "fixtures/gltf"},
     {"id": "fbx", "name": "FBX", "kind": "scene", "origin": "foreign", "extensions": ["fbx"], "engine_class": "Model", "status": "catalogued"},
     {"id": "obj", "name": "Wavefront OBJ", "kind": "mesh", "origin": "foreign", "extensions": ["obj"], "engine_class": "Model", "status": "catalogued"},
     {"id": "collada", "name": "COLLADA", "kind": "scene", "origin": "foreign", "extensions": ["dae"], "engine_class": "Model", "status": "catalogued"},

@@ -1,0 +1,97 @@
+# glTF
+
+Resonite imports `.glb` and `.gltf` files with Assimp, in `FrooxEngine.ModelImporter`. The namespace `Resonite.Assets.Gltf` converts one glTF mesh to MeshX and a MeshX to `.glb` the same way. It is in the .NET library today. The Python and Rust ports and the `convert` command follow, as [ROADMAP.md](../../ROADMAP.md#gltf-and-meshx) describes.
+
+## Converting a mesh
+
+```csharp
+GltfMeshConversion result = GltfToMesh.Convert("model.glb", new GltfMeshOptions { MeshName = "Body" });
+MeshXFormat.Write("body.meshx", result.Mesh);
+foreach (string warning in result.Warnings)
+    Console.Error.WriteLine(warning);
+```
+
+A file with one mesh needs no choice. With several, pass `MeshName` or `MeshIndex`; otherwise the converter stops and lists them.
+
+A `.gltf` file finds its buffers beside it or in base64 `data:` URIs. A file that requires an extension the reader does not handle, such as Draco compression, is refused by name.
+
+To write a MeshX as `.glb`:
+
+```csharp
+MeshToGltf.Write("body.glb", MeshXFormat.Read("body.meshx"));
+```
+
+## How a glTF mesh becomes a MeshX
+
+The converter makes what the engine's import makes, read from `ModelImporter.PreprocessScene` and `ModelImporter.ImportMesh`:
+
+| glTF | MeshX |
+|---|---|
+| `POSITION`, `NORMAL` | X negated: the importer mirrors the scene into the engine's left-handed space. |
+| `TANGENT` | X negated. W is what the importer computes from the mirrored normal, tangent and bitangent, which is the file's W unless the tangent is parallel to the normal. |
+| triangles | Each `(a, b, c)` becomes `(c, b, a)`, as Assimp's `FlipWindingOrder` leaves them. Strips and fans become triangle lists. |
+| points | A point submesh. |
+| primitives | One submesh per primitive, in file order. Primitives that use the same attribute accessors share their vertices. |
+| `TEXCOORD_n` | V becomes 1 - V. Normalized byte and short coordinates are scaled to 0..1. |
+| `COLOR_0` | The values as stored, with the MeshX colour profile set to sRGB. The importer converts them from sRGB to linear; the renderer converts an sRGB mesh at upload with the same function (`MeshBufferGenerator.FillColors`), so both draw the same. A vertex without a colour is white. |
+| skin | One bone per joint, in joint order, named after its node. An unnamed node is `nodes[N]`, the name Assimp gives it. The bind pose is the inverse bind matrix mirrored like the vertices (negate row 0 and column 0, except the corner). A skin without matrices binds with identity. |
+| `JOINTS_n`, `WEIGHTS_n` | Every set is read. Influences are taken in joint order with the engine's `BoneBinding.AddBone`, so the four largest are kept, then sorted largest first. A vertex with no influence is bound to bone 0 with weight 1. |
+| morph targets | One blendshape each, named from `extras.targetNames`, with a single frame at weight 1. Position, normal and tangent deltas are mirrored. |
+
+Vertex order and triangle order stay as the file has them. The engine also welds identical vertices and reorders triangles for the GPU cache; neither changes what is drawn.
+
+## Where the converter keeps what the importer changes
+
+- Weights of up to four influences stay as stored. The importer rescales every vertex to sum to one and drops influences under 0.0001.
+- Blendshape deltas stay as stored. The importer keeps `(base + delta) - base`, and for normals and tangents the difference of normalized vectors. Both reach the same vertex at full weight.
+
+The engine tests also measured what the engine's Assimp build does with valid glTF:
+
+- A three-component `COLOR_0` gets alpha 0; glTF says 1, and the converter writes 1.
+- `TANGENT` morph targets are ignored. The converter keeps them.
+- Normalized integer `TEXCOORD_n` values are read as if they were floats, which gives NaN and denormals.
+- A skin without `inverseBindMatrices` crashes the import.
+- A point primitive after the first lands on the wrong vertices, because `ImportMesh` adds no vertex offset to points.
+- `LimitBoneWeights` removes a joint whose every weight it trimmed. The converter keeps every joint of the skin.
+
+## Losses
+
+A conversion refuses to write anything the output cannot hold, as [conformance/README.md](../../conformance/README.md#converting-to-and-from-other-formats) describes. `AllowedLosses` names the losses to let through; each one is still reported with its count in `Losses`. An unknown name is an `ArgumentException`.
+
+glTF to MeshX:
+
+| Loss | Counted in | When allowed |
+|---|---|---|
+| `bone-influences-over-4` | vertices | The four largest influences stay, rescaled to sum to one. `InfluenceTrim = BoneInfluenceTrim.KeepWeights` keeps their weights as they are. |
+| `colour-sets-beyond-first` | attributes | `COLOR_1` and later are left out. |
+| `custom-attributes` | attributes | Attributes starting with `_`, and sets with gaps, are left out. |
+| `line-primitives` | primitives | Lines and line strips are left out. MeshX has no line topology. |
+| `morph-target-attributes` | attributes | Morph target attributes other than position, normal and tangent are left out. |
+| `tangent-handedness` | vertices | The tangent W the engine computes differs from the file's: a tangent parallel to its normal, or a W other than 1 or -1. |
+| `unskinned-joints` | primitives | `JOINTS_0` on a mesh that no node gives a skin. The weights are left out. |
+| `uv-flip-rounding` | UV values | 1 - V is stored. Below 0.5 a float has finer steps than near 1, so some V values come back up to 2^-25 away. |
+
+MeshX to `.glb`:
+
+| Loss | Counted in | When allowed |
+|---|---|---|
+| `blendshape-frames` | blendshapes | A blendshape without exactly one frame at weight 1 is written as its last frame. |
+| `colour-profile-rounding` | vertices | Colours stored as linear or sRGB-with-alpha are converted to sRGB with the engine's `ColorProfileHelper` functions. |
+| `empty-submesh-slots` | slots | Empty topology slots are left out. |
+| `empty-uv-channels` | channels | An unused channel before a used one is written as zeros; a trailing one is left out. |
+| `uv-channels-3d-4d` | channels | Only the first two coordinates are written. |
+| `uv-flip-rounding` | UV values | As above, in the other direction. |
+
+## Scene parts
+
+A MeshX holds one mesh. The converter warns about everything else in the file it leaves behind: materials, textures, animations, other meshes, cameras, lights, nodes that carry a transform, and default blendshape weights. A working Resonite item that needs them is a saved object (BRSON) or a ResonitePackage.
+
+## MeshX to glb
+
+The writer puts one mesh in the file, with one primitive per submesh, all sharing one set of accessors. Bones become joint nodes placed at the inverse of their bind pose, so the file opens in bind pose. Blendshapes become morph targets, named in `extras.targetNames`. Every mapping above is undone, so a MeshX written to `.glb` and converted back gives the same bytes, except for the losses the writer reported.
+
+## Tests
+
+- `GltfTests` checks every mapping and loss on the fixtures, and that each converted fixture survives `.glb` and back.
+- `GltfEngineTests` imports every fixture with the Assimp library Resonite ships, the importer's flags, the engine's `PreprocessScene` and the steps of `ImportMesh`, and compares the result with the converter's corner by corner. Where the two differ on purpose, the test says which side does what.
+- `fixtures/gltf/cases.json` lists each input, the MeshX it gives, and the losses it reports.

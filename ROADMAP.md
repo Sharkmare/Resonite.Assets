@@ -4,7 +4,11 @@ Work that is planned but not done. Each section says what is finished when it la
 
 ## glTF and MeshX
 
-Convert `.glb` and `.gltf` to MeshX and MeshX to `.glb`, in every language: positions, normals, tangents, colours, every UV channel, all bone influences (glTF stores more than four in extra `JOINTS_n` sets), blendshapes and submeshes. Losses are named and counted as [conformance/README.md](conformance/README.md) describes, and a round trip gives back the input.
+The .NET library converts a glTF mesh to MeshX and a MeshX to `.glb`, checked against the engine's own import; [docs/formats/gltf.md](docs/formats/gltf.md) describes it. Left to do:
+
+- Port `Gltf` to Python and Rust, reading the same fixtures in `fixtures/gltf/`.
+- Add `convert` between `.glb`, `.gltf` and `.meshx` to the command line in all three languages at once, with `--allow-loss`, `--mesh` and the influence option, and let conformance check it.
+- Convert a whole glTF scene to a saved object (BRSON) or a ResonitePackage, carrying the meshes, materials, textures, node transforms and skeleton that a MeshX leaves out. It builds on [authoring saved objects](#authoring-saved-objects).
 
 ## Unity animation clips
 
