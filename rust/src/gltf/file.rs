@@ -10,6 +10,8 @@ pub const GLB_MAGIC: u32 = 0x4654_6C67;
 pub const JSON_CHUNK: u32 = 0x4E4F_534A;
 pub const BINARY_CHUNK: u32 = 0x004E_4942;
 const BASE64_MARKER: &str = ";base64,";
+// The most components one accessor may hold (the .NET array limit), so a hostile count is refused before anything is allocated.
+const MAXIMUM_COMPONENTS: usize = 0x7FFF_FFC7;
 
 // Extensions that change how data is stored; any other required extension makes the file unreadable here.
 const READABLE_EXTENSIONS: [&str; 3] = [
@@ -129,16 +131,40 @@ impl GltfFile {
         let components = components_of(description.get("type"))?;
         let kind = required_integer(description, "componentType")?;
         let component_size = size_of_component(kind)?;
-        let mut values = vec![T::default(); count * components];
+        let total = count
+            .checked_mul(components)
+            .filter(|&total| total <= MAXIMUM_COMPONENTS)
+            .ok_or_else(|| invalid_data(format!("Accessor count {count} is out of range.")))?;
+        let element_size = components * component_size;
+        let mut source = None;
         if let Some(view) = optional_index(description, "bufferView")? {
             let accessor_offset = optional_index(description, "byteOffset")?.unwrap_or(0);
-            let (bytes, start, stride) = self.view(view, components * component_size)?;
+            let (bytes, start, stride, length) = self.view(view, element_size)?;
+            let end = match count {
+                0 => Some(0),
+                _ => (count - 1)
+                    .checked_mul(stride)
+                    .and_then(|span| span.checked_add(accessor_offset + element_size)),
+            };
+            if end.is_none_or(|end| end > length) {
+                return Err(invalid_data(format!(
+                    "An accessor of {count} elements reads past the end of buffer view {view}."
+                )));
+            }
+            source = Some((bytes, start + accessor_offset, stride));
+        }
+        let mut values = Vec::new();
+        values.try_reserve_exact(total).map_err(|_| {
+            invalid_data(format!(
+                "An accessor of {total} components cannot be held in memory."
+            ))
+        })?;
+        values.resize(total, T::default());
+        if let Some((bytes, start, stride)) = source {
             for element in 0..count {
                 for component in 0..components {
-                    values[element * components + component] = read(
-                        bytes,
-                        start + accessor_offset + element * stride + component * component_size,
-                    )?;
+                    values[element * components + component] =
+                        read(bytes, start + element * stride + component * component_size)?;
                 }
             }
         }
@@ -157,31 +183,33 @@ impl GltfFile {
         read: &impl Fn(&[u8], usize) -> Result<T>,
     ) -> Result<()> {
         let count = required_index(sparse, "count")?;
+        let elements = values.len() / components;
+        if count > elements {
+            return Err(invalid_data(format!(
+                "A sparse accessor replaces {count} of its {elements} elements."
+            )));
+        }
         let indices = sparse
             .get("indices")
             .ok_or_else(|| invalid_data("A sparse accessor has no indices."))?;
         let index_kind = required_integer(indices, "componentType")?;
         let index_size = size_of_component(index_kind)?;
-        let (index_bytes, index_start, _) =
-            self.view(required_index(indices, "bufferView")?, index_size)?;
-        let index_start = index_start + optional_index(indices, "byteOffset")?.unwrap_or(0);
+        let (index_bytes, index_start) = self.sparse_start(indices, index_size, count)?;
         let sparse_values = sparse
             .get("values")
             .ok_or_else(|| invalid_data("A sparse accessor has no values."))?;
-        let (value_bytes, value_start, _) = self.view(
-            required_index(sparse_values, "bufferView")?,
-            components * component_size,
-        )?;
-        let value_start = value_start + optional_index(sparse_values, "byteOffset")?.unwrap_or(0);
+        let (value_bytes, value_start) =
+            self.sparse_start(sparse_values, components * component_size, count)?;
         for entry in 0..count {
             let element =
                 read_unsigned(index_bytes, index_start + entry * index_size, index_kind)? as usize;
+            if element >= elements {
+                return Err(invalid_data(format!(
+                    "A sparse accessor names element {element} of {elements}."
+                )));
+            }
             for component in 0..components {
-                let target = values
-                    .get_mut(element * components + component)
-                    .ok_or_else(|| {
-                        invalid_data(format!("Sparse element {element} is outside its accessor."))
-                    })?;
+                let target = &mut values[element * components + component];
                 *target = read(
                     value_bytes,
                     value_start + (entry * components + component) * component_size,
@@ -191,16 +219,58 @@ impl GltfFile {
         Ok(())
     }
 
-    fn view(&self, index: usize, packed_element_size: usize) -> Result<(&[u8], usize, usize)> {
+    // The buffer and the start in it of tightly packed sparse data, after checking it lies inside its buffer view.
+    fn sparse_start(
+        &self,
+        part: &Json,
+        element_size: usize,
+        count: usize,
+    ) -> Result<(&[u8], usize)> {
+        let view = required_index(part, "bufferView")?;
+        let (bytes, start, _, length) = self.view(view, element_size)?;
+        let offset = optional_index(part, "byteOffset")?.unwrap_or(0);
+        if count
+            .checked_mul(element_size)
+            .and_then(|size| size.checked_add(offset))
+            .is_none_or(|end| end > length)
+        {
+            return Err(invalid_data(format!(
+                "Sparse data of {count} elements reads past the end of buffer view {view}."
+            )));
+        }
+        Ok((bytes, start + offset))
+    }
+
+    // The view's buffer, start, stride and length, after checking the view lies inside its buffer.
+    fn view(
+        &self,
+        index: usize,
+        packed_element_size: usize,
+    ) -> Result<(&[u8], usize, usize, usize)> {
         let view = self.item("bufferViews", index)?;
-        let start = optional_index(view, "byteOffset")?.unwrap_or(0);
-        let stride = optional_index(view, "byteStride")?.unwrap_or(packed_element_size);
         let buffer = required_index(view, "buffer")?;
-        let bytes = self
-            .buffers
-            .get(buffer)
-            .ok_or_else(|| invalid_data(format!("Buffer {buffer} does not exist.")))?;
-        Ok((bytes, start, stride))
+        let bytes = self.buffers.get(buffer).ok_or_else(|| {
+            invalid_data(format!(
+                "Buffer view {index} names buffer {buffer}, which does not exist."
+            ))
+        })?;
+        let start = optional_index(view, "byteOffset")?.unwrap_or(0);
+        let length = required_index(view, "byteLength")?;
+        if start
+            .checked_add(length)
+            .is_none_or(|end| end > bytes.len())
+        {
+            return Err(invalid_data(format!(
+                "Buffer view {index} runs past the end of buffer {buffer}."
+            )));
+        }
+        let stride = optional_index(view, "byteStride")?.unwrap_or(packed_element_size);
+        if stride < packed_element_size {
+            return Err(invalid_data(format!(
+                "Buffer view {index} has a stride of {stride} bytes, under the {packed_element_size} of one element."
+            )));
+        }
+        Ok((bytes, start, stride, length))
     }
 }
 
@@ -357,10 +427,12 @@ fn split_glb(bytes: &[u8]) -> Result<(&[u8], Option<&[u8]>)> {
     while position + 8 <= length {
         let chunk_length = read_u32(bytes, position)? as usize;
         let chunk_type = read_u32(bytes, position + 4)?;
-        let end = position + 8 + chunk_length;
-        let chunk = bytes
-            .get(position + 8..end)
+        let chunk = (position + 8)
+            .checked_add(chunk_length)
+            .filter(|&end| end <= length)
+            .and_then(|end| bytes.get(position + 8..end))
             .ok_or_else(|| invalid_data("A GLB chunk reaches past the end of the file."))?;
+        let end = position + 8 + chunk_length;
         if chunk_type == JSON_CHUNK && json.is_none() {
             json = Some(chunk);
         } else if chunk_type == BINARY_CHUNK && binary.is_none() {

@@ -117,5 +117,62 @@
       "input": "quad_attributes.embedded.gltf",
       "same_as": "quad_attributes.glb"
     }
+  ],
+  "malformed": [
+    {
+      "input": "malformed/short_normal.glb",
+      "error": "invalid_data"
+    },
+    {
+      "input": "malformed/short_morph_target.glb",
+      "error": "invalid_data"
+    },
+    {
+      "input": "malformed/huge_count.glb",
+      "error": "invalid_data"
+    },
+    {
+      "input": "malformed/view_past_buffer.glb",
+      "error": "invalid_data"
+    },
+    {
+      "input": "malformed/missing_buffer.glb",
+      "error": "invalid_data"
+    },
+    {
+      "input": "malformed/joints_scalar.glb",
+      "error": "invalid_data"
+    },
+    {
+      "input": "malformed/joint_past_int_range.glb",
+      "error": "invalid_data"
+    },
+    {
+      "input": "malformed/infinite_weight.glb",
+      "error": "invalid_data"
+    },
+    {
+      "input": "malformed/short_inverse_bind_matrices.glb",
+      "error": "invalid_data"
+    },
+    {
+      "input": "malformed/sparse_past_count.glb",
+      "error": "invalid_data"
+    },
+    {
+      "input": "malformed/chunk_past_end.glb",
+      "error": "invalid_data"
+    }
+  ],
+  "attribute_names": [
+    {
+      "input": "odd/attribute_names.glb",
+      "allow": [
+        "custom-attributes"
+      ],
+      "losses": {
+        "custom-attributes": 6
+      }
+    }
   ]
 }

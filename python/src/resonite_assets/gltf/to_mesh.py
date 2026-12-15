@@ -17,6 +17,8 @@ from ..meshes import (BlendShape, BlendShapeFrame, Bone, ColorProfile, Mesh, Sub
 from ..values import FLOAT4X4_IDENTITY
 from .file import GltfFile
 
+INT32_MAX = 0x7FFFFFFF
+
 BONE_INFLUENCES_OVER_4 = "bone-influences-over-4"
 COLOUR_SETS_BEYOND_FIRST = "colour-sets-beyond-first"
 CUSTOM_ATTRIBUTES = "custom-attributes"
@@ -207,9 +209,17 @@ def _known_attribute(name: str, texcoord_count: int, skin_set_count: int) -> boo
         return True
     for prefix, limit in (("TEXCOORD_", texcoord_count), ("JOINTS_", skin_set_count), ("WEIGHTS_", skin_set_count)):
         if name.startswith(prefix):
-            suffix = name[len(prefix):]
-            return suffix.lstrip("-").isdigit() and int(suffix) < limit
+            number = _channel_number(name[len(prefix):])
+            return number is not None and number < limit
     return False
+
+
+# ASCII digits only, so every language reads the same names: no sign, spaces or other scripts' digits.
+def _channel_number(suffix: str) -> int | None:
+    if not suffix or any(character not in "0123456789" for character in suffix):
+        return None
+    number = int(suffix)
+    return number if number <= INT32_MAX else None
 
 
 # Primitives that name the same accessor for every attribute and morph target share their vertices.
@@ -297,22 +307,39 @@ class _MeshBuilder:
             reversed_triangles = _triangles(indices, mode)[:, ::-1]
             self._submeshes.append(Submesh(SubmeshTopology.Triangles, (vertex_base + reversed_triangles).reshape(-1).astype(np.int32)))
 
-    def _read(self, attributes: dict, name: str) -> np.ndarray | None:
-        return self._file.read_floats(attributes[name]) if name in attributes else None
+    # Every attribute is read for each of the primitive's vertices, so a shorter or wider accessor is refused rather than read past.
+    def _read(self, attributes: dict, name: str, vertex_count: int, *components: int) -> np.ndarray | None:
+        if name not in attributes:
+            return None
+        self._require_shape(attributes[name], name, vertex_count, components)
+        return self._file.read_floats(attributes[name])
+
+    def _require_shape(self, accessor: int, name: str, vertex_count: int, components: tuple[int, ...]) -> None:
+        count = self._file.accessor_count(accessor)
+        if count != vertex_count:
+            raise AssetFormatError(f"{name} has {count} elements; POSITION has {vertex_count}.")
+        found = self._file.accessor_components(accessor)
+        if found not in components:
+            raise AssetFormatError(f"{name} has {found} components; expected {' or '.join(map(str, components))}.")
 
     def _add_vertices(self, attributes: dict) -> None:
         count = self._file.accessor_count(attributes["POSITION"])
-        position = self._read(attributes, "POSITION")
-        normal = self._read(attributes, "NORMAL")
-        tangent = None if normal is None else self._read(attributes, "TANGENT")
-        color = self._read(attributes, "COLOR_0")
+        position = self._read(attributes, "POSITION", count, 3)
+        normal = self._read(attributes, "NORMAL", count, 3)
+        tangent = None if normal is None else self._read(attributes, "TANGENT", count, 4)
+        color = self._read(attributes, "COLOR_0", count, 3, 4)
         texcoords = []
-        while (values := self._read(attributes, f"TEXCOORD_{len(texcoords)}")) is not None:
+        while (values := self._read(attributes, f"TEXCOORD_{len(texcoords)}", count, 2)) is not None:
             texcoords.append(values.reshape(-1, 2))
         skin_sets = []
         while f"JOINTS_{len(skin_sets)}" in attributes and f"WEIGHTS_{len(skin_sets)}" in attributes:
-            skin_sets.append((self._file.read_unsigned(attributes[f"JOINTS_{len(skin_sets)}"]).reshape(-1, SLOT_COUNT),
-                              self._file.read_floats(attributes[f"WEIGHTS_{len(skin_sets)}"]).reshape(-1, SLOT_COUNT)))
+            set_name = len(skin_sets)
+            self._require_shape(attributes[f"JOINTS_{set_name}"], f"JOINTS_{set_name}", count, (SLOT_COUNT,))
+            weights = self._read(attributes, f"WEIGHTS_{set_name}", count, SLOT_COUNT).reshape(-1, SLOT_COUNT)
+            infinite = np.flatnonzero(~np.isfinite(weights).all(axis=1))
+            if len(infinite):
+                raise AssetFormatError(f"Vertex {infinite[0]} has a weight that is not finite; weights must be finite.")
+            skin_sets.append((self._file.read_unsigned(attributes[f"JOINTS_{set_name}"]).reshape(-1, SLOT_COUNT), weights))
         self._count_unsupported_attributes(attributes, len(texcoords), len(skin_sets))
         if skin_sets and self._skin is None:
             self._ledger.add(UNSKINNED_JOINTS)
@@ -362,6 +389,7 @@ class _MeshBuilder:
         return sorted(found, key=lambda influence: influence[0])
 
     def _add_targets(self, primitive: dict, vertex_base: int) -> None:
+        count = self._file.accessor_count(primitive["attributes"]["POSITION"])
         primitive_targets = primitive.get("targets", [])
         while len(self._targets) < len(primitive_targets):
             self._targets.append([])
@@ -370,7 +398,8 @@ class _MeshBuilder:
             for name in attributes:
                 if name not in ("POSITION", "NORMAL", "TANGENT"):
                     self._ledger.add(MORPH_TARGET_ATTRIBUTES)
-            mirrored = {name: _mirror(values) for name in ("POSITION", "NORMAL", "TANGENT") if (values := self._read(attributes, name)) is not None}
+            mirrored = {name: _mirror(values) for name in ("POSITION", "NORMAL", "TANGENT")
+                        if (values := self._read(attributes, name, count, 3)) is not None}
             blocks.append(_TargetBlock(vertex_base, mirrored.get("POSITION"), mirrored.get("NORMAL"), mirrored.get("TANGENT")))
 
     def build(self, target_names: list[str]) -> Mesh:
@@ -404,7 +433,12 @@ class _MeshBuilder:
     def _add_skin(self, mesh: Mesh, skin_index: int) -> None:
         skin = self._file.item("skins", skin_index)
         joints = list(skin["joints"])
-        inverse_bind_matrices = self._file.read_floats(skin["inverseBindMatrices"]) if "inverseBindMatrices" in skin else None
+        inverse_bind_matrices = None
+        if "inverseBindMatrices" in skin:
+            matrices = self._file.accessor_count(skin["inverseBindMatrices"])
+            if self._file.accessor_components(skin["inverseBindMatrices"]) != 16 or matrices < len(joints):
+                raise AssetFormatError(f"The skin has {len(joints)} joints and {matrices} inverse bind matrices.")
+            inverse_bind_matrices = self._file.read_floats(skin["inverseBindMatrices"])
         for joint, node in enumerate(joints):
             bind_pose = FLOAT4X4_IDENTITY if inverse_bind_matrices is None else _mirrored_matrix(inverse_bind_matrices, joint)
             mesh.bones.append(Bone(self._bone_name(node), bind_pose))

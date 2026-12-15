@@ -7,6 +7,7 @@ from conftest import fixture_bytes, fixture_path
 
 from resonite_assets import meshes
 from resonite_assets.compression import AssetEncoding
+from resonite_assets.binary import AssetFormatError
 from resonite_assets.conversion import ConversionLoss, LossRefusedError
 from resonite_assets.gltf import BoneInfluenceTrim, GltfFile, GltfMeshOptions, MeshGltfOptions, from_mesh, to_mesh
 from resonite_assets.meshes import ColorProfile, SubmeshTopology
@@ -46,6 +47,18 @@ def test_gltf_with_separate_or_embedded_buffers_converts_like_the_glb(container)
     from_glb = to_mesh.convert_file(fixture_path(f"gltf/{container['same_as']}")).mesh
 
     assert plain(from_gltf) == plain(from_glb)
+
+
+@pytest.mark.parametrize("case", CASES["malformed"], ids=lambda case: case["input"])
+def test_a_malformed_file_is_refused_as_invalid_data(case):
+    with pytest.raises(AssetFormatError):
+        to_mesh.convert_file(fixture_path(f"gltf/{case['input']}"), GltfMeshOptions(allowed_losses=to_mesh.LOSS_NAMES))
+
+
+@pytest.mark.parametrize("case", CASES["attribute_names"], ids=lambda case: case["input"])
+def test_attribute_numbers_are_plain_ascii_digits(case):
+    conversion = to_mesh.convert_file(fixture_path(f"gltf/{case['input']}"), GltfMeshOptions(allowed_losses=case["allow"]))
+    assert {loss.name: loss.count for loss in conversion.losses} == case["losses"]
 
 
 def test_vertices_are_mirrored_on_x_and_triangles_reversed():

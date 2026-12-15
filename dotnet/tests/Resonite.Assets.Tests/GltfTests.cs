@@ -9,6 +9,27 @@ namespace Resonite.Assets.Tests;
 
 public class GltfTests
 {
+    private static System.Text.Json.Nodes.JsonNode Manifest() =>
+        System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(FixtureFiles.Root, "gltf", GltfFixtures.ManifestName)))!;
+
+    public static TheoryData<string> MalformedInputs() =>
+        [.. Manifest()["malformed"]!.AsArray().Select(entry => entry!["input"]!.GetValue<string>())];
+
+    [Theory]
+    [MemberData(nameof(MalformedInputs))]
+    public void A_malformed_file_is_refused_as_invalid_data(string input)
+    {
+        Assert.Throws<InvalidDataException>(() => GltfToMesh.Convert(Path.Combine(FixtureFiles.Root, "gltf", input), new GltfMeshOptions { AllowedLosses = GltfToMesh.LossNames }));
+    }
+
+    [Fact]
+    public void Attribute_numbers_are_plain_ascii_digits()
+    {
+        GltfMeshConversion conversion = GltfToMesh.Convert(Path.Combine(FixtureFiles.Root, "gltf", "odd", "attribute_names.glb"),
+            new GltfMeshOptions { AllowedLosses = [GltfToMesh.CustomAttributes] });
+        Assert.Equal([new ConversionLoss(GltfToMesh.CustomAttributes, GltfFixtureCatalog.OddAttributeNames.Count)], conversion.Losses);
+    }
+
     private static GltfMeshConversion Converted(string name, BoneInfluenceTrim trim = BoneInfluenceTrim.Renormalize, string[]? allow = null)
     {
         GltfCase gltfCase = GltfFixtureCatalog.Cases.Single(candidate => candidate.Name == name);

@@ -15,6 +15,9 @@ public sealed class GltfFile : IDisposable
     // Extensions that change how data is stored; any other required extension makes the file unreadable here.
     private static readonly HashSet<string> ReadableExtensions = ["KHR_mesh_quantization", "KHR_materials_unlit", "KHR_texture_transform"];
 
+    // The most components one accessor may hold, so a hostile count is refused before anything is allocated.
+    private const long MaximumComponents = 0x7FFFFFC7;
+
     private readonly JsonDocument document;
     private readonly byte[][] buffers;
 
@@ -58,7 +61,12 @@ public sealed class GltfFile : IDisposable
 
     public int Count(string collection) => Root.TryGetProperty(collection, out JsonElement items) ? items.GetArrayLength() : 0;
 
-    public JsonElement Item(string collection, int index) => Root.GetProperty(collection)[index];
+    public JsonElement Item(string collection, int index)
+    {
+        if (!Root.TryGetProperty(collection, out JsonElement items) || index < 0 || index >= items.GetArrayLength())
+            throw new InvalidDataException($"{collection}[{index}] does not exist.");
+        return items[index];
+    }
 
     public int AccessorCount(int accessor) => Item("accessors", accessor).GetProperty("count").GetInt32();
 
@@ -89,14 +97,20 @@ public sealed class GltfFile : IDisposable
         int components = ComponentsOf(description.GetProperty("type").GetString());
         int componentType = description.GetProperty("componentType").GetInt32();
         int componentSize = ComponentType.Size(componentType);
+        if (count < 0 || (long)count * components > MaximumComponents)
+            throw new InvalidDataException($"Accessor count {count} is out of range.");
         var values = new T[count * components];
         if (description.TryGetProperty("bufferView", out JsonElement view))
         {
             int accessorOffset = description.TryGetProperty("byteOffset", out JsonElement offset) ? offset.GetInt32() : 0;
-            (byte[] bytes, int start, int stride) = View(view.GetInt32(), components * componentSize);
+            int elementSize = components * componentSize;
+            (byte[] bytes, int start, int stride, int length) = View(view.GetInt32(), elementSize);
+            if (accessorOffset < 0 || (count > 0 && accessorOffset + (long)(count - 1) * stride + elementSize > length))
+                throw new InvalidDataException($"An accessor of {count} elements reads past the end of buffer view {view.GetInt32()}.");
+            start += accessorOffset;
             for (int element = 0; element < count; element++)
                 for (int component = 0; component < components; component++)
-                    values[element * components + component] = read(bytes, start + accessorOffset + element * stride + component * componentSize);
+                    values[element * components + component] = read(bytes, start + element * stride + component * componentSize);
         }
         if (description.TryGetProperty("sparse", out JsonElement sparse))
             ApplySparse(sparse, values, components, componentSize, read);
@@ -106,27 +120,54 @@ public sealed class GltfFile : IDisposable
     private void ApplySparse<T>(JsonElement sparse, T[] values, int components, int componentSize, Func<byte[], int, T> read)
     {
         int count = sparse.GetProperty("count").GetInt32();
+        int elements = values.Length / components;
+        if (count < 0 || count > elements)
+            throw new InvalidDataException($"A sparse accessor replaces {count} of its {elements} elements.");
         JsonElement indices = sparse.GetProperty("indices");
         int indexType = indices.GetProperty("componentType").GetInt32();
-        (byte[] indexBytes, int indexStart, _) = View(indices.GetProperty("bufferView").GetInt32(), ComponentType.Size(indexType));
-        indexStart += indices.TryGetProperty("byteOffset", out JsonElement indexOffset) ? indexOffset.GetInt32() : 0;
-        JsonElement sparseValues = sparse.GetProperty("values");
-        (byte[] valueBytes, int valueStart, _) = View(sparseValues.GetProperty("bufferView").GetInt32(), components * componentSize);
-        valueStart += sparseValues.TryGetProperty("byteOffset", out JsonElement valueOffset) ? valueOffset.GetInt32() : 0;
+        int indexSize = ComponentType.Size(indexType);
+        int indexStart = SparseStart(indices, indexSize, count);
+        int valueStart = SparseStart(sparse.GetProperty("values"), components * componentSize, count);
+        byte[] indexBytes = buffers[BufferOf(indices.GetProperty("bufferView").GetInt32())];
+        byte[] valueBytes = buffers[BufferOf(sparse.GetProperty("values").GetProperty("bufferView").GetInt32())];
         for (int entry = 0; entry < count; entry++)
         {
-            uint element = ReadUnsigned(indexBytes, indexStart + entry * ComponentType.Size(indexType), indexType);
+            uint element = ReadUnsigned(indexBytes, indexStart + entry * indexSize, indexType);
+            if (element >= elements)
+                throw new InvalidDataException($"A sparse accessor names element {element} of {elements}.");
             for (int component = 0; component < components; component++)
                 values[element * components + component] = read(valueBytes, valueStart + (entry * components + component) * componentSize);
         }
     }
 
-    private (byte[] Bytes, int Start, int Stride) View(int index, int packedElementSize)
+    // The start in the buffer of tightly packed sparse data, after checking it lies inside its buffer view.
+    private int SparseStart(JsonElement part, int elementSize, int count)
+    {
+        int viewIndex = part.GetProperty("bufferView").GetInt32();
+        (_, int start, _, int length) = View(viewIndex, elementSize);
+        int offset = part.TryGetProperty("byteOffset", out JsonElement byteOffset) ? byteOffset.GetInt32() : 0;
+        if (offset < 0 || offset + (long)count * elementSize > length)
+            throw new InvalidDataException($"Sparse data of {count} elements reads past the end of buffer view {viewIndex}.");
+        return start + offset;
+    }
+
+    private int BufferOf(int viewIndex) => Item("bufferViews", viewIndex).GetProperty("buffer").GetInt32();
+
+    // The view's buffer, start, stride and length, after checking the view lies inside its buffer.
+    private (byte[] Bytes, int Start, int Stride, int Length) View(int index, int packedElementSize)
     {
         JsonElement view = Item("bufferViews", index);
+        int buffer = view.GetProperty("buffer").GetInt32();
+        if (buffer < 0 || buffer >= buffers.Length)
+            throw new InvalidDataException($"Buffer view {index} names buffer {buffer}, which does not exist.");
         int start = view.TryGetProperty("byteOffset", out JsonElement offset) ? offset.GetInt32() : 0;
+        int length = view.GetProperty("byteLength").GetInt32();
+        if (start < 0 || length < 0 || (long)start + length > buffers[buffer].Length)
+            throw new InvalidDataException($"Buffer view {index} runs past the end of buffer {buffer}.");
         int stride = view.TryGetProperty("byteStride", out JsonElement byteStride) ? byteStride.GetInt32() : packedElementSize;
-        return (buffers[view.GetProperty("buffer").GetInt32()], start, stride);
+        if (stride < packedElementSize)
+            throw new InvalidDataException($"Buffer view {index} has a stride of {stride} bytes, under the {packedElementSize} of one element.");
+        return (buffers[buffer], start, stride, length);
     }
 
     private static float ReadFloat(byte[] bytes, int offset, int componentType, bool normalized) => componentType switch
@@ -167,7 +208,10 @@ public sealed class GltfFile : IDisposable
         byte[]? json = null, binary = null;
         for (int position = 12; position + 8 <= length;)
         {
-            int chunkLength = (int)BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(position));
+            uint declaredLength = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(position));
+            if (declaredLength > length - position - 8)
+                throw new InvalidDataException($"A GLB chunk of {declaredLength} bytes runs past the end of the file.");
+            int chunkLength = (int)declaredLength;
             uint chunkType = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(position + 4));
             byte[] chunk = bytes.AsSpan(position + 8, chunkLength).ToArray();
             if (chunkType == JsonChunk)

@@ -492,3 +492,54 @@ fn meshx_parts_glb_cannot_hold_are_counted() {
     assert!(refused_losses("skinned_blendshapes")
         .contains(&ConversionLoss::new(from_mesh::BLENDSHAPE_FRAMES, 2)));
 }
+
+fn manifest_entries(key: &str) -> Vec<Json> {
+    let Some(Json::Array(entries)) = manifest().get(key).cloned() else {
+        panic!("no {key}")
+    };
+    entries
+}
+
+#[test]
+fn a_malformed_file_is_refused_as_invalid_data() {
+    let all_losses = GltfMeshOptions {
+        allowed_losses: to_mesh::LOSS_NAMES
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect(),
+        ..GltfMeshOptions::default()
+    };
+    for entry in manifest_entries("malformed") {
+        let input = text(entry.get("input").unwrap());
+        let outcome = GltfFile::read(&read_fixture(&format!("gltf/{input}")), None)
+            .and_then(|file| to_mesh::convert(&file, &all_losses));
+        assert!(
+            matches!(outcome, Err(Error::InvalidData(_))),
+            "{input}: {outcome:?}"
+        );
+    }
+}
+
+#[test]
+fn attribute_numbers_are_plain_ascii_digits() {
+    for entry in manifest_entries("attribute_names") {
+        let input = text(entry.get("input").unwrap());
+        let Some(Json::Array(allow)) = entry.get("allow") else {
+            panic!("no allow")
+        };
+        let Some(Json::Object(losses)) = entry.get("losses") else {
+            panic!("no losses")
+        };
+        let options = GltfMeshOptions {
+            allowed_losses: allow.iter().map(text).collect(),
+            ..GltfMeshOptions::default()
+        };
+        let file = GltfFile::read(&read_fixture(&format!("gltf/{input}")), None).unwrap();
+        let conversion = to_mesh::convert(&file, &options).unwrap();
+        let expected: Vec<ConversionLoss> = losses
+            .iter()
+            .map(|(name, count)| ConversionLoss::new(name.clone(), number(count)))
+            .collect();
+        assert_eq!(conversion.losses, expected, "{input}");
+    }
+}

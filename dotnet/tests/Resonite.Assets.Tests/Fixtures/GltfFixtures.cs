@@ -43,7 +43,25 @@ public static class GltfFixtures
             containers.Add(new JsonObject { ["input"] = $"{name}.embedded.gltf", ["same_as"] = $"{name}.glb" });
         }
 
-        var manifest = new JsonObject { ["cases"] = cases, ["containers"] = containers };
+        var malformed = new JsonArray();
+        foreach ((string name, Func<byte[]> build) in GltfFixtureCatalog.Malformed)
+        {
+            yield return ($"malformed/{name}.glb", build());
+            malformed.Add(new JsonObject { ["input"] = $"malformed/{name}.glb", ["error"] = "invalid_data" });
+        }
+
+        byte[] odd = GltfFixtureCatalog.OddAttributes().Glb();
+        yield return ("odd/attribute_names.glb", odd);
+        GltfMeshConversion oddConversion = GltfToMesh.Convert(GltfFile.Read(new MemoryStream(odd), baseDirectory: null),
+            new GltfMeshOptions { AllowedLosses = [GltfToMesh.CustomAttributes] });
+        var named = new JsonArray(new JsonObject
+        {
+            ["input"] = "odd/attribute_names.glb",
+            ["allow"] = new JsonArray(GltfToMesh.CustomAttributes),
+            ["losses"] = new JsonObject(oddConversion.Losses.Select(loss => KeyValuePair.Create(loss.Name, (JsonNode?)loss.Count))),
+        });
+
+        var manifest = new JsonObject { ["cases"] = cases, ["containers"] = containers, ["malformed"] = malformed, ["attribute_names"] = named };
         yield return (ManifestName, Encoding.UTF8.GetBytes(manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true, NewLine = "\n" }) + "\n"));
     }
 

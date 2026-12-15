@@ -28,6 +28,24 @@ A file with one mesh needs no choice. With several, pass the mesh name or index;
 
 A `.gltf` file finds its buffers beside it or in base64 `data:` URIs. A file that requires an extension the reader does not handle, such as Draco compression, is refused by name.
 
+A malformed file is refused before anything is read from its buffers: `InvalidDataException` in .NET, `AssetFormatError` in Python, `Error::InvalidData` in Rust. The reader refuses:
+
+- an accessor of more than 2,147,483,591 components, which is the .NET array limit;
+- a buffer view that names a missing buffer, runs past the end of its buffer, or has a stride smaller than one element;
+- an accessor whose last element ends past its buffer view;
+- a sparse accessor that replaces more elements than it has, names an element past its count, or reads past its views;
+- a GLB chunk that runs past the end of the file.
+
+The converter then refuses:
+
+- a vertex attribute or morph target attribute whose count is not the `POSITION` count;
+- an attribute with the wrong number of components: `NORMAL` and target attributes 3, `TANGENT` 4, `TEXCOORD_n` 2, `COLOR_0` 3 or 4, `JOINTS_n` and `WEIGHTS_n` 4;
+- a weight that is infinite or NaN;
+- a joint index the skin does not have, counting a value past 2,147,483,647 as one;
+- `inverseBindMatrices` that are not `MAT4`, or fewer than the skin's joints.
+
+The `n` of `TEXCOORD_n`, `JOINTS_n` and `WEIGHTS_n` is plain ASCII digits. A name with a sign, a space or another script's digits is a custom attribute.
+
 To write a MeshX as `.glb`:
 
 ```csharp
@@ -108,3 +126,4 @@ The writer puts one mesh in the file, with one primitive per submesh, all sharin
 - `GltfTests` (.NET), `test_gltf.py` (Python) and `tests/gltf.rs` (Rust) check every mapping and loss on the fixtures, and that each converted fixture survives `.glb` and back.
 - `GltfEngineTests` imports every fixture with the Assimp library Resonite ships, the importer's flags, the engine's `PreprocessScene` and the steps of `ImportMesh`, and compares the result with the converter's corner by corner. Where the two differ on purpose, the test says which side does what.
 - `fixtures/gltf/cases.json` lists each input, the MeshX it gives, and the losses it reports. Each language converts every case to those exact bytes.
+- `fixtures/gltf/malformed/` holds one file for each rule above, and every language refuses each one as invalid data. `odd/attribute_names.glb` checks that each language reads the same names as custom attributes.

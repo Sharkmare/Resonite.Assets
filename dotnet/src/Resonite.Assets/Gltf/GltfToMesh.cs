@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Resonite.Assets.Conversion;
 using Resonite.Assets.Meshes;
@@ -197,17 +198,20 @@ public static class GltfToMesh
         private void AddVertices(JsonElement attributes)
         {
             int count = file.AccessorCount(attributes.GetProperty("POSITION").GetInt32());
-            float[] position = file.ReadFloats(attributes.GetProperty("POSITION").GetInt32());
-            float[]? normal = Read(attributes, "NORMAL");
-            float[]? tangent = normal is null ? null : Read(attributes, "TANGENT");
-            float[]? color = Read(attributes, "COLOR_0");
+            float[] position = Read(attributes, "POSITION", count, 3)!;
+            float[]? normal = Read(attributes, "NORMAL", count, 3);
+            float[]? tangent = normal is null ? null : Read(attributes, "TANGENT", count, 4);
+            float[]? color = Read(attributes, "COLOR_0", count, 3, 4);
             int colorComponents = attributes.TryGetProperty("COLOR_0", out JsonElement colorAccessor) ? file.AccessorComponents(colorAccessor.GetInt32()) : 0;
             List<float[]> texcoords = [];
-            for (int channel = 0; Read(attributes, $"TEXCOORD_{channel}") is float[] values; channel++)
+            for (int channel = 0; Read(attributes, $"TEXCOORD_{channel}", count, 2) is float[] values; channel++)
                 texcoords.Add(values);
             List<(uint[] Joints, float[] Weights)> skinSets = [];
             for (int set = 0; attributes.TryGetProperty($"JOINTS_{set}", out JsonElement joints) && attributes.TryGetProperty($"WEIGHTS_{set}", out JsonElement weights); set++)
-                skinSets.Add((file.ReadUnsigned(joints.GetInt32()), file.ReadFloats(weights.GetInt32())));
+            {
+                RequireShape(joints.GetInt32(), $"JOINTS_{set}", count, SlotCount);
+                skinSets.Add((file.ReadUnsigned(joints.GetInt32()), Read(attributes, $"WEIGHTS_{set}", count, SlotCount)!));
+            }
             CountUnsupportedAttributes(attributes, texcoords.Count, skinSets.Count, count);
             if (skinSets.Count > 0 && skin is null)
             {
@@ -264,11 +268,29 @@ public static class GltfToMesh
         private static bool TrySuffix(string name, string prefix, out int number)
         {
             number = -1;
-            return name.StartsWith(prefix, StringComparison.Ordinal) && int.TryParse(name.AsSpan(prefix.Length), out number);
+            // ASCII digits only, so every language reads the same names: no sign, spaces or other scripts' digits.
+            return name.StartsWith(prefix, StringComparison.Ordinal)
+                && int.TryParse(name.AsSpan(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out number);
         }
 
-        private float[]? Read(JsonElement attributes, string name) =>
-            attributes.TryGetProperty(name, out JsonElement accessor) ? file.ReadFloats(accessor.GetInt32()) : null;
+        // Every attribute is read for each of the primitive's vertices, so a shorter or wider accessor is refused rather than read past.
+        private float[]? Read(JsonElement attributes, string name, int vertexCount, params int[] components)
+        {
+            if (!attributes.TryGetProperty(name, out JsonElement accessor))
+                return null;
+            RequireShape(accessor.GetInt32(), name, vertexCount, components);
+            return file.ReadFloats(accessor.GetInt32());
+        }
+
+        private void RequireShape(int accessor, string name, int vertexCount, params int[] components)
+        {
+            int count = file.AccessorCount(accessor);
+            if (count != vertexCount)
+                throw new InvalidDataException($"{name} has {count} elements; POSITION has {vertexCount}.");
+            int found = file.AccessorComponents(accessor);
+            if (!components.Contains(found))
+                throw new InvalidDataException($"{name} has {found} components; expected {string.Join(" or ", components)}.");
+        }
 
         // Assimp adds every positive influence bone by bone, in joint order, and the engine keeps four by BoneBinding.AddBone.
         private static List<(int Joint, float Weight)> Influences(List<(uint[] Joints, float[] Weights)> skinSets, int vertex)
@@ -276,8 +298,14 @@ public static class GltfToMesh
             var found = new List<(int Joint, float Weight)>();
             foreach ((uint[] joints, float[] weights) in skinSets)
                 for (int slot = 0; slot < SlotCount; slot++)
-                    if (weights[vertex * SlotCount + slot] > 0f)
-                        found.Add(((int)joints[vertex * SlotCount + slot], weights[vertex * SlotCount + slot]));
+                {
+                    float weight = weights[vertex * SlotCount + slot];
+                    if (!float.IsFinite(weight))
+                        throw new InvalidDataException($"Vertex {vertex} has a weight of {weight}; weights must be finite.");
+                    // A joint past int.MaxValue becomes int.MaxValue, which AddSkin then refuses as a joint the skin lacks.
+                    if (weight > 0f)
+                        found.Add(((int)Math.Min(joints[vertex * SlotCount + slot], int.MaxValue), weight));
+                }
             return [.. found.OrderBy(influence => influence.Joint)];
         }
 
@@ -297,9 +325,9 @@ public static class GltfToMesh
             {
                 TargetData target = targets[index];
                 JsonElement? attributes = index < primitiveTargets.Length ? primitiveTargets[index] : null;
-                float[]? position = attributes is JsonElement withPosition ? Read(withPosition, "POSITION") : null;
-                float[]? normal = attributes is JsonElement withNormal ? Read(withNormal, "NORMAL") : null;
-                float[]? tangent = attributes is JsonElement withTangent ? Read(withTangent, "TANGENT") : null;
+                float[]? position = attributes is JsonElement withPosition ? Read(withPosition, "POSITION", count, 3) : null;
+                float[]? normal = attributes is JsonElement withNormal ? Read(withNormal, "NORMAL", count, 3) : null;
+                float[]? tangent = attributes is JsonElement withTangent ? Read(withTangent, "TANGENT", count, 3) : null;
                 if (attributes is JsonElement all)
                     foreach (JsonProperty attribute in all.EnumerateObject())
                         if (attribute.Name is not ("POSITION" or "NORMAL" or "TANGENT"))
@@ -345,7 +373,14 @@ public static class GltfToMesh
         {
             JsonElement skinElement = file.Item("skins", skinIndex);
             int[] joints = [.. skinElement.GetProperty("joints").EnumerateArray().Select(joint => joint.GetInt32())];
-            float[]? inverseBindMatrices = skinElement.TryGetProperty("inverseBindMatrices", out JsonElement accessor) ? file.ReadFloats(accessor.GetInt32()) : null;
+            float[]? inverseBindMatrices = null;
+            if (skinElement.TryGetProperty("inverseBindMatrices", out JsonElement accessor))
+            {
+                int matrices = file.AccessorCount(accessor.GetInt32());
+                if (file.AccessorComponents(accessor.GetInt32()) != 16 || matrices < joints.Length)
+                    throw new InvalidDataException($"The skin has {joints.Length} joints and {matrices} inverse bind matrices.");
+                inverseBindMatrices = file.ReadFloats(accessor.GetInt32());
+            }
             for (int joint = 0; joint < joints.Length; joint++)
                 mesh.Bones.Add(new Bone(BoneName(joints[joint]), inverseBindMatrices is null ? Float4x4.Identity : MirroredMatrix(inverseBindMatrices, joint)));
 

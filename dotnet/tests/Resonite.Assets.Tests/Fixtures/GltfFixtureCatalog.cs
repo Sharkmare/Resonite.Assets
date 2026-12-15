@@ -25,6 +25,55 @@ public static class GltfFixtureCatalog
     // Inputs written in the other two containers; each converts to the same MeshX as the .glb of that name.
     public static IReadOnlyList<string> ContainerVariants { get; } = ["quad_attributes"];
 
+    // Files every language must refuse as invalid data, each one rule broken in a valid case.
+    public static IReadOnlyList<(string Name, Func<byte[]> Build)> Malformed { get; } =
+    [
+        ("short_normal", () => Changed(QuadAttributes(), gltf => Accessor(gltf, Attribute(gltf, "NORMAL"))["count"] = 3)),
+        ("short_morph_target", () => Changed(MorphTargets(), gltf => Accessor(gltf, (int)Primitive(gltf)["targets"]![0]!["POSITION"]!)["count"] = 3)),
+        ("huge_count", () => Changed(QuadAttributes(), gltf => Accessor(gltf, Attribute(gltf, "POSITION"))["count"] = 2_000_000_000)),
+        ("view_past_buffer", () => Changed(QuadAttributes(), gltf => gltf.Array("bufferViews")[0]!["byteLength"] = (int)gltf.Array("bufferViews")[0]!["byteLength"]! + 4096)),
+        ("missing_buffer", () => Changed(QuadAttributes(), gltf => gltf.Array("bufferViews")[0]!["buffer"] = 7)),
+        ("joints_scalar", () => Changed(Skinned(), gltf => Accessor(gltf, Attribute(gltf, "JOINTS_0"))["type"] = "SCALAR")),
+        ("joint_past_int_range", () => Changed(Skinned(), gltf => Attributes(gltf)["JOINTS_0"] =
+            gltf.Integers(TestGltf.UnsignedInt, [0, 0, 0, 0, 4294967295, 1, 0, 0, 0, 1, 2, 0, 2, 1, 0, 0], "VEC4"))),
+        ("infinite_weight", () => Changed(Skinned(), gltf => Attributes(gltf)["WEIGHTS_0"] =
+            gltf.Floats([1, 0, 0, 0, float.PositiveInfinity, 0.5f, 0, 0, 0.2f, 0.3f, 0.5f, 0, 0.6f, 0.4f, 0, 0], "VEC4"))),
+        ("short_inverse_bind_matrices", () => Changed(Skinned(), gltf => Accessor(gltf, (int)gltf.Array("skins")[0]!["inverseBindMatrices"]!)["count"] = 2)),
+        ("sparse_past_count", () => Changed(MorphTargets(), gltf => Accessor(gltf, (int)Primitive(gltf)["targets"]![1]!["POSITION"]!)["sparse"]!["count"] = 5)),
+        ("chunk_past_end", () =>
+        {
+            byte[] glb = QuadAttributes().Glb();
+            BitConverter.TryWriteBytes(glb.AsSpan(12), 0x7FFFFF00u);
+            return glb;
+        }),
+    ];
+
+    // Attribute names whose number is not plain ASCII digits below the channel count: each is a custom attribute.
+    public static IReadOnlyList<string> OddAttributeNames { get; } = ["TEXCOORD_+0", "TEXCOORD_\u00B2", "TEXCOORD_--1", "TEXCOORD_ 0", "TEXCOORD_01", "JOINTS_0x"];
+
+    public static TestGltf OddAttributes()
+    {
+        TestGltf gltf = QuadAttributes();
+        int texcoord = Attribute(gltf, "TEXCOORD_0");
+        foreach (string name in OddAttributeNames)
+            Attributes(gltf)[name] = texcoord;
+        return gltf;
+    }
+
+    private static byte[] Changed(TestGltf gltf, Action<TestGltf> change)
+    {
+        change(gltf);
+        return gltf.Glb();
+    }
+
+    private static JsonObject Primitive(TestGltf gltf) => (JsonObject)gltf.Array("meshes")[0]!["primitives"]![0]!;
+
+    private static JsonObject Attributes(TestGltf gltf) => (JsonObject)Primitive(gltf)["attributes"]!;
+
+    private static int Attribute(TestGltf gltf, string name) => (int)Attributes(gltf)[name]!;
+
+    private static JsonObject Accessor(TestGltf gltf, int index) => (JsonObject)gltf.Array("accessors")[index]!;
+
     private static TestGltf QuadAttributes()
     {
         var gltf = new TestGltf();

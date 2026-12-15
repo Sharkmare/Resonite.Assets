@@ -50,6 +50,10 @@ _NORMALIZED_DIVISORS = {
 _COMPONENTS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 
 
+# The most components one accessor may hold (the .NET array limit), so a hostile count is refused before anything is allocated.
+MAXIMUM_COMPONENTS = 0x7FFFFFC7
+
+
 def component_size(component_type: int) -> int:
     dtype = _DTYPES.get(component_type)
     if dtype is None:
@@ -88,7 +92,10 @@ class GltfFile:
         return len(self.root.get(collection, ()))
 
     def item(self, collection: str, index: int) -> dict:
-        return self.root[collection][index]
+        items = self.root.get(collection, [])
+        if not isinstance(index, int) or not 0 <= index < len(items):
+            raise AssetFormatError(f"{collection}[{index}] does not exist.")
+        return items[index]
 
     def accessor_count(self, accessor: int) -> int:
         return self.item("accessors", accessor)["count"]
@@ -121,14 +128,18 @@ class GltfFile:
         dtype = _DTYPES.get(description["componentType"])
         if dtype is None:
             raise AssetFormatError(f"Unknown accessor component type {description['componentType']}.")
-        values = np.zeros(count * components, dtype)
+        if not 0 <= count or count * components > MAXIMUM_COMPONENTS:
+            raise AssetFormatError(f"Accessor count {count} is out of range.")
+        element_size = components * dtype.itemsize
         if "bufferView" in description:
-            data, start, stride = self._view(description["bufferView"], components * dtype.itemsize)
-            start += description.get("byteOffset", 0)
-            try:
-                values = np.ndarray((count, components), dtype, buffer=data, offset=start, strides=(stride, dtype.itemsize)).reshape(-1).copy()
-            except (TypeError, ValueError) as error:
-                raise AssetFormatError(f"An accessor reaches past the end of its buffer: {error}") from error
+            data, start, stride, length = self._view(description["bufferView"], element_size)
+            accessor_offset = description.get("byteOffset", 0)
+            if accessor_offset < 0 or (count > 0 and accessor_offset + (count - 1) * stride + element_size > length):
+                raise AssetFormatError(f"An accessor of {count} elements reads past the end of buffer view {description['bufferView']}.")
+            values = np.ndarray((count, components), dtype, buffer=data, offset=start + accessor_offset,
+                                strides=(stride, dtype.itemsize)).reshape(-1).copy()
+        else:
+            values = np.zeros(count * components, dtype)
         if "sparse" in description:
             self._apply_sparse(description["sparse"], values, components, dtype)
         return values
@@ -139,22 +150,40 @@ class GltfFile:
         index_type = indices["componentType"]
         if index_type not in _UNSIGNED:
             raise AssetFormatError(f"Component type {index_type} is not an unsigned integer.")
+        element_count = len(values) // components
+        if not 0 <= count <= element_count:
+            raise AssetFormatError(f"A sparse accessor replaces {count} of its {element_count} elements.")
         index_dtype = _DTYPES[index_type]
-        index_bytes, index_start, _ = self._view(indices["bufferView"], index_dtype.itemsize)
-        index_start += indices.get("byteOffset", 0)
-        sparse_values = sparse["values"]
-        value_bytes, value_start, _ = self._view(sparse_values["bufferView"], components * dtype.itemsize)
-        value_start += sparse_values.get("byteOffset", 0)
-        try:
-            elements = np.frombuffer(index_bytes, index_dtype, count, index_start)
-            replacements = np.frombuffer(value_bytes, dtype, count * components, value_start).reshape(count, components)
-        except ValueError as error:
-            raise AssetFormatError(f"A sparse accessor reaches past the end of its buffer: {error}") from error
-        values.reshape(-1, components)[elements.astype(np.int64)] = replacements
+        index_bytes, index_start = self._sparse_start(indices, index_dtype.itemsize, count)
+        value_bytes, value_start = self._sparse_start(sparse["values"], components * dtype.itemsize, count)
+        elements = np.frombuffer(index_bytes, index_dtype, count, index_start).astype(np.int64)
+        replacements = np.frombuffer(value_bytes, dtype, count * components, value_start).reshape(count, components)
+        past = elements[elements >= element_count]
+        if len(past):
+            raise AssetFormatError(f"A sparse accessor names element {past[0]} of {element_count}.")
+        values.reshape(-1, components)[elements] = replacements
 
-    def _view(self, index: int, packed_element_size: int) -> tuple[bytes, int, int]:
+    # The buffer and the start in it of tightly packed sparse data, after checking it lies inside its buffer view.
+    def _sparse_start(self, part: dict, element_size: int, count: int) -> tuple[bytes, int]:
+        data, start, _, length = self._view(part["bufferView"], element_size)
+        offset = part.get("byteOffset", 0)
+        if offset < 0 or offset + count * element_size > length:
+            raise AssetFormatError(f"Sparse data of {count} elements reads past the end of buffer view {part['bufferView']}.")
+        return data, start + offset
+
+    # The view's buffer, start, stride and length, after checking the view lies inside its buffer.
+    def _view(self, index: int, packed_element_size: int) -> tuple[bytes, int, int, int]:
         view = self.item("bufferViews", index)
-        return self._buffers[view["buffer"]], view.get("byteOffset", 0), view.get("byteStride", packed_element_size)
+        buffer = view["buffer"]
+        if not 0 <= buffer < len(self._buffers):
+            raise AssetFormatError(f"Buffer view {index} names buffer {buffer}, which does not exist.")
+        start, length = view.get("byteOffset", 0), view["byteLength"]
+        if start < 0 or length < 0 or start + length > len(self._buffers[buffer]):
+            raise AssetFormatError(f"Buffer view {index} runs past the end of buffer {buffer}.")
+        stride = view.get("byteStride", packed_element_size)
+        if stride < packed_element_size:
+            raise AssetFormatError(f"Buffer view {index} has a stride of {stride} bytes, under the {packed_element_size} of one element.")
+        return self._buffers[buffer], start, stride, length
 
 
 def _split_glb(data: bytes) -> tuple[bytes, bytes | None]:

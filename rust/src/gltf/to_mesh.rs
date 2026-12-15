@@ -272,10 +272,12 @@ fn vertex_key(primitive: &Json, attributes: &Json) -> Result<String> {
     Ok(format!("{};{targets}", attribute_pairs(attributes)?))
 }
 
+// ASCII digits only, so every language reads the same names: no sign, spaces or other scripts' digits.
 fn suffix_below(name: &str, prefix: &str, limit: usize) -> bool {
     name.strip_prefix(prefix)
-        .and_then(|suffix| suffix.parse::<i64>().ok())
-        .is_some_and(|number| number < limit as i64)
+        .filter(|suffix| !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|suffix| suffix.parse::<i32>().ok())
+        .is_some_and(|number| (number as usize) < limit)
 }
 
 fn is_known_attribute(name: &str, texcoord_count: usize, skin_set_count: usize) -> bool {
@@ -464,10 +466,43 @@ impl<'file> MeshBuilder<'file> {
         }
     }
 
-    fn read(&self, attributes: &Json, name: &str) -> Result<Option<Vec<f32>>> {
-        optional_index(attributes, name)?
-            .map(|accessor| self.file.read_floats(accessor))
-            .transpose()
+    // Every attribute is read for each of the primitive's vertices, so a shorter or wider accessor is refused rather than read past.
+    fn read(
+        &self,
+        attributes: &Json,
+        name: &str,
+        vertex_count: usize,
+        components: &[usize],
+    ) -> Result<Option<Vec<f32>>> {
+        let Some(accessor) = optional_index(attributes, name)? else {
+            return Ok(None);
+        };
+        self.require_shape(accessor, name, vertex_count, components)?;
+        self.file.read_floats(accessor).map(Some)
+    }
+
+    fn require_shape(
+        &self,
+        accessor: usize,
+        name: &str,
+        vertex_count: usize,
+        components: &[usize],
+    ) -> Result<()> {
+        let count = self.file.accessor_count(accessor)?;
+        if count != vertex_count {
+            return Err(invalid_data(format!(
+                "{name} has {count} elements; POSITION has {vertex_count}."
+            )));
+        }
+        let found = self.file.accessor_components(accessor)?;
+        if !components.contains(&found) {
+            let expected: Vec<String> = components.iter().map(usize::to_string).collect();
+            return Err(invalid_data(format!(
+                "{name} has {found} components; expected {}.",
+                expected.join(" or ")
+            )));
+        }
+        Ok(())
     }
 
     fn add_primitive(&mut self, primitive: &Json, ledger: &mut LossLedger) -> Result<()> {
@@ -525,31 +560,45 @@ impl<'file> MeshBuilder<'file> {
             .file
             .accessor_count(required_index(attributes, "POSITION")?)?;
         let position = self
-            .read(attributes, "POSITION")?
+            .read(attributes, "POSITION", count, &[3])?
             .expect("POSITION was found above");
-        let normal = self.read(attributes, "NORMAL")?;
+        let normal = self.read(attributes, "NORMAL", count, &[3])?;
         let tangent = match normal {
-            Some(_) => self.read(attributes, "TANGENT")?,
+            Some(_) => self.read(attributes, "TANGENT", count, &[4])?,
             None => None,
         };
-        let color = self.read(attributes, "COLOR_0")?;
+        let color = self.read(attributes, "COLOR_0", count, &[3, 4])?;
         let color_components = match optional_index(attributes, "COLOR_0")? {
             Some(accessor) => self.file.accessor_components(accessor)?,
             None => 0,
         };
         let mut texcoords = Vec::new();
-        while let Some(values) = self.read(attributes, &format!("TEXCOORD_{}", texcoords.len()))? {
+        while let Some(values) = self.read(
+            attributes,
+            &format!("TEXCOORD_{}", texcoords.len()),
+            count,
+            &[2],
+        )? {
             texcoords.push(values);
         }
         let mut skin_sets = Vec::new();
-        while let (Some(joints), Some(weights)) = (
+        while let (Some(joints), Some(_)) = (
             optional_index(attributes, &format!("JOINTS_{}", skin_sets.len()))?,
             optional_index(attributes, &format!("WEIGHTS_{}", skin_sets.len()))?,
         ) {
-            skin_sets.push((
-                self.file.read_unsigned(joints)?,
-                self.file.read_floats(weights)?,
-            ));
+            let set = skin_sets.len();
+            self.require_shape(joints, &format!("JOINTS_{set}"), count, &[SLOT_COUNT])?;
+            let weights = self
+                .read(attributes, &format!("WEIGHTS_{set}"), count, &[SLOT_COUNT])?
+                .expect("WEIGHTS was found above");
+            if let Some(position) = weights.iter().position(|weight| !weight.is_finite()) {
+                return Err(invalid_data(format!(
+                    "Vertex {} has a weight of {}; weights must be finite.",
+                    position / SLOT_COUNT,
+                    weights[position]
+                )));
+            }
+            skin_sets.push((self.file.read_unsigned(joints)?, weights));
         }
         count_unsupported_attributes(attributes, texcoords.len(), skin_sets.len(), ledger)?;
         if !skin_sets.is_empty() && self.skin.is_none() {
@@ -637,9 +686,9 @@ impl<'file> MeshBuilder<'file> {
             let target_attributes = primitive_targets.get(index);
             let (position, normal, tangent) = match target_attributes {
                 Some(target) => (
-                    self.read(target, "POSITION")?,
-                    self.read(target, "NORMAL")?,
-                    self.read(target, "TANGENT")?,
+                    self.read(target, "POSITION", count, &[3])?,
+                    self.read(target, "NORMAL", count, &[3])?,
+                    self.read(target, "TANGENT", count, &[3])?,
                 ),
                 None => (None, None, None),
             };
@@ -740,9 +789,19 @@ impl<'file> MeshBuilder<'file> {
                 .collect::<Result<_>>()?,
             _ => return Err(invalid_data(format!("Skin {skin_index} has no joints."))),
         };
-        let inverse_bind_matrices = optional_index(skin, "inverseBindMatrices")?
-            .map(|accessor| self.file.read_floats(accessor))
-            .transpose()?;
+        let inverse_bind_matrices = match optional_index(skin, "inverseBindMatrices")? {
+            Some(accessor) => {
+                let matrices = self.file.accessor_count(accessor)?;
+                if self.file.accessor_components(accessor)? != 16 || matrices < joints.len() {
+                    return Err(invalid_data(format!(
+                        "The skin has {} joints and {matrices} inverse bind matrices.",
+                        joints.len()
+                    )));
+                }
+                Some(self.file.read_floats(accessor)?)
+            }
+            None => None,
+        };
         for (joint, &node) in joints.iter().enumerate() {
             let bind_pose = match &inverse_bind_matrices {
                 Some(matrices) => mirrored_matrix(matrices, joint),
@@ -816,8 +875,10 @@ fn influences(skin_sets: &[(Vec<u32>, Vec<f32>)], vertex: usize) -> Vec<(usize, 
     for (joints, weights) in skin_sets {
         for slot in 0..SLOT_COUNT {
             let weight = weights[vertex * SLOT_COUNT + slot];
+            // A joint past i32::MAX becomes i32::MAX, as in .NET, which add_skin then refuses as a joint the skin lacks.
             if weight > 0.0 {
-                found.push((joints[vertex * SLOT_COUNT + slot] as usize, weight));
+                let joint = joints[vertex * SLOT_COUNT + slot].min(i32::MAX as u32);
+                found.push((joint as usize, weight));
             }
         }
     }
