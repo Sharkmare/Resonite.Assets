@@ -1,0 +1,140 @@
+{
+  "cases": [
+    {
+      "file": "box_srgb.dds",
+      "storage": "bgra8",
+      "levels": 4,
+      "filter": "box",
+      "level_filters": {},
+      "edge": "wrap",
+      "colour_space": "srgb",
+      "normal_map": false,
+      "alpha_cutoff": null,
+      "supplied_levels": []
+    },
+    {
+      "file": "kaiser_alpha_coverage.dds",
+      "storage": "bgra8",
+      "levels": 5,
+      "filter": "kaiser",
+      "level_filters": {},
+      "edge": "clamp",
+      "colour_space": "srgb",
+      "normal_map": false,
+      "alpha_cutoff": 0.5,
+      "supplied_levels": []
+    },
+    {
+      "file": "lanczos_linear_half.dds",
+      "storage": "rgba16f",
+      "levels": 4,
+      "filter": "lanczos",
+      "level_filters": {},
+      "edge": "wrap",
+      "colour_space": "linear",
+      "normal_map": false,
+      "alpha_cutoff": null,
+      "supplied_levels": []
+    },
+    {
+      "file": "mitchell_normal_map.dds",
+      "storage": "bgra8",
+      "levels": 5,
+      "filter": "mitchell",
+      "level_filters": {},
+      "edge": "wrap",
+      "colour_space": "srgb",
+      "normal_map": true,
+      "alpha_cutoff": null,
+      "supplied_levels": []
+    },
+    {
+      "file": "mixed_levels.dds",
+      "storage": "bgra8",
+      "levels": 5,
+      "filter": "catmull-rom",
+      "level_filters": {
+        "2": "nearest",
+        "4": "b-spline"
+      },
+      "edge": "wrap",
+      "colour_space": "srgb",
+      "normal_map": false,
+      "alpha_cutoff": null,
+      "supplied_levels": [
+        3
+      ]
+    },
+    {
+      "file": "gaussian_wide_float.dds",
+      "storage": "rgba32f",
+      "levels": 4,
+      "filter": "gaussian",
+      "level_filters": {
+        "2": "linear"
+      },
+      "edge": "clamp",
+      "colour_space": "linear",
+      "normal_map": false,
+      "alpha_cutoff": null,
+      "supplied_levels": []
+    },
+    {
+      "file": "single_texel.dds",
+      "storage": "bgra8",
+      "levels": 1,
+      "filter": "box",
+      "level_filters": {},
+      "edge": "wrap",
+      "colour_space": "srgb",
+      "normal_map": false,
+      "alpha_cutoff": null,
+      "supplied_levels": []
+    },
+    {
+      "file": "every_filter_float_kernels.dds",
+      "storage": "rgba32f",
+      "levels": 7,
+      "filter": "kaiser",
+      "level_filters": {
+        "2": "lanczos",
+        "3": "mitchell",
+        "4": "catmull-rom",
+        "5": "b-spline"
+      },
+      "edge": "wrap",
+      "colour_space": "linear",
+      "normal_map": false,
+      "alpha_cutoff": null,
+      "supplied_levels": []
+    },
+    {
+      "file": "every_filter_float_srgb_coverage.dds",
+      "storage": "rgba32f",
+      "levels": 6,
+      "filter": "gaussian",
+      "level_filters": {
+        "2": "linear",
+        "3": "box",
+        "4": "nearest"
+      },
+      "edge": "wrap",
+      "colour_space": "srgb",
+      "normal_map": false,
+      "alpha_cutoff": 0.5,
+      "supplied_levels": []
+    },
+    {
+      "file": "normal_map_half.dds",
+      "storage": "rgba16f",
+      "levels": 5,
+      "filter": "lanczos",
+      "level_filters": {},
+      "edge": "clamp",
+      "colour_space": "srgb",
+      "normal_map": true,
+      "alpha_cutoff": null,
+      "supplied_levels": []
+    }
+  ]
+}

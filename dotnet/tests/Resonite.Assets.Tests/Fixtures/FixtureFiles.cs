@@ -59,6 +59,9 @@ public static class FixtureFiles
 
         foreach ((string relativePath, byte[] bytes) in GltfFixtures.Generate())
             yield return ($"gltf/{relativePath}", bytes);
+
+        foreach ((string relativePath, byte[] bytes) in DdsFixtures.Generate())
+            yield return ($"dds/{relativePath}", bytes);
     }
 
     private static List<(string RelativePath, byte[] Bytes)> ExtractedPackage()
