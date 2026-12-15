@@ -1,0 +1,121 @@
+{
+  "cases": [
+    {
+      "input": "quad_attributes.glb",
+      "output": "quad_attributes.converted.plain.meshx",
+      "mesh": null,
+      "allow": [],
+      "losses": {},
+      "warnings": 0
+    },
+    {
+      "input": "normalized_texcoords.glb",
+      "output": "normalized_texcoords.converted.plain.meshx",
+      "mesh": null,
+      "allow": [
+        "uv-flip-rounding"
+      ],
+      "losses": {
+        "uv-flip-rounding": 2
+      },
+      "warnings": 0
+    },
+    {
+      "input": "colours_normalized.glb",
+      "output": "colours_normalized.converted.plain.meshx",
+      "mesh": null,
+      "allow": [],
+      "losses": {},
+      "warnings": 0
+    },
+    {
+      "input": "skinned.glb",
+      "output": "skinned.converted.plain.meshx",
+      "mesh": null,
+      "allow": [],
+      "losses": {},
+      "warnings": 1
+    },
+    {
+      "input": "six_influences.glb",
+      "output": "six_influences.converted.plain.meshx",
+      "mesh": null,
+      "allow": [
+        "bone-influences-over-4"
+      ],
+      "losses": {
+        "bone-influences-over-4": 1
+      },
+      "warnings": 1
+    },
+    {
+      "input": "skin_without_inverse_bind_matrices.glb",
+      "output": "skin_without_inverse_bind_matrices.converted.plain.meshx",
+      "mesh": null,
+      "allow": [
+        "bone-influences-over-4"
+      ],
+      "losses": {
+        "bone-influences-over-4": 1
+      },
+      "warnings": 1
+    },
+    {
+      "input": "morph_targets.glb",
+      "output": "morph_targets.converted.plain.meshx",
+      "mesh": null,
+      "allow": [],
+      "losses": {},
+      "warnings": 0
+    },
+    {
+      "input": "primitives.glb",
+      "output": "primitives.converted.plain.meshx",
+      "mesh": null,
+      "allow": [],
+      "losses": {},
+      "warnings": 0
+    },
+    {
+      "input": "lossy.glb",
+      "output": "lossy.converted.plain.meshx",
+      "mesh": null,
+      "allow": [
+        "bone-influences-over-4",
+        "colour-sets-beyond-first",
+        "custom-attributes",
+        "line-primitives",
+        "morph-target-attributes",
+        "tangent-handedness",
+        "unskinned-joints",
+        "uv-flip-rounding"
+      ],
+      "losses": {
+        "colour-sets-beyond-first": 1,
+        "custom-attributes": 1,
+        "line-primitives": 1,
+        "morph-target-attributes": 1,
+        "unskinned-joints": 1
+      },
+      "warnings": 0
+    },
+    {
+      "input": "scene_parts.glb",
+      "output": "scene_parts.converted.plain.meshx",
+      "mesh": "Second",
+      "allow": [],
+      "losses": {},
+      "warnings": 1
+    }
+  ],
+  "containers": [
+    {
+      "input": "quad_attributes.gltf",
+      "same_as": "quad_attributes.glb"
+    },
+    {
+      "input": "quad_attributes.embedded.gltf",
+      "same_as": "quad_attributes.glb"
+    }
+  ]
+}

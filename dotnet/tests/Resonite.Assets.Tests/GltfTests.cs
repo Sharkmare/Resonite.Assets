@@ -1,0 +1,255 @@
+using Resonite.Assets.Compression;
+using Resonite.Assets.Conversion;
+using Resonite.Assets.Gltf;
+using Resonite.Assets.Meshes;
+using Resonite.Assets.Tests.Fixtures;
+using Resonite.Assets.Values;
+
+namespace Resonite.Assets.Tests;
+
+public class GltfTests
+{
+    private static GltfMeshConversion Converted(string name, BoneInfluenceTrim trim = BoneInfluenceTrim.Renormalize, string[]? allow = null)
+    {
+        GltfCase gltfCase = GltfFixtureCatalog.Cases.Single(candidate => candidate.Name == name);
+        using GltfFile file = GltfFile.Read(new MemoryStream(gltfCase.Build().Glb()), baseDirectory: null);
+        return GltfToMesh.Convert(file, new GltfMeshOptions { MeshName = gltfCase.MeshName, AllowedLosses = allow ?? gltfCase.AllowedLosses, InfluenceTrim = trim });
+    }
+
+    [Fact]
+    public void Vertices_are_mirrored_on_x_and_triangles_reversed()
+    {
+        Mesh mesh = Converted("quad_attributes").Mesh;
+
+        Assert.Equal([new(-0f, 0, 0), new(-1, 0, 0), new(-1, 1, 0.25f), new(-0f, 1, -0.5f)], mesh.Positions);
+        Assert.Equal(new Float3(-0f, 0.6f, 0.8f), mesh.Normals![1]);
+        Assert.Equal([2, 1, 0, 3, 2, 0], mesh.Submeshes[0]!.Indices);
+    }
+
+    [Fact]
+    public void Tangent_handedness_survives_the_mirror()
+    {
+        Mesh mesh = Converted("quad_attributes").Mesh;
+
+        Assert.Equal(new Float4(-1, 0, 0, 1), mesh.Tangents![0]);
+        Assert.Equal(new Float4(-0f, 0.8f, -0.6f, -1), mesh.Tangents![1]);
+    }
+
+    [Fact]
+    public void V_is_flipped_and_normalized_texcoords_are_scaled()
+    {
+        Mesh quad = Converted("quad_attributes").Mesh;
+        Mesh quantized = Converted("normalized_texcoords").Mesh;
+
+        Assert.Equal([0f, 1f, 1f, 1f, 1f, 0f, 1e-7f, 1f - 0.3f], quad.UvChannels[0].Values);
+        Assert.Equal([0f, 0f, 32768 / 65535f, 1f], quantized.UvChannels[0].Values[..4]);
+        Assert.Equal(1f - 2f / 65535f, quantized.UvChannels[0].Values[7]);
+        Assert.Equal([0f, 0f, 128 / 255f, 1f], quantized.UvChannels[1].Values[..4]);
+    }
+
+    [Fact]
+    public void Uv_flip_rounding_is_refused_unless_allowed()
+    {
+        var refused = Assert.Throws<LossRefusedException>(() => Converted("normalized_texcoords", allow: []));
+
+        ConversionLoss loss = Assert.Single(refused.Losses);
+        Assert.Equal(GltfToMesh.UvFlipRounding, loss.Name);
+        Assert.Equal(2, loss.Count);
+    }
+
+    [Fact]
+    public void Colours_keep_their_values_under_the_srgb_profile()
+    {
+        Mesh quad = Converted("quad_attributes").Mesh;
+        Mesh normalized = Converted("colours_normalized").Mesh;
+
+        Assert.Equal(ColorProfile.sRGB, quad.ColorProfile);
+        Assert.Equal(new Color(0, 0.04f, 0.0031f, 0.25f), quad.Colors![2]);
+        Assert.Equal(new Color(0, 128 / 255f, 0, 1), normalized.Colors![1]);
+    }
+
+    [Fact]
+    public void Skin_names_bones_mirrors_bind_poses_and_sorts_influences()
+    {
+        Mesh mesh = Converted("skinned").Mesh;
+
+        Assert.Equal(["Hips", "Spine", "nodes[2]"], mesh.Bones.Select(bone => bone.Name));
+        Assert.Equal(-1f, mesh.Bones[1].BindPose.M13);
+        Assert.Equal(0.25f, mesh.Bones[2].BindPose.M03);
+        Assert.Equal(-MathF.Sin(MathF.PI / 6), mesh.Bones[2].BindPose.M02);
+        Assert.Equal(MathF.Sin(MathF.PI / 6), mesh.Bones[2].BindPose.M20);
+        Assert.Equal(new BoneBinding(0, -1, -1, -1, 1, 0, 0, 0), mesh.BoneBindings![0]);
+        Assert.Equal(new BoneBinding(2, 1, 0, -1, 0.5f, 0.3f, 0.2f, 0), mesh.BoneBindings![2]);
+        Assert.Equal(new BoneBinding(2, 1, -1, -1, 0.6f, 0.4f, 0, 0), mesh.BoneBindings![3]);
+    }
+
+    [Fact]
+    public void More_than_four_influences_is_refused_unless_allowed()
+    {
+        var refused = Assert.Throws<LossRefusedException>(() => Converted("six_influences", allow: []));
+
+        Assert.Equal([new ConversionLoss(GltfToMesh.BoneInfluencesOver4, 1)], refused.Losses);
+    }
+
+    [Fact]
+    public void Trimmed_influences_are_renormalized_or_kept()
+    {
+        BoneBinding renormalized = Converted("six_influences").Mesh.BoneBindings![0];
+        BoneBinding kept = Converted("six_influences", BoneInfluenceTrim.KeepWeights).Mesh.BoneBindings![0];
+
+        Assert.Equal(new BoneBinding(0, 1, 2, 3, 0.3f, 0.25f, 0.2f, 0.1f), kept);
+        Assert.Equal(new BoneBinding(0, 1, 2, 3, 0.3f, 0.25f, 0.2f, 0.1f).Normalized(), renormalized);
+        Assert.Equal(new BoneBinding(4, 6, -1, -1, 0.7f, 0.3f, 0, 0), Converted("six_influences").Mesh.BoneBindings![2]);
+    }
+
+    [Fact]
+    public void A_skin_without_inverse_bind_matrices_binds_with_identity()
+    {
+        Mesh mesh = Converted("skin_without_inverse_bind_matrices").Mesh;
+
+        Assert.Equal(7, mesh.Bones.Count);
+        Assert.All(mesh.Bones, bone => Assert.Equal(Float4x4.Identity, bone.BindPose));
+    }
+
+    [Fact]
+    public void Morph_targets_become_named_blendshapes_with_mirrored_deltas()
+    {
+        Mesh mesh = Converted("morph_targets").Mesh;
+
+        Assert.Equal(["Smile", "Blink"], mesh.BlendShapes.Select(shape => shape.Name));
+        BlendShape smile = mesh.BlendShapes[0];
+        Assert.True(smile.HasNormals);
+        Assert.False(smile.HasTangents);
+        Assert.Equal(new Float3(-0.2f, 0, 0.05f), smile.Frames.Single().PositionDeltas[1]);
+        BlendShape blink = mesh.BlendShapes[1];
+        Assert.Equal(1f, blink.Frames.Single().Weight);
+        Assert.Equal([new(-0f, 0, 0), new(-0f, -0.25f, 0), new(-0f, 0, 0), new(-0.5f, 0, -0.75f)], blink.Frames.Single().PositionDeltas);
+        Assert.Equal(new Float3(0.1f, 0, 0), blink.Frames.Single().TangentDeltas![3]);
+    }
+
+    [Fact]
+    public void Primitives_become_submeshes_and_shared_attributes_share_vertices()
+    {
+        Mesh mesh = Converted("primitives").Mesh;
+
+        Assert.Equal(20, mesh.VertexCount);
+        Assert.Equal([2, 1, 0], mesh.Submeshes[0]!.Indices);
+        Assert.Equal([6, 5, 4, 6, 7, 5, 8, 7, 6], mesh.Submeshes[1]!.Indices);
+        Assert.Equal([3, 2, 0], mesh.Submeshes[2]!.Indices);
+        Assert.Equal([9, 11, 10, 9, 12, 11, 9, 13, 12], mesh.Submeshes[3]!.Indices);
+        Assert.Equal(new Submesh(SubmeshTopology.Points, [16, 14, 15, 14]).Indices, mesh.Submeshes[4]!.Indices);
+        Assert.Equal(SubmeshTopology.Points, mesh.Submeshes[4]!.Topology);
+        Assert.Equal([19, 18, 17], mesh.Submeshes[5]!.Indices);
+    }
+
+    [Fact]
+    public void Every_unsupported_part_is_counted()
+    {
+        var refused = Assert.Throws<LossRefusedException>(() => Converted("lossy", allow: []));
+
+        Assert.Equal(
+        [
+            new ConversionLoss(GltfToMesh.ColourSetsBeyondFirst, 1),
+            new ConversionLoss(GltfToMesh.CustomAttributes, 1),
+            new ConversionLoss(GltfToMesh.LinePrimitives, 1),
+            new ConversionLoss(GltfToMesh.MorphTargetAttributes, 1),
+            new ConversionLoss(GltfToMesh.UnskinnedJoints, 1),
+        ], refused.Losses);
+    }
+
+    [Fact]
+    public void Scene_parts_are_warned_about_and_a_mesh_is_chosen_by_name()
+    {
+        GltfMeshConversion conversion = Converted("scene_parts");
+
+        Assert.Equal(4, conversion.Mesh.VertexCount);
+        string warning = Assert.Single(conversion.Warnings);
+        Assert.Contains("2 materials", warning);
+        Assert.Contains("ResonitePackage", warning);
+    }
+
+    [Fact]
+    public void A_file_with_several_meshes_needs_a_choice()
+    {
+        using GltfFile file = GltfFile.Read(new MemoryStream(GltfFixtureCatalog.Cases.Single(candidate => candidate.Name == "scene_parts").Build().Glb()), null);
+
+        Assert.Throws<ArgumentException>(() => GltfToMesh.Convert(file));
+        Assert.Equal(3, GltfToMesh.Convert(file, new GltfMeshOptions { MeshIndex = 0 }).Mesh.VertexCount);
+    }
+
+    [Fact]
+    public void An_unknown_loss_name_is_refused()
+    {
+        Assert.Throws<ArgumentException>(() => Converted("skinned", allow: ["no-such-loss"]));
+    }
+
+    [Theory]
+    [MemberData(nameof(ContainerVariantFiles))]
+    public void Gltf_with_separate_or_embedded_buffers_converts_like_the_glb(string relativePath, string glbRelativePath)
+    {
+        GltfCase gltfCase = GltfFixtureCatalog.Cases.Single(candidate => candidate.Name + ".glb" == Path.GetFileName(glbRelativePath));
+        Mesh fromFile = GltfToMesh.Convert(FixtureFiles.PathOf(relativePath), new GltfMeshOptions { AllowedLosses = gltfCase.AllowedLosses }).Mesh;
+
+        Assert.Equal(MeshXFormat.ToArray(Converted(gltfCase.Name).Mesh, AssetEncoding.Plain), MeshXFormat.ToArray(fromFile, AssetEncoding.Plain));
+    }
+
+    public static TheoryData<string, string> ContainerVariantFiles()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (string name in GltfFixtureCatalog.ContainerVariants)
+        {
+            data.Add($"gltf/{name}.gltf", $"gltf/{name}.glb");
+            data.Add($"gltf/{name}.embedded.gltf", $"gltf/{name}.glb");
+        }
+        return data;
+    }
+
+    public static TheoryData<string> CaseNames() => [.. GltfFixtureCatalog.Cases.Select(gltfCase => gltfCase.Name)];
+
+    // MeshX to glb and back gives the same MeshX bytes; the only allowed difference is UV rounding the writer reports.
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public void Converted_meshes_survive_glb_and_back(string name)
+    {
+        Mesh original = Converted(name).Mesh;
+        MeshGltfConversion written = MeshToGltf.Convert(original, new MeshGltfOptions { AllowedLosses = [MeshToGltf.UvFlipRounding] });
+        using GltfFile file = GltfFile.Read(new MemoryStream(written.Glb), null);
+        Mesh readBack = GltfToMesh.Convert(file, new GltfMeshOptions { AllowedLosses = [GltfToMesh.UvFlipRounding] }).Mesh;
+
+        if (written.Losses.Count == 0)
+        {
+            Assert.Equal(MeshXFormat.ToArray(original, AssetEncoding.Plain), MeshXFormat.ToArray(readBack, AssetEncoding.Plain));
+            return;
+        }
+        Assert.Equal([MeshToGltf.UvFlipRounding], written.Losses.Select(loss => loss.Name));
+        Assert.Equal(original.Positions, readBack.Positions);
+        for (int channel = 0; channel < original.UvChannels.Count; channel++)
+            for (int index = 0; index < original.UvChannels[channel].Values.Length; index++)
+                Assert.True(Math.Abs(original.UvChannels[channel].Values[index] - readBack.UvChannels[channel].Values[index]) <= 1f / (1 << 24));
+    }
+
+    [Fact]
+    public void A_plain_meshx_survives_glb_and_back_exactly()
+    {
+        Mesh triangle = FixtureCatalog.Meshes["triangle"]();
+        using GltfFile file = GltfFile.Read(new MemoryStream(MeshToGltf.Convert(triangle).Glb), null);
+
+        Assert.Equal(MeshXFormat.ToArray(triangle, AssetEncoding.Plain), MeshXFormat.ToArray(GltfToMesh.Convert(file).Mesh, AssetEncoding.Plain));
+    }
+
+    [Fact]
+    public void Meshx_parts_glb_cannot_hold_are_counted()
+    {
+        var fullStatic = Assert.Throws<LossRefusedException>(() => MeshToGltf.Convert(FixtureCatalog.Meshes["full_static"]()));
+        var blendShapes = Assert.Throws<LossRefusedException>(() => MeshToGltf.Convert(FixtureCatalog.Meshes["skinned_blendshapes"]()));
+
+        Assert.Equal(
+        [
+            new ConversionLoss(MeshToGltf.ColourProfileRounding, 5),
+            new ConversionLoss(MeshToGltf.EmptySubmeshSlots, 1),
+            new ConversionLoss(MeshToGltf.EmptyUvChannels, 2),
+            new ConversionLoss(MeshToGltf.UvChannels3D4D, 2),
+        ], fullStatic.Losses);
+        Assert.Equal([new ConversionLoss(MeshToGltf.BlendShapeFrames, 2)], blendShapes.Losses.Where(loss => loss.Name == MeshToGltf.BlendShapeFrames));
+    }
+}
