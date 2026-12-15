@@ -4,6 +4,11 @@ Written from the commit history by `python checks/changelog.py --write`, never b
 
 ## Unreleased
 
+- Comments: one sentence that says why, no headers, no stacks, no wrapped prose (86934ea)
+- Read Unity packages, Unity YAML and the scene graph in .NET, Python and Rust (0ff80c1)
+- Python base64 accepts and refuses what .NET and Rust do (73dcb16)
+- Test runner in the repository: changed_tests.py needs no outside path (ce006a0)
+- FBX import check: the check command reads .fbx, and renamed, duplicate, empty, over-influenced and mirrored findings (b3a4565)
 - LZ4: write the engine's bytes in every language with a port of its encoder (ab81a5e)
 - Animated image type shared by the APNG, GIF and WebP decoders (a411f05)
 - PNG and JPEG codecs: PNG read and write, JPEG read, in .NET (ad4f89f)
