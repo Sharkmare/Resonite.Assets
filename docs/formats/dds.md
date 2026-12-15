@@ -53,5 +53,6 @@ Each generated level is resampled from level 0, never from the level above, so a
 ## Tests
 
 - `DdsTests` (.NET), `test_dds.py` (Python) and `tests/dds.rs` (Rust) rebuild every fixture from its level 0 and supplied levels and compare the bytes, and check the storage choice, the refusals and the filters.
+- Python's colour curves and kernels call numpy `power` and `sin` on whole arrays, where .NET and Rust call the C library one value at a time. On Windows with numpy 2.2 on an AVX-512 CPU the two agreed on every one of 200,000 samples, and every fixture matches. Unverified: Linux builds of numpy can route these functions through Intel's SVML, which may round differently, so a Linux machine with AVX-512 could fail the byte comparison. `test_dds.py` is the check that would show it.
 - `DdsEngineTests` loads every fixture with the engine's `Bitmap2D.Load` and compares each level's bytes and the engine format. It also checks that a cut-short chain loses its levels there.
 - `fixtures/dds/cases.json` lists each file with the settings that built it. The float cases run every filter at full precision, where 8-bit rounding would hide a small error.
