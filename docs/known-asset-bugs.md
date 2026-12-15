@@ -17,7 +17,7 @@ A material texture names texCoord below 0. glTF requires a set index of 0 or mor
 - Engine source: `Assimp glTF2 reader: Member "texCoord" was not of type "uint"`; `FrooxEngine.ModelImporter.ImportModel: a null scene destroys the target slot`.
 - Proof: Imported through the Assimp Resonite ships, with the importer's flags.
 - Workaround: Give the mesh a UV map and make it active for rendering before export, or remove the texture from the material.
-- As a package (avoids): The mesh converts and loads; the material's texture set is a field the package sets, so no reader refuses the file. This library's MeshX conversion, loaded by the engine's own MeshX code, gives the right result today. Proof: engine test `AMeshWhoseMaterialNamesANegativeTexCoordLoads` (`Elements.Assets.MeshX(string): the asset load runs no importer`).
+- As a package (avoids): The mesh converts and loads; the material's texture set is a field the package sets, so no reader refuses the file. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `AMeshWhoseMaterialNamesANegativeTexCoordLoads` (`Elements.Assets.MeshX(string): the asset load runs no importer`).
 
 ### `skin-without-inverse-bind-matrices`
 
@@ -32,7 +32,7 @@ A skin has no inverseBindMatrices. glTF says each matrix is then the identity; t
 - Engine source: `Assimp glTF2 reader (native, run in process by FrooxEngine.ModelImporter.ImportModel)`.
 - Proof: Imported through the Assimp Resonite ships, with the importer's flags.
 - Workaround: Write inverseBindMatrices for every skin, identity matrices where the joint sits at the origin.
-- As a package (avoids): The converter gives every joint the identity bind pose glTF prescribes, and the engine loads it. This library's MeshX conversion, loaded by the engine's own MeshX code, gives the right result today. Proof: engine test `ASkinWithoutInverseBindMatricesLoadsWithIdentityBindPoses` (`Elements.Assets.MeshX(string): the asset load runs no importer`; `Elements.Assets.Bone.BindPose`).
+- As a package (avoids): The converter gives every joint the identity bind pose glTF prescribes, and the engine loads it. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `ASkinWithoutInverseBindMatricesLoadsWithIdentityBindPoses` (`Elements.Assets.MeshX(string): the asset load runs no importer`; `Elements.Assets.Bone.BindPose`).
 
 ### `morph-target-weights-ignored`
 
@@ -61,7 +61,7 @@ glTF COLOR_0 is linear, and the importer reads it as sRGB and converts it to lin
 - Proof: Read in the decompiled engine.
 - Fixed by the mod EX0EngineFix (setting `GltfVertexColourLinear`): pass `vertex-colours-linearised-twice` as a fixed finding to stop reporting it.
 - Workaround: Store sRGB-encoded values in COLOR_0 before export, so the second conversion gives the intended colour.
-- As a package (avoids): The converter stores glTF colours under the MeshX Linear profile, so the renderer is given the file's values; the vertex colour profile option set to sRGB gives the import's colours instead. This library's MeshX conversion, loaded by the engine's own MeshX code, gives the right result today. Proof: engine test `VertexColoursReachTheRendererAsTheFileHoldsThem` (`Elements.Assets.MeshX.Profile`; `Elements.Assets.MeshBufferGenerator.FillColors: ConvertProfile(mesh.Profile, Linear)`; `FrooxEngine.Mesh: uploads with target profile Linear`).
+- As a package (avoids): The converter stores glTF colours under the MeshX Linear profile, so the renderer is given the file's values; the vertex colour profile option set to sRGB gives the import's colours instead. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `VertexColoursReachTheRendererAsTheFileHoldsThem` (`Elements.Assets.MeshX.Profile`; `Elements.Assets.MeshBufferGenerator.FillColors: ConvertProfile(mesh.Profile, Linear)`; `FrooxEngine.Mesh: uploads with target profile Linear`).
 
 ### `accessor-without-buffer-view`
 
@@ -74,7 +74,7 @@ A mesh reads an accessor with neither bufferView nor sparse. glTF says every ele
 - Engine source: `Assimp glTF2 reader: data is null when extracting data from accessors`; `FrooxEngine.ModelImporter.ImportModel: a null scene destroys the target slot`.
 - Proof: Imported through the Assimp Resonite ships, with the importer's flags.
 - Workaround: Export with Shape Key Normals off in Blender's glTF exporter, or move the key's vertices off the surface by a little; a .blend imported through Resonite's own export cannot be told to do either.
-- As a package (avoids): The converter reads the accessor as zeros, as glTF says, and the engine loads the shape. This library's MeshX conversion, loaded by the engine's own MeshX code, gives the right result today. Proof: engine test `AMorphTargetWithoutABufferViewLoads` (`Elements.Assets.MeshX(string): the asset load runs no importer`).
+- As a package (avoids): The converter reads the accessor as zeros, as glTF says, and the engine loads the shape. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `AMorphTargetWithoutABufferViewLoads` (`Elements.Assets.MeshX(string): the asset load runs no importer`).
 
 ### `blend-without-blender`
 
@@ -128,7 +128,7 @@ A metallicRoughnessTexture reaches the engine as both a Metalness and a Roughnes
 - Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: the StartTask that combines the roughness and metallic textures, if (metallicTex != null)`.
 - Proof: Read in the decompiled engine.
 - Workaround: Swizzle the texture by hand to Resonite's layout (metallic in red, smoothness in alpha) and assign it as the Metallic Map.
-- As a package (avoids): MetallicMap.FromGltfMetallicRoughness repacks the texture to the layout the engine's PBS mapper builds, metallic (blue times metallicFactor) in RGB and smoothness (1 - green times roughnessFactor) in alpha, for the package's PBS_Metallic.MetallicMap; its import-matching option gives what the import builds instead. This library's MeshX conversion, loaded by the engine's own MeshX code, gives the right result today. Proof: engine test `TheMapHasTheLayoutTheEngineBuildsFromSeparateImages` (`FrooxEngine.ModelImportSettings.PBS: the delegate given to Bitmap2D.ForEachPixelUV`; `FrooxEngine.PBS_Metallic.MetallicMap`).
+- As a package (avoids): MetallicMap.FromGltfMetallicRoughness repacks the texture to the layout the engine's PBS mapper builds, metallic (blue times metallicFactor) in RGB and smoothness (1 - green times roughnessFactor) in alpha, for the package's PBS_Metallic.MetallicMap; its import-matching option gives what the import builds instead. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `TheMapHasTheLayoutTheEngineBuildsFromSeparateImages` (`FrooxEngine.ModelImportSettings.PBS: the delegate given to Bitmap2D.ForEachPixelUV`; `FrooxEngine.PBS_Metallic.MetallicMap`).
 
 ### `occlusion-texture-ignored`
 
@@ -316,7 +316,7 @@ No position, normal or tangent delta of a morph target reaches 0.001 mesh units 
 - Engine source: `Elements.Assets.MeshX.StripEmptyBlendshapes`; `Elements.Assets.MeshX.IsValidBlendshapeValue`.
 - Proof: Imported through Resonite's Assimp and the engine's own MeshX code.
 - Workaround: Delete the shape, or make it move a vertex at least 0.001 mesh units.
-- As a package (avoids): The engine strips no blendshape when it loads a mesh asset, so faint shapes and empty divider keys arrive. This library's MeshX conversion, loaded by the engine's own MeshX code, gives the right result today. Proof: engine test `AFaintBlendshapeSurvivesTheMeshLoad` (`Elements.Assets.MeshX(string): the asset load runs no importer`; `Elements.Assets.MeshX.StripEmptyBlendshapes: called only by ModelImporter, MeshRenderer.PostprocessSplitMesh and the StaticMesh and SkinnedMeshRenderer inspector buttons`).
+- As a package (avoids): The engine strips no blendshape when it loads a mesh asset, so faint shapes and empty divider keys arrive. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `AFaintBlendshapeSurvivesTheMeshLoad` (`Elements.Assets.MeshX(string): the asset load runs no importer`; `Elements.Assets.MeshX.StripEmptyBlendshapes: called only by ModelImporter, MeshRenderer.PostprocessSplitMesh and the StaticMesh and SkinnedMeshRenderer inspector buttons`).
 
 ### `duplicate-blendshape-name`
 

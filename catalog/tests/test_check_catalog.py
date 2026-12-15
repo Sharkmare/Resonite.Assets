@@ -96,6 +96,9 @@ def test_the_findings_catalog_passes():
         (lambda findings: finding(findings, "negative-texcoord")["package"].pop("test"), "needs an engine-oracle test"),
         (lambda findings: finding(findings, "neutral-bone-vertices")["package"].update(route="avoids"), "needs an engine-oracle test"),
         (lambda findings: finding(findings, "negative-texcoord")["package"].update(test="NoSuchTest"), "'NoSuchTest' is not an engine test"),
+        (lambda findings: finding(findings, "negative-texcoord")["package"].update(repository="Resonite.Nowhere"), "repository 'Resonite.Nowhere' is not one of"),
+        (lambda findings: finding(findings, "negative-texcoord")["package"].update(repository="Resonite.Objects", test="Not a name"), "'Not a name' is not a test name"),
+        (lambda findings: finding(findings, "neutral-bone-vertices")["package"].update(repository="Resonite.Objects"), "names no test"),
     ],
 )
 def test_a_broken_finding_is_reported(break_it, expected):
@@ -104,8 +107,16 @@ def test_a_broken_finding_is_reported(break_it, expected):
     assert any(expected in problem for problem in known_bugs.finding_problems(findings))
 
 
+def test_a_test_in_another_repository_is_not_looked_up_here():
+    findings = copy.deepcopy(FINDINGS)
+    finding(findings, "negative-texcoord")["package"].update(repository="Resonite.Objects", test="An_unlit_material_is_unlit")
+    assert known_bugs.finding_problems(findings) == []
+    document = known_bugs.render_known_bugs(findings)
+    assert "engine test `An_unlit_material_is_unlit` in [Resonite.Objects](https://github.com/Sharkmare/Resonite.Objects)" in document
+
+
 def test_every_package_test_is_found_in_the_engine_tests():
-    named = {item["package"]["test"] for item in FINDINGS["findings"] if "test" in item["package"]}
+    named = {item["package"]["test"] for item in FINDINGS["findings"] if "test" in item["package"] and "repository" not in item["package"]}
     assert named and named <= known_bugs.engine_test_names()
 
 

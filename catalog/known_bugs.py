@@ -6,6 +6,8 @@ FINDINGS = ROOT / "catalog" / "import_findings.json"
 KNOWN_BUGS_DOC = ROOT / "docs" / "known-asset-bugs.md"
 ENGINE_TESTS = ROOT / "dotnet" / "tests" / "Resonite.Assets.EngineTests"
 ENGINE_TEST_PATTERN = re.compile(r"public void (\w+)\(")
+# A test in another repository cannot be looked up from here, so only its name is held to the shape of a C# method.
+TEST_NAME_PATTERN = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 PROOFS = {
     "assimp-oracle": "Imported through the Assimp Resonite ships, with the importer's flags",
@@ -19,7 +21,7 @@ UNOWNED_KINDS = {"file", "expectation"}
 ID_PATTERN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 REQUIRED = ("id", "formats", "effect", "kind", "counted_in", "summary", "responsible", "engine", "proof", "workaround", "package")
-# A route that claims a package avoids the finding today is proved by an engine test that loads the converted mesh.
+# A route that claims a package avoids the finding today is proved by an engine test that loads what the package holds.
 PROVED_ROUTES = {"avoids"}
 
 
@@ -53,11 +55,12 @@ def finding_problems(findings, engine_tests=None):
         if fixed_by is not None and not (isinstance(fixed_by.get("mod"), str) and isinstance(fixed_by.get("setting"), str)):
             problems.append(f"{name}: fixed_by needs a mod and a setting")
         if "package" in finding:
-            problems += package_problems(name, finding["package"], findings["package_routes"], engine_tests)
+            problems += package_problems(name, finding["package"], findings["package_routes"], engine_tests,
+                                         findings.get("test_repositories", {}))
     return problems
 
 
-def package_problems(name, package, routes, engine_tests):
+def package_problems(name, package, routes, engine_tests, test_repositories):
     problems = []
     if package.get("route") not in routes:
         problems.append(f"{name}: package route {package.get('route')!r} is not one of {sorted(routes)}")
@@ -68,7 +71,15 @@ def package_problems(name, package, routes, engine_tests):
     test = package.get("test")
     if package.get("route") in PROVED_ROUTES and (package.get("proof") != "engine-oracle" or not test):
         problems.append(f"{name}: package route {package.get('route')!r} needs an engine-oracle test")
-    if test and test not in engine_tests:
+    repository = package.get("repository")
+    if repository is not None:
+        if repository not in test_repositories:
+            problems.append(f"{name}: package repository {repository!r} is not one of {sorted(test_repositories)}")
+        if not test:
+            problems.append(f"{name}: package repository {repository!r} names no test")
+        elif not TEST_NAME_PATTERN.match(test):
+            problems.append(f"{name}: package test {test!r} is not a test name")
+    elif test and test not in engine_tests:
         problems.append(f"{name}: package test {test!r} is not an engine test")
     return problems
 
@@ -119,12 +130,15 @@ def render_finding(finding, findings):
         lines.append(f"- Fixed by the mod {finding['fixed_by']['mod']} (setting `{finding['fixed_by']['setting']}`): "
                      f"pass `{finding['id']}` as a fixed finding to stop reporting it.")
     lines.append(f"- Workaround: {finding['workaround']}")
-    lines.append(package_line(finding["package"], findings["package_routes"]))
+    lines.append(package_line(finding["package"], findings["package_routes"], findings.get("test_repositories", {})))
     return "\n".join(lines) + "\n"
 
 
-def package_line(package, routes):
+def package_line(package, routes, test_repositories):
     proof = f"engine test `{package['test']}`" if package.get("test") else PROOFS[package["proof"]].lower()
+    repository = package.get("repository")
+    if repository:
+        proof += f" in [{repository}]({test_repositories[repository]['url']})"
     sources = f" ({'; '.join(f'`{source}`' for source in package['engine'])})" if package["engine"] else ""
     return f"- As a package ({package['route']}): {package['how']} {routes[package['route']]} Proof: {proof}{sources}."
 

@@ -18,8 +18,11 @@
     "file": "The file lacks something it refers to or the import needs, so no importer could bring it in.",
     "expectation": "Reported only when the caller asks: the file lacks what the caller's options say it must hold."
   },
+  "test_repositories": {
+    "Resonite.Objects": {"url": "https://github.com/Sharkmare/Resonite.Objects"}
+  },
   "package_routes": {
-    "avoids": "This library's MeshX conversion, loaded by the engine's own MeshX code, gives the right result today.",
+    "avoids": "A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it.",
     "format-can": "The package can hold the right value, but nothing in this library or Resonite.Objects writes it yet.",
     "partly": "The package can hold part of it; the rest has no field in Resonite.",
     "no": "A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong."
