@@ -1,3 +1,5 @@
+![Exonite: Resonite.Assets](docs/brand/exonite-banner.png)
+
 # Resonite.Assets
 
 Read, write and convert Resonite asset files from .NET, Python or Rust, and convert them to and from the formats other tools use.
