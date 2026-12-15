@@ -64,10 +64,11 @@ The animation is refused with `InvalidDataException` naming the fault: no `acTL`
 - `ApngTests` (.NET): every frame of every file in `fixtures/apng` against its expected canvas, exactly, plus the refusals above on files edited one field at a time with the CRC repaired, so each refusal is the one under test.
 - `fixtures/apng/build_apng_fixtures.py` writes the fixtures. Pillow 12.1 writes and decodes four of them (RGBA with every dispose, a default image apart from the animation, RGB, palette). Its reader blends `Over` by pasting through the frame's alpha, which also mixes alpha, so its cases blend by `Source` only. The script writes the other three chunk by chunk (16-bit RGBA, 8-bit RGBA with a still fallback, 16-bit gray with a colour key; every dispose and blend, fractional delays, a zero `delay_den`, frames split over two `fdAT` each) and composites them exactly in Python fractions.
 - `compare-apng` in the oracle compares every frame and delay with ImageSharp 3.1.12, colour where both sides are fully transparent counted apart. On the seven fixtures: the 8-bit files match exactly; the 16-bit RGBA file differs in one sample by one step (ImageSharp composites in floats); the 16-bit gray file differs because ImageSharp ignores a 16-bit gray colour key, in a still PNG as well, where Skia agrees with this reader.
+- `PngSuiteTests` (.NET) on Willem van Schaik's PngSuite (2017-07-19, 176 files, in `fixtures/pngsuite`): each of the 14 corrupt `x` files is refused, each of the 161 others reads with the colour type, bit depth and interlace its name gives, and 44 pairs of one image stored two ways (Adam7 against plain, image data split over many `IDAT` chunks, every zlib level) read to the same samples. PngSuite holds no APNG.
 - `checks/mutations/apng.json`: twelve faults in the APNG reader and the atlas packer, from unchecked sequence numbers to a grid counted from the bottom.
-- `checks/mutations/png.json`: twelve faults, from a skipped CRC check to a wrong Paeth tie; `python checks/mutate.py checks/mutations/png.json` puts each one in and shows the tests fail.
-- The oracle (`dotnet/tests/Resonite.Assets.ImageOracle`) decodes with ImageSharp 3.1.12 and with SkiaSharp 2.88.9 (libpng) and compares. A PNG must match exactly. `self-check` runs it on a generated corpus of 180 files covering every colour type, bit depth, filter and interlace; the `dotnet-image-oracle` test group runs that. On the generated corpus ImageSharp misreads or writes invalid files for some tiny Adam7 images; those are classed `OracleDisputed` when Skia agrees with this reader, and Pillow agrees as well.
-- Skia cannot return 16 bits a channel, so 16-bit files are compared with Skia at 8 bits, within one step, and with ImageSharp exactly.
+- `checks/mutations/png.json`: twelve faults, from a skipped CRC check to a wrong Paeth tie; `python checks/mutate.py checks/mutations/png.json` puts each one in and shows `PngTests` and `PngSuiteTests` fail.
+- The oracle (`dotnet/tests/Resonite.Assets.ImageOracle`) decodes with ImageSharp 3.1.12, SkiaSharp 2.88.9 (libpng) and StbImageSharp 2.30.16 (a port of stb_image) and compares. A PNG must match exactly. `self-check` runs it on a generated corpus of 180 files covering every colour type, bit depth, filter and interlace; the `dotnet-image-oracle` test group runs that. On the generated corpus ImageSharp misreads or writes invalid files for some tiny Adam7 images; those are classed `OracleDisputed` when Skia or StbImageSharp agrees with this reader, and Pillow agrees as well.
+- Skia and StbImageSharp return 8 bits a channel here, so 16-bit files are compared with them at 8 bits, within one step, and with ImageSharp exactly.
 
 Measured on 2026-12-15 with `compare --format png`:
 
@@ -76,6 +77,9 @@ Measured on 2026-12-15 with `compare --format png`:
 | Every 25th PNG of the asset archive | 2,115 | 2,115 |
 | Every PNG embedded in the archive's GLBs | 4,881 from 1,439 GLBs | 4,881 |
 | Generated corpus | 180 | 163, and 10 `OracleDisputed`, 7 refused by both (ImageSharp wrote invalid files) |
+| PngSuite | 176 | 157, and 3 `OracleDisputed`, 2 refused by ImageSharp only, 14 refused by both |
+
+On PngSuite the 14 refused by both are the corrupt `x` files. The 3 disputed are tiny Adam7 palette images (`s02i3p01`, `s03i3p01`, `s04i3p01`) that ImageSharp misreads; Skia and StbImageSharp match this reader exactly. ImageSharp throws on `oi9n0g16` and `oi9n2c16`, whose image data comes one byte per `IDAT` chunk; Skia and StbImageSharp agree with this reader within one 8-bit step, and `PngSuiteTests` shows both equal their single-chunk forms exactly.
 
 The archive sample covered gray 8 and 16, gray with alpha 8, palette 2, 4 and 8, RGB 8 and 16 and RGBA 8 and 16 bits.
 

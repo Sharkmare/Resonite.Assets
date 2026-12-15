@@ -1,5 +1,5 @@
 {
-  "command": ["dotnet", "test", "{root}/dotnet/tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj", "--filter", "FullyQualifiedName~PngTests"],
+  "command": ["dotnet", "test", "{root}/dotnet/tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj", "--filter", "FullyQualifiedName~PngTests|FullyQualifiedName~PngSuiteTests"],
   "mutations": [
     {"name": "crc check skipped", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Read.cs",
      "find": "            if (storedCrc != actualCrc)", "replace": "            if (storedCrc != actualCrc && false)"},

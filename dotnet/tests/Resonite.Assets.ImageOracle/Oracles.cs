@@ -2,6 +2,7 @@ using Resonite.Assets.Textures;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 using SkiaSharp;
+using StbImageSharp;
 
 namespace Resonite.Assets.ImageOracle;
 
@@ -55,6 +56,15 @@ public static class Oracles
         for (int index = 0; index < count; index++)
             samples[index] = sixteenBit ? BitConverter.ToUInt16(bytes, index * 2) : (ushort)(bytes[index] * 257);
         return new Rgba16(info.Width, info.Height, samples, sixteenBit);
+    }
+
+    /// <summary>stb_image returns 8 bits a channel, so 16-bit files lose their low byte.</summary>
+    public static Rgba16 Stb(byte[] file)
+    {
+        ImageResult image = ImageResult.FromMemory(file, ColorComponents.RedGreenBlueAlpha);
+        var samples = new ushort[image.Width * image.Height * 4];
+        for (int index = 0; index < samples.Length; index++) samples[index] = (ushort)(image.Data[index] * 257);
+        return new Rgba16(image.Width, image.Height, samples, false);
     }
 
     public sealed record Difference(long Differing, int Largest, int FirstX, int FirstY, int FirstChannel, int Ours, int Theirs);

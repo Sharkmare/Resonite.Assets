@@ -21,6 +21,7 @@
     <PackageReference Include="SixLabors.ImageSharp" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.NativeAssets.Win32" />
+    <PackageReference Include="StbImageSharp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Resonite.Assets\Resonite.Assets.csproj" />

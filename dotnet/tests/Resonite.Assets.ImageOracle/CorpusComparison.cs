@@ -7,7 +7,7 @@ public enum Outcome
 {
     Matched,
     Mismatched,
-    /// <summary>ImageSharp disagrees past the tolerance, and Skia, decoding independently, agrees with us.</summary>
+    /// <summary>ImageSharp disagrees, and Skia or StbImageSharp, decoding independently, agrees with us.</summary>
     OracleDisputed,
     RefusedByUs,
     RefusedByOracle,
@@ -18,12 +18,12 @@ public enum Outcome
 public sealed record Agreement(long Samples, long Differing, int Largest);
 
 public sealed record ItemResult(string Name, string Kind, Outcome Outcome, int ToleranceSteps, string? OurError, string? OracleError,
-    Agreement? ImageSharp, Agreement? Skia, string? SkiaNote);
+    Agreement? ImageSharp, Agreement? Skia, string? SkiaNote, Agreement? Stb = null, string? StbNote = null);
 
 /// <summary>What this library made of a file, and how many steps it may differ from another decoder by.</summary>
 public sealed record OurDecode(PixelImage Image, string Kind, int ToleranceSteps);
 
-/// <summary>An item ImageSharp decodes differently passes only when Skia agrees with this library.</summary>
+/// <summary>An item ImageSharp decodes differently passes only when Skia or Stb agrees with us.</summary>
 public static class CorpusComparison
 {
     private const int EightBitStep = 257;
@@ -93,15 +93,15 @@ public static class CorpusComparison
         {
             oracleError = $"{exception.GetType().Name}: {exception.Message}";
         }
-        if (ours == null || theirs == null)
+        if (ours == null)
         {
-            Outcome refused = ours == null && theirs == null ? Outcome.RefusedByBoth : ours == null ? Outcome.RefusedByUs : Outcome.RefusedByOracle;
+            Outcome refused = theirs == null ? Outcome.RefusedByBoth : Outcome.RefusedByUs;
             return new ItemResult(item.Name, kind, refused, tolerance, ourError, oracleError, null, null, null);
         }
 
         // Skia 2.88 refuses RGBA 16161616, so 16-bit files meet Skia at 8 bits within one step.
         int unit = ours.SixteenBit ? 1 : EightBitStep;
-        Agreement imageSharp = Agree(ours, theirs, unit);
+        Agreement? imageSharp = theirs == null ? null : Agree(ours, theirs, unit);
         Agreement? skia = null;
         string? skiaNote = null;
         bool skiaAgrees = false;
@@ -123,8 +123,23 @@ public static class CorpusComparison
         {
             skiaNote = $"refused: {exception.Message}";
         }
-        Outcome outcome = imageSharp.Largest <= tolerance ? Outcome.Matched : skiaAgrees ? Outcome.OracleDisputed : Outcome.Mismatched;
-        return new ItemResult(item.Name, kind, outcome, tolerance, null, null, imageSharp, skia, skiaNote);
+        Agreement? stb = null;
+        string? stbNote = null;
+        bool stbAgrees = false;
+        try
+        {
+            stb = Agree(ours, Oracles.Stb(file), EightBitStep);
+            stbAgrees = stb.Largest <= (ours.SixteenBit ? Math.Max(tolerance, 1) : tolerance);
+        }
+        catch (Exception exception)
+        {
+            stbNote = $"refused: {exception.Message}";
+        }
+        Outcome outcome = imageSharp == null ? Outcome.RefusedByOracle
+            : imageSharp.Largest <= tolerance ? Outcome.Matched
+            : skiaAgrees || stbAgrees ? Outcome.OracleDisputed
+            : Outcome.Mismatched;
+        return new ItemResult(item.Name, kind, outcome, tolerance, null, oracleError, imageSharp, skia, skiaNote, stb, stbNote);
     }
 
     public static int Run(List<CorpusItem> items, OurDecoder decode, string? reportPath)
@@ -135,7 +150,7 @@ public static class CorpusComparison
             ItemResult result = Compare(item, decode);
             results.Add(result);
             if (result.Outcome != Outcome.Matched)
-                Console.WriteLine($"{result.Outcome,-16} {result.Name}\n    ours: {result.OurError ?? "-"}\n    oracle: {result.OracleError ?? "-"}\n    imagesharp: {result.ImageSharp}\n    skia: {result.Skia} {result.SkiaNote}");
+                Console.WriteLine($"{result.Outcome,-16} {result.Name}\n    ours: {result.OurError ?? "-"}\n    oracle: {result.OracleError ?? "-"}\n    imagesharp: {result.ImageSharp}\n    skia: {result.Skia} {result.SkiaNote}\n    stb: {result.Stb} {result.StbNote}");
         }
         var counts = results.GroupBy(result => result.Outcome).ToDictionary(group => group.Key.ToString(), group => group.Count());
         var kinds = results.GroupBy(result => result.Kind).OrderBy(group => group.Key).ToDictionary(group => group.Key, Summarise);
@@ -161,6 +176,6 @@ public static class CorpusComparison
             long samples = agreements.Sum(agreement => agreement.Samples), differing = agreements.Sum(agreement => agreement.Differing);
             return $"; {name} {100.0 * differing / samples:F4}% of samples differ, largest {agreements.Max(agreement => agreement.Largest)}";
         }
-        return outcomes + Spread(result => result.ImageSharp, "imagesharp") + Spread(result => result.Skia, "skia");
+        return outcomes + Spread(result => result.ImageSharp, "imagesharp") + Spread(result => result.Skia, "skia") + Spread(result => result.Stb, "stb");
     }
 }

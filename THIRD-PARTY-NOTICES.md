@@ -1,6 +1,6 @@
 # Third-party notices
 
-The code in this repository is MIT licensed (see `LICENSE`). It contains one piece of third-party source, the ported LZ4 encoder below. `rust/src/json/scan.rs` is taken from ARGUS JSON (SS13 Research), by the same author and also MIT. The packages below are downloaded by each language's package manager and keep their own licenses.
+The code in this repository is MIT licensed (see `LICENSE`). It contains one piece of third-party source, the ported LZ4 encoder below, and one third-party image set, PngSuite. `rust/src/json/scan.rs` is taken from ARGUS JSON (SS13 Research), by the same author and also MIT. The packages below are downloaded by each language's package manager and keep their own licenses.
 
 ## Ported source
 
@@ -36,6 +36,20 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 | Newtonsoft.Json.Bson | unit tests | MIT |
 | xunit, xunit.runner.visualstudio | tests | Apache-2.0 |
 | Microsoft.NET.Test.Sdk | tests | MIT |
+| SixLabors.ImageSharp | image oracle (tests only) | Six Labors Split License 1.0 |
+| SkiaSharp, SkiaSharp.NativeAssets.Win32 | image oracle (tests only) | MIT |
+| StbImageSharp | image oracle (tests only) | Unlicense or MIT |
+
+## Test images
+
+`fixtures/pngsuite` is Willem van Schaik's PngSuite (2017-07-19), from http://www.schaik.com/pngsuite/, unchanged. Its license, in `fixtures/pngsuite/PngSuite.LICENSE`:
+
+```
+Permission to use, copy, modify and distribute these images for any
+purpose and without fee is hereby granted.
+
+(c) Willem van Schaik, 1996, 2011
+```
 
 ## Python
 
