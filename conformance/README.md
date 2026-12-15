@@ -97,6 +97,7 @@ Key order is kept. Implementations read and write trees at least 256 levels deep
 3. **Packages.** Each language packs `fixtures/package/`, and every language reads the result back. The main tree has to equal the golden BSON, assets and variants have to match byte for byte, and records have to match as JSON except the main record's `assetUri`, which changes when the Brotli bytes do.
 4. **Import checks.** Each language checks every case in `fixtures/import_checks/cases.json` and `fixtures/fbx/checks.json`, with the case's options as arguments, and the report, names and exit code have to match what the case gives. Each also checks `fixtures/blend/not_a_blend.blend` with a `--blender` that writes no glb, which has to give `blend-export-failed`. The real Blender exports are left to each language's own tests.
 5. **Bad arguments.** A fixed list of bad commands has to return the exit codes above.
+6. **Base64.** For each payload in `fixtures/base64/cases.json`, each language reads its base64 text as a typed JSON `$binary` (`convert` to `.bson`) and as the data URI buffer of a `.gltf` made from the case's model (`check`). The text is given canonical, with each of space, tab, CR and LF inside and at the end, with each of VT, FF and NBSP inside and at the end, and with stray bits in its last symbol. The four skipped whitespace bytes have to give the canonical text's result; the rest have to exit 1, as .NET's base64 readers refuse them.
 
 ## Running it
 

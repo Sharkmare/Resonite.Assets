@@ -1,0 +1,9 @@
+{
+  "command": ["python", "{root}/checks/changed_tests.py", "--only", "python"],
+  "mutations": [
+    {"name": "tab is not skipped", "file": "python/src/resonite_assets/base64_text.py",
+     "find": "str.maketrans(\"\", \"\", \" \\t\\r\\n\")", "replace": "str.maketrans(\"\", \"\", \" \\r\\n\")"},
+    {"name": "trailing bits pass", "file": "python/src/resonite_assets/base64_text.py",
+     "find": "    if base64.b64encode(decoded)", "replace": "    if False and base64.b64encode(decoded)"}
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "payloads": ["5265736f6e697465", "41"],
+  "accepted_whitespace": [" ", "\t", "\r", "\n"],
+  "refused_whitespace": ["\u000b", "\u000c", "\u00a0"],
+  "data_uri_model": "import_checks/clean_triangle.glb"
+}

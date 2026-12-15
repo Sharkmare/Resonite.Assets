@@ -128,6 +128,7 @@
           "no:cacheprovider",
           "{root}/python/tests/test_fixtures.py",
           "{root}/python/tests/test_binary_and_compression.py",
+          "{root}/python/tests/test_base64_text.py",
           "{root}/python/tests/test_meshes.py",
           "{root}/python/tests/test_gltf.py",
           "{root}/python/tests/test_dds.py",

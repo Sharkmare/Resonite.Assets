@@ -1,8 +1,6 @@
 # A glTF 2.0 asset, from a .glb container or a .gltf file with its buffers beside it or embedded as data URIs.
 from __future__ import annotations
 
-import base64
-import binascii
 import json
 import struct
 from pathlib import Path
@@ -10,6 +8,7 @@ from urllib.parse import unquote
 
 import numpy as np
 
+from .. import base64_text
 from ..binary import AssetFormatError
 
 GLB_MAGIC = b"glTF"
@@ -241,8 +240,8 @@ def _load_uri(uri: str, base_directory: str | Path | None) -> bytes:
         if marker < 0:
             raise NotImplementedError("A data URI buffer that is not base64.")
         try:
-            return base64.b64decode(uri[marker + len(_BASE64_MARKER):], validate=True)
-        except binascii.Error as error:
+            return base64_text.decode(uri[marker + len(_BASE64_MARKER):])
+        except ValueError as error:
             raise AssetFormatError(f"A data URI buffer is not valid base64: {error}") from error
     if base_directory is None:
         raise AssetFormatError(f"Buffer '{uri}' is a separate file, and no folder was given to find it in.")

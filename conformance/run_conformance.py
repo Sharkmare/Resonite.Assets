@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -26,6 +28,11 @@ IMPORT_CHECKS = "import_checks"
 IMPORT_CHECK_MANIFEST = "cases.json"
 FBX = "fbx"
 FBX_CHECK_MANIFEST = "checks.json"
+BASE64_MANIFEST = "base64/cases.json"
+DATA_URI_PREFIX = "data:application/octet-stream;base64,"
+GLB_HEADER = struct.Struct("<4sII")
+GLB_CHUNK = struct.Struct("<I4s")
+BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 # Any program that exits without writing the glb stands in for a Blender whose export failed.
 FAILING_BLENDER = sys.executable
 
@@ -67,6 +74,13 @@ class ImportCheckCase:
     arguments: tuple[str, ...]
     expected_exit: int
     expected_report: dict
+
+
+@dataclass(frozen=True)
+class Base64Case:
+    label: str
+    text: str
+    accepted: bool
 
 
 @dataclass
@@ -214,6 +228,85 @@ def _manifest_cases(folder: Path, manifest_name: str) -> list[ImportCheckCase]:
         )
         for case in manifest["cases"]
     ]
+
+
+def base64_cases(payload: bytes, accepted_whitespace: list[str], refused_whitespace: list[str]) -> list[Base64Case]:
+    """Canonical text, each whitespace inside and at the end, and one case with stray trailing bits."""
+    canonical = base64.b64encode(payload).decode("ascii")
+    cases = [Base64Case("canonical", canonical, True)]
+    for whitespace in accepted_whitespace + refused_whitespace:
+        accepted = whitespace in accepted_whitespace
+        cases.append(Base64Case(f"U+{ord(whitespace):04X} inside", canonical[:4] + whitespace + canonical[4:], accepted))
+        cases.append(Base64Case(f"U+{ord(whitespace):04X} at the end", canonical + whitespace, accepted))
+    data = canonical.rstrip("=")
+    if len(data) < len(canonical):
+        last = BASE64_ALPHABET[BASE64_ALPHABET.index(data[-1]) | 1]
+        cases.append(Base64Case("stray trailing bits", data[:-1] + last + canonical[len(data):], False))
+    return cases
+
+
+# The binary chunk as a data URI, padded so its text ends in "==" and a trailing-bit case exists.
+def gltf_with_data_uri(glb: bytes) -> tuple[dict, bytes]:
+    offset = GLB_HEADER.size
+    json_length, _ = GLB_CHUNK.unpack_from(glb, offset)
+    document = json.loads(glb[offset + GLB_CHUNK.size:offset + GLB_CHUNK.size + json_length])
+    offset += GLB_CHUNK.size + json_length
+    payload = glb[offset + GLB_CHUNK.size:offset + GLB_CHUNK.size + document["buffers"][0]["byteLength"]]
+    payload += bytes((1 - len(payload)) % 3)
+    document["buffers"][0] = {"byteLength": len(payload)}
+    return document, payload
+
+
+def check_base64(language: Language, fixtures: Path, scratch: Path) -> Report:
+    report = Report()
+    manifest = _json(fixtures / BASE64_MANIFEST)
+    folder = scratch / "base64"
+    folder.mkdir(parents=True, exist_ok=True)
+    for payload_index, payload_hex in enumerate(manifest["payloads"]):
+        expected = None
+        for case_index, case in enumerate(base64_cases(bytes.fromhex(payload_hex), manifest["accepted_whitespace"], manifest["refused_whitespace"])):
+            source = folder / f"tree_{payload_index}_{case_index}.json"
+            source.write_text(json.dumps({"Payload": {"$binary": case.text}}), encoding="utf-8")
+            written = folder / f"tree_{payload_index}_{case_index}.bson"
+            completed = run_cli(language, ["convert", source.as_posix(), written.as_posix()])
+            label = f"$binary {payload_hex} {case.label}"
+            if case.label == "canonical" and completed.returncode == 0:
+                expected = written.read_bytes()
+                failure = None if bytes.fromhex(payload_hex) in expected else f"{label}: the BSON does not hold the payload"
+            else:
+                failure = _base64_outcome(label, case, completed, written.read_bytes() if written.exists() else None, expected)
+            report.record(f"base64 {language.name}", failure)
+    document, payload = gltf_with_data_uri((fixtures / manifest["data_uri_model"]).read_bytes())
+    expected = None
+    for case_index, case in enumerate(base64_cases(payload, manifest["accepted_whitespace"], manifest["refused_whitespace"])):
+        document["buffers"][0]["uri"] = DATA_URI_PREFIX + case.text
+        model = folder / f"model_{case_index}.gltf"
+        model.write_text(json.dumps(document), encoding="utf-8")
+        completed = run_cli(language, ["check", model.as_posix()])
+        label = f"data URI {case.label}"
+        if case.label == "canonical":
+            expected = completed.stdout.encode("utf-8") if completed.returncode == 0 and _reports_an_import(completed.stdout) else None
+            failure = None if expected is not None else f"{label}: exit {completed.returncode}, report {completed.stdout.strip()[:200]!r}"
+        else:
+            failure = _base64_outcome(label, case, completed, completed.stdout.encode("utf-8"), expected)
+        report.record(f"base64 {language.name}", failure)
+    return report
+
+
+def _reports_an_import(text: str) -> bool:
+    try:
+        report = json.loads(text)
+    except json.JSONDecodeError:
+        return False
+    return isinstance(report, dict) and report.get("imports") is True
+
+
+def _base64_outcome(label: str, case: Base64Case, completed: subprocess.CompletedProcess, produced: bytes | None, expected: bytes | None) -> str | None:
+    if not case.accepted:
+        return None if completed.returncode == FAILED else f"{label}: exit {completed.returncode}, expected {FAILED} for refused base64"
+    if completed.returncode != 0:
+        return f"{label}: exit {completed.returncode}: {completed.stderr.strip()[:200]}"
+    return None if produced == expected and expected is not None else f"{label}: differs from the canonical text's result"
 
 
 # A case's options, written as the check command's arguments.
@@ -421,6 +514,7 @@ def run_all(languages: list[Language], fixtures: Path, keep_folder: Path | None)
             report.merge(check_packages(language, languages, fixtures, written, scratch))
             report.merge(check_import_checks(language, fixtures))
             report.merge(check_misuse(language, fixtures, scratch))
+            report.merge(check_base64(language, fixtures, scratch))
             return report
 
         report = Report()

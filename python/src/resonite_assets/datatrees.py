@@ -12,7 +12,7 @@ from pathlib import Path
 
 import brotli
 
-from . import jsontext
+from . import base64_text, jsontext
 from .binary import AssetFormatError, Reader, Writer
 from .compression import lz4_compress, lz4_decompress, lzma_compress, lzma_decompress
 from .jsontext import JsonNumber, JsonObject
@@ -435,7 +435,7 @@ def _tagged(value: JsonObject):
         return Timestamp.parse(jsontext.require_kind(content, str, "a date string"))
     if tag == _BINARY_TAG:
         try:
-            return base64.b64decode(jsontext.require_kind(content, str, "base64 text"), validate=True)
+            return base64_text.decode(jsontext.require_kind(content, str, "base64 text"))
         except ValueError as error:
             raise AssetFormatError(f"Invalid base64: {error}") from error
     if tag == _DOUBLE_TAG:

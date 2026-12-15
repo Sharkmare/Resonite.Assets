@@ -48,6 +48,19 @@ def test_copying_language_fails_every_engine_lz4_write(tmp_path):
     assert len([failure for failure in report.failures if "writes the engine's LZ4" in failure]) == len(lz4_writes)
 
 
+def test_base64_cases_cover_each_whitespace_and_trailing_bits():
+    cases = conformance.base64_cases(b"A", [" ", "\t", "\r", "\n"], ["\v"])
+    assert [(case.text, case.accepted) for case in cases] == [
+        ("QQ==", True), ("QQ== ", True), ("QQ== ", True), ("QQ==\t", True), ("QQ==\t", True), ("QQ==\r", True), ("QQ==\r", True),
+        ("QQ==\n", True), ("QQ==\n", True), ("QQ==\v", False), ("QQ==\v", False), ("QR==", False)]
+
+
+def test_copying_language_fails_every_base64_case(tmp_path):
+    report = conformance.check_base64(COPYING_LANGUAGE, FIXTURES, tmp_path)
+    assert report.failures
+    assert not report.passed
+
+
 def test_import_check_cases_cover_every_import_fixture():
     inputs = {case.arguments[0].rsplit("/", 1)[-1] for case in conformance.import_check_cases(FIXTURES)}
     assert {path.name for path in (FIXTURES / "import_checks").glob("*.glb")} <= inputs
