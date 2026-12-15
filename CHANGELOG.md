@@ -5,6 +5,8 @@ Do not edit it by hand: [CONTRIBUTING.md](CONTRIBUTING.md#changelog) says how a 
 
 ## Unreleased
 
+- Comments: one line where one line does, doc comments on types (b63ecb3)
+- Catalog check: look cross-repository tests up in a checkout (af48e08)
 - Catalog: 12 glTF findings a Resonite.Objects package handles (efb6833)
 - FBX blendshapes: an import-matching layout and two import findings (b311d0e)
 - Write CHANGELOG.md from the commit history, and check it on main (e12b7da)
