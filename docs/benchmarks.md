@@ -1,0 +1,25 @@
+# Benchmarks
+
+All three languages time the same operations on the same inputs, so the numbers can be compared. The inputs are built in code from the definitions below. The .NET version is in `dotnet/benchmarks/Resonite.Assets.Benchmarks/BenchmarkInputs.cs`.
+
+**Grid mesh, side 256.** Vertex `(row, column)` has index `row * 256 + column`, `u = column / 255`, `v = row / 255`, position `(u, 0, v)`, normal `(0, 1, 0)`, tangent `(1, 0, 0, 1)`, one 2D UV channel `(u, v)`, and bone binding `(index % 4, 0, 0, 0)` with weights `(1, 0, 0, 0)`. One triangle submesh: per cell, corner `c = row * 256 + column` gives triangles `(c, c + 256, c + 1)` and `(c + 1, c + 256, c + 257)`. Four bones named `Bone 0` to `Bone 3` with identity bind poses. One dense blendshape `Lift`, one frame of weight 1, position delta `(0, u * v, 0)`.
+
+**Curve animation.** Name `Benchmark`, 64 linear `float3` curve tracks, node `Node <t>`, property `Position`, 1024 keys each; key `k` of track `t` at time `k / 30` with value `(t, k, t + k)`.
+
+**Slot tree.** Root keys `VersionNumber` = `"2026.12.15.39"` and `Slots`, a list of 4096 dictionaries. Slot `s` holds `ID` = `"ID"` followed by `s` as eight upper-case hex digits, `Name` = `"Slot <s>"`, `Persistent` = `s % 2 == 0`, `Order` = `s` as int64, and `Position`, a list of the doubles `s`, `0.5`, `-s / 2`.
+
+| Input | Timed operations |
+|---|---|
+| grid mesh | MeshX write and read: plain, LZ4, LZMA |
+| curve animation | AnimX write and read: plain, LZ4, LZMA |
+| slot tree | BSON write and read; data tree file write and read: LZ4, LZMA, Brotli |
+
+To run them:
+
+```powershell
+dotnet run -c Release --project dotnet/benchmarks/Resonite.Assets.Benchmarks -- --filter "*"
+python python/benchmarks/bench.py
+cargo bench --offline --manifest-path rust/Cargo.toml
+```
+
+The .NET benchmarks run in process. BenchmarkDotNet 0.15.8 fails to identify the net11.0 runtime when it builds a separate process.
