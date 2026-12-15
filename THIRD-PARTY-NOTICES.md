@@ -11,7 +11,6 @@ The code in this repository is MIT licensed (see `LICENSE`). It contains no thir
 | Newtonsoft.Json.Bson | unit tests | MIT |
 | xunit, xunit.runner.visualstudio | tests | Apache-2.0 |
 | Microsoft.NET.Test.Sdk | tests | MIT |
-| BenchmarkDotNet | benchmarks | MIT |
 
 ## Python
 

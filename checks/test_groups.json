@@ -73,6 +73,17 @@
           "{root}/dotnet/benchmarks/Resonite.Assets.Benchmarks",
           "-c",
           "Release"
+        ],
+        [
+          "dotnet",
+          "run",
+          "-c",
+          "Release",
+          "--no-build",
+          "--project",
+          "{root}/dotnet/benchmarks/Resonite.Assets.Benchmarks",
+          "--",
+          "--check"
         ]
       ]
     },

@@ -5,9 +5,6 @@
     <Optimize>true</Optimize>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="BenchmarkDotNet" />
-  </ItemGroup>
-  <ItemGroup>
     <ProjectReference Include="..\..\src\Resonite.Assets\Resonite.Assets.csproj" />
   </ItemGroup>
 </Project>

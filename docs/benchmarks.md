@@ -17,9 +17,9 @@ All three languages time the same operations on the same inputs, so the numbers 
 To run them:
 
 ```powershell
-dotnet run -c Release --project dotnet/benchmarks/Resonite.Assets.Benchmarks -- --filter "*"
+dotnet run -c Release --project dotnet/benchmarks/Resonite.Assets.Benchmarks
 python python/benchmarks/bench.py
 cargo bench --offline --manifest-path rust/Cargo.toml
 ```
 
-The .NET benchmarks run in process. BenchmarkDotNet 0.15.8 fails to identify the net11.0 runtime when it builds a separate process.
+The .NET and Rust runners time a case the same way: three warm-up runs, then runs until there are at least ten and two seconds have passed, one stopwatch reading each. Both print the median and the fastest run; .NET adds the 90th percentile and the bytes allocated per run. An argument such as `lzma` or `meshx` keeps only the cases whose label contains it. `--check` on the .NET runner times a spin and twice that spin, and fails unless the second reads as 1.6 to 2.4 times the first.
