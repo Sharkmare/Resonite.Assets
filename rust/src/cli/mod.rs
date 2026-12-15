@@ -1,5 +1,6 @@
 mod asset_files;
 mod describe;
+mod model_check;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -22,15 +23,21 @@ const USAGE: &str = "usage:
   resonite-assets package tree <package> [<output>]
   resonite-assets package extract <package> <folder>
   resonite-assets package pack <folder> <package>
+  resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--blender <blender.exe>]
 
 The extension names the format: .meshx, .animx, .animj, .bson, .json (data tree as typed JSON),
 .brson, .lz4bson, .7zbson (data tree files) and .resonitepackage.
 convert stays within one kind: mesh to mesh, animation to animation, data tree to data tree.
+check reads .glb, .gltf or .blend and prints what Resonite's model import does to it; exit 3 means it would not import.
 ";
 
 pub fn run(arguments: &[String], output: &mut dyn Write, errors: &mut dyn Write) -> i32 {
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let outcome = match arguments.as_slice() {
+        ["check", model, options @ ..] => match model_check::run(model, options, output) {
+            Ok(code) => return code,
+            Err(error) => Err(error),
+        },
         ["info", path] => describe::file(path, output),
         ["convert", input, target, options @ ..] => encoding_option(options).and_then(|encoding| {
             check_convertible(input, target, encoding)?;

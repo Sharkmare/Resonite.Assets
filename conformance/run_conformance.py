@@ -16,12 +16,16 @@ DEFAULT_LANGUAGES_FILE = Path(__file__).resolve().parent / "languages.json"
 DEFAULT_FIXTURES = REPOSITORY_ROOT / "fixtures"
 DEFAULT_KEEP_FOLDER = Path(__file__).resolve().parent / "out"
 COMMAND_TIMEOUT_SECONDS = 120
-SUCCEEDED, FAILED, MISUSED = 0, 1, 2
+SUCCEEDED, FAILED, MISUSED, REFUSED = 0, 1, 2, 3
 
 DATA_TREE_CONTAINERS = (".brson", ".lz4bson", ".7zbson")
 BINARY_ENCODINGS = ("lz4", "lzma")
 MAIN_RECORD = "R-Main.record"
 MAIN_TREE_JSON = "R-Main.tree.json"
+IMPORT_CHECKS = "import_checks"
+IMPORT_CHECK_MANIFEST = "cases.json"
+# Any program that exits without writing the glb stands in for a Blender whose export failed.
+FAILING_BLENDER = sys.executable
 
 
 @dataclass(frozen=True)
@@ -53,6 +57,14 @@ class MisuseCase:
     label: str
     arguments: tuple[str, ...]
     expected_exit: int
+
+
+@dataclass(frozen=True)
+class ImportCheckCase:
+    label: str
+    arguments: tuple[str, ...]
+    expected_exit: int
+    expected_report: dict
 
 
 @dataclass
@@ -133,6 +145,9 @@ def misuse_cases(fixtures: Path, scratch: Path) -> list[MisuseCase]:
     tree = (fixtures / "datatree/every_value_kind.brson").as_posix()
     garbage = scratch / "garbage.animx"
     garbage.write_bytes(bytes([1, 2, 3, 4]))
+    garbage_model = scratch / "garbage.glb"
+    garbage_model.write_bytes(bytes([1, 2, 3, 4]))
+    model = (fixtures / IMPORT_CHECKS / "clean_triangle.glb").as_posix()
     malformed_json = scratch / "malformed.json"
     malformed_json.write_text('{"a": 1, "a": ', encoding="utf-8")
     package = (fixtures / "package").as_posix()
@@ -151,11 +166,37 @@ def misuse_cases(fixtures: Path, scratch: Path) -> list[MisuseCase]:
         MisuseCase("encoding for typed JSON", ("convert", tree, f"{out}/x.json", "--encoding", "lz4"), MISUSED),
         MisuseCase("encoding for raw BSON", ("convert", f"{out}/missing.brson", f"{out}/x.bson", "--encoding", "brotli"), MISUSED),
         MisuseCase("package tree to a mesh", ("package", "tree", f"{out}/missing.resonitepackage", f"{out}/x.meshx"), MISUSED),
+        MisuseCase("check of a file that is no model", ("check", f"{out}/missing.txt"), MISUSED),
+        MisuseCase("check fixing an unknown finding", ("check", f"{out}/missing.glb", "--fixed", "no-such-finding"), MISUSED),
+        MisuseCase("check of a glb given a Blender", ("check", model, "--blender", FAILING_BLENDER), MISUSED),
+        MisuseCase("check of a malformed glb", ("check", garbage_model.as_posix()), FAILED),
+        MisuseCase("check of a missing glb", ("check", f"{out}/missing.glb"), FAILED),
         MisuseCase("malformed typed JSON", ("convert", malformed_json.as_posix(), f"{out}/x.bson"), FAILED),
         MisuseCase("unreadable input", ("info", garbage.as_posix()), FAILED),
         MisuseCase("missing input", ("convert", f"{out}/missing.meshx", f"{out}/x.meshx"), FAILED),
         MisuseCase("changed package asset", ("package", "pack", tampered.as_posix(), f"{out}/x.resonitepackage"), FAILED),
     ]
+
+
+def import_check_cases(fixtures: Path) -> list[ImportCheckCase]:
+    manifest = _json(fixtures / IMPORT_CHECKS / IMPORT_CHECK_MANIFEST)
+    options = ("--import-vertex-colours",) if manifest["import_vertex_colours"] else ()
+    cases = [
+        ImportCheckCase(
+            case["input"],
+            ((fixtures / IMPORT_CHECKS / case["input"]).as_posix(), *options),
+            SUCCEEDED if case["imports"] else REFUSED,
+            {"imports": case["imports"], "findings": case["findings"]},
+        )
+        for case in manifest["cases"]
+    ]
+    cases.append(ImportCheckCase(
+        "blend/not_a_blend.blend with a Blender that writes nothing",
+        ((fixtures / "blend/not_a_blend.blend").as_posix(), "--blender", FAILING_BLENDER),
+        REFUSED,
+        {"imports": False, "blender": FAILING_BLENDER, "findings": {"blend-export-failed": 1}},
+    ))
+    return cases
 
 
 def run_cli(language: Language, arguments: list[str] | tuple[str, ...]) -> subprocess.CompletedProcess:
@@ -267,6 +308,32 @@ def compare_extracted(extracted: Path, golden: Path) -> list[str]:
     return failures
 
 
+def check_import_checks(language: Language, fixtures: Path) -> Report:
+    report = Report()
+    for case in import_check_cases(fixtures):
+        completed = run_cli(language, ["check", *case.arguments])
+        report.record(f"import check {language.name}", _import_check_failure(case, completed))
+    return report
+
+
+def _import_check_failure(case: ImportCheckCase, completed: subprocess.CompletedProcess) -> str | None:
+    if completed.returncode != case.expected_exit:
+        return f"{case.label}: exit {completed.returncode}, expected {case.expected_exit}: {completed.stderr.strip()[:200]}"
+    try:
+        produced = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        return f"{case.label}: the report is not JSON"
+    if not isinstance(produced, dict):
+        return f"{case.label}: the report is not a JSON object"
+    if "blender" in case.expected_report:
+        exit_code = produced.pop("export_exit_code", None)
+        if not isinstance(exit_code, int) or isinstance(exit_code, bool) or exit_code == 0:
+            return f"{case.label}: export_exit_code {exit_code!r}, expected the failing Blender's nonzero exit"
+    if produced != case.expected_report:
+        return f"{case.label}: reported {json.dumps(produced, sort_keys=True)}, expected {json.dumps(case.expected_report, sort_keys=True)}"
+    return None
+
+
 def check_misuse(language: Language, fixtures: Path, scratch: Path) -> Report:
     report = Report()
     for case in misuse_cases(fixtures, scratch):
@@ -316,6 +383,7 @@ def run_all(languages: list[Language], fixtures: Path, keep_folder: Path | None)
             report = check_decoding(language, fixtures, scratch)
             report.merge(check_writing(language, languages, fixtures, written, scratch))
             report.merge(check_packages(language, languages, fixtures, written, scratch))
+            report.merge(check_import_checks(language, fixtures))
             report.merge(check_misuse(language, fixtures, scratch))
             return report
 

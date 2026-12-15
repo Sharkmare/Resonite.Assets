@@ -3,16 +3,19 @@
   "cases": [
     {
       "input": "clean_triangle.glb",
+      "imports": true,
       "findings": {}
     },
     {
       "input": "negative_texcoord.glb",
+      "imports": false,
       "findings": {
         "negative-texcoord": 1
       }
     },
     {
       "input": "skin_without_inverse_bind_matrices.glb",
+      "imports": false,
       "findings": {
         "bone-influences-over-4": 1,
         "skin-without-inverse-bind-matrices": 1
@@ -20,46 +23,54 @@
     },
     {
       "input": "influences_over_four.glb",
+      "imports": true,
       "findings": {
         "bone-influences-over-4": 1
       }
     },
     {
       "input": "faint_blendshape.glb",
+      "imports": true,
       "findings": {
         "empty-blendshape-stripped": 1
       }
     },
     {
       "input": "duplicate_blendshape_names.glb",
+      "imports": true,
       "findings": {
         "duplicate-blendshape-name": 1
       }
     },
     {
       "input": "morph_target_weights.glb",
+      "imports": true,
       "findings": {
         "morph-target-weights-ignored": 1
       }
     },
     {
       "input": "morph_normals_without_buffer_view.glb",
+      "imports": false,
       "findings": {
         "accessor-without-buffer-view": 1
       }
     },
     {
       "input": "joint_without_weights.glb",
+      "imports": true,
       "findings": {}
     },
     {
       "input": "neutral_bone_vertices.glb",
+      "imports": true,
       "findings": {
         "neutral-bone-vertices": 2
       }
     },
     {
       "input": "vertex_colours.glb",
+      "imports": true,
       "findings": {}
     }
   ]

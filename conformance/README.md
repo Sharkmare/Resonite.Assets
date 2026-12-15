@@ -10,13 +10,15 @@ resonite-assets convert <input> <output> [--encoding plain|lz4|lzma|brotli]
 resonite-assets package tree <package> [<output>]
 resonite-assets package extract <package> <folder>
 resonite-assets package pack <folder> <package>
+resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--blender <blender.exe>]
 ```
 
 | Exit code | Meaning |
 |---|---|
 | 0 | Success. |
 | 1 | The input could not be read or the output could not be written: malformed or truncated input, wrong JSON types, a changed package asset. One line on stderr says why. |
-| 2 | Bad arguments: an unknown command, extension or encoding, two kinds of asset in one `convert`, an `--encoding` the output format has no use for (`.animj`, `.bson`, `.json`), or a `package tree` output that is not a data tree. Checked before the input is opened. |
+| 2 | Bad arguments: an unknown command, extension or encoding, two kinds of asset in one `convert`, an `--encoding` the output format has no use for (`.animj`, `.bson`, `.json`), a `package tree` output that is not a data tree, or for `check` an unknown finding id or a `--blender` for a file that is not `.blend`. Checked before the input is opened. |
+| 3 | `check` ran, and Resonite would refuse the file or crash on it. |
 
 The file extension sets the format of both input and output:
 
@@ -36,6 +38,26 @@ The file extension sets the format of both input and output:
 - `info` prints a summary for people to read. The driver does not compare it.
 
 `package extract` writes `R-Main.record` and any other records, `Assets/<signature>`, `Metadata/<signature>.<kind>` and `Variants/<signature>/<identifier>`, plus `R-Main.tree.json` with the main tree as typed JSON.
+
+## Checking a model
+
+`check` reads a `.glb`, `.gltf` or `.blend` file and prints what Resonite's model import does to it, as JSON on stdout:
+
+```json
+{
+  "imports": false,
+  "findings": {
+    "skin-without-inverse-bind-matrices": 1,
+    "bone-influences-over-4": 1
+  }
+}
+```
+
+- `findings` maps each finding id from [catalog/import_findings.json](../catalog/import_findings.json) to its count, in the order of the catalog's ids. It is `{}` when nothing would be lost or changed.
+- `imports` is false when the engine would refuse the file or crash on it, and the exit code is then 3.
+- `--import-vertex-colours` checks an import with Import Vertex Colors on. It is off by default, as in the engine's PBS preset.
+- `--fixed ID[,ID]` names findings a client's mods fix. They are left out of the report. It may be given more than once.
+- A `.blend` report also has `blender`, the Blender that exported it (null when none was found), and `export_exit_code`, its exit code (null when it did not run). `--blender` picks the Blender instead of searching where the engine does.
 
 ## Converting to and from other formats
 
@@ -68,7 +90,8 @@ Key order is kept. Implementations read and write trees at least 256 levels deep
 1. **Decoding.** Each language converts every fixture to plain, and the result has to equal the golden plain file byte for byte. Compressed MeshX and AnimX go to `NAME.plain.*`, AnimJ to `NAME.imported.plain.animx`, data tree files and typed JSON to `NAME.bson`.
 2. **Writing.** Each language writes every encoding from the golden plain files, and every language decodes those files back to the golden plain bytes. The compressed bytes and JSON text can differ between languages.
 3. **Packages.** Each language packs `fixtures/package/`, and every language reads the result back. The main tree has to equal the golden BSON, assets and variants have to match byte for byte, and records have to match as JSON except the main record's `assetUri`, which changes when the Brotli bytes do.
-4. **Bad arguments.** A fixed list of bad commands has to return the exit codes above.
+4. **Import checks.** Each language checks every file in `fixtures/import_checks/`, and the report and exit code have to match `cases.json`, which gives each file's findings and whether it imports. Each also checks `fixtures/blend/not_a_blend.blend` with a `--blender` that writes no glb, which has to give `blend-export-failed`. The real Blender exports are left to each language's own tests.
+5. **Bad arguments.** A fixed list of bad commands has to return the exit codes above.
 
 ## Running it
 

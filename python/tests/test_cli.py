@@ -1,4 +1,5 @@
 import io
+import json
 import os
 import subprocess
 import sys
@@ -150,3 +151,30 @@ def test_an_unexpected_error_after_checking_is_exit_1_not_a_crash(scratch):
     source.write_text('{"tracks":[{"trackType":"Raw","valueType":"float","data":{"keyframes":"nope"}}]}', encoding="utf-8")
     code, _, errors = run("convert", source, scratch / "out.animx")
     assert code == cli.FAILED and errors.strip()
+
+
+@pytest.mark.parametrize("model, exit_code, findings", [
+    ("clean_triangle.glb", cli.SUCCEEDED, {}),
+    ("negative_texcoord.glb", 3, {"negative-texcoord": 1}),
+])
+def test_check_prints_the_report_and_exits_3_when_the_file_would_not_import(model, exit_code, findings):
+    code, output, _ = run("check", fixture_path(f"import_checks/{model}"))
+    assert code == exit_code
+    assert json.loads(output) == {"imports": exit_code == cli.SUCCEEDED, "findings": findings}
+    assert output.startswith('{\n  "imports": ') and output.endswith("}\n")
+
+
+def test_check_leaves_out_a_finding_a_mod_fixes():
+    code, output, _ = run("check", fixture_path("import_checks/negative_texcoord.glb"), "--fixed", "negative-texcoord,blend-export-failed")
+    assert code == cli.SUCCEEDED
+    assert json.loads(output) == {"imports": True, "findings": {}}
+
+
+@pytest.mark.parametrize("args", [
+    ("check", "a.txt"),
+    ("check", "a.glb", "--fixed", "no-such-finding"),
+    ("check", "a.glb", "--blender", "blender.exe"),
+    ("check", "a.glb", "--fixed"),
+])
+def test_check_misuse_exits_with_the_usage_code_before_the_model_is_opened(args):
+    assert run(*args)[0] == cli.MISUSED

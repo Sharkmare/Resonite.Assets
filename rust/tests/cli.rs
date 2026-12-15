@@ -361,3 +361,48 @@ fn package_commands_pack_extract_and_print_the_tree() {
         );
     }
 }
+
+const REFUSED: i32 = 3;
+
+#[test]
+fn check_prints_the_report_and_exits_3_when_the_file_would_not_import() {
+    let cases = [
+        (
+            "clean_triangle.glb",
+            SUCCEEDED,
+            "{\n  \"imports\": true,\n  \"findings\": {}\n}\n",
+        ),
+        (
+            "negative_texcoord.glb",
+            REFUSED,
+            "{\n  \"imports\": false,\n  \"findings\": {\n    \"negative-texcoord\": 1\n  }\n}\n",
+        ),
+    ];
+    for (model, exit_code, report) in cases {
+        let model = path_text(&fixture(&format!("import_checks/{model}")));
+        let output = run(&["check", &model]);
+        assert_eq!(Some(exit_code), output.status.code(), "{model}");
+        assert_eq!(report, String::from_utf8_lossy(&output.stdout), "{model}");
+    }
+}
+
+#[test]
+fn check_leaves_out_a_finding_a_mod_fixes() {
+    let model = path_text(&fixture("import_checks/negative_texcoord.glb"));
+    let output = run(&[
+        "check",
+        &model,
+        "--fixed",
+        "negative-texcoord,blend-export-failed",
+    ]);
+    assert_eq!(Some(SUCCEEDED), output.status.code());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("\"findings\": {}"));
+}
+
+#[test]
+fn check_misuse_exits_with_the_usage_code_before_the_model_is_opened() {
+    assert_exit(MISUSED, &["check", "a.txt"]);
+    assert_exit(MISUSED, &["check", "a.glb", "--fixed", "no-such-finding"]);
+    assert_exit(MISUSED, &["check", "a.glb", "--blender", "blender.exe"]);
+    assert_exit(MISUSED, &["check", "a.glb", "--fixed"]);
+}

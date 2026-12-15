@@ -16,10 +16,12 @@ public static class CommandLine
           resonite-assets package tree <package> [<output>]
           resonite-assets package extract <package> <folder>
           resonite-assets package pack <folder> <package>
+          resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--blender <blender.exe>]
 
         The extension names the format: .meshx, .animx, .animj, .bson, .json (data tree as typed JSON),
         .brson, .lz4bson, .7zbson (data tree files) and .resonitepackage.
         convert stays within one kind: mesh to mesh, animation to animation, data tree to data tree.
+        check reads .glb, .gltf or .blend and prints what Resonite's model import does to it; exit 3 means it would not import.
         """;
 
     public static int Run(string[] args, TextWriter output, TextWriter errors)
@@ -28,6 +30,8 @@ public static class CommandLine
         {
             switch (args)
             {
+                case ["check", var model, .. var options]:
+                    return ModelCheck.Run(model, options, output);
                 case ["info", var path]:
                     Describe.File(path, output);
                     return Succeeded;

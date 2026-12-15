@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 from typing import TextIO
 
-from . import animj, animx, datatrees, describe, meshes, packages
+from . import animj, animx, datatrees, describe, meshes, model_check, packages
 from .animations import Animation
 from .binary import AssetFormatError
 from .compression import AssetEncoding
@@ -21,15 +21,16 @@ USAGE = """usage:
   resonite-assets package tree <package> [<output>]
   resonite-assets package extract <package> <folder>
   resonite-assets package pack <folder> <package>
+  resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--blender <blender.exe>]
 
 The extension names the format: .meshx, .animx, .animj, .bson, .json (data tree as typed JSON),
 .brson, .lz4bson, .7zbson (data tree files) and .resonitepackage.
 convert stays within one kind: mesh to mesh, animation to animation, data tree to data tree.
+check reads .glb, .gltf or .blend and prints what Resonite's model import does to it; exit 3 means it would not import.
 """
 
 
-class UsageError(Exception):
-    pass
+UsageError = model_check.UsageError
 
 
 class AssetKind(enum.Enum):
@@ -223,6 +224,8 @@ def _encoding_option(options: list[str]) -> Encoding | None:
 def run(args: list[str], output: TextIO, errors: TextIO) -> int:
     try:
         match args:
+            case ["check", model, *options]:
+                return model_check.run(model, options, output)
             case ["info", path]:
                 describe_file(path, output)
             case ["convert", source, target, *options]:

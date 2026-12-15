@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Resonite.Assets.ImportChecks;
 
 namespace Resonite.Assets.Tests.Fixtures;
 
@@ -18,6 +19,7 @@ public static class ImportCheckFixtures
             cases.Add(new JsonObject
             {
                 ["input"] = $"{importCase.Name}.glb",
+                ["imports"] = !importCase.Findings.Keys.Any(GltfImportCheck.Blocking.Contains),
                 ["findings"] = new JsonObject(importCase.Findings.OrderBy(finding => finding.Key, StringComparer.Ordinal)
                     .Select(finding => KeyValuePair.Create(finding.Key, (JsonNode?)finding.Value))),
             });

@@ -87,6 +87,35 @@ public sealed class CommandLineTests : IDisposable
         Assert.Equal([input], Directory.GetFiles(_folder));
     }
 
+    [Theory]
+    [InlineData("clean_triangle.glb", CommandLine.Succeeded, "{\n  \"imports\": true,\n  \"findings\": {}\n}\n")]
+    [InlineData("negative_texcoord.glb", ModelCheck.Refused, "{\n  \"imports\": false,\n  \"findings\": {\n    \"negative-texcoord\": 1\n  }\n}\n")]
+    public void Check_prints_the_report_and_exits_3_when_the_file_would_not_import(string model, int exitCode, string report)
+    {
+        var output = new StringWriter();
+
+        Assert.Equal(exitCode, CommandLine.Run(["check", Fixture($"import_checks/{model}")], output, TextWriter.Null));
+        Assert.Equal(report, output.ToString().ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void Check_leaves_out_a_finding_a_mod_fixes()
+    {
+        var output = new StringWriter();
+
+        Assert.Equal(CommandLine.Succeeded,
+            CommandLine.Run(["check", Fixture("import_checks/negative_texcoord.glb"), "--fixed", "negative-texcoord,blend-export-failed"], output, TextWriter.Null));
+        Assert.Contains("\"findings\": {}", output.ToString());
+    }
+
+    [Theory]
+    [InlineData("check", "a.txt")]
+    [InlineData("check", "a.glb", "--fixed", "no-such-finding")]
+    [InlineData("check", "a.glb", "--blender", "blender.exe")]
+    [InlineData("check", "a.glb", "--fixed")]
+    public void Check_misuse_exits_with_the_usage_code_before_the_model_is_opened(params string[] args) =>
+        Assert.Equal(CommandLine.Misused, Run(args));
+
     private static int Run(params string[] args) => CommandLine.Run(args, TextWriter.Null, TextWriter.Null);
 
     private static string Fixture(string relativePath) => Path.Combine(FixtureFiles.Root, relativePath);

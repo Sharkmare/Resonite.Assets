@@ -41,6 +41,24 @@ def test_copying_language_fails_misuse_checks(tmp_path):
     assert len(report.failures) == len(conformance.misuse_cases(FIXTURES, tmp_path / "counted"))
 
 
+def test_import_check_cases_cover_every_import_fixture():
+    inputs = {case.arguments[0].rsplit("/", 1)[-1] for case in conformance.import_check_cases(FIXTURES)}
+    assert {path.name for path in (FIXTURES / "import_checks").glob("*.glb")} <= inputs
+
+
+def test_copying_language_fails_every_import_check():
+    report = conformance.check_import_checks(COPYING_LANGUAGE, FIXTURES)
+    assert len(report.failures) == len(conformance.import_check_cases(FIXTURES))
+
+
+def test_a_language_that_reports_every_file_clean_fails_each_file_with_findings():
+    clean_language = conformance.Language(
+        name="clean", command=(sys.executable, str(Path(__file__).resolve().parent / "clean_report_cli.py")), build=None, env={})
+    report = conformance.check_import_checks(clean_language, FIXTURES)
+    cases_with_findings = [case for case in conformance.import_check_cases(FIXTURES) if case.expected_report["findings"]]
+    assert len(report.failures) == len(cases_with_findings) > 0
+
+
 def test_copying_language_fails_packing(tmp_path):
     report = conformance.check_packages(COPYING_LANGUAGE, [COPYING_LANGUAGE], FIXTURES, tmp_path / "written", tmp_path)
     assert report.failures
