@@ -116,7 +116,7 @@ public static class UnityJson
             ["name"] = channel.Name,
             ["format"] = channel.Format,
             ["dimension"] = channel.Dimension,
-            ["values"] = new JsonArray([.. channel.Values.Select(value => channel.Format == UnityMesh.FormatUint32
+            ["values"] = new JsonArray([.. channel.Values.Select(value => channel.Format >= UnityMesh.FirstIntegerFormat
                 ? (JsonNode)JsonValue.Create((long)value) : JsonValue.Create(value))]),
         })]),
         ["shape_vertices"] = new JsonArray([.. mesh.ShapeVertices.Select(shape => (JsonNode)new JsonObject

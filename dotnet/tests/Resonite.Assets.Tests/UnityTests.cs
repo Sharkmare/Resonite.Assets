@@ -21,6 +21,8 @@ public class UnityTests
 
     public static TheoryData<string> Meshes() => [.. Manifest()["meshes"]!.AsArray().Select(entry => entry!["file"]!.GetValue<string>())];
 
+    public static TheoryData<string> UnityMadeMeshes() => [.. Manifest()["unity_made_meshes"]!.AsArray().Select(entry => entry!["file"]!.GetValue<string>())];
+
     public static TheoryData<string> MalformedMeshes() => [.. Manifest()["malformed_meshes"]!.AsArray().Select(entry => entry!.GetValue<string>())];
 
     public static TheoryData<string> MalformedHumanDescriptions() => [.. Manifest()["malformed_human_descriptions"]!.AsArray().Select(entry => entry!.GetValue<string>())];
@@ -78,6 +80,17 @@ public class UnityTests
         JsonNode expected = Case("meshes", "file", file)["mesh"]!;
         JsonNode actual = UnityJson.Mesh(UnityMesh.ReadFile(FixtureFiles.PathOf("unity/" + file)));
         Assert.True(JsonNode.DeepEquals(expected, actual), actual.ToJsonString());
+    }
+
+    [Theory]
+    [MemberData(nameof(UnityMadeMeshes))]
+    public void A_mesh_written_by_unity_reads_as_unity_reported_its_first_texture_coordinate_set(string file)
+    {
+        JsonNode expected = Case("unity_made_meshes", "file", file);
+        UnityMeshChannel channel = UnityMesh.ReadFile(FixtureFiles.PathOf("unity/" + file)).Channels.Single(candidate => candidate.Name == "uv0");
+        Assert.Equal(expected["format"]!.GetValue<int>(), channel.Format);
+        Assert.Equal(expected["dimension"]!.GetValue<int>(), channel.Dimension);
+        Assert.Equal(expected["values"]!.AsArray().Select(value => value!.GetValue<double>()), channel.Values);
     }
 
     [Theory]

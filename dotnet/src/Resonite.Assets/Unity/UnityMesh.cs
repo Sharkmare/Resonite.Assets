@@ -18,7 +18,7 @@ public sealed record UnityMeshSubMesh(string FirstByte, string IndexCount, strin
 /// <summary>Where one vertex attribute sits in the vertex data, kept as written, unused when its dimension is 0.</summary>
 public sealed record UnityMeshChannelLayout(string Stream, string Offset, string Format, string Dimension);
 
-/// <summary>One used vertex attribute decoded to numbers: floats for float32 and unorm8, integers for uint32.</summary>
+/// <summary>One used vertex attribute decoded to numbers: float32 values, or integers for the integer formats.</summary>
 public sealed record UnityMeshChannel(string Name, int Format, int Dimension, IReadOnlyList<double> Values);
 
 /// <summary>One blend shape vertex: its delta, normal delta, tangent delta and the mesh vertex it moves.</summary>
@@ -36,8 +36,12 @@ public sealed class UnityMesh
     public const int MeshClassId = 43;
     public const int StreamAlignment = 16;
     public const int FormatFloat32 = 0;
+    public const int FormatFloat16 = 1;
     public const int FormatUnorm8 = 2;
-    public const int FormatUint32 = 10;
+    public const int FormatSnorm8 = 3;
+    public const int FormatUnorm16 = 4;
+    public const int FormatSnorm16 = 5;
+    public const int FirstIntegerFormat = 6;
 
     private static readonly string[] ChannelNames =
         ["position", "normal", "tangent", "color", "uv0", "uv1", "uv2", "uv3", "uv4", "uv5", "uv6", "uv7", "blend_weight", "blend_indices"];
@@ -233,9 +237,28 @@ public sealed class UnityMesh
 
     private static int FormatSize(int format) => format switch
     {
-        FormatFloat32 or FormatUint32 => 4,
-        FormatUnorm8 => 1,
+        0 or 10 or 11 => 4,
+        1 or 4 or 5 or 8 or 9 => 2,
+        2 or 3 or 6 or 7 => 1,
         _ => 0,
+    };
+
+    private static double Normalized(double value, double divisor) => (float)(value / divisor);
+
+    private static double DecodeComponent(ReadOnlySpan<byte> data, int format) => format switch
+    {
+        FormatFloat32 => BinaryPrimitives.ReadSingleLittleEndian(data),
+        FormatFloat16 => (double)BinaryPrimitives.ReadHalfLittleEndian(data),
+        FormatUnorm8 => Normalized(data[0], 255),
+        FormatSnorm8 => Normalized((sbyte)data[0], 127),
+        FormatUnorm16 => Normalized(BinaryPrimitives.ReadUInt16LittleEndian(data), 65535),
+        FormatSnorm16 => Normalized(BinaryPrimitives.ReadInt16LittleEndian(data), 32767),
+        6 => data[0],
+        7 => (sbyte)data[0],
+        8 => BinaryPrimitives.ReadUInt16LittleEndian(data),
+        9 => BinaryPrimitives.ReadInt16LittleEndian(data),
+        10 => BinaryPrimitives.ReadUInt32LittleEndian(data),
+        _ => BinaryPrimitives.ReadInt32LittleEndian(data),
     };
 
     private static List<UnityMeshChannel> DecodeChannels(UnityYamlNode vertexData, UnityMeshChannelLayout[] layout, int vertexCount, string source)
@@ -256,7 +279,7 @@ public sealed class UnityMesh
             if (dimension is < 1 or > 4)
                 throw new InvalidDataException($"{where}: the {ChannelNames[slot]} channel has dimension {dimension}, expected 1 to 4.");
             if (FormatSize(format) == 0)
-                throw new InvalidDataException($"{where}: the {ChannelNames[slot]} channel uses vertex format {format}, which is not read yet.");
+                throw new InvalidDataException($"{where}: the {ChannelNames[slot]} channel uses vertex format {format}, which is not a known format.");
             used.Add((slot, stream, offset, format, dimension));
         }
         SortedDictionary<int, int> strides = [];
@@ -281,12 +304,7 @@ public sealed class UnityMesh
                 for (int component = 0; component < dimension; component++)
                 {
                     int at = (int)(starts[stream] + (long)vertex * strides[stream] + offset + component * FormatSize(format));
-                    values[vertex * dimension + component] = format switch
-                    {
-                        FormatFloat32 => BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(at)),
-                        FormatUnorm8 => data[at] / 255.0,
-                        _ => BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(at)),
-                    };
+                    values[vertex * dimension + component] = DecodeComponent(data.AsSpan(at), format);
                 }
             }
             decoded.Add(new UnityMeshChannel(ChannelNames[slot], format, dimension, values));

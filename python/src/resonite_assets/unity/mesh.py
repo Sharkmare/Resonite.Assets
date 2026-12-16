@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import struct
+from array import array
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,9 +13,12 @@ MESH_CLASS_ID = 43
 STREAM_ALIGNMENT = 16
 CHANNEL_NAMES = ("position", "normal", "tangent", "color", "uv0", "uv1", "uv2", "uv3", "uv4", "uv5", "uv6", "uv7",
                  "blend_weight", "blend_indices")
-FORMAT_FLOAT32, FORMAT_UNORM8, FORMAT_UINT32 = 0, 2, 10
-_FORMAT_SIZES = {FORMAT_FLOAT32: 4, FORMAT_UNORM8: 1, FORMAT_UINT32: 4}
-_FORMAT_CODES = {FORMAT_FLOAT32: "f", FORMAT_UNORM8: "B", FORMAT_UINT32: "I"}
+FORMAT_FLOAT32, FORMAT_FLOAT16, FORMAT_UNORM8, FORMAT_SNORM8, FORMAT_UNORM16, FORMAT_SNORM16 = 0, 1, 2, 3, 4, 5
+FORMAT_UINT8, FORMAT_SINT8, FORMAT_UINT16, FORMAT_SINT16, FORMAT_UINT32, FORMAT_SINT32 = 6, 7, 8, 9, 10, 11
+FIRST_INTEGER_FORMAT = FORMAT_UINT8
+_FORMAT_SIZES = {0: 4, 1: 2, 2: 1, 3: 1, 4: 2, 5: 2, 6: 1, 7: 1, 8: 2, 9: 2, 10: 4, 11: 4}
+_FORMAT_CODES = {0: "f", 1: "e", 2: "B", 3: "b", 4: "H", 5: "h", 6: "B", 7: "b", 8: "H", 9: "h", 10: "I", 11: "i"}
+_NORMALIZED_DIVISORS = {FORMAT_UNORM8: 255, FORMAT_SNORM8: 127, FORMAT_UNORM16: 65535, FORMAT_SNORM16: 32767}
 _BIND_POSE_KEYS = tuple(f"e{row}{column}" for row in range(4) for column in range(4))
 
 
@@ -63,7 +67,7 @@ class UnityMeshChannelLayout:
 
 @dataclass(frozen=True)
 class UnityMeshChannel:
-    """One used vertex attribute decoded to numbers: floats for float32 and unorm8, integers for uint32."""
+    """One used vertex attribute decoded to numbers: float32 values, or integers for the integer formats."""
     name: str
     format: int
     dimension: int
@@ -288,7 +292,7 @@ def _channels(vertex_data, layout: tuple, vertex_count: int, source: str) -> tup
         if not 1 <= dimension <= 4:
             raise AssetFormatError(f"{where}: the {CHANNEL_NAMES[index]} channel has dimension {dimension}, expected 1 to 4.")
         if fmt not in _FORMAT_SIZES:
-            raise AssetFormatError(f"{where}: the {CHANNEL_NAMES[index]} channel uses vertex format {fmt}, which is not read yet.")
+            raise AssetFormatError(f"{where}: the {CHANNEL_NAMES[index]} channel uses vertex format {fmt}, which is not a known format.")
         used.append((index, stream, offset, fmt, dimension))
     strides = {}
     for _, stream, offset, fmt, dimension in used:
@@ -308,7 +312,10 @@ def _channels(vertex_data, layout: tuple, vertex_count: int, source: str) -> tup
         for vertex in range(vertex_count):
             base = starts[stream] + vertex * strides[stream] + offset
             values.extend(struct.unpack_from("<%d%s" % (dimension, _FORMAT_CODES[fmt]), data, base))
-        if fmt == FORMAT_UNORM8:
-            values = [value / 255 for value in values]
+        divisor = _NORMALIZED_DIVISORS.get(fmt)
+        if divisor is not None:
+            values = array("f", [value / divisor for value in values]).tolist()
+        elif fmt == FORMAT_FLOAT32 or fmt == FORMAT_FLOAT16:
+            values = array("f", values).tolist()
         decoded.append(UnityMeshChannel(CHANNEL_NAMES[index], fmt, dimension, tuple(values)))
     return tuple(decoded)

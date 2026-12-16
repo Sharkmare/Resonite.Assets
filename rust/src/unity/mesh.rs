@@ -9,8 +9,12 @@ use crate::error::{invalid_data, Result};
 pub const MESH_CLASS_ID: i32 = 43;
 pub const STREAM_ALIGNMENT: u64 = 16;
 pub const FORMAT_FLOAT32: i32 = 0;
+pub const FORMAT_FLOAT16: i32 = 1;
 pub const FORMAT_UNORM8: i32 = 2;
-pub const FORMAT_UINT32: i32 = 10;
+pub const FORMAT_SNORM8: i32 = 3;
+pub const FORMAT_UNORM16: i32 = 4;
+pub const FORMAT_SNORM16: i32 = 5;
+pub const FIRST_INTEGER_FORMAT: i32 = 6;
 
 const CHANNEL_NAMES: [&str; 14] = [
     "position",
@@ -72,7 +76,7 @@ pub struct UnityMeshChannelLayout {
     pub dimension: String,
 }
 
-/// One used vertex attribute decoded to numbers: floats for float32 and unorm8, integers for uint32.
+/// One used vertex attribute decoded to numbers: float32 values, or integers for the integer formats.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UnityMeshChannel {
     pub name: &'static str,
@@ -459,9 +463,45 @@ fn decode_indices(
 
 fn format_size(format: i32) -> usize {
     match format {
-        FORMAT_FLOAT32 | FORMAT_UINT32 => 4,
-        FORMAT_UNORM8 => 1,
+        0 | 10 | 11 => 4,
+        1 | 4 | 5 | 8 | 9 => 2,
+        2 | 3 | 6 | 7 => 1,
         _ => 0,
+    }
+}
+
+fn half_to_f64(bits: u16) -> f64 {
+    let sign = if bits & 0x8000 != 0 { -1.0 } else { 1.0 };
+    let exponent = i32::from((bits >> 10) & 0x1F);
+    let fraction = f64::from(bits & 0x3FF);
+    sign * match exponent {
+        0 => fraction * 2f64.powi(-24),
+        31 if fraction == 0.0 => f64::INFINITY,
+        31 => f64::NAN,
+        _ => (1.0 + fraction / 1024.0) * 2f64.powi(exponent - 15),
+    }
+}
+
+fn normalized(value: f64, divisor: f64) -> f64 {
+    f64::from((value / divisor) as f32)
+}
+
+fn decode_component(data: &[u8], at: usize, format: i32) -> f64 {
+    let two = || [data[at], data[at + 1]];
+    let four = || [data[at], data[at + 1], data[at + 2], data[at + 3]];
+    match format {
+        FORMAT_FLOAT32 => f64::from(f32::from_le_bytes(four())),
+        FORMAT_FLOAT16 => half_to_f64(u16::from_le_bytes(two())),
+        FORMAT_UNORM8 => normalized(f64::from(data[at]), 255.0),
+        FORMAT_SNORM8 => normalized(f64::from(data[at] as i8), 127.0),
+        FORMAT_UNORM16 => normalized(f64::from(u16::from_le_bytes(two())), 65535.0),
+        FORMAT_SNORM16 => normalized(f64::from(i16::from_le_bytes(two())), 32767.0),
+        6 => f64::from(data[at]),
+        7 => f64::from(data[at] as i8),
+        8 => f64::from(u16::from_le_bytes(two())),
+        9 => f64::from(i16::from_le_bytes(two())),
+        10 => f64::from(u32::from_le_bytes(four())),
+        _ => f64::from(i32::from_le_bytes(four())),
     }
 }
 
@@ -503,7 +543,7 @@ fn decode_channels(
         }
         if format_size(format) == 0 {
             return Err(invalid_data(format!(
-                "{place}: the {} channel uses vertex format {format}, which is not read yet.",
+                "{place}: the {} channel uses vertex format {format}, which is not a known format.",
                 CHANNEL_NAMES[slot]
             )));
         }
@@ -537,21 +577,7 @@ fn decode_channels(
                 for component in 0..dimension {
                     let at =
                         starts[&stream] + vertex * strides[&stream] + offset + component * size;
-                    values.push(match format {
-                        FORMAT_FLOAT32 => f64::from(f32::from_le_bytes([
-                            data[at],
-                            data[at + 1],
-                            data[at + 2],
-                            data[at + 3],
-                        ])),
-                        FORMAT_UNORM8 => f64::from(data[at]) / 255.0,
-                        _ => f64::from(u32::from_le_bytes([
-                            data[at],
-                            data[at + 1],
-                            data[at + 2],
-                            data[at + 3],
-                        ])),
-                    });
+                    values.push(decode_component(&data, at, format));
                 }
             }
             UnityMeshChannel {

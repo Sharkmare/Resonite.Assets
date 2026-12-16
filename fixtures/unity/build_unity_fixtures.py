@@ -976,7 +976,7 @@ MESH_WIDE_TEXT = mesh_asset_text(
     index_format="1", index_hex="000000000100000002000000", with_shapes=False,
     slots=[(0, 0, 0, 3)] + [(0, 0, 0, 0)] * 13, vertex_data=struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0))
 MESH_SLOTS_WITHOUT_ONE = MESH_CHANNEL_SLOTS[:-1]
-MESH_UNREAD_FORMAT_SLOTS = [(0, 0, 1, 3)] + MESH_CHANNEL_SLOTS[1:]
+MESH_UNKNOWN_FORMAT_SLOTS = [(0, 0, 12, 3)] + MESH_CHANNEL_SLOTS[1:]
 MESH_TWO_DOCUMENTS = mesh_asset_text() + mesh_asset_text().split("\n", 2)[2].replace("&4300000", "&4300001")
 MALFORMED_MESHES = {
     "mesh_none.asset": MESH_WIDE_TEXT.replace("--- !u!43 &4300000\nMesh:", "--- !u!21 &4300000\nMaterial:"),
@@ -989,7 +989,7 @@ MALFORMED_MESHES = {
     "mesh_sub_mesh_past_indices.asset": mesh_asset_text(sub_mesh_count="4"),
     "mesh_data_size_differs.asset": mesh_asset_text(data_size=len(MESH_VERTEX_DATA) - 1),
     "mesh_streams_differ.asset": mesh_asset_text(vertex_data=MESH_VERTEX_DATA[:-8]),
-    "mesh_vertex_format_unread.asset": mesh_asset_text(slots=MESH_UNREAD_FORMAT_SLOTS),
+    "mesh_vertex_format_unknown.asset": mesh_asset_text(slots=MESH_UNKNOWN_FORMAT_SLOTS),
     "mesh_dimension_five.asset": mesh_asset_text(slots=[(0, 0, 0, 5)] + MESH_CHANNEL_SLOTS[1:]),
     "mesh_thirteen_channels.asset": mesh_asset_text(slots=MESH_SLOTS_WITHOUT_ONE),
     "mesh_shape_without_tangent.asset": mesh_asset_text(shape_vertex_extra=""),
@@ -1567,6 +1567,7 @@ def main(argv):
         "malformed_texture_importers": ["malformed/" + name for name in MALFORMED_TEXTURE_IMPORTERS],
         "meshes": [{"file": file, "mesh": outline} for file, outline in mesh_outlines().items()],
         "malformed_meshes": ["malformed/" + name for name in MALFORMED_MESHES],
+        "unity_made_meshes": json.loads((out / "unity_made" / "formats.json").read_text(encoding="utf-8")),
         "human_descriptions": [{"file": file, "human_description": outline}
                                for file, outline in human_description_outlines().items()],
         "malformed_human_descriptions": ["malformed/" + name for name in MALFORMED_HUMAN_DESCRIPTIONS],

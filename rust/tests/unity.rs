@@ -25,6 +25,13 @@ fn text(value: &Json) -> String {
     value.as_str().unwrap().to_owned()
 }
 
+fn number_text(value: &Json) -> String {
+    match value {
+        Json::Number(digits) => digits.clone(),
+        other => panic!("not a number: {}", other.kind_name()),
+    }
+}
+
 fn strings(value: &Json) -> Vec<String> {
     array(value).iter().map(text).collect()
 }
@@ -127,6 +134,37 @@ fn a_mesh_reads_as_the_outline_worked_out_by_hand() {
             case.get("mesh").unwrap(),
             "{file}"
         );
+    }
+}
+
+#[test]
+fn a_mesh_written_by_unity_reads_as_unity_reported_its_first_texture_coordinate_set() {
+    let cases = manifest();
+    let checked = array(cases.get("unity_made_meshes").unwrap());
+    assert!(!checked.is_empty());
+    for case in checked {
+        let file = text(case.get("file").unwrap());
+        let mesh = UnityMesh::read_file(fixture(&format!("unity/{file}"))).unwrap();
+        let channel = mesh
+            .channels
+            .iter()
+            .find(|candidate| candidate.name == "uv0")
+            .unwrap();
+        assert_eq!(
+            channel.format.to_string(),
+            number_text(case.get("format").unwrap()),
+            "{file}"
+        );
+        assert_eq!(
+            channel.dimension.to_string(),
+            number_text(case.get("dimension").unwrap()),
+            "{file}"
+        );
+        let expected: Vec<f64> = array(case.get("values").unwrap())
+            .iter()
+            .map(|value| number_text(value).parse().unwrap())
+            .collect();
+        assert_eq!(channel.values, expected, "{file}");
     }
 }
 

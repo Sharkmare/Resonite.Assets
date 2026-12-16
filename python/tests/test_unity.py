@@ -42,6 +42,14 @@ def test_a_mesh_reads_as_the_outline_worked_out_by_hand(case):
     assert json_form.mesh(UnityMesh.read_file(fixture_path("unity/" + case["file"]))) == case["mesh"]
 
 
+@pytest.mark.parametrize("case", MANIFEST["unity_made_meshes"], ids=lambda case: case["file"])
+def test_a_mesh_written_by_unity_reads_as_unity_reported_its_first_texture_coordinate_set(case):
+    mesh = UnityMesh.read_file(fixture_path("unity/" + case["file"]))
+    channel = next(channel for channel in mesh.channels if channel.name == "uv0")
+    assert (channel.format, channel.dimension) == (case["format"], case["dimension"])
+    assert list(channel.values) == case["values"]
+
+
 @pytest.mark.parametrize("name", MANIFEST["malformed_meshes"])
 def test_a_malformed_mesh_is_refused(name):
     with pytest.raises(AssetFormatError):

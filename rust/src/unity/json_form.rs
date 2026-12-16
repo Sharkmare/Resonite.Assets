@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use super::documents::{UnityFile, UnityReference};
 use super::human_description::{UnityHumanDescription, UnityHumanFields, UnityHumanVector};
 use super::material::{UnityMaterial, UnityMaterialNumber, UnityMaterialVector};
-use super::mesh::{UnityMesh, UnityMeshBox, UnityMeshVector, FORMAT_UINT32};
+use super::mesh::{UnityMesh, UnityMeshBox, UnityMeshVector, FIRST_INTEGER_FORMAT};
 use super::package::UnityPackage;
 use super::texture_importer::{UnityTextureFields, UnityTextureImporter};
 use super::yaml::YamlNode;
@@ -119,7 +119,7 @@ pub fn mesh(unity_mesh: &UnityMesh) -> Result<Json> {
                 .values
                 .iter()
                 .map(|&value| {
-                    if channel.format == FORMAT_UINT32 {
+                    if channel.format >= FIRST_INTEGER_FORMAT {
                         Ok(Json::integer(value as i64))
                     } else {
                         Json::float64(value)

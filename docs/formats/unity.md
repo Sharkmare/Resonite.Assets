@@ -121,10 +121,10 @@ An instance of a model (`.fbx`, `.obj`, `.dae`, `.blend`, `.3ds`, `.max`, `.ma`,
 `UnityMesh.Read` (`read`) takes the one Mesh document (class 43) of a file such as a `.asset`, `FromDocument` (`from_document`) takes a document of any file, and `ReadFile` (`read_file`) opens a path. The vertex data and the index buffer are decoded and everything else stays as the file wrote it.
 
 - `Indices` is the whole `m_IndexBuffer`, 16-bit when `m_IndexFormat` is 0 and 32-bit when it is 1. Each submesh's `FirstByte` and `IndexCount` must stay inside it.
-- `Layout` is the 14 channel slots in Unity's order: position, normal, tangent, color, `uv0` to `uv7`, blend weight and blend indices, each with its stream, offset, format and dimension as written. A slot with dimension 0 is unused. `Channels` holds each used slot decoded to numbers, vertex by vertex: float32 as is, unorm8 as the byte over 255, uint32 as an integer.
+- `Layout` is the 14 channel slots in Unity's order: position, normal, tangent, color, `uv0` to `uv7`, blend weight and blend indices, each with its stream, offset, format and dimension as written. A slot with dimension 0 is unused. `Channels` holds each used slot decoded to numbers, vertex by vertex, in Unity's 12 formats numbered 0 to 11: float32, float16 and the normalized formats as float32 values (unorm8 as the byte over 255, snorm8 as the signed byte over 127, unorm16 over 65535, snorm16 over 32767, so the most negative code reads a little below -1), and uint8, sint8, uint16, sint16, uint32 and sint32 as integers. Unity itself wrote one mesh per format and its own read-back is the expected value in `fixtures/unity/unity_made`.
 - A stream's stride is its largest channel offset plus that channel's size, the streams follow each other in order with each starting on a 16-byte boundary, and the streams must fill `_typelessdata` exactly and `_typelessdata` must be `m_DataSize` bytes. The corpus holds 24 such meshes, each laid out this way, and in each the positions sit inside the bounds and the normals are unit length.
 - `Bounds`, `SubMeshes`, `ShapeVertices` (the blend shape deltas and the vertex each moves), `Shapes`, `ShapeChannels` (names and frames), `FullWeights`, `BindPoses` (16 numbers each, row by row), `BonesBounds` and the bone name hashes are values kept as written.
-- Refused by name: a file with no Mesh document or several, a stripped one, `m_MeshCompression` other than 0, vertex data held in an external stream, an index format other than 0 or 1, a vertex format other than float32, unorm8 and uint32, a dimension outside 1 to 4, a channel list that is not 14 slots, vertex data that is not hexadecimal or does not match `m_DataSize` or the streams, and any list or vector of the wrong shape.
+- Refused by name: a file with no Mesh document or several, a stripped one, `m_MeshCompression` other than 0, vertex data held in an external stream, an index format other than 0 or 1, a vertex format outside 0 to 11, a dimension outside 1 to 4, a channel list that is not 14 slots, vertex data that is not hexadecimal or does not match `m_DataSize` or the streams, and any list or vector of the wrong shape.
 
 ## Command line
 
@@ -149,5 +149,5 @@ resonite-assets unity meshes-each <list file>
 
 - A model's objects, so a model instance's overrides are not applied.
 - What a document means: a material's variant chain is a field in the tree, not interpreted.
-- Compressed meshes (`m_MeshCompression`), vertex data in an external stream, and the vertex formats float16, snorm8, unorm16, snorm16, uint8, sint8, uint16, sint16 and sint32, which no real mesh in the test corpus uses, and a mesh's conversion into the library's `Mesh`.
+- Compressed meshes (`m_MeshCompression`), vertex data in an external stream, and a mesh's conversion into the library's `Mesh`.
 - Binary SerializedFiles, and writing any of these formats.

@@ -71,7 +71,7 @@ Mesh:
     m_Channels:
     - stream: 0
       offset: 0
-      format: 1
+      format: 12
       dimension: 3
     - stream: 0
       offset: 12
