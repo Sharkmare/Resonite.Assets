@@ -35,6 +35,7 @@ A `.unitypackage` is a gzip-compressed tar. Each asset is a folder named by its 
 | `asset` | The asset's bytes. A folder of the project has no `asset`. |
 | `asset.meta` | The `.meta` file, the asset's import settings. |
 | `preview.png` | The thumbnail. Its presence is recorded; its bytes are not kept. |
+| `.icon.png` | Outside the GUID folders, the package icon chosen in the export dialog. It is recorded as `icon` on the package (length and SHA-256), its bytes are not kept, and a second one is refused. |
 | `._asset`, `._asset.meta`, ... | A package packed on macOS (Unity's own TextMeshPro packages among them) can carry an AppleDouble file beside a member: the file's extended attributes, beginning with the magic number `00051607`. Unity skips them. Each is recorded on its entry by member, length and SHA-256; its bytes are not kept. A `._` member that is not named after one of the four members above, or does not begin with the magic number, is refused. |
 
 Members may be written with a leading `./`. The tar may be ustar, GNU (long names) or PAX (`path` and `size` records). The library reads tar with a reader of its own in every language, since .NET's System.Formats.Tar decodes a PAX header as UTF-8 text before splitting its records and so refuses the binary extended attributes macOS tar writes (`SCHILY.xattr.*`); each record's length delimits it, and records other than `path` and `size` are skipped.
@@ -97,7 +98,7 @@ resonite-assets unity meta <file.meta>
 resonite-assets unity documents-each <list file>
 ```
 
-`package` prints every entry with its GUID, path, extra pathname lines, `.meta` SHA-256, asset length and SHA-256, whether it has a preview, and its AppleDouble members (`apple_double`: member, length, SHA-256). `documents` prints a file's documents with their class id, fileID (as a string, since it is a 64-bit integer), stripped flag, type name and fields; `meta` prints a `.meta` file's tree. A scalar is a JSON string, a mapping an object in the file's key order, a sequence an array, and a mapping that repeats a key is `{"$entries": [[key, value], ...]}`, since a JSON object cannot hold a key twice. `documents-each` reads a list of paths, one per line, and prints one JSON line per file holding its documents or tree, or why it was refused; it exits 0 when every file was attempted. A refused file exits 1 from the other commands.
+`package` prints the package `icon` (length, SHA-256, or null) and every entry with its GUID, path, extra pathname lines, `.meta` SHA-256, asset length and SHA-256, whether it has a preview, and its AppleDouble members (`apple_double`: member, length, SHA-256). `documents` prints a file's documents with their class id, fileID (as a string, since it is a 64-bit integer), stripped flag, type name and fields; `meta` prints a `.meta` file's tree. A scalar is a JSON string, a mapping an object in the file's key order, a sequence an array, and a mapping that repeats a key is `{"$entries": [[key, value], ...]}`, since a JSON object cannot hold a key twice. `documents-each` reads a list of paths, one per line, and prints one JSON line per file holding its documents or tree, or why it was refused; it exits 0 when every file was attempted. A refused file exits 1 from the other commands.
 
 ## Not read yet
 

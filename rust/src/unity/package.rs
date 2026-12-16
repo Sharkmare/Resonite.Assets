@@ -20,6 +20,7 @@ const PATHNAME: &str = "pathname";
 const ASSET: &str = "asset";
 const META: &str = "asset.meta";
 const PREVIEW: &str = "preview.png";
+const ICON: &str = ".icon.png";
 const APPLE_DOUBLE_PREFIX: &str = "._";
 const APPLE_DOUBLE_MAGIC: [u8; 4] = [0x00, 0x05, 0x16, 0x07];
 const GZIP_MAGIC: [u8; 2] = [0x1F, 0x8B];
@@ -38,6 +39,13 @@ pub enum AssetBytes {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UnityAppleDouble {
     pub member: String,
+    pub length: u64,
+    pub sha256: String,
+}
+
+/// The package icon Unity stores as `.icon.png` beside the GUID folders.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnityPackageIcon {
     pub length: u64,
     pub sha256: String,
 }
@@ -81,6 +89,7 @@ fn is_member_kind(kind: &str) -> bool {
 
 pub struct UnityPackage {
     pub entries: Vec<UnityPackageEntry>,
+    pub icon: Option<UnityPackageIcon>,
 }
 
 fn is_guid(text: &str) -> bool {
@@ -115,6 +124,10 @@ fn for_each_member(
                 name = rest;
             }
             if name.is_empty() || name == "." || name == "./" {
+                continue;
+            }
+            if matches!(member.kind, MemberKind::RegularFile) && name == ICON {
+                visit("", Some(ICON), &mut tar.data(&member))?;
                 continue;
             }
             let parts: Vec<&str> = name.trim_end_matches('/').split('/').collect();
@@ -317,7 +330,18 @@ impl UnityPackage {
 
     pub fn read(stream: impl Read, keep: AssetBytes, source: &str) -> Result<UnityPackage> {
         let mut folders: OrderedMap<String, Folder> = OrderedMap::new();
+        let mut icon: Option<UnityPackageIcon> = None;
         for_each_member(stream, source, |guid, kind, data| {
+            if kind == Some(ICON) {
+                if icon.is_some() {
+                    return Err(invalid_data(format!(
+                        "{source}: the package holds two {ICON} files."
+                    )));
+                }
+                let (_, length, sha256) = digest(data, AssetBytes::None)?;
+                icon = Some(UnityPackageIcon { length, sha256 });
+                return Ok(());
+            }
             let folder = folders.get_or_insert_with(guid.to_owned(), Folder::default);
             match kind {
                 None => {}
@@ -401,7 +425,7 @@ impl UnityPackage {
                 apple_double: folder.apple_double,
             });
         }
-        Ok(UnityPackage { entries })
+        Ok(UnityPackage { entries, icon })
     }
 
     /// Lays every asset and its .meta out as the editor would and returns their GUID map.

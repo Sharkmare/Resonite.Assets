@@ -19,6 +19,10 @@
   {
    "input": "apple_double.unitypackage",
    "outline": "apple_double.outline.json"
+  },
+  {
+   "input": "package_icon.unitypackage",
+   "outline": "package_icon.outline.json"
   }
  ],
  "yaml": [
@@ -1682,6 +1686,8 @@
   "malformed/apple_double_without_magic.unitypackage",
   "malformed/apple_double_of_unknown_member.unitypackage",
   "malformed/apple_double_twice.unitypackage",
+  "malformed/icon_twice.unitypackage",
+  "malformed/icon_is_a_folder.unitypackage",
   "malformed/apple_double_without_pathname.unitypackage",
   "malformed/two_pathnames.unitypackage",
   "malformed/not_gzip.unitypackage",

@@ -35,6 +35,9 @@ public sealed record UnityPackageEntry(
 /// <summary>A macOS AppleDouble member (`._asset`) that Unity skips on import, so only length and hash are kept.</summary>
 public sealed record UnityAppleDouble(string Member, long Length, string Sha256);
 
+/// <summary>The package icon, `.icon.png` beside the GUID folders, kept as length and hash.</summary>
+public sealed record UnityPackageIcon(long Length, string Sha256);
+
 /// <summary>A .unitypackage read in one forward pass, as seeking back in the compressed tar decompresses again.</summary>
 public sealed class UnityPackage
 {
@@ -45,12 +48,19 @@ public sealed class UnityPackage
     private const string AssetFile = "asset";
     private const string MetaFile = "asset.meta";
     private const string PreviewFile = "preview.png";
+    private const string IconFile = ".icon.png";
     private const string AppleDoublePrefix = "._";
     private static readonly byte[] AppleDoubleMagic = [0x00, 0x05, 0x16, 0x07];
 
     public IReadOnlyList<UnityPackageEntry> Entries { get; }
 
-    private UnityPackage(IReadOnlyList<UnityPackageEntry> entries) => Entries = entries;
+    public UnityPackageIcon? Icon { get; }
+
+    private UnityPackage(IReadOnlyList<UnityPackageEntry> entries, UnityPackageIcon? icon)
+    {
+        Entries = entries;
+        Icon = icon;
+    }
 
     public UnityPackageEntry? Entry(string guid) => Entries.FirstOrDefault(entry => entry.Guid == guid);
 
@@ -68,8 +78,17 @@ public sealed class UnityPackage
     {
         Dictionary<string, Folder> folders = new(StringComparer.Ordinal);
         List<string> order = [];
+        UnityPackageIcon? icon = null;
         ForEachMember(stream, source, (guid, kind, data) =>
         {
+            if (kind == IconFile)
+            {
+                if (icon is not null)
+                    throw new InvalidDataException($"{source}: the package holds two {IconFile} files.");
+                (_, long iconLength, string iconSha256) = Digest(data!, UnityPackageAssetBytes.None);
+                icon = new UnityPackageIcon(iconLength, iconSha256);
+                return;
+            }
             if (!folders.TryGetValue(guid, out Folder? folder))
             {
                 folder = new Folder();
@@ -124,7 +143,7 @@ public sealed class UnityPackage
             guidOfPath[path] = guid;
             entries.Add(new UnityPackageEntry(guid, path, extraLines, folder.Meta, folder.HasAsset, folder.AssetLength, folder.AssetSha256, folder.Asset, folder.HasPreview, folder.AppleDouble));
         }
-        return new UnityPackage(entries);
+        return new UnityPackage(entries, icon);
     }
 
     /// <summary>Writes each asset at its pathname with its .meta beside it, returning the GUID map of what it wrote.</summary>
@@ -195,6 +214,12 @@ public sealed class UnityPackage
                     name = name[2..];
                 if (name is "" or "." or "./")
                     continue;
+                if (member.Kind is UnityTarMemberKind.RegularFile && name == IconFile)
+                {
+                    using Stream icon = tar.Data(member);
+                    visit("", IconFile, icon);
+                    continue;
+                }
                 string[] parts = name.TrimEnd('/').Split('/');
                 string guid = parts[0];
                 if (!GuidPattern.IsMatch(guid))

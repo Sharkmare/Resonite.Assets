@@ -23,7 +23,8 @@ def documents(unity_file) -> list:
 
 
 def package(unity_package) -> dict:
-    return {"entries": [{
+    icon = unity_package.icon
+    return {"icon": None if icon is None else {"length": icon.length, "sha256": icon.sha256}, "entries": [{
         "guid": entry.guid,
         "path": entry.path,
         "pathname_extra_lines": list(entry.pathname_extra_lines),

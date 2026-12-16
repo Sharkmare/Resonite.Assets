@@ -19,6 +19,7 @@ from .guid_map import GuidMap
 _GUID = re.compile(r"^[0-9a-f]{32}$")
 _PATHNAME, _ASSET, _META, _PREVIEW = "pathname", "asset", "asset.meta", "preview.png"
 _MEMBER_KINDS = (_PATHNAME, _ASSET, _META, _PREVIEW)
+_ICON = ".icon.png"
 _APPLE_DOUBLE_PREFIX = "._"
 _APPLE_DOUBLE_MAGIC = b"\x00\x05\x16\x07"
 _GZIP_MAGIC = b"\x1f\x8b"
@@ -42,6 +43,13 @@ class AssetBytes(enum.Enum):
 class UnityAppleDouble:
     """A macOS AppleDouble `._<member>` file, which Unity skips, measured and hashed but not kept."""
     member: str
+    length: int
+    sha256: str
+
+
+@dataclass(frozen=True)
+class UnityPackageIcon:
+    """The package icon, `.icon.png` beside the GUID folders, kept as length and hash."""
     length: int
     sha256: str
 
@@ -98,6 +106,9 @@ def _for_each_member(stream, source: str, visit) -> None:
                 if name.startswith("./"):
                     name = name[2:]
                 if name in ("", ".", "./"):
+                    continue
+                if member.isreg() and name == _ICON:
+                    visit("", _ICON, tar.extractfile(member))
                     continue
                 parts = name.rstrip("/").split("/")
                 guid = parts[0]
@@ -215,8 +226,9 @@ def _digest(data, keep: AssetBytes) -> tuple[bytes | None, int, str]:
 
 
 class UnityPackage:
-    def __init__(self, entries: list[UnityPackageEntry]):
+    def __init__(self, entries: list[UnityPackageEntry], icon: UnityPackageIcon | None = None):
         self.entries = entries
+        self.icon = icon
 
     def entry(self, guid: str) -> UnityPackageEntry | None:
         return next((entry for entry in self.entries if entry.guid == guid), None)
@@ -236,8 +248,15 @@ class UnityPackage:
     @staticmethod
     def read(stream, keep: AssetBytes = AssetBytes.ALL, source: str = "package") -> "UnityPackage":
         folders: dict[str, _Folder] = {}
+        icons: list[UnityPackageIcon] = []
 
         def visit(guid, kind, data):
+            if kind == _ICON:
+                if icons:
+                    raise AssetFormatError(f"{source}: the package holds two {_ICON} files.")
+                _, length, sha256 = _digest(data, AssetBytes.NONE)
+                icons.append(UnityPackageIcon(length, sha256))
+                return
             folder = folders.setdefault(guid, _Folder())
             if kind is None:
                 return
@@ -276,7 +295,7 @@ class UnityPackage:
             entries.append(UnityPackageEntry(guid, path, extra, folder.meta, folder.has_asset, folder.asset_length,
                                              folder.asset_sha256, folder.asset, folder.has_preview,
                                              tuple(folder.apple_double)))
-        return UnityPackage(entries)
+        return UnityPackage(entries, icons[0] if icons else None)
 
     @staticmethod
     def extract(package_path, directory) -> GuidMap:

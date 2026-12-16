@@ -630,11 +630,16 @@ def tar_bytes(write_members, tar_format=tarfile.GNU_FORMAT):
 APPLE_DOUBLE_HEADER = b"\x00\x05\x16\x07" + b"\x00\x02\x00\x00" + b"Mac OS X        " + b"\x00\x00"
 
 
-def package_bytes(entries, name_prefix="", pax_paths=False, apple_double=None):
+ICON_BYTES = b"\x89PNG\r\n\x1a\n" + b"fixture package icon"
+
+
+def package_bytes(entries, name_prefix="", pax_paths=False, apple_double=None, icon=None):
     """Members in Unity's order (folder, asset, meta, pathname), each AppleDouble `._<member>` after its folder."""
     apple_double = apple_double or {}
 
     def members(tar):
+        if icon is not None:
+            tar_member(tar, name_prefix + ".icon.png", icon, pax_path=pax_paths)
         for entry_guid, path, asset, meta in entries:
             tar_member(tar, name_prefix + entry_guid, directory=True, pax_path=pax_paths)
             for member, data in apple_double.get(entry_guid, []):
@@ -701,8 +706,8 @@ def sha256(data):
     return hashlib.sha256(data).hexdigest() if data is not None else None
 
 
-def package_outline(entries, apple_double=None):
-    return {"entries": [{"guid": entry_guid, "path": path, "pathname_extra_lines": [],
+def package_outline(entries, apple_double=None, icon=None):
+    return {"icon": None if icon is None else {"length": len(icon), "sha256": sha256(icon)}, "entries": [{"guid": entry_guid, "path": path, "pathname_extra_lines": [],
                          "meta_sha256": sha256(meta.encode("utf-8")),
                          "asset_length": len(asset) if asset is not None else None,
                          "asset_sha256": sha256(asset), "preview": False,
@@ -743,6 +748,8 @@ def malformed_packages(entries):
         "apple_double_of_unknown_member": custom(lambda tar: tar_member(tar, good_guid + "/._readme.txt", APPLE_DOUBLE_HEADER)),
         "apple_double_twice": custom(lambda tar: (tar_member(tar, good_guid + "/._asset", APPLE_DOUBLE_HEADER),
                                                   tar_member(tar, good_guid + "/._asset", APPLE_DOUBLE_HEADER))),
+        "icon_twice": custom(lambda tar: (tar_member(tar, ".icon.png", ICON_BYTES), tar_member(tar, ".icon.png", ICON_BYTES))),
+        "icon_is_a_folder": custom(lambda tar: tar_member(tar, ".icon.png", directory=True)),
         "apple_double_without_pathname": custom(lambda tar: tar_member(tar, good_guid + "/._asset", APPLE_DOUBLE_HEADER)),
         "two_pathnames": custom(lambda tar: (tar_member(tar, good_guid + "/pathname", b"Assets/a"),
                                              tar_member(tar, good_guid + "/pathname", b"Assets/b"))),
@@ -829,6 +836,11 @@ def main(argv):
     (out / "apple_double.outline.json").write_text(json.dumps(package_outline(entries, apple_double), indent=1) + "\n",
                                                    encoding="utf-8")
 
+    # The same project as Unity's export dialog writes it with a package icon, recorded and not kept.
+    (out / "package_icon.unitypackage").write_bytes(package_bytes(entries, icon=ICON_BYTES))
+    (out / "package_icon.outline.json").write_text(json.dumps(package_outline(entries, icon=ICON_BYTES), indent=1) + "\n",
+                                                   encoding="utf-8")
+
     yaml_cases = []
     legacy = out / "legacy"
     legacy.mkdir(exist_ok=True)
@@ -872,7 +884,8 @@ def main(argv):
                      {"input": "dotted_members.unitypackage", "outline": "dotted_members.outline.json"},
                      {"input": "pax_paths.unitypackage", "outline": "fixture_project.outline.json"},
                      {"input": "pax_sizes.unitypackage", "outline": "fixture_project.outline.json"},
-                     {"input": "apple_double.unitypackage", "outline": "apple_double.outline.json"}],
+                     {"input": "apple_double.unitypackage", "outline": "apple_double.outline.json"},
+                     {"input": "package_icon.unitypackage", "outline": "package_icon.outline.json"}],
         "yaml": yaml_cases,
         "malformed_packages": malformed,
         "malformed_yaml": malformed_yaml,

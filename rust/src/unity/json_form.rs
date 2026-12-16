@@ -111,5 +111,14 @@ pub fn package(unity_package: &UnityPackage) -> Json {
             ])
         })
         .collect();
-    Json::Object(vec![("entries".into(), Json::Array(entries))])
+    let icon = unity_package.icon.as_ref().map_or(Json::Null, |icon| {
+        Json::Object(vec![
+            ("length".into(), Json::integer(icon.length)),
+            ("sha256".into(), Json::string(icon.sha256.clone())),
+        ])
+    });
+    Json::Object(vec![
+        ("icon".into(), icon),
+        ("entries".into(), Json::Array(entries)),
+    ])
 }

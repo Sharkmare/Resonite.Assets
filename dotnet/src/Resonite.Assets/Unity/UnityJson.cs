@@ -38,6 +38,11 @@ public static class UnityJson
 
     public static JsonObject Package(UnityPackage package) => new()
     {
+        ["icon"] = package.Icon is null ? null : new JsonObject
+        {
+            ["length"] = package.Icon.Length,
+            ["sha256"] = package.Icon.Sha256,
+        },
         ["entries"] = new JsonArray([.. package.Entries.Select(entry => (JsonNode)new JsonObject
         {
             ["guid"] = entry.Guid,
