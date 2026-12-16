@@ -1,5 +1,6 @@
 //! Unity's exchange formats, with every rule the readers follow described in `docs/formats/unity.md`.
 
+pub mod bone_paths;
 pub mod documents;
 pub mod guid_map;
 pub mod human_description;
@@ -11,6 +12,7 @@ pub mod project;
 pub mod scene_graph;
 mod tar;
 pub mod texture_importer;
+pub mod to_mesh;
 pub mod yaml;
 
 pub use documents::{is_text_serialized, UnityDocument, UnityFile, UnityReference};
@@ -35,4 +37,5 @@ pub use scene_graph::{
     UnityUnresolvedInstance,
 };
 pub use texture_importer::{UnityTextureFields, UnityTextureImporter};
+pub use to_mesh::{convert as unity_mesh_to_mesh, UnityMeshOptions};
 pub use yaml::YamlNode;

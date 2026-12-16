@@ -710,6 +710,61 @@ def _unity_json_failure(label: str, completed: subprocess.CompletedProcess, expe
     return None if produced == expected else f"{label}: differs from the outline"
 
 
+def _mesh_conversion_arguments(folder: Path, case: dict, target: Path) -> list[str]:
+    options = case["options"]
+    arguments = ["unity", "mesh-to-meshx", str(folder / case["file"]), str(target)]
+    if "vertex_colour_profile" in options:
+        arguments += ["--vertex-colours", options["vertex_colour_profile"].lower()]
+    return arguments
+
+
+def check_unity_mesh_conversion(language: Language, fixtures: Path, scratch: Path, written: Path) -> Report:
+    """Each Unity-made mesh converted to a .meshx, and the meshes the library cannot hold refused by name."""
+    report = Report()
+    folder = fixtures / UNITY
+    manifest = _json(folder / UNITY_MANIFEST)
+    check = f"unity-mesh-conversion {language.name}"
+    written.mkdir(parents=True, exist_ok=True)
+    for position, case in enumerate(manifest["mesh_conversions"]):
+        arguments = _mesh_conversion_arguments(folder, case, written / f"conversion_{position}.meshx")
+        names = case["options"].get("bone_names")
+        if names:
+            names_file = scratch / f"conversion_{position}_bone_names.txt"
+            names_file.write_text("".join(name + "\n" for name in names), encoding="utf-8")
+            arguments += ["--bone-names", str(names_file)]
+        completed = run_cli(language, arguments)
+        counts = json.loads(completed.stdout) if completed.returncode == SUCCEEDED else None
+        expected = {"vertices": len(case["mesh"]["positions"]), "submeshes": len(case["mesh"]["submeshes"]), "bones": len(case["mesh"]["bones"]),
+                    "blend_shapes": len(case["mesh"]["blend_shapes"]), "uv_channels": len(case["mesh"]["uv_channels"])}
+        failure = None if counts == expected else f"{case['file']}: exit {completed.returncode}, {completed.stderr.strip()[:200]}, counts {counts}, expected {expected}"
+        report.record(check, failure)
+    for case in manifest["mesh_conversion_refusals"]:
+        arguments = _mesh_conversion_arguments(folder, case, scratch / "refused.meshx")
+        names = case["options"].get("bone_names")
+        if names:
+            names_file = scratch / "refused_bone_names.txt"
+            names_file.write_text("".join(name + "\n" for name in names), encoding="utf-8")
+            arguments += ["--bone-names", str(names_file)]
+        completed = run_cli(language, arguments)
+        refused = completed.returncode == FAILED and case["message"] in completed.stderr
+        report.record(check, None if refused else f"{case['file']}: exit {completed.returncode}, expected a refusal naming '{case['message']}', got '{completed.stderr.strip()[:200]}'")
+    return report
+
+
+def compare_unity_mesh_conversions(languages: list[Language], fixtures: Path, written_root: Path) -> Report:
+    """The .meshx every language wrote for a case is the same bytes as the first language's."""
+    report = Report()
+    manifest = _json(fixtures / UNITY / UNITY_MANIFEST)
+    first, others = languages[0], languages[1:]
+    for position, case in enumerate(manifest["mesh_conversions"]):
+        reference = (written_root / first.name / "unity_mesh_conversion" / f"conversion_{position}.meshx").read_bytes()
+        for other in others:
+            produced = (written_root / other.name / "unity_mesh_conversion" / f"conversion_{position}.meshx").read_bytes()
+            failure = None if produced == reference else f"{case['file']}: {other.name} wrote different bytes than {first.name}"
+            report.record("unity-mesh-conversion bytes", failure)
+    return report
+
+
 def check_misuse(language: Language, fixtures: Path, scratch: Path) -> Report:
     report = Report()
     for case in misuse_cases(fixtures, scratch):
@@ -766,6 +821,7 @@ def run_all(languages: list[Language], fixtures: Path, keep_folder: Path | None)
             report.merge(check_unity_texture_importers(language, fixtures, scratch))
             report.merge(check_unity_human_descriptions(language, fixtures, scratch))
             report.merge(check_unity_meshes(language, fixtures, scratch))
+            report.merge(check_unity_mesh_conversion(language, fixtures, scratch, written / "unity_mesh_conversion"))
             report.merge(check_misuse(language, fixtures, scratch))
             report.merge(check_base64(language, fixtures, scratch))
             return report
@@ -774,6 +830,8 @@ def run_all(languages: list[Language], fixtures: Path, keep_folder: Path | None)
         with ThreadPoolExecutor(max_workers=len(languages)) as pool:
             for language_report in pool.map(run_language, languages):
                 report.merge(language_report)
+        if len(languages) > 1:
+            report.merge(compare_unity_mesh_conversions(languages, fixtures, written_root))
         return report
 
 

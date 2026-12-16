@@ -6,6 +6,7 @@ import json
 import struct
 import sys
 import tarfile
+import zlib
 from pathlib import Path
 
 TAG_DIRECTIVE = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n"
@@ -1018,6 +1019,110 @@ def compressed_malformed_meshes(fixtures_folder):
     return meshes
 
 
+CONVERT_ASYMMETRIC_FILE = "unity_made/ConvertAsymmetric.asset"
+CONVERT_SKINNED_FILE = "unity_made/ConvertSkinned.asset"
+SECOND_SUB_MESH = "    firstByte: 24\n    indexCount: 3\n    topology: 0\n"
+SKINNED_SECOND_BIND_POSE_START = "  - e00: 0.8660254\n"
+SKINNED_BIND_POSES_END = "  m_BoneNameHashes:"
+SHAPE_INDEX_FIRST = "      index: 1\n"
+SHAPE_INDEX_SECOND = "      index: 2\n"
+BONE_HASHES_EMPTY = "  m_BoneNameHashes: \n"
+AMBIGUOUS_PAIR = ("plumless", "buckeroo")
+
+
+def crc32_little_endian_hex(path):
+    return zlib.crc32(path.encode("utf-8")).to_bytes(4, "little").hex()
+
+
+def hashed_skinned_meshes(fixtures_folder):
+    """The Unity-made skinned mesh with the hashes of its bone paths filled in the way Unity stores them."""
+    skinned = (fixtures_folder / CONVERT_SKINNED_FILE).read_text(encoding="utf-8")
+    assert skinned.count(BONE_HASHES_EMPTY) == 1
+    hashed = {"Root": ("Root", "Root/Child"), "Ambiguous": (AMBIGUOUS_PAIR[0], "Root/Child")}
+    return {f"ConvertSkinned{name}.asset": skinned.replace(BONE_HASHES_EMPTY, "  m_BoneNameHashes: " + "".join(map(crc32_little_endian_hex, paths)) + "\n")
+            for name, paths in hashed.items()}
+
+
+BONE_PATH_CASES = [
+    {"file": "legacy/ConvertSkinnedRoot.asset", "candidates": ["Armature/Hips", "Root", "Child", "Root/Child"],
+     "paths": ["Root", "Root/Child"], "names": ["Root", "Child"]},
+    {"file": "legacy/ConvertSkinnedRoot.asset", "candidates": ["Root", "Child"], "paths": ["Root", None],
+     "refusal": "no candidate path hashes to 1 of 2 bones, the first being bone 1"},
+    {"file": "legacy/ConvertSkinnedAmbiguous.asset", "candidates": [AMBIGUOUS_PAIR[0], AMBIGUOUS_PAIR[1], "Root/Child"],
+     "refusal": "bone 0 hash %d matches more than one candidate path" % zlib.crc32(AMBIGUOUS_PAIR[0].encode("utf-8"))},
+]
+# What Unity wrote for the transform path Armature/Hips in a mesh it saved, kept as a number.
+UNITY_WRITTEN_PATH_HASHES = {"Armature/Hips": 3561920168}
+
+CONVERSION_STRIP_TOPOLOGY = 1
+UNITY_MADE_TOPOLOGY_REFUSALS = {"TopologyQuads": 2, "TopologyLines": 3, "TopologyLineStrip": 4}
+
+
+def conversion_malformed_meshes(fixtures_folder):
+    """Each refusal is a Unity-made mesh with one edit, so it fails for that reason alone."""
+    asymmetric = (fixtures_folder / CONVERT_ASYMMETRIC_FILE).read_text(encoding="utf-8")
+    skinned = (fixtures_folder / CONVERT_SKINNED_FILE).read_text(encoding="utf-8")
+    assert asymmetric.count(SECOND_SUB_MESH) == 1
+    meshes = {}
+    meshes["mesh_convert_topology_triangle_strip.asset"] = asymmetric.replace(SECOND_SUB_MESH, SECOND_SUB_MESH.replace("topology: 0", f"topology: {CONVERSION_STRIP_TOPOLOGY}"))
+    assert asymmetric.count(SHAPE_INDEX_FIRST) == 1 and asymmetric.count(SHAPE_INDEX_SECOND) == 1
+    meshes["mesh_convert_shape_unordered.asset"] = asymmetric.replace(SHAPE_INDEX_FIRST, "      index: @\n").replace(SHAPE_INDEX_SECOND, SHAPE_INDEX_FIRST).replace("      index: @\n", SHAPE_INDEX_SECOND)
+    start, end = skinned.index(SKINNED_SECOND_BIND_POSE_START), skinned.index(SKINNED_BIND_POSES_END)
+    assert skinned.count(SKINNED_SECOND_BIND_POSE_START) == 1 and start < end
+    meshes["mesh_convert_bone_past_bind_poses.asset"] = skinned[:start] + skinned[end:]
+    return meshes
+
+
+CONVERSION_REFUSALS = [
+    {"file": "malformed/mesh_convert_topology_triangle_strip.asset", "options": {}, "message": "has topology 1, and only triangles (0) and points (5) are read"},
+    {"file": "unity_made/TopologyQuads.asset", "options": {}, "message": "has topology 2, and only triangles (0) and points (5) are read"},
+    {"file": "unity_made/TopologyLines.asset", "options": {}, "message": "has topology 3, and only triangles (0) and points (5) are read"},
+    {"file": "unity_made/TopologyLineStrip.asset", "options": {}, "message": "has topology 4, and only triangles (0) and points (5) are read"},
+    {"file": "malformed/mesh_convert_shape_unordered.asset", "options": {}, "message": "delta 1 moves vertex 1, which is out of order or outside the mesh"},
+    {"file": "malformed/mesh_convert_bone_past_bind_poses.asset", "options": {"bone_names": ["Root"]}, "message": "names bone 1, but the mesh has 1 bind poses"},
+    {"file": CONVERT_SKINNED_FILE, "options": {}, "message": "has 2 bind poses and keeps only hashes of its bone names, so the bone names are needed"},
+    {"file": CONVERT_SKINNED_FILE, "options": {"bone_names": ["Root"]}, "message": "has 2 bind poses, but 1 bone names were given"},
+    {"file": CONVERT_ASYMMETRIC_FILE, "options": {"bone_names": ["Root"]}, "message": "has no bind poses, but 1 bone names were given"},
+]
+
+
+def mesh_conversion_outlines():
+    """The library Mesh each Unity-made mesh converts to, worked out by hand from the script that built it (ConversionProof.cs)."""
+    third = 1 / 3
+    asymmetric = {
+        "positions": [[0, 0, 0], [0, 3, 0], [1, 3, 0], [1, 1, 0], [2, 1, 0], [2, 0, 0], [3, 0, 0], [3, 1, 0], [4, 0, 0]],
+        "normals": [[0, 0, -1]] * 9, "tangents": None,
+        "colors": [[1, 1, 1, 1]] * 6 + [[0.5, 0.5, 0.5, 1]] * 3,
+        "color_profile": "Linear",
+        "uv_channels": [{"dimension": 2, "values": [0, 0, 0, 1, 0.5, 1, 0.5, third, 1, third, 1, 0, 0, 0, 0, 0, 0, 0]}],
+        "bone_bindings": None,
+        "submeshes": [{"topology": "Triangles", "indices": [0, 1, 2, 0, 2, 3, 0, 3, 5, 3, 4, 5]},
+                      {"topology": "Triangles", "indices": [6, 7, 8]}],
+        "bones": [],
+        "blend_shapes": [{"name": "Lean", "storage": "Sparse", "has_normals": False, "has_tangents": False,
+                          "frames": [{"weight": 1, "ranges": [[0, 1, 2]], "position_deltas": [[0.75, 0, 0], [0.75, 0, 0]]}]}],
+    }
+    cosine, sine = 0.8660254, 0.5
+    skinned = {
+        "positions": [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 2, 0], [1, 2, 0]],
+        "normals": None, "tangents": None, "colors": None, "color_profile": "sRGB", "uv_channels": [],
+        "bone_bindings": [{"bone_indices": [0, 0, 0, 0], "weights": [1, 0, 0, 0]}, {"bone_indices": [0, 0, 0, 0], "weights": [1, 0, 0, 0]},
+                          {"bone_indices": [0, 1, 0, 0], "weights": [0.5, 0.5, 0, 0]}, {"bone_indices": [0, 1, 0, 0], "weights": [0.5, 0.5, 0, 0]},
+                          {"bone_indices": [1, 0, 0, 0], "weights": [1, 0, 0, 0]}, {"bone_indices": [1, 0, 0, 0], "weights": [1, 0, 0, 0]}],
+        "submeshes": [{"topology": "Triangles", "indices": [0, 2, 1, 1, 2, 3, 2, 4, 3, 3, 4, 5]}],
+        "bones": [{"name": "Root", "bind_pose": [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]},
+                  {"name": "Child", "bind_pose": [cosine, sine, 0, -0.5, -sine, cosine, 0, -cosine, 0, 0, 1, 0, 0, 0, 0, 1]}],
+        "blend_shapes": [],
+    }
+    points = {
+        "positions": [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], "normals": None, "tangents": None, "colors": None, "color_profile": "Linear",
+        "uv_channels": [], "bone_bindings": None, "submeshes": [{"topology": "Points", "indices": [0]}], "bones": [], "blend_shapes": [],
+    }
+    return [{"file": CONVERT_ASYMMETRIC_FILE, "options": {}, "mesh": asymmetric},
+            {"file": CONVERT_SKINNED_FILE, "options": {"bone_names": ["Root", "Child"], "vertex_colour_profile": "sRGB"}, "mesh": skinned},
+            {"file": "unity_made/TopologyPoints.asset", "options": {}, "mesh": points}]
+
+
 def zero_vector():
     return {"x": "0", "y": "0", "z": "0"}
 
@@ -1533,7 +1638,10 @@ def main(argv):
         (out / "malformed" / name).write_text(content, encoding="utf-8", newline="\n")
     (legacy / "Triangle.asset").write_text(mesh_asset_text(), encoding="utf-8", newline="\n")
     (legacy / "TriangleWide.asset").write_text(MESH_WIDE_TEXT, encoding="utf-8", newline="\n")
-    malformed_meshes = {**MALFORMED_MESHES, **compressed_malformed_meshes(out)}
+    conversion_malformed = conversion_malformed_meshes(out)
+    for name, content in hashed_skinned_meshes(out).items():
+        (legacy / name).write_text(content, encoding="utf-8", newline="\n")
+    malformed_meshes = {**MALFORMED_MESHES, **compressed_malformed_meshes(out), **conversion_malformed}
     for name, content in malformed_meshes.items():
         (out / "malformed" / name).write_text(content, encoding="utf-8", newline="\n")
     (legacy / "Unity4.mat").write_text(UNITY4_MATERIAL_TEXT, encoding="utf-8", newline="\n")
@@ -1589,7 +1697,11 @@ def main(argv):
                               for file, outline in texture_importer_outlines().items()],
         "malformed_texture_importers": ["malformed/" + name for name in MALFORMED_TEXTURE_IMPORTERS],
         "meshes": [{"file": file, "mesh": outline} for file, outline in mesh_outlines().items()],
-        "malformed_meshes": ["malformed/" + name for name in malformed_meshes],
+        "malformed_meshes": ["malformed/" + name for name in malformed_meshes if name not in conversion_malformed],
+        "mesh_conversions": mesh_conversion_outlines(),
+        "bone_path_cases": BONE_PATH_CASES,
+        "unity_written_path_hashes": UNITY_WRITTEN_PATH_HASHES,
+        "mesh_conversion_refusals": CONVERSION_REFUSALS,
         "unity_made_compressed_meshes": json.loads((out / "unity_made" / "compressed.json").read_text(encoding="utf-8")),
         "unity_made_meshes": json.loads((out / "unity_made" / "formats.json").read_text(encoding="utf-8")),
         "human_descriptions": [{"file": file, "human_description": outline}

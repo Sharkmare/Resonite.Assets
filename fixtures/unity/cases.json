@@ -2740,6 +2740,597 @@
   "malformed/mesh_compressed_level_four.asset",
   "malformed/mesh_compressed_triangle_past_vertices.asset"
  ],
+ "mesh_conversions": [
+  {
+   "file": "unity_made/ConvertAsymmetric.asset",
+   "options": {},
+   "mesh": {
+    "positions": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      0,
+      3,
+      0
+     ],
+     [
+      1,
+      3,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ],
+     [
+      2,
+      1,
+      0
+     ],
+     [
+      2,
+      0,
+      0
+     ],
+     [
+      3,
+      0,
+      0
+     ],
+     [
+      3,
+      1,
+      0
+     ],
+     [
+      4,
+      0,
+      0
+     ]
+    ],
+    "normals": [
+     [
+      0,
+      0,
+      -1
+     ],
+     [
+      0,
+      0,
+      -1
+     ],
+     [
+      0,
+      0,
+      -1
+     ],
+     [
+      0,
+      0,
+      -1
+     ],
+     [
+      0,
+      0,
+      -1
+     ],
+     [
+      0,
+      0,
+      -1
+     ],
+     [
+      0,
+      0,
+      -1
+     ],
+     [
+      0,
+      0,
+      -1
+     ],
+     [
+      0,
+      0,
+      -1
+     ]
+    ],
+    "tangents": null,
+    "colors": [
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      1,
+      1,
+      1,
+      1
+     ],
+     [
+      0.5,
+      0.5,
+      0.5,
+      1
+     ],
+     [
+      0.5,
+      0.5,
+      0.5,
+      1
+     ],
+     [
+      0.5,
+      0.5,
+      0.5,
+      1
+     ]
+    ],
+    "color_profile": "Linear",
+    "uv_channels": [
+     {
+      "dimension": 2,
+      "values": [
+       0,
+       0,
+       0,
+       1,
+       0.5,
+       1,
+       0.5,
+       0.3333333333333333,
+       1,
+       0.3333333333333333,
+       1,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "bone_bindings": null,
+    "submeshes": [
+     {
+      "topology": "Triangles",
+      "indices": [
+       0,
+       1,
+       2,
+       0,
+       2,
+       3,
+       0,
+       3,
+       5,
+       3,
+       4,
+       5
+      ]
+     },
+     {
+      "topology": "Triangles",
+      "indices": [
+       6,
+       7,
+       8
+      ]
+     }
+    ],
+    "bones": [],
+    "blend_shapes": [
+     {
+      "name": "Lean",
+      "storage": "Sparse",
+      "has_normals": false,
+      "has_tangents": false,
+      "frames": [
+       {
+        "weight": 1,
+        "ranges": [
+         [
+          0,
+          1,
+          2
+         ]
+        ],
+        "position_deltas": [
+         [
+          0.75,
+          0,
+          0
+         ],
+         [
+          0.75,
+          0,
+          0
+         ]
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "file": "unity_made/ConvertSkinned.asset",
+   "options": {
+    "bone_names": [
+     "Root",
+     "Child"
+    ],
+    "vertex_colour_profile": "sRGB"
+   },
+   "mesh": {
+    "positions": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ],
+     [
+      0,
+      1,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ],
+     [
+      0,
+      2,
+      0
+     ],
+     [
+      1,
+      2,
+      0
+     ]
+    ],
+    "normals": null,
+    "tangents": null,
+    "colors": null,
+    "color_profile": "sRGB",
+    "uv_channels": [],
+    "bone_bindings": [
+     {
+      "bone_indices": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "weights": [
+       1,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "bone_indices": [
+       0,
+       0,
+       0,
+       0
+      ],
+      "weights": [
+       1,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "bone_indices": [
+       0,
+       1,
+       0,
+       0
+      ],
+      "weights": [
+       0.5,
+       0.5,
+       0,
+       0
+      ]
+     },
+     {
+      "bone_indices": [
+       0,
+       1,
+       0,
+       0
+      ],
+      "weights": [
+       0.5,
+       0.5,
+       0,
+       0
+      ]
+     },
+     {
+      "bone_indices": [
+       1,
+       0,
+       0,
+       0
+      ],
+      "weights": [
+       1,
+       0,
+       0,
+       0
+      ]
+     },
+     {
+      "bone_indices": [
+       1,
+       0,
+       0,
+       0
+      ],
+      "weights": [
+       1,
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "submeshes": [
+     {
+      "topology": "Triangles",
+      "indices": [
+       0,
+       2,
+       1,
+       1,
+       2,
+       3,
+       2,
+       4,
+       3,
+       3,
+       4,
+       5
+      ]
+     }
+    ],
+    "bones": [
+     {
+      "name": "Root",
+      "bind_pose": [
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1
+      ]
+     },
+     {
+      "name": "Child",
+      "bind_pose": [
+       0.8660254,
+       0.5,
+       0,
+       -0.5,
+       -0.5,
+       0.8660254,
+       0,
+       -0.8660254,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       0,
+       1
+      ]
+     }
+    ],
+    "blend_shapes": []
+   }
+  },
+  {
+   "file": "unity_made/TopologyPoints.asset",
+   "options": {},
+   "mesh": {
+    "positions": [
+     [
+      0,
+      0,
+      0
+     ],
+     [
+      1,
+      0,
+      0
+     ],
+     [
+      1,
+      1,
+      0
+     ],
+     [
+      0,
+      1,
+      0
+     ]
+    ],
+    "normals": null,
+    "tangents": null,
+    "colors": null,
+    "color_profile": "Linear",
+    "uv_channels": [],
+    "bone_bindings": null,
+    "submeshes": [
+     {
+      "topology": "Points",
+      "indices": [
+       0
+      ]
+     }
+    ],
+    "bones": [],
+    "blend_shapes": []
+   }
+  }
+ ],
+ "bone_path_cases": [
+  {
+   "file": "legacy/ConvertSkinnedRoot.asset",
+   "candidates": [
+    "Armature/Hips",
+    "Root",
+    "Child",
+    "Root/Child"
+   ],
+   "paths": [
+    "Root",
+    "Root/Child"
+   ],
+   "names": [
+    "Root",
+    "Child"
+   ]
+  },
+  {
+   "file": "legacy/ConvertSkinnedRoot.asset",
+   "candidates": [
+    "Root",
+    "Child"
+   ],
+   "paths": [
+    "Root",
+    null
+   ],
+   "refusal": "no candidate path hashes to 1 of 2 bones, the first being bone 1"
+  },
+  {
+   "file": "legacy/ConvertSkinnedAmbiguous.asset",
+   "candidates": [
+    "plumless",
+    "buckeroo",
+    "Root/Child"
+   ],
+   "refusal": "bone 0 hash 1306201125 matches more than one candidate path"
+  }
+ ],
+ "unity_written_path_hashes": {
+  "Armature/Hips": 3561920168
+ },
+ "mesh_conversion_refusals": [
+  {
+   "file": "malformed/mesh_convert_topology_triangle_strip.asset",
+   "options": {},
+   "message": "has topology 1, and only triangles (0) and points (5) are read"
+  },
+  {
+   "file": "unity_made/TopologyQuads.asset",
+   "options": {},
+   "message": "has topology 2, and only triangles (0) and points (5) are read"
+  },
+  {
+   "file": "unity_made/TopologyLines.asset",
+   "options": {},
+   "message": "has topology 3, and only triangles (0) and points (5) are read"
+  },
+  {
+   "file": "unity_made/TopologyLineStrip.asset",
+   "options": {},
+   "message": "has topology 4, and only triangles (0) and points (5) are read"
+  },
+  {
+   "file": "malformed/mesh_convert_shape_unordered.asset",
+   "options": {},
+   "message": "delta 1 moves vertex 1, which is out of order or outside the mesh"
+  },
+  {
+   "file": "malformed/mesh_convert_bone_past_bind_poses.asset",
+   "options": {
+    "bone_names": [
+     "Root"
+    ]
+   },
+   "message": "names bone 1, but the mesh has 1 bind poses"
+  },
+  {
+   "file": "unity_made/ConvertSkinned.asset",
+   "options": {},
+   "message": "has 2 bind poses and keeps only hashes of its bone names, so the bone names are needed"
+  },
+  {
+   "file": "unity_made/ConvertSkinned.asset",
+   "options": {
+    "bone_names": [
+     "Root"
+    ]
+   },
+   "message": "has 2 bind poses, but 1 bone names were given"
+  },
+  {
+   "file": "unity_made/ConvertAsymmetric.asset",
+   "options": {
+    "bone_names": [
+     "Root"
+    ]
+   },
+   "message": "has no bind poses, but 1 bone names were given"
+  }
+ ],
  "unity_made_compressed_meshes": [
   {
    "file": "unity_made/CompressedLow.asset",

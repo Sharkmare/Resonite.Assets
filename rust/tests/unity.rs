@@ -2,11 +2,14 @@
 mod common;
 
 use common::{fixture, read_fixture, scratch};
+use resonite_assets::compression::AssetEncoding;
 use resonite_assets::json::Json;
+use resonite_assets::meshes::{meshx, ColorProfile, Mesh};
 use resonite_assets::unity::yaml::{self, YamlNode};
 use resonite_assets::unity::{
-    json_form, AssetBytes, GuidMap, UnityFile, UnityHumanDescription, UnityMaterial, UnityMesh,
-    UnityPackage, UnityProject, UnityReference, UnitySceneGraph, UnityTextureImporter,
+    bone_paths, json_form, unity_mesh_to_mesh, AssetBytes, GuidMap, UnityFile,
+    UnityHumanDescription, UnityMaterial, UnityMesh, UnityMeshOptions, UnityPackage, UnityProject,
+    UnityReference, UnitySceneGraph, UnityTextureImporter,
 };
 use resonite_assets::Error;
 
@@ -601,4 +604,364 @@ fn a_scene_graph_matches_the_outline_worked_out_by_hand() {
             graph.unresolved
         );
     }
+}
+
+const CONVERSION_TOLERANCE: f64 = 1e-6;
+
+fn floats(values: &[f32]) -> Json {
+    Json::Array(
+        values
+            .iter()
+            .map(|value| Json::float32(*value).unwrap())
+            .collect(),
+    )
+}
+
+fn rows<T>(items: &Option<Vec<T>>, parts: impl Fn(&T) -> Vec<f32>) -> Json {
+    match items {
+        None => Json::Null,
+        Some(items) => Json::Array(items.iter().map(|item| floats(&parts(item))).collect()),
+    }
+}
+
+fn object(pairs: Vec<(&str, Json)>) -> Json {
+    Json::Object(
+        pairs
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value))
+            .collect(),
+    )
+}
+
+fn whole_numbers(values: &[i64]) -> Json {
+    Json::Array(values.iter().map(|value| Json::integer(*value)).collect())
+}
+
+fn summary(mesh: &Mesh) -> Json {
+    let some = |items: &Vec<resonite_assets::values::Float3>| Some(items.clone());
+    let positions = rows(&some(&mesh.positions), |p| vec![p.x, p.y, p.z]);
+    let bindings = match &mesh.bone_bindings {
+        None => Json::Null,
+        Some(bindings) => Json::Array(
+            bindings
+                .iter()
+                .map(|binding| {
+                    object(vec![
+                        (
+                            "bone_indices",
+                            whole_numbers(&binding.bone_indices.map(i64::from)),
+                        ),
+                        ("weights", floats(&binding.weights)),
+                    ])
+                })
+                .collect(),
+        ),
+    };
+    object(vec![
+        ("positions", positions),
+        ("normals", rows(&mesh.normals, |p| vec![p.x, p.y, p.z])),
+        (
+            "tangents",
+            rows(&mesh.tangents, |p| vec![p.x, p.y, p.z, p.w]),
+        ),
+        ("colors", rows(&mesh.colors, |c| vec![c.r, c.g, c.b, c.a])),
+        ("color_profile", Json::string(mesh.color_profile.name())),
+        (
+            "uv_channels",
+            Json::Array(
+                mesh.uv_channels
+                    .iter()
+                    .map(|channel| {
+                        object(vec![
+                            ("dimension", Json::integer(channel.dimension)),
+                            ("values", floats(&channel.values)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        ("bone_bindings", bindings),
+        (
+            "submeshes",
+            Json::Array(
+                mesh.submeshes
+                    .iter()
+                    .map(|submesh| {
+                        let submesh = submesh.as_ref().unwrap();
+                        let indices: Vec<i64> = submesh
+                            .indices
+                            .iter()
+                            .map(|index| i64::from(*index))
+                            .collect();
+                        object(vec![
+                            ("topology", Json::string(submesh.topology.name())),
+                            ("indices", whole_numbers(&indices)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "bones",
+            Json::Array(
+                mesh.bones
+                    .iter()
+                    .map(|bone| {
+                        let pose = bone.bind_pose;
+                        object(vec![
+                            ("name", Json::string(bone.name.clone())),
+                            (
+                                "bind_pose",
+                                floats(&[
+                                    pose.m00, pose.m01, pose.m02, pose.m03, pose.m10, pose.m11,
+                                    pose.m12, pose.m13, pose.m20, pose.m21, pose.m22, pose.m23,
+                                    pose.m30, pose.m31, pose.m32, pose.m33,
+                                ]),
+                            ),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "blend_shapes",
+            Json::Array(
+                mesh.blend_shapes
+                    .iter()
+                    .map(|shape| {
+                        object(vec![
+                            ("name", Json::string(shape.name.clone())),
+                            (
+                                "storage",
+                                Json::string(if shape.storage.0 == 1 {
+                                    "Sparse"
+                                } else {
+                                    "Dense"
+                                }),
+                            ),
+                            ("has_normals", Json::Bool(shape.has_normals)),
+                            ("has_tangents", Json::Bool(shape.has_tangents)),
+                            (
+                                "frames",
+                                Json::Array(
+                                    shape
+                                        .frames
+                                        .iter()
+                                        .map(|frame| {
+                                            let ranges: Vec<Json> = frame
+                                                .ranges
+                                                .as_ref()
+                                                .unwrap()
+                                                .iter()
+                                                .map(|range| {
+                                                    whole_numbers(&[
+                                                        range.data_index as i64,
+                                                        range.start_vertex as i64,
+                                                        range.length as i64,
+                                                    ])
+                                                })
+                                                .collect();
+                                            object(vec![
+                                                ("weight", Json::float32(frame.weight).unwrap()),
+                                                ("ranges", Json::Array(ranges)),
+                                                (
+                                                    "position_deltas",
+                                                    rows(
+                                                        &Some(frame.position_deltas.clone()),
+                                                        |p| vec![p.x, p.y, p.z],
+                                                    ),
+                                                ),
+                                            ])
+                                        })
+                                        .collect(),
+                                ),
+                            ),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+    ])
+}
+
+fn assert_close(actual: &Json, expected: &Json, place: &str) {
+    match (actual, expected) {
+        (Json::Number(a), Json::Number(b)) => {
+            let (a, b): (f64, f64) = (a.parse().unwrap(), b.parse().unwrap());
+            assert!(
+                (a - b).abs() <= CONVERSION_TOLERANCE,
+                "{place}: {a}, expected {b}"
+            );
+        }
+        (Json::Array(a), Json::Array(b)) => {
+            assert_eq!(a.len(), b.len(), "{place}: entry count");
+            for (index, (item, wanted)) in a.iter().zip(b).enumerate() {
+                assert_close(item, wanted, &format!("{place}[{index}]"));
+            }
+        }
+        (Json::Object(a), Json::Object(b)) => {
+            assert_eq!(a.len(), b.len(), "{place}: keys");
+            for (key, wanted) in b {
+                assert_close(
+                    actual
+                        .get(key)
+                        .unwrap_or_else(|| panic!("{place}: no {key}")),
+                    wanted,
+                    &format!("{place}.{key}"),
+                );
+            }
+        }
+        _ => assert_eq!(actual, expected, "{place}"),
+    }
+}
+
+fn options_of(options: &Json) -> UnityMeshOptions {
+    UnityMeshOptions {
+        bone_names: options.get("bone_names").map(strings),
+        vertex_colour_profile: match options.get("vertex_colour_profile").and_then(Json::as_str) {
+            Some("sRGB") => ColorProfile::SRgb,
+            _ => ColorProfile::Linear,
+        },
+    }
+}
+
+fn convert_case(case: &Json) -> Result<Mesh, Error> {
+    let unity_mesh = UnityMesh::read_file(fixture(&format!(
+        "unity/{}",
+        text(case.get("file").unwrap())
+    )))?;
+    unity_mesh_to_mesh(&unity_mesh, &options_of(case.get("options").unwrap()))
+}
+
+#[test]
+fn a_unity_mesh_converts_to_the_library_mesh_worked_out_by_hand() {
+    let cases = manifest();
+    for case in array(cases.get("mesh_conversions").unwrap()) {
+        let mesh = convert_case(case).unwrap();
+        assert_close(
+            &summary(&mesh),
+            case.get("mesh").unwrap(),
+            &text(case.get("file").unwrap()),
+        );
+    }
+}
+
+#[test]
+fn a_converted_mesh_survives_a_meshx_round_trip() {
+    let cases = manifest();
+    for case in array(cases.get("mesh_conversions").unwrap()) {
+        let mesh = convert_case(case).unwrap();
+        let read = meshx::read(&meshx::write(&mesh, AssetEncoding::Lz4).unwrap()).unwrap();
+        assert_close(&summary(&read), &summary(&mesh), "round trip");
+    }
+}
+
+#[test]
+fn a_unity_mesh_the_library_cannot_hold_is_refused_by_name() {
+    let cases = manifest();
+    for case in array(cases.get("mesh_conversion_refusals").unwrap()) {
+        let message = text(case.get("message").unwrap());
+        match convert_case(case) {
+            Err(Error::InvalidData(found)) => {
+                assert!(found.contains(&message), "{found} lacks {message}")
+            }
+            other => panic!(
+                "{}: expected a refusal naming {message}, got {:?}",
+                text(case.get("file").unwrap()),
+                other.map(|_| ())
+            ),
+        }
+    }
+}
+
+#[test]
+fn a_path_hashes_to_the_number_unity_wrote() {
+    let cases = manifest();
+    let Json::Object(pairs) = cases.get("unity_written_path_hashes").unwrap() else {
+        panic!("not an object")
+    };
+    for (path, hash) in pairs {
+        assert_eq!(
+            u64::from(bone_paths::hash_path(path)).to_string(),
+            number_text(hash),
+            "{path}"
+        );
+    }
+}
+
+#[test]
+fn bone_names_come_from_the_candidate_paths_that_hash_to_the_stored_hashes() {
+    let cases = manifest();
+    for case in array(cases.get("bone_path_cases").unwrap()) {
+        let mesh = UnityMesh::read_file(fixture(&format!(
+            "unity/{}",
+            text(case.get("file").unwrap())
+        )))
+        .unwrap();
+        let candidates = strings(case.get("candidates").unwrap());
+        let candidate_refs = || candidates.iter().map(String::as_str);
+        if let Some(paths) = case.get("paths") {
+            let expected: Vec<Option<String>> = array(paths)
+                .iter()
+                .map(|path| path.as_str().map(str::to_owned))
+                .collect();
+            assert_eq!(
+                bone_paths::resolve(&mesh, candidate_refs()).unwrap(),
+                expected
+            );
+        }
+        match case.get("refusal") {
+            Some(refusal) => match bone_paths::bone_names(&mesh, candidate_refs()) {
+                Err(Error::InvalidData(found)) => {
+                    assert!(found.contains(&text(refusal)), "{found}")
+                }
+                other => panic!("expected a refusal, got {:?}", other),
+            },
+            None => assert_eq!(
+                bone_paths::bone_names(&mesh, candidate_refs()).unwrap(),
+                strings(case.get("names").unwrap())
+            ),
+        }
+    }
+}
+
+#[test]
+fn a_skeleton_gives_its_paths_from_every_ancestor_down() {
+    let description =
+        UnityHumanDescription::read_file(fixture("unity/legacy/Human.fbx.meta")).unwrap();
+    let mut paths = bone_paths::skeleton_paths(&description);
+    paths.sort();
+    assert_eq!(paths, ["Character", "Character/Hips", "Hips"]);
+}
+
+#[test]
+fn a_scene_gives_the_paths_of_its_objects_from_every_ancestor_down() {
+    let cases = manifest();
+    let scene = array(cases.get("scenes").unwrap())
+        .iter()
+        .find(|case| text(case.get("asset").unwrap()).ends_with("Main.unity"))
+        .unwrap();
+    let package = UnityPackage::read_file(
+        fixture(&format!("unity/{}", text(scene.get("package").unwrap()))),
+        AssetBytes::TextSerialized,
+    )
+    .unwrap();
+    let project = UnityProject::from_packages(&[&package]);
+    let graph =
+        UnitySceneGraph::resolve_path(&project, &text(scene.get("asset").unwrap())).unwrap();
+    let mut expected: Vec<String> = array(scene.get("objects").unwrap())
+        .iter()
+        .chain(array(scene.get("attached_to_models").unwrap()))
+        .flat_map(|entry| {
+            let chain: Vec<String> = text(entry.get("path").unwrap())
+                .split('/')
+                .map(str::to_owned)
+                .collect();
+            bone_paths::suffix_paths(&chain)
+        })
+        .collect();
+    expected.sort();
+    let mut actual = bone_paths::scene_paths(&graph);
+    actual.sort();
+    assert_eq!(actual, expected);
 }

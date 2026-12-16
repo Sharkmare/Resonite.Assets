@@ -18,7 +18,7 @@ public static class CommandLine
           resonite-assets package pack <folder> <package>
           resonite-assets image decode <file> | image to-png <input> <output.png> | image atlas <file>
           resonite-assets unity package <file.unitypackage>
-          resonite-assets unity documents <file> | unity meta <file.meta> | unity material <file.mat> | unity documents-each <list file> | unity materials-each <list file> | unity texture-importer <file.meta> | unity texture-importers-each <list file> | unity human-description <file.meta> | unity human-descriptions-each <list file> | unity mesh <file.asset> | unity meshes-each <list file>
+          resonite-assets unity documents <file> | unity meta <file.meta> | unity material <file.mat> | unity documents-each <list file> | unity materials-each <list file> | unity texture-importer <file.meta> | unity texture-importers-each <list file> | unity human-description <file.meta> | unity human-descriptions-each <list file> | unity mesh <file.asset> | unity meshes-each <list file> | unity mesh-to-meshx <file.asset> <out.meshx> [--bone-names <file> | --bone-paths <file>] [--vertex-colours linear|srgb]
           resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--fail-on ID[,ID]] [--expect-materials <file.json>] [--accept-strip NAME] [--accept-strips-below UNITS] [--blender <blender.exe>]
 
         The extension names the format: .meshx, .animx, .animj, .bson, .json (data tree as typed JSON),

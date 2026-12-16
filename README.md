@@ -50,7 +50,7 @@ An FBX file is checked from its node tree (`FbxImportCheck`, `check_fbx`): a cha
 
 ## Unity packages
 
-`UnityPackage`, `UnityFile` and `UnitySceneGraph` in .NET (`Resonite.Assets.Unity`), `resonite_assets.unity` in Python and `resonite_assets::unity` in Rust read a `.unitypackage`, Unity's text-serialized scenes, prefabs, materials and other assets, their `.meta` files, and the scene graph of a scene or prefab with every prefab instance expanded and its overrides applied. The YAML is read by the library's own reader for the subset Unity writes, and anything else is refused by name. `resonite-assets unity package|documents|meta|documents-each` prints them as JSON. [docs/formats/unity.md](docs/formats/unity.md) describes what is read and what is not yet.
+`UnityPackage`, `UnityFile` and `UnitySceneGraph` in .NET (`Resonite.Assets.Unity`), `resonite_assets.unity` in Python and `resonite_assets::unity` in Rust read a `.unitypackage`, Unity's text-serialized scenes, prefabs, materials and other assets, their `.meta` files, and the scene graph of a scene or prefab with every prefab instance expanded and its overrides applied. The YAML is read by the library's own reader for the subset Unity writes, and anything else is refused by name. `resonite-assets unity package|documents|meta|documents-each` prints them as JSON, and `unity mesh-to-meshx` converts a Unity mesh to a `.meshx`. [docs/formats/unity.md](docs/formats/unity.md) describes what is read and what is not yet.
 
 ## Layout
 

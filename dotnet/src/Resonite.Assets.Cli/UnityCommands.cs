@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Resonite.Assets.Meshes;
 using Resonite.Assets.Unity;
 
 namespace Resonite.Assets.Cli;
@@ -31,6 +32,8 @@ internal static class UnityCommands
             case ["mesh", var file]:
                 Write(output, UnityJson.Mesh(UnityMesh.ReadFile(file)));
                 return CommandLine.Succeeded;
+            case ["mesh-to-meshx", var file, var target, .. var options]:
+                return MeshToMeshX(file, target, options, output);
             case ["meshes-each", var list]:
                 return MeshesEach(list, output);
             case ["human-description", var file]:
@@ -45,8 +48,55 @@ internal static class UnityCommands
             case ["materials-each", var list]:
                 return MaterialsEach(list, output);
             default:
-                throw new UsageException("unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | material <file.mat> | texture-importer <file.meta> | human-description <file.meta> | mesh <file.asset> | documents-each <list file> | materials-each <list file> | texture-importers-each <list file> | human-descriptions-each <list file> | meshes-each <list file>");
+                throw new UsageException("unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | material <file.mat> | texture-importer <file.meta> | human-description <file.meta> | mesh <file.asset> | mesh-to-meshx <file.asset> <out.meshx> [--bone-names <file> | --bone-paths <file>] [--vertex-colours linear|srgb] | documents-each <list file> | materials-each <list file> | texture-importers-each <list file> | human-descriptions-each <list file> | meshes-each <list file>");
         }
+    }
+
+    /// <summary>Converts one Mesh asset to a .meshx and prints what it holds.</summary>
+    private static int MeshToMeshX(string file, string target, string[] options, TextWriter output)
+    {
+        IReadOnlyList<string>? boneNames = null;
+        string? bonePathFile = null;
+        ColorProfile profile = ColorProfile.Linear;
+        for (int at = 0; at < options.Length; at += 2)
+        {
+            if (at + 1 >= options.Length)
+                throw new UsageException($"{options[at]} needs a value.");
+            switch (options[at])
+            {
+                case "--bone-names":
+                    boneNames = File.ReadAllLines(options[at + 1]);
+                    break;
+                case "--bone-paths":
+                    bonePathFile = options[at + 1];
+                    break;
+                case "--vertex-colours":
+                    profile = options[at + 1] switch
+                    {
+                        "linear" => ColorProfile.Linear,
+                        "srgb" => ColorProfile.sRGB,
+                        _ => throw new UsageException("--vertex-colours takes linear or srgb."),
+                    };
+                    break;
+                default:
+                    throw new UsageException($"mesh-to-meshx has no option {options[at]}.");
+            }
+        }
+        UnityMesh unityMesh = UnityMesh.ReadFile(file);
+        if (bonePathFile is not null)
+        {
+            if (boneNames is not null)
+                throw new UsageException("Give --bone-names or --bone-paths, not both.");
+            boneNames = UnityBonePaths.BoneNames(unityMesh, File.ReadAllLines(bonePathFile));
+        }
+        Mesh mesh = UnityToMesh.Convert(unityMesh, new UnityMeshOptions { BoneNames = boneNames, VertexColourProfile = profile });
+        MeshXFormat.Write(target, mesh);
+        Write(output, new JsonObject
+        {
+            ["vertices"] = mesh.VertexCount, ["submeshes"] = mesh.Submeshes.Count, ["bones"] = mesh.Bones.Count,
+            ["blend_shapes"] = mesh.BlendShapes.Count, ["uv_channels"] = mesh.UvChannels.Count,
+        });
+        return CommandLine.Succeeded;
     }
 
     /// <summary>Writes one JSON line per listed file, succeeding once all were tried so a corpus compares per file.</summary>

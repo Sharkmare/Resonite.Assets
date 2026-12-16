@@ -11,12 +11,14 @@ from .project import UnityProject
 from .scene_graph import (UnityModelInstance, UnityModelObjectReference, UnityOrigin, UnityOverride, UnitySceneComponent,
                           UnitySceneGraph, UnitySceneObject, UnityStaleOverride, UnityUnresolvedInstance, nested_address)
 from .texture_importer import UnityTextureImporter
+from . import bone_paths
+from .to_mesh import UnityMeshOptions, convert as unity_mesh_to_mesh
 from .yaml import YamlMapping, YamlNode, YamlScalar, YamlSequence
 
 __all__ = [
     "AssetBytes", "GuidMap", "UnityDocument", "UnityFile", "UnityModelInstance", "UnityModelObjectReference", "UnityOrigin",
     "UnityMaterial", "UnityMaterialColor", "UnityMaterialNumber", "UnityMaterialTexture", "UnityMaterialVector",
-    "UnityMesh", "UnityMeshBox", "UnityMeshChannel", "UnityMeshChannelLayout", "UnityMeshRange", "UnityMeshShape",
+    "bone_paths", "UnityMesh", "UnityMeshOptions", "unity_mesh_to_mesh", "UnityMeshBox", "UnityMeshChannel", "UnityMeshChannelLayout", "UnityMeshRange", "UnityMeshShape",
     "UnityMeshShapeChannel", "UnityMeshShapeVertex", "UnityMeshSubMesh", "UnityMeshVector", "UnityOverride", "UnityPackage", "UnityTextureImporter", "UnityHumanBone", "UnityHumanDescription", "UnityHumanLimit",
     "UnityHumanSkeletonBone", "UnityHumanVector", "UnityPackageEntry", "UnityProject", "UnityReference", "UnitySceneComponent",
     "UnitySceneGraph", "UnitySceneObject", "UnityStaleOverride", "UnityUnresolvedInstance", "YamlMapping", "YamlNode",
