@@ -93,6 +93,26 @@ public sealed class PixelImage
         return image;
     }
 
+    /// <summary>RGBA samples at 8 or 16 bits rounded to nearest, refusing any value outside 0 to 1.</summary>
+    public static PixelImage FromRgbaImage(RgbaImage image, int bitDepth)
+    {
+        var pixels = new PixelImage(image.Width, image.Height, PixelLayout.Rgba, bitDepth);
+        int max = pixels.MaxSample;
+        float[] values = image.Pixels;
+        for (int index = 0; index < values.Length; index++)
+        {
+            float value = values[index];
+            if (!(value >= 0f && value <= 1f))
+            {
+                int texel = index / RgbaImage.Channels;
+                throw new ArgumentOutOfRangeException(nameof(image), value,
+                    $"Texel ({texel % image.Width}, {texel / image.Width}) channel {index % RgbaImage.Channels} is outside 0 to 1.");
+            }
+            pixels.Put(index, (int)Math.Round((double)value * max, MidpointRounding.AwayFromZero));
+        }
+        return pixels;
+    }
+
     /// <summary>The samples as RGBA at the same depth, gray copied to red, green and blue, missing alpha at maximum.</summary>
     public PixelImage ToRgba()
     {

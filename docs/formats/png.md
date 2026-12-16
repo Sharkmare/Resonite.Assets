@@ -7,7 +7,10 @@ PngImage png = PngFormat.Read("albedo.png");
 PixelImage pixels = png.Pixels;                 // the file's own layout and bit depth
 RgbaImage forMaps = pixels.ToRgbaImage();       // float RGBA, 0 to 1
 byte[] file = PngFormat.Write(pixels, new PngWriteOptions { Metadata = png.Info });
+byte[] map = PngFormat.Write(PixelImage.FromRgbaImage(forMaps, pixels.BitDepth));
 ```
+
+`ToRgbaImage` divides each sample by the largest one at its depth, and `PixelImage.FromRgbaImage` multiplies back and rounds to the nearest sample, so an 8 or 16-bit image comes back identical. It writes RGBA at 8 or 16 bits and refuses a value outside 0 to 1, NaN included, instead of clamping it. The only exact halves a float in 0 to 1 can land on are 0.5 at either depth, which round up to 128 and 32768.
 
 ## Reading
 

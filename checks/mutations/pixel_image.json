@@ -1,0 +1,59 @@
+{
+  "command": [
+    "dotnet",
+    "test",
+    "{root}/dotnet/tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj",
+    "--filter",
+    "FullyQualifiedName~PixelImageTests"
+  ],
+  "mutations": [
+    {
+      "name": "values are truncated",
+      "file": "dotnet/src/Resonite.Assets/Textures/PixelImage.cs",
+      "find": "pixels.Put(index, (int)Math.Round((double)value * max, MidpointRounding.AwayFromZero));",
+      "replace": "pixels.Put(index, (int)((double)value * max));"
+    },
+    {
+      "name": "values round up",
+      "file": "dotnet/src/Resonite.Assets/Textures/PixelImage.cs",
+      "find": "pixels.Put(index, (int)Math.Round((double)value * max, MidpointRounding.AwayFromZero));",
+      "replace": "pixels.Put(index, (int)Math.Ceiling((double)value * max));"
+    },
+    {
+      "name": "values outside 0 to 1 are clamped",
+      "file": "dotnet/src/Resonite.Assets/Textures/PixelImage.cs",
+      "find": "            float value = values[index];\n",
+      "replace": "            float value = float.IsNaN(values[index]) ? 0f : Math.Clamp(values[index], 0f, 1f);\n"
+    },
+    {
+      "name": "one is refused",
+      "file": "dotnet/src/Resonite.Assets/Textures/PixelImage.cs",
+      "find": "if (!(value >= 0f && value <= 1f))",
+      "replace": "if (!(value >= 0f && value < 1f))"
+    },
+    {
+      "name": "NaN passes",
+      "file": "dotnet/src/Resonite.Assets/Textures/PixelImage.cs",
+      "find": "if (!(value >= 0f && value <= 1f))",
+      "replace": "if (value < 0f || value > 1f)"
+    },
+    {
+      "name": "the scale is one past the maximum sample",
+      "file": "dotnet/src/Resonite.Assets/Textures/PixelImage.cs",
+      "find": "        int max = pixels.MaxSample;\n        float[] values = image.Pixels;",
+      "replace": "        int max = pixels.MaxSample + 1;\n        float[] values = image.Pixels;"
+    },
+    {
+      "name": "the refusal names the wrong texel",
+      "file": "dotnet/src/Resonite.Assets/Textures/PixelImage.cs",
+      "find": "int texel = index / RgbaImage.Channels;",
+      "replace": "int texel = index;"
+    },
+    {
+      "name": "the samples are gray",
+      "file": "dotnet/src/Resonite.Assets/Textures/PixelImage.cs",
+      "find": "        var pixels = new PixelImage(image.Width, image.Height, PixelLayout.Rgba, bitDepth);\n        int max",
+      "replace": "        var pixels = new PixelImage(image.Width, image.Height * 4, PixelLayout.Gray, bitDepth);\n        int max"
+    }
+  ]
+}
