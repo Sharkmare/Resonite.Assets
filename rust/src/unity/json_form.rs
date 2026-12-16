@@ -140,6 +140,7 @@ pub fn mesh(unity_mesh: &UnityMesh) -> Result<Json> {
             "serialized_version".into(),
             text(&unity_mesh.serialized_version),
         ),
+        ("compression".into(), text(&unity_mesh.compression)),
         (
             "index_format".into(),
             Json::integer(unity_mesh.index_format),

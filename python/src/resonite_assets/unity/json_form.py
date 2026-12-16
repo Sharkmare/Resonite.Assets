@@ -69,6 +69,7 @@ def _mesh_box(box) -> dict:
 def mesh(unity_mesh) -> dict:
     return {
         "name": unity_mesh.name, "serialized_version": unity_mesh.serialized_version,
+        "compression": unity_mesh.compression,
         "index_format": unity_mesh.index_format, "vertex_count": unity_mesh.vertex_count,
         "bounds": _mesh_box(unity_mesh.bounds),
         "sub_meshes": [{"first_byte": sub.first_byte, "index_count": sub.index_count, "topology": sub.topology,

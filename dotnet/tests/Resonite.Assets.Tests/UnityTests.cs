@@ -23,6 +23,8 @@ public class UnityTests
 
     public static TheoryData<string> UnityMadeMeshes() => [.. Manifest()["unity_made_meshes"]!.AsArray().Select(entry => entry!["file"]!.GetValue<string>())];
 
+    public static TheoryData<string> UnityMadeCompressedMeshes() => [.. Manifest()["unity_made_compressed_meshes"]!.AsArray().Select(entry => entry!["file"]!.GetValue<string>())];
+
     public static TheoryData<string> MalformedMeshes() => [.. Manifest()["malformed_meshes"]!.AsArray().Select(entry => entry!.GetValue<string>())];
 
     public static TheoryData<string> MalformedHumanDescriptions() => [.. Manifest()["malformed_human_descriptions"]!.AsArray().Select(entry => entry!.GetValue<string>())];
@@ -91,6 +93,20 @@ public class UnityTests
         Assert.Equal(expected["format"]!.GetValue<int>(), channel.Format);
         Assert.Equal(expected["dimension"]!.GetValue<int>(), channel.Dimension);
         Assert.Equal(expected["values"]!.AsArray().Select(value => value!.GetValue<double>()), channel.Values);
+    }
+
+    [Theory]
+    [MemberData(nameof(UnityMadeCompressedMeshes))]
+    public void A_compressed_mesh_written_by_unity_reads_as_unity_decoded_it(string file)
+    {
+        JsonNode expected = Case("unity_made_compressed_meshes", "file", file);
+        UnityMesh mesh = UnityMesh.ReadFile(FixtureFiles.PathOf("unity/" + file));
+        Assert.Equal(expected["compression"]!.GetValue<string>(), mesh.Compression);
+        JsonObject channels = expected["channels"]!.AsObject();
+        Assert.Equal(channels.Select(channel => channel.Key).Order(), mesh.Channels.Select(channel => channel.Name).Order());
+        foreach (UnityMeshChannel channel in mesh.Channels)
+            Assert.Equal(channels[channel.Name]!.AsArray().Select(value => value!.GetValue<double>()), channel.Values);
+        Assert.Equal(expected["indices"]!.AsArray().Select(value => (long)value!.GetValue<int>()), mesh.Indices);
     }
 
     [Theory]

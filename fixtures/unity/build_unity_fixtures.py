@@ -981,7 +981,7 @@ MESH_TWO_DOCUMENTS = mesh_asset_text() + mesh_asset_text().split("\n", 2)[2].rep
 MALFORMED_MESHES = {
     "mesh_none.asset": MESH_WIDE_TEXT.replace("--- !u!43 &4300000\nMesh:", "--- !u!21 &4300000\nMaterial:"),
     "mesh_twice.asset": MESH_TWO_DOCUMENTS,
-    "mesh_compressed.asset": mesh_asset_text(compression="2"),
+    "mesh_compression_section_missing.asset": mesh_asset_text(compression="2"),
     "mesh_external_stream.asset": mesh_asset_text(stream_size="8"),
     "mesh_index_format_two.asset": mesh_asset_text(index_format="2"),
     "mesh_index_hex_odd.asset": mesh_asset_text(index_hex="00000100020"),
@@ -994,6 +994,28 @@ MALFORMED_MESHES = {
     "mesh_thirteen_channels.asset": mesh_asset_text(slots=MESH_SLOTS_WITHOUT_ONE),
     "mesh_shape_without_tangent.asset": mesh_asset_text(shape_vertex_extra=""),
 }
+
+
+COMPRESSED_BASE_FILE = "unity_made/CompressedMedium.asset"
+COMPRESSED_TRIANGLES = "      m_Data: 20882086186490428a29e698830e4a28a9a4965a6cb1c69a6beeb9071f8c30ca2827\n"
+COMPRESSED_EMPTY_WEIGHTS = "    m_Weights:\n      m_NumItems: 0\n      m_Data: \n      m_BitSize: 0\n"
+COMPRESSED_EDITS = {
+    "mesh_compressed_weights.asset": (COMPRESSED_EMPTY_WEIGHTS, "    m_Weights:\n      m_NumItems: 8\n      m_Data: ff\n      m_BitSize: 1\n"),
+    "mesh_compressed_uv_info.asset": ("m_UVInfo: 5", "m_UVInfo: 6"),
+    "mesh_compressed_data_short.asset": (COMPRESSED_TRIANGLES, COMPRESSED_TRIANGLES[:-3] + "\n"),
+    "mesh_compressed_level_four.asset": ("m_MeshCompression: 2", "m_MeshCompression: 4"),
+    "mesh_compressed_triangle_past_vertices.asset": (COMPRESSED_TRIANGLES, COMPRESSED_TRIANGLES.replace("m_Data: 20", "m_Data: ff")),
+}
+
+
+def compressed_malformed_meshes(fixtures_folder):
+    """Each refusal is the Unity-made compressed mesh with one edit, so it fails for that reason alone."""
+    base = (fixtures_folder / COMPRESSED_BASE_FILE).read_text(encoding="utf-8")
+    meshes = {}
+    for name, (old, new) in COMPRESSED_EDITS.items():
+        assert base.count(old) == 1, (name, old)
+        meshes[name] = base.replace(old, new)
+    return meshes
 
 
 def zero_vector():
@@ -1010,7 +1032,7 @@ def mesh_outlines():
         {"stream": "0", "offset": "0", "format": "0", "dimension": "0"}] * 13
     return {
         "legacy/Triangle.asset": {
-            "name": "Triangle", "serialized_version": "11", "index_format": 0, "vertex_count": 3, "bounds": box,
+            "name": "Triangle", "serialized_version": "11", "compression": "0", "index_format": 0, "vertex_count": 3, "bounds": box,
             "sub_meshes": [sub_mesh], "indices": [0, 1, 2], "layout": layout,
             "channels": [
                 {"name": "position", "format": 0, "dimension": 3, "values": [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]},
@@ -1032,7 +1054,7 @@ def mesh_outlines():
             "bone_name_hashes": "2ccffd86", "root_bone_name_hash": "2264780588",
         },
         "legacy/TriangleWide.asset": {
-            "name": "Triangle", "serialized_version": "11", "index_format": 1, "vertex_count": 3, "bounds": box,
+            "name": "Triangle", "serialized_version": "11", "compression": "0", "index_format": 1, "vertex_count": 3, "bounds": box,
             "sub_meshes": [sub_mesh], "indices": [0, 1, 2], "layout": wide_layout,
             "channels": [{"name": "position", "format": 0, "dimension": 3, "values": [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]}],
             "shape_vertices": [], "shapes": [], "shape_channels": [], "full_weights": [], "bind_poses": [], "bones_bounds": [],
@@ -1511,7 +1533,8 @@ def main(argv):
         (out / "malformed" / name).write_text(content, encoding="utf-8", newline="\n")
     (legacy / "Triangle.asset").write_text(mesh_asset_text(), encoding="utf-8", newline="\n")
     (legacy / "TriangleWide.asset").write_text(MESH_WIDE_TEXT, encoding="utf-8", newline="\n")
-    for name, content in MALFORMED_MESHES.items():
+    malformed_meshes = {**MALFORMED_MESHES, **compressed_malformed_meshes(out)}
+    for name, content in malformed_meshes.items():
         (out / "malformed" / name).write_text(content, encoding="utf-8", newline="\n")
     (legacy / "Unity4.mat").write_text(UNITY4_MATERIAL_TEXT, encoding="utf-8", newline="\n")
     (legacy / "Unity5Pairs.mat").write_text(UNITY5_PAIRS_MATERIAL_TEXT, encoding="utf-8", newline="\n")
@@ -1566,7 +1589,8 @@ def main(argv):
                               for file, outline in texture_importer_outlines().items()],
         "malformed_texture_importers": ["malformed/" + name for name in MALFORMED_TEXTURE_IMPORTERS],
         "meshes": [{"file": file, "mesh": outline} for file, outline in mesh_outlines().items()],
-        "malformed_meshes": ["malformed/" + name for name in MALFORMED_MESHES],
+        "malformed_meshes": ["malformed/" + name for name in malformed_meshes],
+        "unity_made_compressed_meshes": json.loads((out / "unity_made" / "compressed.json").read_text(encoding="utf-8")),
         "unity_made_meshes": json.loads((out / "unity_made" / "formats.json").read_text(encoding="utf-8")),
         "human_descriptions": [{"file": file, "human_description": outline}
                                for file, outline in human_description_outlines().items()],

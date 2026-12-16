@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import struct
 from array import array
 from dataclasses import dataclass
@@ -11,6 +12,9 @@ from .documents import UnityDocument, UnityFile
 
 MESH_CLASS_ID = 43
 STREAM_ALIGNMENT = 16
+_COMPRESSION_LEVELS = {"0", "1", "2", "3"}
+_FIRST_UV_PAIR = 5
+_SINGLE = struct.Struct("<f")
 CHANNEL_NAMES = ("position", "normal", "tangent", "color", "uv0", "uv1", "uv2", "uv3", "uv4", "uv5", "uv6", "uv7",
                  "blend_weight", "blend_indices")
 FORMAT_FLOAT32, FORMAT_FLOAT16, FORMAT_UNORM8, FORMAT_SNORM8, FORMAT_UNORM16, FORMAT_SNORM16 = 0, 1, 2, 3, 4, 5
@@ -106,6 +110,7 @@ class UnityMesh:
     """A Mesh asset with its vertex data and indices decoded and the rest as written."""
     name: str
     serialized_version: str
+    compression: str
     index_format: int
     vertex_count: int
     bounds: UnityMeshBox
@@ -142,8 +147,8 @@ class UnityMesh:
             raise AssetFormatError(f"{source}: the Mesh document is stripped, a stand-in for an object from a prefab source.")
         fields = document.fields
         compression = _text(fields, "m_MeshCompression", source)
-        if compression != "0":
-            raise AssetFormatError(f"{source}: m_MeshCompression is {compression}, and compressed meshes are not read yet.")
+        if compression not in _COMPRESSION_LEVELS:
+            raise AssetFormatError(f"{source}: m_MeshCompression is {compression}, expected 0 to 3.")
         stream_data = _mapping(fields, "m_StreamData", source)
         if _text(stream_data, "size", f"{source}: m_StreamData") != "0":
             raise AssetFormatError(f"{source}: the vertex data is stored in an external stream, which is not read yet.")
@@ -151,7 +156,6 @@ class UnityMesh:
         if index_format not in (0, 1):
             raise AssetFormatError(f"{source}: m_IndexFormat is {index_format}, expected 0 or 1.")
         vertex_data = _mapping(fields, "m_VertexData", source)
-        vertex_count = _integer(vertex_data, "m_VertexCount", f"{source}: m_VertexData")
         layout = tuple(
             UnityMeshChannelLayout(*(_text(channel, key, f"{source}: m_VertexData.m_Channels[{index}]")
                                      for key in ("stream", "offset", "format", "dimension")))
@@ -160,19 +164,25 @@ class UnityMesh:
             raise AssetFormatError(f"{source}: m_VertexData.m_Channels holds {len(layout)} channels, expected {len(CHANNEL_NAMES)}.")
         sub_meshes = tuple(_sub_mesh(item, f"{source}: m_SubMeshes[{index}]")
                            for index, item in enumerate(_items(fields, "m_SubMeshes", source)))
-        indices = _indices(_text(fields, "m_IndexBuffer", source), index_format, sub_meshes, source)
+        if compression == "0":
+            vertex_count = _integer(vertex_data, "m_VertexCount", f"{source}: m_VertexData")
+            indices = _indices(_text(fields, "m_IndexBuffer", source), index_format, sub_meshes, source)
+            channels = _channels(vertex_data, layout, vertex_count, source)
+        else:
+            vertex_count, indices, channels = _compressed(_mapping(fields, "m_CompressedMesh", source), index_format, sub_meshes, source)
         shapes_node = _mapping(fields, "m_Shapes", source)
         shapes_where = f"{source}: m_Shapes"
         return UnityMesh(
             name=_text(fields, "m_Name", source),
             serialized_version=_text(fields, "serializedVersion", source),
+            compression=compression,
             index_format=index_format,
             vertex_count=vertex_count,
             bounds=_box(_mapping(fields, "m_LocalAABB", source), "m_Center", "m_Extent", f"{source}: m_LocalAABB"),
             sub_meshes=sub_meshes,
             indices=indices,
             layout=layout,
-            channels=_channels(vertex_data, layout, vertex_count, source),
+            channels=channels,
             shape_vertices=tuple(
                 UnityMeshShapeVertex(*(_vector(item, key, f"{shapes_where}.vertices[{index}]") for key in ("vertex", "normal", "tangent")),
                                      _text(item, "index", f"{shapes_where}.vertices[{index}]"))
@@ -277,6 +287,132 @@ def _indices(text: str, index_format: int, sub_meshes: tuple, source: str) -> tu
         if int(sub_mesh.first_byte) < 0 or int(sub_mesh.index_count) < 0 or end > len(data):
             raise AssetFormatError(f"{source}: m_SubMeshes[{index}] reaches past m_IndexBuffer.")
     return struct.unpack("<%d%s" % (len(data) // width, "H" if width == 2 else "I"), data)
+
+
+@dataclass(frozen=True)
+class _PackedBitVector:
+    """A Unity PackedBitVector: items of bit_size bits, least significant bit first, over start and span."""
+    items: int
+    bit_size: int
+    start: float
+    span: float
+    data: bytes
+
+
+def _single(value: float) -> float:
+    return _SINGLE.unpack(_SINGLE.pack(value))[0]
+
+
+def _packed_bit_vector(compressed, key: str, ranged: bool, source: str) -> _PackedBitVector:
+    where = f"{source}: m_CompressedMesh.{key}"
+    node = _mapping(compressed, key, f"{source}: m_CompressedMesh")
+    items, bit_size = _integer(node, "m_NumItems", where), _integer(node, "m_BitSize", where)
+    data = _hex_bytes(_text(node, "m_Data", where), f"{key}.m_Data", source)
+    if items < 0 or not 0 <= bit_size <= 32 or (items > 0 and bit_size == 0):
+        raise AssetFormatError(f"{where}: {items} items of {bit_size} bits is not a packed bit vector.")
+    if len(data) != -(-items * bit_size // 8):
+        raise AssetFormatError(f"{where}: m_Data holds {len(data)} bytes, not the {-(-items * bit_size // 8)} that {items} items of {bit_size} bits need.")
+    start = span = 0.0
+    if ranged:
+        try:
+            start, span = _single(float(_text(node, "m_Start", where))), _single(float(_text(node, "m_Range", where)))
+        except ValueError:
+            raise AssetFormatError(f"{where}: m_Start or m_Range is not a number.") from None
+    return _PackedBitVector(items, bit_size, start, span, data)
+
+
+def _packed_integers(vector: _PackedBitVector) -> list:
+    mask = (1 << vector.bit_size) - 1
+    values = []
+    accumulator = held = 0
+    for byte in vector.data:
+        accumulator |= byte << held
+        held += 8
+        while held >= vector.bit_size and len(values) < vector.items:
+            values.append(accumulator & mask)
+            accumulator >>= vector.bit_size
+            held -= vector.bit_size
+    return values
+
+
+def _packed_floats(vector: _PackedBitVector) -> list:
+    """Each item as start + item / (2^bits - 1) * span, worked in double and stored as float32."""
+    if vector.items == 0:
+        return []
+    scale = (1 << vector.bit_size) - 1
+    return array("f", [vector.start + raw / scale * vector.span for raw in _packed_integers(vector)]).tolist()
+
+
+def _unit_third_axis(first: float, second: float, negative: bool) -> float:
+    squared = _single(_single(1.0 - _single(first * first)) - _single(second * second))
+    root = _single(math.sqrt(squared)) if squared > 0 else 0.0
+    return -root if negative else root
+
+
+def _unit_vectors(packed_floats: list, signs: list, source: str, key: str) -> list:
+    if len(packed_floats) != len(signs) * 2:
+        raise AssetFormatError(f"{source}: m_CompressedMesh.{key} holds {len(packed_floats)} items for {len(signs)} signs, expected twice as many.")
+    values = []
+    for vertex, sign in enumerate(signs):
+        first, second = packed_floats[vertex * 2], packed_floats[vertex * 2 + 1]
+        values += [first, second, _unit_third_axis(first, second, sign == 0)]
+    return values
+
+
+def _compressed(compressed, index_format: int, sub_meshes: tuple, source: str) -> tuple:
+    """The vertex count, indices and channels of a compressed mesh, each as Unity's own decode gave them."""
+    where = f"{source}: m_CompressedMesh"
+    for key in ("m_Weights", "m_BoneIndices"):
+        if _packed_bit_vector(compressed, key, False, source).items:
+            raise AssetFormatError(f"{where}.{key} is not empty, and compressed skin weights are not read yet.")
+    if compressed.get("m_Colors") is not None and _packed_bit_vector(compressed, "m_Colors", False, source).items:
+        raise AssetFormatError(f"{where}.m_Colors is not empty, and the byte-packed vertex colors are not read yet.")
+    positions = _packed_floats(_packed_bit_vector(compressed, "m_Vertices", True, source))
+    if len(positions) % 3:
+        raise AssetFormatError(f"{where}.m_Vertices holds {len(positions)} items, not a multiple of 3.")
+    vertex_count = len(positions) // 3
+    decoded = [UnityMeshChannel("position", FORMAT_FLOAT32, 3, tuple(positions))]
+    normals = _packed_bit_vector(compressed, "m_Normals", True, source)
+    if normals.items:
+        signs = _packed_integers(_packed_bit_vector(compressed, "m_NormalSigns", False, source))
+        if len(signs) != vertex_count:
+            raise AssetFormatError(f"{where}.m_NormalSigns holds {len(signs)} items for {vertex_count} vertices.")
+        decoded.append(UnityMeshChannel("normal", FORMAT_FLOAT32, 3, tuple(_unit_vectors(_packed_floats(normals), signs, source, "m_Normals"))))
+    tangents = _packed_bit_vector(compressed, "m_Tangents", True, source)
+    if tangents.items:
+        signs = _packed_integers(_packed_bit_vector(compressed, "m_TangentSigns", False, source))
+        if len(signs) != vertex_count * 2:
+            raise AssetFormatError(f"{where}.m_TangentSigns holds {len(signs)} items for {vertex_count} vertices, expected two each.")
+        axes = _packed_floats(tangents)
+        values = []
+        for vertex in range(vertex_count):
+            first, second = axes[vertex * 2], axes[vertex * 2 + 1]
+            values += [first, second, _unit_third_axis(first, second, signs[vertex * 2] == 0), -1.0 if signs[vertex * 2 + 1] == 0 else 1.0]
+        decoded.append(UnityMeshChannel("tangent", FORMAT_FLOAT32, 4, tuple(values)))
+    colors = _packed_bit_vector(compressed, "m_FloatColors", True, source)
+    if colors.items:
+        if colors.items != vertex_count * 4:
+            raise AssetFormatError(f"{where}.m_FloatColors holds {colors.items} items for {vertex_count} vertices, expected four each.")
+        decoded.append(UnityMeshChannel("color", FORMAT_FLOAT32, 4, tuple(
+            _single(min(255, max(0, math.floor(value * 255 + 0.5))) / 255) for value in _packed_floats(colors))))
+    uv = _packed_bit_vector(compressed, "m_UV", True, source)
+    uv_info = _integer(compressed, "m_UVInfo", where)
+    if uv.items:
+        if uv_info != _FIRST_UV_PAIR or uv.items != vertex_count * 2:
+            raise AssetFormatError(f"{where}: m_UVInfo {uv_info} with {uv.items} UV items for {vertex_count} vertices is not one two-dimensional uv0, the only form read.")
+        decoded.append(UnityMeshChannel("uv0", FORMAT_FLOAT32, 2, tuple(_packed_floats(uv))))
+    elif uv_info:
+        raise AssetFormatError(f"{where}: m_UVInfo is {uv_info} with no UV items.")
+    triangles = _packed_bit_vector(compressed, "m_Triangles", False, source)
+    indices = tuple(_packed_integers(triangles))
+    if any(index >= vertex_count for index in indices):
+        raise AssetFormatError(f"{where}.m_Triangles names a vertex past the {vertex_count} the mesh holds.")
+    width = 2 if index_format == 0 else 4
+    for position, sub_mesh in enumerate(sub_meshes):
+        end = int(sub_mesh.first_byte) + int(sub_mesh.index_count) * width
+        if int(sub_mesh.first_byte) < 0 or int(sub_mesh.index_count) < 0 or end > len(indices) * width:
+            raise AssetFormatError(f"{source}: m_SubMeshes[{position}] reaches past m_CompressedMesh.m_Triangles.")
+    return vertex_count, indices, tuple(decoded)
 
 
 def _channels(vertex_data, layout: tuple, vertex_count: int, source: str) -> tuple:

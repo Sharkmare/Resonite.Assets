@@ -98,6 +98,7 @@ public static class UnityJson
     {
         ["name"] = mesh.Name,
         ["serialized_version"] = mesh.SerializedVersion,
+        ["compression"] = mesh.Compression,
         ["index_format"] = mesh.IndexFormat,
         ["vertex_count"] = mesh.VertexCount,
         ["bounds"] = MeshBox(mesh.Bounds),

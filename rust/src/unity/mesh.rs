@@ -116,6 +116,7 @@ pub struct UnityMeshShapeChannel {
 pub struct UnityMesh {
     pub name: String,
     pub serialized_version: String,
+    pub compression: String,
     pub index_format: i32,
     pub vertex_count: i32,
     pub bounds: UnityMeshBox,
@@ -171,9 +172,9 @@ impl UnityMesh {
         }
         let fields = &document.fields;
         let compression = text(fields, "m_MeshCompression", source)?;
-        if compression != "0" {
+        if !matches!(compression.as_str(), "0" | "1" | "2" | "3") {
             return Err(invalid_data(format!(
-                "{source}: m_MeshCompression is {compression}, and compressed meshes are not read yet."
+                "{source}: m_MeshCompression is {compression}, expected 0 to 3."
             )));
         }
         let stream_place = format!("{source}: m_StreamData");
@@ -195,7 +196,6 @@ impl UnityMesh {
         }
         let vertex_data = mapping(fields, "m_VertexData", source)?;
         let vertex_place = format!("{source}: m_VertexData");
-        let vertex_count = integer(vertex_data, "m_VertexCount", &vertex_place)?;
         let layout = items(vertex_data, "m_Channels", &vertex_place)?
             .iter()
             .enumerate()
@@ -221,11 +221,32 @@ impl UnityMesh {
             .enumerate()
             .map(|(index, item)| sub_mesh(item, &format!("{source}: m_SubMeshes[{index}]")))
             .collect::<Result<Vec<_>>>()?;
+        let (vertex_count, indices, channels) = if compression == "0" {
+            let vertex_count = integer(vertex_data, "m_VertexCount", &vertex_place)?;
+            (
+                vertex_count,
+                decode_indices(
+                    &text(fields, "m_IndexBuffer", source)?,
+                    index_format,
+                    &sub_meshes,
+                    source,
+                )?,
+                decode_channels(vertex_data, &layout, vertex_count, source)?,
+            )
+        } else {
+            decode_compressed(
+                mapping(fields, "m_CompressedMesh", source)?,
+                index_format,
+                &sub_meshes,
+                source,
+            )?
+        };
         let shapes_node = mapping(fields, "m_Shapes", source)?;
         let shapes_place = format!("{source}: m_Shapes");
         Ok(UnityMesh {
             name: text(fields, "m_Name", source)?,
             serialized_version: text(fields, "serializedVersion", source)?,
+            compression,
             index_format,
             vertex_count,
             bounds: bounding_box(
@@ -234,14 +255,9 @@ impl UnityMesh {
                 "m_Extent",
                 &format!("{source}: m_LocalAABB"),
             )?,
-            indices: decode_indices(
-                &text(fields, "m_IndexBuffer", source)?,
-                index_format,
-                &sub_meshes,
-                source,
-            )?,
+            indices,
             sub_meshes,
-            channels: decode_channels(vertex_data, &layout, vertex_count, source)?,
+            channels,
             layout,
             shape_vertices: items(shapes_node, "vertices", &shapes_place)?
                 .iter()
@@ -308,6 +324,257 @@ impl UnityMesh {
             root_bone_name_hash: text(fields, "m_RootBoneNameHash", source)?,
         })
     }
+}
+
+const FIRST_UV_PAIR: i32 = 5;
+
+struct PackedBitVector {
+    items: usize,
+    bit_size: u32,
+    start: f64,
+    span: f64,
+    data: Vec<u8>,
+}
+
+fn packed(compressed: &YamlNode, key: &str, ranged: bool, source: &str) -> Result<PackedBitVector> {
+    let place = format!("{source}: m_CompressedMesh.{key}");
+    let node = mapping(compressed, key, &format!("{source}: m_CompressedMesh"))?;
+    let items = integer(node, "m_NumItems", &place)?;
+    let bit_size = integer(node, "m_BitSize", &place)?;
+    let data = hex_bytes(
+        &text(node, "m_Data", &place)?,
+        &format!("{key}.m_Data"),
+        source,
+    )?;
+    if items < 0 || !(0..=32).contains(&bit_size) || (items > 0 && bit_size == 0) {
+        return Err(invalid_data(format!(
+            "{place}: {items} items of {bit_size} bits is not a packed bit vector."
+        )));
+    }
+    let needed = (items as usize * bit_size as usize).div_ceil(8);
+    if data.len() != needed {
+        return Err(invalid_data(format!(
+            "{place}: m_Data holds {} bytes, not the {needed} that {items} items of {bit_size} bits need.",
+            data.len()
+        )));
+    }
+    let (mut start, mut span) = (0.0, 0.0);
+    if ranged {
+        let number = |name: &str| -> Result<f64> {
+            text(node, name, &place)?
+                .parse::<f64>()
+                .map(|value| f64::from(value as f32))
+                .map_err(|_| invalid_data(format!("{place}: m_Start or m_Range is not a number.")))
+        };
+        start = number("m_Start")?;
+        span = number("m_Range")?;
+    }
+    Ok(PackedBitVector {
+        items: items as usize,
+        bit_size: bit_size as u32,
+        start,
+        span,
+        data,
+    })
+}
+
+fn packed_integers(vector: &PackedBitVector) -> Vec<u64> {
+    let mask = (1u64 << vector.bit_size) - 1;
+    let mut values = Vec::with_capacity(vector.items);
+    let (mut accumulator, mut held) = (0u64, 0u32);
+    for next in &vector.data {
+        accumulator |= u64::from(*next) << held;
+        held += 8;
+        while held >= vector.bit_size && values.len() < vector.items {
+            values.push(accumulator & mask);
+            accumulator >>= vector.bit_size;
+            held -= vector.bit_size;
+        }
+    }
+    values
+}
+
+fn packed_floats(vector: &PackedBitVector) -> Vec<f64> {
+    let scale = 2f64.powi(vector.bit_size as i32) - 1.0;
+    packed_integers(vector)
+        .into_iter()
+        .map(|raw| f64::from((vector.start + raw as f64 / scale * vector.span) as f32))
+        .collect()
+}
+
+fn unit_third_axis(first: f64, second: f64, negative: bool) -> f64 {
+    let squared = (1f32 - (first * first) as f32) - (second * second) as f32;
+    let root = if squared > 0.0 {
+        f64::from((f64::from(squared).sqrt()) as f32)
+    } else {
+        0.0
+    };
+    if negative {
+        -root
+    } else {
+        root
+    }
+}
+
+fn decode_compressed(
+    compressed: &YamlNode,
+    index_format: i32,
+    sub_meshes: &[UnityMeshSubMesh],
+    source: &str,
+) -> Result<(i32, Vec<u32>, Vec<UnityMeshChannel>)> {
+    let place = format!("{source}: m_CompressedMesh");
+    for key in ["m_Weights", "m_BoneIndices"] {
+        if packed(compressed, key, false, source)?.items > 0 {
+            return Err(invalid_data(format!(
+                "{place}.{key} is not empty, and compressed skin weights are not read yet."
+            )));
+        }
+    }
+    if compressed.get("m_Colors").is_some()
+        && packed(compressed, "m_Colors", false, source)?.items > 0
+    {
+        return Err(invalid_data(format!(
+            "{place}.m_Colors is not empty, and the byte-packed vertex colors are not read yet."
+        )));
+    }
+    let positions = packed_floats(&packed(compressed, "m_Vertices", true, source)?);
+    if !positions.len().is_multiple_of(3) {
+        return Err(invalid_data(format!(
+            "{place}.m_Vertices holds {} items, not a multiple of 3.",
+            positions.len()
+        )));
+    }
+    let vertex_count = positions.len() / 3;
+    let mut decoded = vec![UnityMeshChannel {
+        name: "position",
+        format: FORMAT_FLOAT32,
+        dimension: 3,
+        values: positions,
+    }];
+    let normals = packed(compressed, "m_Normals", true, source)?;
+    if normals.items > 0 {
+        let signs = packed_integers(&packed(compressed, "m_NormalSigns", false, source)?);
+        if signs.len() != vertex_count || normals.items != vertex_count * 2 {
+            return Err(invalid_data(format!(
+                "{place}.m_Normals holds {} items and m_NormalSigns {} for {vertex_count} vertices.",
+                normals.items,
+                signs.len()
+            )));
+        }
+        let axes = packed_floats(&normals);
+        let mut values = Vec::with_capacity(vertex_count * 3);
+        for vertex in 0..vertex_count {
+            let (first, second) = (axes[vertex * 2], axes[vertex * 2 + 1]);
+            values.extend([
+                first,
+                second,
+                unit_third_axis(first, second, signs[vertex] == 0),
+            ]);
+        }
+        decoded.push(UnityMeshChannel {
+            name: "normal",
+            format: FORMAT_FLOAT32,
+            dimension: 3,
+            values,
+        });
+    }
+    let tangents = packed(compressed, "m_Tangents", true, source)?;
+    if tangents.items > 0 {
+        let signs = packed_integers(&packed(compressed, "m_TangentSigns", false, source)?);
+        if signs.len() != vertex_count * 2 || tangents.items != vertex_count * 2 {
+            return Err(invalid_data(format!(
+                "{place}.m_Tangents holds {} items and m_TangentSigns {} for {vertex_count} vertices, expected two each.",
+                tangents.items,
+                signs.len()
+            )));
+        }
+        let axes = packed_floats(&tangents);
+        let mut values = Vec::with_capacity(vertex_count * 4);
+        for vertex in 0..vertex_count {
+            let (first, second) = (axes[vertex * 2], axes[vertex * 2 + 1]);
+            values.extend([
+                first,
+                second,
+                unit_third_axis(first, second, signs[vertex * 2] == 0),
+                if signs[vertex * 2 + 1] == 0 {
+                    -1.0
+                } else {
+                    1.0
+                },
+            ]);
+        }
+        decoded.push(UnityMeshChannel {
+            name: "tangent",
+            format: FORMAT_FLOAT32,
+            dimension: 4,
+            values,
+        });
+    }
+    let colors = packed(compressed, "m_FloatColors", true, source)?;
+    if colors.items > 0 {
+        if colors.items != vertex_count * 4 {
+            return Err(invalid_data(format!(
+                "{place}.m_FloatColors holds {} items for {vertex_count} vertices, expected four each.",
+                colors.items
+            )));
+        }
+        decoded.push(UnityMeshChannel {
+            name: "color",
+            format: FORMAT_FLOAT32,
+            dimension: 4,
+            values: packed_floats(&colors)
+                .into_iter()
+                .map(|value| {
+                    f64::from((((value * 255.0 + 0.5).floor()).clamp(0.0, 255.0) / 255.0) as f32)
+                })
+                .collect(),
+        });
+    }
+    let uv = packed(compressed, "m_UV", true, source)?;
+    let uv_info = integer(compressed, "m_UVInfo", &place)?;
+    if uv.items > 0 {
+        if uv_info != FIRST_UV_PAIR || uv.items != vertex_count * 2 {
+            return Err(invalid_data(format!(
+                "{place}: m_UVInfo {uv_info} with {} UV items for {vertex_count} vertices is not one two-dimensional uv0, the only form read.",
+                uv.items
+            )));
+        }
+        decoded.push(UnityMeshChannel {
+            name: "uv0",
+            format: FORMAT_FLOAT32,
+            dimension: 2,
+            values: packed_floats(&uv),
+        });
+    } else if uv_info != 0 {
+        return Err(invalid_data(format!(
+            "{place}: m_UVInfo is {uv_info} with no UV items."
+        )));
+    }
+    let indices = packed_integers(&packed(compressed, "m_Triangles", false, source)?);
+    if indices.iter().any(|index| *index >= vertex_count as u64) {
+        return Err(invalid_data(format!(
+            "{place}.m_Triangles names a vertex past the {vertex_count} the mesh holds."
+        )));
+    }
+    let width: i64 = if index_format == 0 { 2 } else { 4 };
+    for (index, sub) in sub_meshes.iter().enumerate() {
+        let sub_place = format!("{source}: m_SubMeshes[{index}]");
+        let first_byte = whole(&sub.first_byte, &sub_place)?;
+        let index_count = whole(&sub.index_count, &sub_place)?;
+        if first_byte < 0
+            || index_count < 0
+            || first_byte + index_count * width > indices.len() as i64 * width
+        {
+            return Err(invalid_data(format!(
+                "{sub_place} reaches past m_CompressedMesh.m_Triangles."
+            )));
+        }
+    }
+    Ok((
+        vertex_count as i32,
+        indices.into_iter().map(|index| index as u32).collect(),
+        decoded,
+    ))
 }
 
 fn text(scope: &YamlNode, key: &str, place: &str) -> Result<String> {

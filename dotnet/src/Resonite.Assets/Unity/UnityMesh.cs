@@ -52,6 +52,8 @@ public sealed class UnityMesh
 
     public string SerializedVersion { get; private init; } = "";
 
+    public string Compression { get; private init; } = "";
+
     public int IndexFormat { get; private init; }
 
     public int VertexCount { get; private init; }
@@ -102,8 +104,8 @@ public sealed class UnityMesh
             throw new InvalidDataException($"{source}: the Mesh document is stripped, a stand-in for an object from a prefab source.");
         UnityYamlNode fields = document.Fields;
         string compression = Text(fields, "m_MeshCompression", source);
-        if (compression != "0")
-            throw new InvalidDataException($"{source}: m_MeshCompression is {compression}, and compressed meshes are not read yet.");
+        if (compression is not ("0" or "1" or "2" or "3"))
+            throw new InvalidDataException($"{source}: m_MeshCompression is {compression}, expected 0 to 3.");
         if (Text(Mapping(fields, "m_StreamData", source), "size", $"{source}: m_StreamData") != "0")
             throw new InvalidDataException($"{source}: the vertex data is stored in an external stream, which is not read yet.");
         int indexFormat = Integer(fields, "m_IndexFormat", source);
@@ -111,7 +113,6 @@ public sealed class UnityMesh
             throw new InvalidDataException($"{source}: m_IndexFormat is {indexFormat}, expected 0 or 1.");
         UnityYamlNode vertexData = Mapping(fields, "m_VertexData", source);
         string vertexWhere = $"{source}: m_VertexData";
-        int vertexCount = Integer(vertexData, "m_VertexCount", vertexWhere);
         UnityMeshChannelLayout[] layout =
         [.. Items(vertexData, "m_Channels", vertexWhere).Select((channel, index) =>
         {
@@ -121,19 +122,33 @@ public sealed class UnityMesh
         if (layout.Length != ChannelNames.Length)
             throw new InvalidDataException($"{source}: m_VertexData.m_Channels holds {layout.Length} channels, expected {ChannelNames.Length}.");
         UnityMeshSubMesh[] subMeshes = [.. Items(fields, "m_SubMeshes", source).Select((item, index) => SubMesh(item, $"{source}: m_SubMeshes[{index}]"))];
+        int vertexCount;
+        IReadOnlyList<long> indices;
+        IReadOnlyList<UnityMeshChannel> channels;
+        if (compression == "0")
+        {
+            vertexCount = Integer(vertexData, "m_VertexCount", vertexWhere);
+            indices = DecodeIndices(Text(fields, "m_IndexBuffer", source), indexFormat, subMeshes, source);
+            channels = DecodeChannels(vertexData, layout, vertexCount, source);
+        }
+        else
+        {
+            (vertexCount, indices, channels) = DecodeCompressed(Mapping(fields, "m_CompressedMesh", source), indexFormat, subMeshes, source);
+        }
         UnityYamlNode shapes = Mapping(fields, "m_Shapes", source);
         string shapesWhere = $"{source}: m_Shapes";
         return new UnityMesh
         {
             Name = Text(fields, "m_Name", source),
             SerializedVersion = Text(fields, "serializedVersion", source),
+            Compression = compression,
             IndexFormat = indexFormat,
             VertexCount = vertexCount,
             Bounds = Box(Mapping(fields, "m_LocalAABB", source), "m_Center", "m_Extent", $"{source}: m_LocalAABB"),
             SubMeshes = subMeshes,
-            Indices = DecodeIndices(Text(fields, "m_IndexBuffer", source), indexFormat, subMeshes, source),
+            Indices = indices,
             Layout = layout,
-            Channels = DecodeChannels(vertexData, layout, vertexCount, source),
+            Channels = channels,
             ShapeVertices = [.. Items(shapes, "vertices", shapesWhere).Select((item, index) =>
             {
                 string where = $"{shapesWhere}.vertices[{index}]";
@@ -157,6 +172,137 @@ public sealed class UnityMesh
             BoneNameHashes = Text(fields, "m_BoneNameHashes", source),
             RootBoneNameHash = Text(fields, "m_RootBoneNameHash", source),
         };
+    }
+
+    private sealed record PackedBitVector(int Items, int BitSize, double Start, double Span, byte[] Data);
+
+    private const int FirstUvPair = 5;
+
+    private static PackedBitVector Packed(UnityYamlNode compressed, string key, bool ranged, string source)
+    {
+        string where = $"{source}: m_CompressedMesh.{key}";
+        UnityYamlNode node = Mapping(compressed, key, $"{source}: m_CompressedMesh");
+        int items = Integer(node, "m_NumItems", where);
+        int bitSize = Integer(node, "m_BitSize", where);
+        byte[] data = HexBytes(Text(node, "m_Data", where), $"{key}.m_Data", source);
+        if (items < 0 || bitSize is < 0 or > 32 || (items > 0 && bitSize == 0))
+            throw new InvalidDataException($"{where}: {items} items of {bitSize} bits is not a packed bit vector.");
+        long needed = ((long)items * bitSize + 7) / 8;
+        if (data.Length != needed)
+            throw new InvalidDataException($"{where}: m_Data holds {data.Length} bytes, not the {needed} that {items} items of {bitSize} bits need.");
+        double start = 0, span = 0;
+        if (ranged)
+        {
+            if (!double.TryParse(Text(node, "m_Start", where), NumberStyles.Float, CultureInfo.InvariantCulture, out double startText)
+                || !double.TryParse(Text(node, "m_Range", where), NumberStyles.Float, CultureInfo.InvariantCulture, out double spanText))
+                throw new InvalidDataException($"{where}: m_Start or m_Range is not a number.");
+            start = (float)startText;
+            span = (float)spanText;
+        }
+        return new PackedBitVector(items, bitSize, start, span, data);
+    }
+
+    private static List<long> PackedIntegers(PackedBitVector vector)
+    {
+        List<long> values = new(vector.Items);
+        long mask = (1L << vector.BitSize) - 1;
+        long accumulator = 0;
+        int held = 0;
+        foreach (byte next in vector.Data)
+        {
+            accumulator |= (long)next << held;
+            held += 8;
+            while (held >= vector.BitSize && values.Count < vector.Items)
+            {
+                values.Add(accumulator & mask);
+                accumulator >>= vector.BitSize;
+                held -= vector.BitSize;
+            }
+        }
+        return values;
+    }
+
+    private static List<double> PackedFloats(PackedBitVector vector)
+    {
+        double scale = Math.Pow(2, vector.BitSize) - 1;
+        return [.. PackedIntegers(vector).Select(raw => (double)(float)(vector.Start + raw / scale * vector.Span))];
+    }
+
+    private static double UnitThirdAxis(double first, double second, bool negative)
+    {
+        float squared = (float)((float)(1f - (float)(first * first)) - (float)(second * second));
+        double root = squared > 0 ? (float)Math.Sqrt(squared) : 0;
+        return negative ? -root : root;
+    }
+
+    private static (int VertexCount, IReadOnlyList<long> Indices, IReadOnlyList<UnityMeshChannel> Channels) DecodeCompressed(
+        UnityYamlNode compressed, int indexFormat, UnityMeshSubMesh[] subMeshes, string source)
+    {
+        string where = $"{source}: m_CompressedMesh";
+        foreach (string key in new[] { "m_Weights", "m_BoneIndices" })
+            if (Packed(compressed, key, false, source).Items > 0)
+                throw new InvalidDataException($"{where}.{key} is not empty, and compressed skin weights are not read yet.");
+        if (compressed["m_Colors"] is not null && Packed(compressed, "m_Colors", false, source).Items > 0)
+            throw new InvalidDataException($"{where}.m_Colors is not empty, and the byte-packed vertex colors are not read yet.");
+        List<double> positions = PackedFloats(Packed(compressed, "m_Vertices", true, source));
+        if (positions.Count % 3 != 0)
+            throw new InvalidDataException($"{where}.m_Vertices holds {positions.Count} items, not a multiple of 3.");
+        int vertexCount = positions.Count / 3;
+        List<UnityMeshChannel> decoded = [new("position", FormatFloat32, 3, positions)];
+        PackedBitVector normals = Packed(compressed, "m_Normals", true, source);
+        if (normals.Items > 0)
+        {
+            List<long> signs = PackedIntegers(Packed(compressed, "m_NormalSigns", false, source));
+            if (signs.Count != vertexCount || normals.Items != vertexCount * 2)
+                throw new InvalidDataException($"{where}.m_Normals holds {normals.Items} items and m_NormalSigns {signs.Count} for {vertexCount} vertices.");
+            List<double> axes = PackedFloats(normals);
+            List<double> values = new(vertexCount * 3);
+            for (int vertex = 0; vertex < vertexCount; vertex++)
+                values.AddRange([axes[vertex * 2], axes[vertex * 2 + 1], UnitThirdAxis(axes[vertex * 2], axes[vertex * 2 + 1], signs[vertex] == 0)]);
+            decoded.Add(new("normal", FormatFloat32, 3, values));
+        }
+        PackedBitVector tangents = Packed(compressed, "m_Tangents", true, source);
+        if (tangents.Items > 0)
+        {
+            List<long> signs = PackedIntegers(Packed(compressed, "m_TangentSigns", false, source));
+            if (signs.Count != vertexCount * 2 || tangents.Items != vertexCount * 2)
+                throw new InvalidDataException($"{where}.m_Tangents holds {tangents.Items} items and m_TangentSigns {signs.Count} for {vertexCount} vertices, expected two each.");
+            List<double> axes = PackedFloats(tangents);
+            List<double> values = new(vertexCount * 4);
+            for (int vertex = 0; vertex < vertexCount; vertex++)
+                values.AddRange([axes[vertex * 2], axes[vertex * 2 + 1], UnitThirdAxis(axes[vertex * 2], axes[vertex * 2 + 1], signs[vertex * 2] == 0), signs[vertex * 2 + 1] == 0 ? -1 : 1]);
+            decoded.Add(new("tangent", FormatFloat32, 4, values));
+        }
+        PackedBitVector colors = Packed(compressed, "m_FloatColors", true, source);
+        if (colors.Items > 0)
+        {
+            if (colors.Items != vertexCount * 4)
+                throw new InvalidDataException($"{where}.m_FloatColors holds {colors.Items} items for {vertexCount} vertices, expected four each.");
+            decoded.Add(new("color", FormatFloat32, 4,
+                [.. PackedFloats(colors).Select(value => (double)(float)(Math.Min(255, Math.Max(0, Math.Floor(value * 255 + 0.5))) / 255))]));
+        }
+        PackedBitVector uv = Packed(compressed, "m_UV", true, source);
+        int uvInfo = Integer(compressed, "m_UVInfo", where);
+        if (uv.Items > 0)
+        {
+            if (uvInfo != FirstUvPair || uv.Items != vertexCount * 2)
+                throw new InvalidDataException($"{where}: m_UVInfo {uvInfo} with {uv.Items} UV items for {vertexCount} vertices is not one two-dimensional uv0, the only form read.");
+            decoded.Add(new("uv0", FormatFloat32, 2, PackedFloats(uv)));
+        }
+        else if (uvInfo != 0)
+            throw new InvalidDataException($"{where}: m_UVInfo is {uvInfo} with no UV items.");
+        List<long> indices = PackedIntegers(Packed(compressed, "m_Triangles", false, source));
+        if (indices.Any(index => index >= vertexCount))
+            throw new InvalidDataException($"{where}.m_Triangles names a vertex past the {vertexCount} the mesh holds.");
+        int width = indexFormat == 0 ? 2 : 4;
+        for (int position = 0; position < subMeshes.Length; position++)
+        {
+            long first = long.Parse(subMeshes[position].FirstByte, CultureInfo.InvariantCulture);
+            long count = long.Parse(subMeshes[position].IndexCount, CultureInfo.InvariantCulture);
+            if (first < 0 || count < 0 || first + count * width > indices.Count * (long)width)
+                throw new InvalidDataException($"{source}: m_SubMeshes[{position}] reaches past m_CompressedMesh.m_Triangles.");
+        }
+        return (vertexCount, indices, decoded);
     }
 
     private static string Text(UnityYamlNode scope, string key, string where) => scope[key] switch

@@ -50,6 +50,14 @@ def test_a_mesh_written_by_unity_reads_as_unity_reported_its_first_texture_coord
     assert list(channel.values) == case["values"]
 
 
+@pytest.mark.parametrize("case", MANIFEST["unity_made_compressed_meshes"], ids=lambda case: case["file"])
+def test_a_compressed_mesh_written_by_unity_reads_as_unity_decoded_it(case):
+    mesh = UnityMesh.read_file(fixture_path("unity/" + case["file"]))
+    assert mesh.compression == case["compression"]
+    assert {channel.name: list(channel.values) for channel in mesh.channels} == case["channels"]
+    assert list(mesh.indices) == case["indices"]
+
+
 @pytest.mark.parametrize("name", MANIFEST["malformed_meshes"])
 def test_a_malformed_mesh_is_refused(name):
     with pytest.raises(AssetFormatError):

@@ -1,0 +1,167 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!43 &4300000
+Mesh:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: CompressedMedium
+  serializedVersion: 11
+  m_SubMeshes:
+  - serializedVersion: 2
+    firstByte: 0
+    indexCount: 54
+    topology: 0
+    baseVertex: 0
+    firstVertex: 0
+    vertexCount: 20
+    localAABB:
+      m_Center: {x: 0.15124959, y: 0.11500001, z: 0.00064849854}
+      m_Extent: {x: 1.6499524, y: 1.615, z: 0.7491893}
+  m_Shapes:
+    vertices: []
+    shapes: []
+    channels: []
+    fullWeights: []
+  m_BindPose: []
+  m_BoneNameHashes: 
+  m_RootBoneNameHash: 0
+  m_BonesAABB: []
+  m_VariableBoneCountWeights:
+    m_Data: 
+  m_MeshCompression: 2
+  m_IsReadable: 1
+  m_KeepVertices: 1
+  m_KeepIndices: 1
+  m_IndexFormat: 0
+  m_IndexBuffer: 
+  m_VertexData:
+    serializedVersion: 3
+    m_VertexCount: 0
+    m_Channels:
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    - stream: 0
+      offset: 0
+      format: 0
+      dimension: 0
+    m_DataSize: 0
+    _typelessdata: 
+  m_CompressedMesh:
+    m_Vertices:
+      m_NumItems: 60
+      m_Range: 3.3012018
+      m_Start: -1.5
+      m_Data: dec100005274ddc12f0d1086beb95e1a1d96a2a98c27f1a28b92bb3453ab5676ea4177ae9257194f10ac4739485c59a4a91e77690d98c20aa57659881a00d483bd766d000391e5646e0c329e8654a12361ab2f475b448fb8253edc6bbec5463a8896edd2ef3b3cc01ce0f842b5e44bedb64effff7afa095e
+      m_BitSize: 16
+    m_UV:
+      m_NumItems: 40
+      m_Range: 1
+      m_Start: 0
+      m_Data: 000060435e6cc82b8a0dd7bcd610ca43b1915779af755d9e281a6a08e5e4865ec32b94f2268f72435d1b3af9ffc90ff53faf
+      m_BitSize: 10
+    m_Normals:
+      m_NumItems: 40
+      m_Range: 1.939446
+      m_Start: -0.9693035
+      m_Data: ff9ff99fe79fcc9fa99f829f5b9f389f1b9f089f009f049f159f2f9f519f779f9f9fc39fe19ff59f
+      m_BitSize: 8
+    m_Tangents:
+      m_NumItems: 40
+      m_Range: 1.9978383
+      m_Start: -0.99978375
+      m_Data: 80805980358019800780008005801680318054807a80a180c580e380f780ff80fb80ec80d280b180
+      m_BitSize: 8
+    m_Weights:
+      m_NumItems: 0
+      m_Data: 
+      m_BitSize: 0
+    m_NormalSigns:
+      m_NumItems: 20
+      m_Data: fe0700
+      m_BitSize: 1
+    m_TangentSigns:
+      m_NumItems: 40
+      m_Data: 7727222277
+      m_BitSize: 1
+    m_FloatColors:
+      m_NumItems: 80
+      m_Range: 1
+      m_Start: 0
+      m_Data: c00ffe030ffe070efe4a0dfe8d0cfe910bfed40afe170afe1b09fe5e08fea107fee406fee805fe2b05fe6e04fe7203feb502fef801fefc00fe3f00fe
+      m_BitSize: 6
+    m_BoneIndices:
+      m_NumItems: 0
+      m_Data: 
+      m_BitSize: 0
+    m_Triangles:
+      m_NumItems: 54
+      m_Data: 20882086186490428a29e698830e4a28a9a4965a6cb1c69a6beeb9071f8c30ca2827
+      m_BitSize: 5
+    m_UVInfo: 6
+  m_LocalAABB:
+    m_Center: {x: 0.15124959, y: 0.11500001, z: 0.00064849854}
+    m_Extent: {x: 1.6499524, y: 1.615, z: 0.7491893}
+  m_MeshUsageFlags: 0
+  m_CookingOptions: 30
+  m_BakedConvexCollisionMesh: 
+  m_BakedTriangleCollisionMesh: 
+  m_MeshMetrics[0]: 1
+  m_MeshMetrics[1]: 1
+  m_MeshOptimizationFlags: 1
+  m_StreamData:
+    serializedVersion: 2
+    offset: 0
+    size: 0
+    path: 

@@ -628,6 +628,9 @@ def check_unity_meshes(language: Language, fixtures: Path, scratch: Path) -> Rep
     for case in manifest["unity_made_meshes"]:
         completed = run_cli(language, ["unity", "mesh", str(folder / case["file"])])
         report.record(check, _unity_made_mesh_failure(case, completed))
+    for case in manifest["unity_made_compressed_meshes"]:
+        completed = run_cli(language, ["unity", "mesh", str(folder / case["file"])])
+        report.record(check, _unity_made_compressed_mesh_failure(case, completed))
     listing = scratch / "unity_meshes.txt"
     names = [case["file"] for case in manifest["meshes"]] + manifest["malformed_meshes"]
     listing.write_text("".join(str(folder / name) + "\n" for name in names), encoding="utf-8")
@@ -655,6 +658,15 @@ def _unity_made_mesh_failure(case: dict, completed: subprocess.CompletedProcess)
     channel = next(channel for channel in json.loads(completed.stdout)["channels"] if channel["name"] == "uv0")
     matches = (channel["format"], channel["dimension"], channel["values"]) == (case["format"], case["dimension"], case["values"])
     return None if matches else f"{case['file']}: uv0 differs from what Unity reported"
+
+
+def _unity_made_compressed_mesh_failure(case: dict, completed: subprocess.CompletedProcess) -> str | None:
+    if completed.returncode != SUCCEEDED:
+        return f"{case['file']}: exit {completed.returncode}: {completed.stderr.strip()[:200]}"
+    produced = json.loads(completed.stdout)
+    channels = {channel["name"]: channel["values"] for channel in produced["channels"]}
+    matches = (produced["compression"], channels, produced["indices"]) == (case["compression"], case["channels"], case["indices"])
+    return None if matches else f"{case['file']}: differs from what Unity decoded"
 
 
 def _unity_json_failure(label: str, completed: subprocess.CompletedProcess, expected) -> str | None:

@@ -169,6 +169,43 @@ fn a_mesh_written_by_unity_reads_as_unity_reported_its_first_texture_coordinate_
 }
 
 #[test]
+fn a_compressed_mesh_written_by_unity_reads_as_unity_decoded_it() {
+    let cases = manifest();
+    let checked = array(cases.get("unity_made_compressed_meshes").unwrap());
+    assert!(!checked.is_empty());
+    for case in checked {
+        let file = text(case.get("file").unwrap());
+        let mesh = UnityMesh::read_file(fixture(&format!("unity/{file}"))).unwrap();
+        assert_eq!(
+            mesh.compression,
+            text(case.get("compression").unwrap()),
+            "{file}"
+        );
+        let Json::Object(expected_channels) = case.get("channels").unwrap() else {
+            panic!("channels is not an object");
+        };
+        assert_eq!(mesh.channels.len(), expected_channels.len(), "{file}");
+        for (name, expected) in expected_channels {
+            let channel = mesh
+                .channels
+                .iter()
+                .find(|candidate| candidate.name == name)
+                .unwrap();
+            let values: Vec<f64> = array(expected)
+                .iter()
+                .map(|value| number_text(value).parse().unwrap())
+                .collect();
+            assert_eq!(channel.values, values, "{file} {name}");
+        }
+        let indices: Vec<u32> = array(case.get("indices").unwrap())
+            .iter()
+            .map(|value| number_text(value).parse().unwrap())
+            .collect();
+        assert_eq!(mesh.indices, indices, "{file}");
+    }
+}
+
+#[test]
 fn a_malformed_mesh_is_refused() {
     let cases = manifest();
     for name in strings(cases.get("malformed_meshes").unwrap()) {
