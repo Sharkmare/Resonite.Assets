@@ -4,6 +4,7 @@ Written from the commit history by `python checks/changelog.py --write`, never b
 
 ## Unreleased
 
+- Python typed JSON writer: type table, escape cache and a plain-text fast path, 2.5 times faster, same bytes (ffa3fb3)
 - Unity path hashes: non-ASCII bone paths held to the numbers Unity wrote (484a7a0)
 - All three JSON readers refuse a lone surrogate escape, bad UTF-8 and a byte order mark (842090e)
 - WebP animations follow libwebp's key frame rule; blend overflow fixtures; compression limit test (6a57721)
