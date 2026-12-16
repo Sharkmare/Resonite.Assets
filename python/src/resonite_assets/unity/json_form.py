@@ -58,6 +58,13 @@ def material(unity_material) -> dict:
     }
 
 
+def texture_importer(importer) -> dict:
+    return {"guid": importer.guid, "serialized_version": importer.serialized_version,
+            "settings": dict(importer.settings), "mipmaps": dict(importer.mipmaps), "sampler": dict(importer.sampler),
+            "normal_map": dict(importer.normal_map), "sprite": dict(importer.sprite),
+            "platforms": [dict(platform) for platform in importer.platforms]}
+
+
 def package(unity_package) -> dict:
     icon = unity_package.icon
     return {"icon": None if icon is None else {"length": icon.length, "sha256": icon.sha256}, "entries": [{

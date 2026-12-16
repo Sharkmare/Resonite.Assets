@@ -82,6 +82,26 @@ public static class UnityJson
     private static JsonArray Numbers(IEnumerable<UnityMaterialNumber> numbers) =>
         new([.. numbers.Select(number => (JsonNode)new JsonObject { ["name"] = number.Name, ["value"] = number.Value })]);
 
+    private static JsonObject Fields(IEnumerable<KeyValuePair<string, string?>> fields)
+    {
+        JsonObject json = [];
+        foreach (KeyValuePair<string, string?> field in fields)
+            json[field.Key] = field.Value;
+        return json;
+    }
+
+    public static JsonObject TextureImporter(UnityTextureImporter importer) => new()
+    {
+        ["guid"] = importer.Guid,
+        ["serialized_version"] = importer.SerializedVersion,
+        ["settings"] = Fields(importer.Settings),
+        ["mipmaps"] = Fields(importer.Mipmaps),
+        ["sampler"] = Fields(importer.Sampler),
+        ["normal_map"] = Fields(importer.NormalMap),
+        ["sprite"] = Fields(importer.Sprite),
+        ["platforms"] = new JsonArray([.. importer.Platforms.Select(platform => (JsonNode)Fields(platform))]),
+    };
+
     public static JsonObject Package(UnityPackage package) => new()
     {
         ["icon"] = package.Icon is null ? null : new JsonObject

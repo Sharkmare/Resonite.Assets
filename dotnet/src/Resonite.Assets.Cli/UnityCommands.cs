@@ -25,12 +25,17 @@ internal static class UnityCommands
             case ["material", var file]:
                 Write(output, UnityJson.Material(UnityMaterial.ReadFile(file)));
                 return CommandLine.Succeeded;
+            case ["texture-importer", var file]:
+                Write(output, UnityJson.TextureImporter(UnityTextureImporter.ReadFile(file)));
+                return CommandLine.Succeeded;
             case ["documents-each", var list]:
                 return DocumentsEach(list, output);
+            case ["texture-importers-each", var list]:
+                return TextureImportersEach(list, output);
             case ["materials-each", var list]:
                 return MaterialsEach(list, output);
             default:
-                throw new UsageException("unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | material <file.mat> | documents-each <list file> | materials-each <list file>");
+                throw new UsageException("unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | material <file.mat> | texture-importer <file.meta> | documents-each <list file> | materials-each <list file> | texture-importers-each <list file>");
         }
     }
 
@@ -65,6 +70,25 @@ internal static class UnityCommands
             try
             {
                 line["material"] = UnityJson.Material(UnityMaterial.ReadFile(path));
+            }
+            catch (InvalidDataException error)
+            {
+                line["refused"] = error.Message;
+            }
+            output.WriteLine(line.ToJsonString());
+        }
+        return CommandLine.Succeeded;
+    }
+
+    /// <summary>One JSON line per listed .meta: its TextureImporter, or why it was refused.</summary>
+    private static int TextureImportersEach(string list, TextWriter output)
+    {
+        foreach (string path in File.ReadLines(list).Where(line => line.Length > 0))
+        {
+            JsonObject line = new() { ["file"] = path };
+            try
+            {
+                line["texture_importer"] = UnityJson.TextureImporter(UnityTextureImporter.ReadFile(path));
             }
             catch (InvalidDataException error)
             {

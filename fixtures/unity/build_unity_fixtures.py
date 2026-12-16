@@ -555,6 +555,223 @@ Material:
 """
 
 
+# A Unity 2020 importer with sprite, normal map and platform settings, and one from Unity 4 with the older keys.
+TEXTURE_IMPORTER_TEXT = """fileFormatVersion: 2
+guid: 0f00000000000000000000000000000a
+TextureImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 12
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 1
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 1
+  isReadable: 1
+  streamingMipmaps: 1
+  vTOnly: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  textureFormat: 1
+  maxTextureSize: 1024
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 2
+    aniso: 16
+    mipBias: -100
+    wrapU: 0
+    wrapV: 1
+    wrapW: -1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 1
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: .5, y: .25}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 1, y: 2, z: 3, w: 4}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationDetail: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  platformSettings:
+  - serializedVersion: 3
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 1024
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+  - serializedVersion: 3
+    buildTarget: Android
+    maxTextureSize: 256
+    resizeAlgorithm: 1
+    textureFormat: 50
+    textureCompression: 2
+    compressionQuality: 100
+    crunchedCompression: 1
+    allowsAlphaSplitting: 0
+    overridden: 1
+  spriteSheet:
+    serializedVersion: 2
+    sprites: []
+    outline: []
+    nameFileIdTable: {}
+  userData:
+  assetBundleName:
+  assetBundleVariant:
+"""
+TEXTURE_IMPORTER_OLD_TEXT = """fileFormatVersion: 2
+guid: 0f00000000000000000000000000000b
+TextureImporter:
+  serializedVersion: 2
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 1
+    linearTexture: 1
+    correctGamma: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: .25
+    normalMapFilter: 0
+  isReadable: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 0
+  seamlessCubemap: 0
+  textureFormat: -1
+  maxTextureSize: 512
+  textureSettings:
+    filterMode: -1
+    aniso: -1
+    mipBias: -1
+    wrapMode: 1
+  nPOTScale: 1
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 0
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spritePixelsToUnits: 100
+  alphaIsTransparency: 0
+  textureType: 2
+  buildTargetSettings: []
+  spriteSheet:
+    sprites: []
+  spritePackingTag:
+  userData:
+"""
+
+
+def texture_importer_outline(guid_text, serialized_version, **groups):
+    """What a reader returns for an importer that holds nothing, with the settings a file gives laid over it."""
+    outline = {
+        "guid": guid_text, "serialized_version": serialized_version,
+        "settings": dict.fromkeys(["texture_type", "texture_shape", "alpha_usage", "alpha_is_transparency", "is_readable",
+                                   "npot_scale", "streaming_mipmaps", "single_channel_component", "gray_scale_to_alpha",
+                                   "generate_cubemap", "max_texture_size", "texture_format", "compression_quality"]),
+        "mipmaps": dict.fromkeys(["enable", "mode", "srgb", "linear", "preserve_coverage", "alpha_test_reference_value",
+                                  "fade_out", "border"]),
+        "sampler": dict.fromkeys(["filter_mode", "aniso", "mip_bias", "wrap_mode", "wrap_u", "wrap_v", "wrap_w"]),
+        "normal_map": dict.fromkeys(["convert_to_normal_map", "height_scale", "normal_map_filter", "flip_green_channel"]),
+        "sprite": dict.fromkeys(["mode", "pixels_to_units", "mesh_type", "extrude", "generate_fallback_physics_shape",
+                                 "pivot_x", "pivot_y", "border_x", "border_y", "border_z", "border_w"]),
+        "platforms": [],
+    }
+    for group, values in groups.items():
+        if group == "platforms":
+            outline[group] = [dict.fromkeys(["build_target", "max_texture_size", "texture_format", "texture_compression",
+                                             "compression_quality", "crunched_compression", "overridden",
+                                             "resize_algorithm"], None) | platform for platform in values]
+        else:
+            outline[group].update(values)
+    return outline
+
+
+def texture_importer_outlines():
+    """The importers worked out by hand from the values the fixtures write, keyed by their path under the fixtures."""
+    return {
+        "project/Assets/Fixture/Textures/Checker.png.meta": texture_importer_outline(
+            "0f000000000000000000000000000008", "12",
+            settings={"texture_type": "0", "texture_shape": "1", "alpha_usage": "1", "alpha_is_transparency": "0",
+                      "is_readable": "0", "npot_scale": "1", "max_texture_size": "2048", "texture_format": "1",
+                      "compression_quality": "50"},
+            mipmaps={"enable": "1", "mode": "0", "srgb": "0", "linear": "0"},
+            sampler={"filter_mode": "0", "aniso": "1", "mip_bias": "0", "wrap_u": "1", "wrap_v": "0", "wrap_w": "0"},
+            sprite={"mode": "0"}),
+        "legacy/Texture.png.meta": texture_importer_outline(
+            "0f00000000000000000000000000000a", "12",
+            settings={"texture_type": "8", "texture_shape": "1", "alpha_usage": "1", "alpha_is_transparency": "1",
+                      "is_readable": "1", "npot_scale": "0", "streaming_mipmaps": "1", "single_channel_component": "0",
+                      "gray_scale_to_alpha": "0", "generate_cubemap": "6", "max_texture_size": "1024",
+                      "texture_format": "1", "compression_quality": "50"},
+            mipmaps={"enable": "1", "mode": "0", "srgb": "1", "linear": "0", "preserve_coverage": "0",
+                     "alpha_test_reference_value": "0.5", "fade_out": "0", "border": "0"},
+            sampler={"filter_mode": "2", "aniso": "16", "mip_bias": "-100", "wrap_u": "0", "wrap_v": "1", "wrap_w": "-1"},
+            normal_map={"convert_to_normal_map": "0", "height_scale": "0.25", "normal_map_filter": "0",
+                        "flip_green_channel": "1"},
+            sprite={"mode": "1", "pixels_to_units": "100", "mesh_type": "1", "extrude": "1",
+                    "generate_fallback_physics_shape": "1", "pivot_x": ".5", "pivot_y": ".25", "border_x": "1",
+                    "border_y": "2", "border_z": "3", "border_w": "4"},
+            platforms=[{"build_target": "DefaultTexturePlatform", "max_texture_size": "1024", "texture_format": "-1",
+                        "texture_compression": "1", "compression_quality": "50", "crunched_compression": "0",
+                        "overridden": "0", "resize_algorithm": "0"},
+                       {"build_target": "Android", "max_texture_size": "256", "texture_format": "50",
+                        "texture_compression": "2", "compression_quality": "100", "crunched_compression": "1",
+                        "overridden": "1", "resize_algorithm": "1"}]),
+        "legacy/TextureOld.png.meta": texture_importer_outline(
+            "0f00000000000000000000000000000b", "2",
+            settings={"texture_type": "2", "is_readable": "0", "npot_scale": "1", "gray_scale_to_alpha": "0",
+                      "generate_cubemap": "0", "max_texture_size": "512", "texture_format": "-1",
+                      "compression_quality": "50", "alpha_is_transparency": "0"},
+            mipmaps={"enable": "1", "mode": "0", "linear": "1", "fade_out": "0", "border": "0"},
+            sampler={"filter_mode": "-1", "aniso": "-1", "mip_bias": "-1", "wrap_mode": "1"},
+            normal_map={"convert_to_normal_map": "0", "height_scale": ".25", "normal_map_filter": "0"},
+            sprite={"mode": "0", "pixels_to_units": "100", "mesh_type": "1", "extrude": "1", "pivot_x": "0.5",
+                    "pivot_y": "0.5", "border_x": "0", "border_y": "0", "border_z": "0", "border_w": "0"}),
+    }
+
+
+# Each is a valid .meta a TextureImporter reader still refuses, named for the rule it breaks.
+MALFORMED_TEXTURE_IMPORTERS = {
+    "no_texture_importer.meta": "fileFormatVersion: 2\nguid: 0f00000000000000000000000000000c\nDefaultImporter:\n  userData:\n",
+    "importer_without_guid.meta": "fileFormatVersion: 2\nTextureImporter:\n  serializedVersion: 12\n",
+    "mipmaps_not_a_mapping.meta": "fileFormatVersion: 2\nguid: 0f00000000000000000000000000000c\nTextureImporter:\n  mipmaps: 1\n",
+    "setting_not_a_scalar.meta": "fileFormatVersion: 2\nguid: 0f00000000000000000000000000000c\nTextureImporter:\n  textureType: {a: 1}\n",
+    "sampler_setting_not_a_scalar.meta": "fileFormatVersion: 2\nguid: 0f00000000000000000000000000000c\nTextureImporter:\n  textureSettings:\n    wrapU: [1]\n",
+    "platform_settings_not_a_list.meta": "fileFormatVersion: 2\nguid: 0f00000000000000000000000000000c\nTextureImporter:\n  platformSettings: 3\n",
+    "platform_item_not_a_mapping.meta": "fileFormatVersion: 2\nguid: 0f00000000000000000000000000000c\nTextureImporter:\n  platformSettings:\n  - 3\n",
+    "platform_setting_not_a_scalar.meta": "fileFormatVersion: 2\nguid: 0f00000000000000000000000000000c\nTextureImporter:\n  platformSettings:\n  - buildTarget: {a: 1}\n",
+}
+
+
 def reference_outline(file_id, guid_text=None, type_=None):
     return {"file_id": str(file_id), "guid": guid_text, "type": type_}
 
@@ -1015,6 +1232,10 @@ def main(argv):
     (legacy / "Legacy.mat").write_text(LEGACY_MATERIAL_TEXT, encoding="utf-8", newline="\n")
     yaml_cases.append({"file": "legacy/Legacy.mat", "documents": [
         {"class_id": 21, "file_id": "2100000", "stripped": False, "type": "Material", "fields": LEGACY_MATERIAL_TREE}]})
+    (legacy / "Texture.png.meta").write_text(TEXTURE_IMPORTER_TEXT, encoding="utf-8", newline="\n")
+    (legacy / "TextureOld.png.meta").write_text(TEXTURE_IMPORTER_OLD_TEXT, encoding="utf-8", newline="\n")
+    for name, content in MALFORMED_TEXTURE_IMPORTERS.items():
+        (out / "malformed" / name).write_text(content, encoding="utf-8", newline="\n")
     (legacy / "Unity4.mat").write_text(UNITY4_MATERIAL_TEXT, encoding="utf-8", newline="\n")
     (legacy / "Unity5Pairs.mat").write_text(UNITY5_PAIRS_MATERIAL_TEXT, encoding="utf-8", newline="\n")
     for name, content in MALFORMED_MATERIALS.items():
@@ -1064,6 +1285,9 @@ def main(argv):
         "deepest": {"file": "legacy/Deep.asset", "levels": deep_levels},
         "materials": [{"file": file, "material": outline} for file, outline in material_outlines().items()],
         "malformed_materials": ["malformed/" + name for name in MALFORMED_MATERIALS],
+        "texture_importers": [{"file": file, "texture_importer": outline}
+                              for file, outline in texture_importer_outlines().items()],
+        "malformed_texture_importers": ["malformed/" + name for name in MALFORMED_TEXTURE_IMPORTERS],
         "scenes": [{"package": "fixture_project.unitypackage", "asset": asset, **outline} for asset, outline in SCENE_OUTLINES.items()],
     }
     (out / "cases.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=True) + "\n", encoding="utf-8")

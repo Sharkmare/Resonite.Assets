@@ -99,6 +99,14 @@ An instance of a model (`.fbx`, `.obj`, `.dae`, `.blend`, `.3ds`, `.max`, `.ma`,
 - `Keywords` is `m_ValidKeywords`, or the words of `m_ShaderKeywords` (a string or a list) in files that predate it, with `InvalidKeywords` from `m_InvalidKeywords`. `CustomRenderQueue` is -1 and `LightmapFlags` 0 when absent, and `DoubleSidedGi` and `EnableInstancingVariants` are false.
 - A file with no Material document or several, a stripped Material, a section that is none of the forms above, a slot without a texture reference, tiling or offset, a color without all four components, a render queue or flag that is not an integer (a flag must be 0 or 1), or a keyword list, tag map, shader or parent of the wrong kind is refused by name.
 
+## Texture import settings
+
+`UnityTextureImporter.Read` (`read`) takes the tree of a `.meta` file, as `UnityFile.ReadMeta` returns it, and `ReadFile` (`read_file`) opens a path. It holds the `guid`, the importer's `serializedVersion` and the settings of its `TextureImporter` section in five groups, each a name and the value as the file wrote it, or null where the importer's Unity version has no such setting. Nothing is interpreted: `textureType: 8` stays `"8"`.
+
+- `Settings` holds the texture type and shape, alpha usage, readability, NPOT scale, streaming mipmaps, grayscale-to-alpha, cubemap generation, maximum size, format and compression quality. `Mipmaps` (`mipmaps`), `Sampler` (`textureSettings`, with Unity 4's single `wrapMode` beside `wrapU`, `wrapV` and `wrapW`), `NormalMap` (`bumpmap`) and `Sprite` (the `sprite*` settings, with the pivot and border split into their components) follow.
+- `Platforms` holds every `platformSettings` entry in file order with its build target, maximum size, format, compression, quality, crunch, override flag and resize algorithm. An absent or empty list is empty.
+- A `.meta` with no `TextureImporter` or no `guid`, a group that is not a mapping, a setting that is not a scalar, and a `platformSettings` that is not a list of mappings is refused by name.
+
 ## Command line
 
 ```
@@ -108,12 +116,14 @@ resonite-assets unity meta <file.meta>
 resonite-assets unity material <file.mat>
 resonite-assets unity documents-each <list file>
 resonite-assets unity materials-each <list file>
+resonite-assets unity texture-importer <file.meta>
+resonite-assets unity texture-importers-each <list file>
 ```
 
-`package` prints the package `icon` (length, SHA-256, or null) and every entry with its GUID, path, extra pathname lines, `.meta` SHA-256, asset length and SHA-256, whether it has a preview, and its AppleDouble members (`apple_double`: member, length, SHA-256). `documents` prints a file's documents with their class id, fileID (as a string, since it is a 64-bit integer), stripped flag, type name and fields; `meta` prints a `.meta` file's tree. A scalar is a JSON string, a mapping an object in the file's key order, a sequence an array, and a mapping that repeats a key is `{"$entries": [[key, value], ...]}`, since a JSON object cannot hold a key twice. `material` prints a material's fields as above, with each reference as `file_id` (a string), `guid` and `type`. `documents-each` reads a list of paths, one per line, and prints one JSON line per file holding its documents or tree, or why it was refused; it exits 0 when every file was attempted. A refused file exits 1 from the other commands.
+`package` prints the package `icon` (length, SHA-256, or null) and every entry with its GUID, path, extra pathname lines, `.meta` SHA-256, asset length and SHA-256, whether it has a preview, and its AppleDouble members (`apple_double`: member, length, SHA-256). `documents` prints a file's documents with their class id, fileID (as a string, since it is a 64-bit integer), stripped flag, type name and fields; `meta` prints a `.meta` file's tree. A scalar is a JSON string, a mapping an object in the file's key order, a sequence an array, and a mapping that repeats a key is `{"$entries": [[key, value], ...]}`, since a JSON object cannot hold a key twice. `material` prints a material's fields as above, with each reference as `file_id` (a string), `guid` and `type`. `texture-importer` prints the importer as above, with each group an object keyed by the snake case setting name. `documents-each` reads a list of paths, one per line, and prints one JSON line per file holding its documents or tree, or why it was refused; it exits 0 when every file was attempted. A refused file exits 1 from the other commands.
 
 ## Not read yet
 
 - A model's objects, so a model instance's overrides are not applied.
-- What a document means: a material's variant chain, a texture's import settings, a humanoid avatar's bone map and a mesh stored as `.asset` are fields in the tree, not interpreted.
+- What a document means: a material's variant chain, a humanoid avatar's bone map and a mesh stored as `.asset` are fields in the tree, not interpreted.
 - Binary SerializedFiles, and writing any of these formats.

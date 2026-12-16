@@ -8,6 +8,7 @@ pub mod package;
 pub mod project;
 pub mod scene_graph;
 mod tar;
+pub mod texture_importer;
 pub mod yaml;
 
 pub use documents::{is_text_serialized, UnityDocument, UnityFile, UnityReference};
@@ -23,4 +24,5 @@ pub use scene_graph::{
     UnitySceneComponent, UnitySceneGraph, UnitySceneObject, UnityStaleOverride,
     UnityUnresolvedInstance,
 };
+pub use texture_importer::{UnityTextureFields, UnityTextureImporter};
 pub use yaml::YamlNode;

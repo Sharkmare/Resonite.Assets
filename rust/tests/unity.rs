@@ -6,7 +6,7 @@ use resonite_assets::json::Json;
 use resonite_assets::unity::yaml::{self, YamlNode};
 use resonite_assets::unity::{
     json_form, AssetBytes, GuidMap, UnityFile, UnityMaterial, UnityPackage, UnityProject,
-    UnityReference, UnitySceneGraph,
+    UnityReference, UnitySceneGraph, UnityTextureImporter,
 };
 use resonite_assets::Error;
 
@@ -107,6 +107,34 @@ fn a_malformed_material_is_refused() {
     let cases = manifest();
     for name in strings(cases.get("malformed_materials").unwrap()) {
         let outcome = UnityMaterial::read_file(fixture(&format!("unity/{name}")));
+        assert!(
+            matches!(outcome, Err(Error::InvalidData(_))),
+            "{name}: {outcome:?}"
+        );
+    }
+}
+
+#[test]
+fn a_texture_importer_reads_as_the_outline_worked_out_by_hand() {
+    let cases = manifest();
+    let checked = array(cases.get("texture_importers").unwrap());
+    assert!(!checked.is_empty());
+    for case in checked {
+        let file = text(case.get("file").unwrap());
+        let importer = UnityTextureImporter::read_file(fixture(&format!("unity/{file}"))).unwrap();
+        assert_eq!(
+            &json_form::texture_importer(&importer),
+            case.get("texture_importer").unwrap(),
+            "{file}"
+        );
+    }
+}
+
+#[test]
+fn a_malformed_texture_importer_is_refused() {
+    let cases = manifest();
+    for name in strings(cases.get("malformed_texture_importers").unwrap()) {
+        let outcome = UnityTextureImporter::read_file(fixture(&format!("unity/{name}")));
         assert!(
             matches!(outcome, Err(Error::InvalidData(_))),
             "{name}: {outcome:?}"

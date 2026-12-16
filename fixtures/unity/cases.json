@@ -2026,6 +2026,222 @@
   "malformed/keywords_not_a_list.mat",
   "malformed/tag_map_not_text.mat"
  ],
+ "texture_importers": [
+  {
+   "file": "project/Assets/Fixture/Textures/Checker.png.meta",
+   "texture_importer": {
+    "guid": "0f000000000000000000000000000008",
+    "serialized_version": "12",
+    "settings": {
+     "texture_type": "0",
+     "texture_shape": "1",
+     "alpha_usage": "1",
+     "alpha_is_transparency": "0",
+     "is_readable": "0",
+     "npot_scale": "1",
+     "streaming_mipmaps": null,
+     "single_channel_component": null,
+     "gray_scale_to_alpha": null,
+     "generate_cubemap": null,
+     "max_texture_size": "2048",
+     "texture_format": "1",
+     "compression_quality": "50"
+    },
+    "mipmaps": {
+     "enable": "1",
+     "mode": "0",
+     "srgb": "0",
+     "linear": "0",
+     "preserve_coverage": null,
+     "alpha_test_reference_value": null,
+     "fade_out": null,
+     "border": null
+    },
+    "sampler": {
+     "filter_mode": "0",
+     "aniso": "1",
+     "mip_bias": "0",
+     "wrap_mode": null,
+     "wrap_u": "1",
+     "wrap_v": "0",
+     "wrap_w": "0"
+    },
+    "normal_map": {
+     "convert_to_normal_map": null,
+     "height_scale": null,
+     "normal_map_filter": null,
+     "flip_green_channel": null
+    },
+    "sprite": {
+     "mode": "0",
+     "pixels_to_units": null,
+     "mesh_type": null,
+     "extrude": null,
+     "generate_fallback_physics_shape": null,
+     "pivot_x": null,
+     "pivot_y": null,
+     "border_x": null,
+     "border_y": null,
+     "border_z": null,
+     "border_w": null
+    },
+    "platforms": []
+   }
+  },
+  {
+   "file": "legacy/Texture.png.meta",
+   "texture_importer": {
+    "guid": "0f00000000000000000000000000000a",
+    "serialized_version": "12",
+    "settings": {
+     "texture_type": "8",
+     "texture_shape": "1",
+     "alpha_usage": "1",
+     "alpha_is_transparency": "1",
+     "is_readable": "1",
+     "npot_scale": "0",
+     "streaming_mipmaps": "1",
+     "single_channel_component": "0",
+     "gray_scale_to_alpha": "0",
+     "generate_cubemap": "6",
+     "max_texture_size": "1024",
+     "texture_format": "1",
+     "compression_quality": "50"
+    },
+    "mipmaps": {
+     "enable": "1",
+     "mode": "0",
+     "srgb": "1",
+     "linear": "0",
+     "preserve_coverage": "0",
+     "alpha_test_reference_value": "0.5",
+     "fade_out": "0",
+     "border": "0"
+    },
+    "sampler": {
+     "filter_mode": "2",
+     "aniso": "16",
+     "mip_bias": "-100",
+     "wrap_mode": null,
+     "wrap_u": "0",
+     "wrap_v": "1",
+     "wrap_w": "-1"
+    },
+    "normal_map": {
+     "convert_to_normal_map": "0",
+     "height_scale": "0.25",
+     "normal_map_filter": "0",
+     "flip_green_channel": "1"
+    },
+    "sprite": {
+     "mode": "1",
+     "pixels_to_units": "100",
+     "mesh_type": "1",
+     "extrude": "1",
+     "generate_fallback_physics_shape": "1",
+     "pivot_x": ".5",
+     "pivot_y": ".25",
+     "border_x": "1",
+     "border_y": "2",
+     "border_z": "3",
+     "border_w": "4"
+    },
+    "platforms": [
+     {
+      "build_target": "DefaultTexturePlatform",
+      "max_texture_size": "1024",
+      "texture_format": "-1",
+      "texture_compression": "1",
+      "compression_quality": "50",
+      "crunched_compression": "0",
+      "overridden": "0",
+      "resize_algorithm": "0"
+     },
+     {
+      "build_target": "Android",
+      "max_texture_size": "256",
+      "texture_format": "50",
+      "texture_compression": "2",
+      "compression_quality": "100",
+      "crunched_compression": "1",
+      "overridden": "1",
+      "resize_algorithm": "1"
+     }
+    ]
+   }
+  },
+  {
+   "file": "legacy/TextureOld.png.meta",
+   "texture_importer": {
+    "guid": "0f00000000000000000000000000000b",
+    "serialized_version": "2",
+    "settings": {
+     "texture_type": "2",
+     "texture_shape": null,
+     "alpha_usage": null,
+     "alpha_is_transparency": "0",
+     "is_readable": "0",
+     "npot_scale": "1",
+     "streaming_mipmaps": null,
+     "single_channel_component": null,
+     "gray_scale_to_alpha": "0",
+     "generate_cubemap": "0",
+     "max_texture_size": "512",
+     "texture_format": "-1",
+     "compression_quality": "50"
+    },
+    "mipmaps": {
+     "enable": "1",
+     "mode": "0",
+     "srgb": null,
+     "linear": "1",
+     "preserve_coverage": null,
+     "alpha_test_reference_value": null,
+     "fade_out": "0",
+     "border": "0"
+    },
+    "sampler": {
+     "filter_mode": "-1",
+     "aniso": "-1",
+     "mip_bias": "-1",
+     "wrap_mode": "1",
+     "wrap_u": null,
+     "wrap_v": null,
+     "wrap_w": null
+    },
+    "normal_map": {
+     "convert_to_normal_map": "0",
+     "height_scale": ".25",
+     "normal_map_filter": "0",
+     "flip_green_channel": null
+    },
+    "sprite": {
+     "mode": "0",
+     "pixels_to_units": "100",
+     "mesh_type": "1",
+     "extrude": "1",
+     "generate_fallback_physics_shape": null,
+     "pivot_x": "0.5",
+     "pivot_y": "0.5",
+     "border_x": "0",
+     "border_y": "0",
+     "border_z": "0",
+     "border_w": "0"
+    },
+    "platforms": []
+   }
+  }
+ ],
+ "malformed_texture_importers": [
+  "malformed/no_texture_importer.meta",
+  "malformed/importer_without_guid.meta",
+  "malformed/mipmaps_not_a_mapping.meta",
+  "malformed/setting_not_a_scalar.meta",
+  "malformed/sampler_setting_not_a_scalar.meta",
+  "malformed/platform_settings_not_a_list.meta",
+  "malformed/platform_item_not_a_mapping.meta",
+  "malformed/platform_setting_not_a_scalar.meta"
+ ],
  "scenes": [
   {
    "package": "fixture_project.unitypackage",

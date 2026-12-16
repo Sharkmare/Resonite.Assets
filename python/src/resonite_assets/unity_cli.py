@@ -6,9 +6,9 @@ from typing import TextIO
 
 from .binary import AssetFormatError
 from .model_check import UsageError
-from .unity import AssetBytes, UnityFile, UnityMaterial, UnityPackage, json_form
+from .unity import AssetBytes, UnityFile, UnityMaterial, UnityPackage, UnityTextureImporter, json_form
 
-USAGE = "unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | material <file.mat> | documents-each <list file> | materials-each <list file>"
+USAGE = "unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | material <file.mat> | texture-importer <file.meta> | documents-each <list file> | materials-each <list file> | texture-importers-each <list file>"
 
 
 def run(arguments: list[str], output: TextIO) -> int:
@@ -21,8 +21,12 @@ def run(arguments: list[str], output: TextIO) -> int:
             _write(output, json_form.node(UnityFile.read_meta(Path(path).read_bytes(), Path(path).name)))
         case ["material", path]:
             _write(output, json_form.material(UnityMaterial.read_file(path)))
+        case ["texture-importer", path]:
+            _write(output, json_form.texture_importer(UnityTextureImporter.read_file(path)))
         case ["documents-each", listing]:
             _documents_each(listing, output)
+        case ["texture-importers-each", listing]:
+            _texture_importers_each(listing, output)
         case ["materials-each", listing]:
             _materials_each(listing, output)
         case _:
@@ -56,6 +60,20 @@ def _materials_each(listing: str, output: TextIO) -> None:
         line = {"file": path}
         try:
             line["material"] = json_form.material(UnityMaterial.read_file(path))
+        except AssetFormatError as error:
+            line["refused"] = str(error)
+        output.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+
+def _texture_importers_each(listing: str, output: TextIO) -> None:
+    """One JSON line per .meta named in the list: its TextureImporter, or why it was refused."""
+    for path in Path(listing).read_text(encoding="utf-8").split("\n"):
+        path = path.rstrip("\r")
+        if not path:
+            continue
+        line = {"file": path}
+        try:
+            line["texture_importer"] = json_form.texture_importer(UnityTextureImporter.read_file(path))
         except AssetFormatError as error:
             line["refused"] = str(error)
         output.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")

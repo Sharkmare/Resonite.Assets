@@ -22,7 +22,7 @@ USAGE = """usage:
   resonite-assets package extract <package> <folder>
   resonite-assets package pack <folder> <package>
   resonite-assets unity package <file.unitypackage>
-  resonite-assets unity documents <file> | unity meta <file.meta> | unity material <file.mat> | unity documents-each <list file> | unity materials-each <list file>
+  resonite-assets unity documents <file> | unity meta <file.meta> | unity material <file.mat> | unity documents-each <list file> | unity materials-each <list file> | unity texture-importer <file.meta> | unity texture-importers-each <list file>
   resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--fail-on ID[,ID]] [--expect-materials <file.json>] [--accept-strip NAME] [--accept-strips-below UNITS] [--blender <blender.exe>]
 
 The extension names the format: .meshx, .animx, .animj, .bson, .json (data tree as typed JSON),

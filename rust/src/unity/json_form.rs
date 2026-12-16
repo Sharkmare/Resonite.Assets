@@ -5,6 +5,7 @@ use sha2::{Digest, Sha256};
 use super::documents::{UnityFile, UnityReference};
 use super::material::{UnityMaterial, UnityMaterialNumber, UnityMaterialVector};
 use super::package::UnityPackage;
+use super::texture_importer::{UnityTextureFields, UnityTextureImporter};
 use super::yaml::YamlNode;
 use crate::json::Json;
 
@@ -88,6 +89,34 @@ fn numbers(values: &[UnityMaterialNumber]) -> Json {
             })
             .collect(),
     )
+}
+
+fn texture_fields(fields: &UnityTextureFields) -> Json {
+    Json::Object(
+        fields
+            .iter()
+            .map(|(name, value)| (name.clone(), optional_string(value.clone())))
+            .collect(),
+    )
+}
+
+pub fn texture_importer(importer: &UnityTextureImporter) -> Json {
+    Json::Object(vec![
+        ("guid".into(), Json::string(importer.guid.clone())),
+        (
+            "serialized_version".into(),
+            optional_string(importer.serialized_version.clone()),
+        ),
+        ("settings".into(), texture_fields(&importer.settings)),
+        ("mipmaps".into(), texture_fields(&importer.mipmaps)),
+        ("sampler".into(), texture_fields(&importer.sampler)),
+        ("normal_map".into(), texture_fields(&importer.normal_map)),
+        ("sprite".into(), texture_fields(&importer.sprite)),
+        (
+            "platforms".into(),
+            Json::Array(importer.platforms.iter().map(texture_fields).collect()),
+        ),
+    ])
 }
 
 pub fn material(unity_material: &UnityMaterial) -> Json {

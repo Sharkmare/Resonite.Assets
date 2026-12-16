@@ -4,11 +4,13 @@ use std::io::Write;
 
 use super::asset_files::{file_name, CliError};
 use resonite_assets::json::Json;
-use resonite_assets::unity::{json_form, AssetBytes, UnityFile, UnityMaterial, UnityPackage};
+use resonite_assets::unity::{
+    json_form, AssetBytes, UnityFile, UnityMaterial, UnityPackage, UnityTextureImporter,
+};
 use resonite_assets::Error;
 
 const USAGE: &str =
-    "unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | material <file.mat> | documents-each <list file> | materials-each <list file>";
+    "unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | material <file.mat> | texture-importer <file.meta> | documents-each <list file> | materials-each <list file> | texture-importers-each <list file>";
 
 pub fn run(arguments: &[&str], output: &mut dyn Write) -> Result<(), CliError> {
     match arguments {
@@ -22,7 +24,12 @@ pub fn run(arguments: &[&str], output: &mut dyn Write) -> Result<(), CliError> {
             output,
             &json_form::material(&UnityMaterial::read_file(path)?),
         ),
+        ["texture-importer", path] => write(
+            output,
+            &json_form::texture_importer(&UnityTextureImporter::read_file(path)?),
+        ),
         ["documents-each", listing] => documents_each(listing, output),
+        ["texture-importers-each", listing] => texture_importers_each(listing, output),
         ["materials-each", listing] => materials_each(listing, output),
         _ => Err(CliError::Usage(USAGE.into())),
     }
@@ -51,6 +58,29 @@ fn documents_each(listing: &str, output: &mut dyn Write) -> Result<(), CliError>
         let mut line = vec![("file".to_owned(), Json::string(path))];
         match read {
             Ok((key, tree)) => line.push((key.to_owned(), tree)),
+            Err(Error::InvalidData(message)) => {
+                line.push(("refused".to_owned(), Json::String(message)))
+            }
+            Err(error) => return Err(error.into()),
+        }
+        writeln!(output, "{}", Json::Object(line).to_text(false))?;
+    }
+    Ok(())
+}
+
+/// One JSON line per listed .meta: its TextureImporter, or why it was refused.
+fn texture_importers_each(listing: &str, output: &mut dyn Write) -> Result<(), CliError> {
+    let text = std::fs::read_to_string(listing)?;
+    for path in text.split('\n').map(|line| line.trim_end_matches('\r')) {
+        if path.is_empty() {
+            continue;
+        }
+        let mut line = vec![("file".to_owned(), Json::string(path))];
+        match UnityTextureImporter::read_file(path) {
+            Ok(importer) => line.push((
+                "texture_importer".to_owned(),
+                json_form::texture_importer(&importer),
+            )),
             Err(Error::InvalidData(message)) => {
                 line.push(("refused".to_owned(), Json::String(message)))
             }

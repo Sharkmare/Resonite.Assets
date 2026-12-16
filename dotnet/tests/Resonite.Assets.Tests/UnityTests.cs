@@ -15,6 +15,10 @@ public class UnityTests
 
     public static TheoryData<string> Materials() => [.. Manifest()["materials"]!.AsArray().Select(entry => entry!["file"]!.GetValue<string>())];
 
+    public static TheoryData<string> TextureImporters() => [.. Manifest()["texture_importers"]!.AsArray().Select(entry => entry!["file"]!.GetValue<string>())];
+
+    public static TheoryData<string> MalformedTextureImporters() => [.. Manifest()["malformed_texture_importers"]!.AsArray().Select(entry => entry!.GetValue<string>())];
+
     public static TheoryData<string> MalformedMaterials() => [.. Manifest()["malformed_materials"]!.AsArray().Select(entry => entry!.GetValue<string>())];
 
     public static TheoryData<string> MalformedPackages() => [.. Manifest()["malformed_packages"]!.AsArray().Select(entry => entry!.GetValue<string>())];
@@ -58,6 +62,20 @@ public class UnityTests
     [MemberData(nameof(MalformedMaterials))]
     public void A_malformed_material_is_refused(string file) =>
         Assert.Throws<InvalidDataException>(() => UnityMaterial.ReadFile(FixtureFiles.PathOf("unity/" + file)));
+
+    [Theory]
+    [MemberData(nameof(TextureImporters))]
+    public void A_texture_importer_reads_as_the_outline_worked_out_by_hand(string file)
+    {
+        JsonNode expected = Case("texture_importers", "file", file)["texture_importer"]!;
+        JsonNode actual = UnityJson.TextureImporter(UnityTextureImporter.ReadFile(FixtureFiles.PathOf("unity/" + file)));
+        Assert.True(JsonNode.DeepEquals(expected, actual), actual.ToJsonString());
+    }
+
+    [Theory]
+    [MemberData(nameof(MalformedTextureImporters))]
+    public void A_malformed_texture_importer_is_refused(string file) =>
+        Assert.Throws<InvalidDataException>(() => UnityTextureImporter.ReadFile(FixtureFiles.PathOf("unity/" + file)));
 
     [Theory]
     [MemberData(nameof(MalformedPackages))]
