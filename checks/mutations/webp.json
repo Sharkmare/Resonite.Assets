@@ -1,53 +1,617 @@
 {
-  "command": ["dotnet", "test", "{root}/dotnet/tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj", "--filter", "FullyQualifiedName~WebPTests"],
+  "command": [
+    "dotnet",
+    "test",
+    "{root}/dotnet/tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj",
+    "--filter",
+    "FullyQualifiedName~WebPTests"
+  ],
   "mutations": [
-    {"name": "select predictor picks the other side", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "return leftDistance < topDistance ? left : top;", "replace": "return leftDistance < topDistance ? top : left;"},
-    {"name": "average drops the carry of the low bit", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": " + (first & second & 0x01010101u);", "replace": ";"},
-    {"name": "subtract green leaves red alone", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "(pixel >> 16 & 0xFF) + green << 16 & 0xFF0000u", "replace": "(pixel >> 16 & 0xFF) << 16 & 0xFF0000u"},
-    {"name": "cross colour reads red before it was restored", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "SignedProduct(redToBlue, (sbyte)red)", "replace": "SignedProduct(redToBlue, (sbyte)(pixel >> 16 & 0xFF))"},
-    {"name": "colour table is not delta coded", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "table[index] = AddPixels(table[index], table[index - 1]);", "replace": ""},
-    {"name": "four colours are not packed", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "tableSize <= 4 ? 2", "replace": "tableSize <= 3 ? 2"},
-    {"name": "first predictor pixel is not added to black", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "        pixels[0] = AddPixels(pixels[0], OpaqueBlack);\n", "replace": ""},
-    {"name": "top row is not predicted from the left", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "        for (int x = 1; x < width; x++) pixels[x] = AddPixels(pixels[x], pixels[x - 1]);\n", "replace": ""},
-    {"name": "left column is not predicted from the top", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "            pixels[row] = AddPixels(pixels[row], pixels[row - width]);\n", "replace": ""},
-    {"name": "colour cache hash multiplier is off by one", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "0x1e35a7bd", "replace": "0x1e35a7bc"},
-    {"name": "a copied run is not inserted in the colour cache", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "                    pixels[position++] = argb;\n                    if (cache != null) cache[(int)(argb * CacheMultiplier >> cacheShift)] = argb;\n", "replace": "                    pixels[position++] = argb;\n"},
-    {"name": "length prefix loses its offset bit", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "offset = 2 + (prefix & 1) << extraBits;", "replace": "offset = (prefix & 1) << extraBits;"},
-    {"name": "simple code first symbol is always one bit", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "bits.Read(firstIsEightBits ? 8 : 1)", "replace": "bits.Read(1)"},
-    {"name": "repeat code 16 repeats zero", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "                    value = previous;\n", "replace": ""},
-    {"name": "previous code length starts at zero", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "int symbol = 0, previous = 8;", "replace": "int symbol = 0, previous = 0;"},
-    {"name": "code length order swaps two entries", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "[17, 18, 0, 1, 2, 3, 4, 5, 16,", "replace": "[18, 17, 0, 1, 2, 3, 4, 5, 16,"},
-    {"name": "distance past the map is off by one", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "return code - MaxDistanceCode;", "replace": "return code - MaxDistanceCode + 1;"},
-    {"name": "tile bits of a transform are read one short", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
-     "find": "int tileBits = (int)bits.Read(3) + 2;", "replace": "int tileBits = (int)bits.Read(3) + 1;"},
-    {"name": "frame offset is not doubled", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
-     "find": "int x = ReadUInt24(header) * 2, y = ReadUInt24(header[3..]) * 2;", "replace": "int x = ReadUInt24(header), y = ReadUInt24(header[3..]);"},
-    {"name": "dispose to background leaves the frame", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
-     "find": "            if (previous is { DisposeToBackground: true }) ClearRectangle(canvas, width, previous);\n", "replace": ""},
-    {"name": "blend flag read the wrong way round", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
-     "find": "(flags & 2) == 0, (flags & 1) != 0", "replace": "(flags & 2) != 0, (flags & 1) != 0"},
-    {"name": "blending ignores the canvas alpha", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
-     "find": "int destinationFactor = canvas[to + 3] * (256 - sourceAlpha) >> 8;", "replace": "int destinationFactor = 0;"},
-    {"name": "loop count read from the wrong byte", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
-     "find": "ReadUInt16LittleEndian(file.AsSpan(animation.Start + 4))", "replace": "ReadUInt16LittleEndian(file.AsSpan(animation.Start + 3))"},
-    {"name": "frame duration read as centiseconds", "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
-     "find": "FrameDelay.FromMilliseconds(duration)", "replace": "FrameDelay.FromCentiseconds(duration)"}
+    {
+      "name": "select predictor picks the other side",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "return leftDistance < topDistance ? left : top;",
+      "replace": "return leftDistance < topDistance ? top : left;"
+    },
+    {
+      "name": "average drops the carry of the low bit",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": " + (first & second & 0x01010101u);",
+      "replace": ";"
+    },
+    {
+      "name": "subtract green leaves red alone",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "(pixel >> 16 & 0xFF) + green << 16 & 0xFF0000u",
+      "replace": "(pixel >> 16 & 0xFF) << 16 & 0xFF0000u"
+    },
+    {
+      "name": "cross colour reads red before it was restored",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "SignedProduct(redToBlue, (sbyte)red)",
+      "replace": "SignedProduct(redToBlue, (sbyte)(pixel >> 16 & 0xFF))"
+    },
+    {
+      "name": "colour table is not delta coded",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "table[index] = AddPixels(table[index], table[index - 1]);",
+      "replace": ""
+    },
+    {
+      "name": "four colours are not packed",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "tableSize <= 4 ? 2",
+      "replace": "tableSize <= 3 ? 2"
+    },
+    {
+      "name": "first predictor pixel is not added to black",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "        pixels[0] = AddPixels(pixels[0], OpaqueBlack);\n",
+      "replace": ""
+    },
+    {
+      "name": "top row is not predicted from the left",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "        for (int x = 1; x < width; x++) pixels[x] = AddPixels(pixels[x], pixels[x - 1]);\n",
+      "replace": ""
+    },
+    {
+      "name": "left column is not predicted from the top",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "            pixels[row] = AddPixels(pixels[row], pixels[row - width]);\n",
+      "replace": ""
+    },
+    {
+      "name": "colour cache hash multiplier is off by one",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "0x1e35a7bd",
+      "replace": "0x1e35a7bc"
+    },
+    {
+      "name": "a copied run is not inserted in the colour cache",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "                    pixels[position++] = argb;\n                    if (cache != null) cache[(int)(argb * CacheMultiplier >> cacheShift)] = argb;\n",
+      "replace": "                    pixels[position++] = argb;\n"
+    },
+    {
+      "name": "length prefix loses its offset bit",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "offset = 2 + (prefix & 1) << extraBits;",
+      "replace": "offset = (prefix & 1) << extraBits;"
+    },
+    {
+      "name": "simple code first symbol is always one bit",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "bits.Read(firstIsEightBits ? 8 : 1)",
+      "replace": "bits.Read(1)"
+    },
+    {
+      "name": "repeat code 16 repeats zero",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "                    value = previous;\n",
+      "replace": ""
+    },
+    {
+      "name": "previous code length starts at zero",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "int symbol = 0, previous = 8;",
+      "replace": "int symbol = 0, previous = 0;"
+    },
+    {
+      "name": "code length order swaps two entries",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "[17, 18, 0, 1, 2, 3, 4, 5, 16,",
+      "replace": "[18, 17, 0, 1, 2, 3, 4, 5, 16,"
+    },
+    {
+      "name": "distance past the map is off by one",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "return code - MaxDistanceCode;",
+      "replace": "return code - MaxDistanceCode + 1;"
+    },
+    {
+      "name": "tile bits of a transform are read one short",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossless.cs",
+      "find": "int tileBits = (int)bits.Read(3) + 2;",
+      "replace": "int tileBits = (int)bits.Read(3) + 1;"
+    },
+    {
+      "name": "frame offset is not doubled",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "int x = ReadUInt24(header) * 2, y = ReadUInt24(header[3..]) * 2;",
+      "replace": "int x = ReadUInt24(header), y = ReadUInt24(header[3..]);"
+    },
+    {
+      "name": "dispose to background leaves the frame",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "            if (previous is { DisposeToBackground: true }) ClearRectangle(canvas, width, previous);\n",
+      "replace": ""
+    },
+    {
+      "name": "blend flag read the wrong way round",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "(flags & 2) == 0, (flags & 1) != 0",
+      "replace": "(flags & 2) != 0, (flags & 1) != 0"
+    },
+    {
+      "name": "blending ignores the canvas alpha",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "int destinationFactor = canvas[to + 3] * (256 - sourceAlpha) >> 8;",
+      "replace": "int destinationFactor = 0;"
+    },
+    {
+      "name": "loop count read from the wrong byte",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "ReadUInt16LittleEndian(file.AsSpan(animation.Start + 4))",
+      "replace": "ReadUInt16LittleEndian(file.AsSpan(animation.Start + 3))"
+    },
+    {
+      "name": "frame duration read as centiseconds",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "FrameDelay.FromMilliseconds(duration)",
+      "replace": "FrameDelay.FromCentiseconds(duration)"
+    },
+    {
+      "name": "bool split ignores the minus one",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "int split = 1 + ((range - 1) * probability >> 8);",
+      "replace": "int split = 1 + (range * probability >> 8);"
+    },
+    {
+      "name": "segment quantizer read in six bits",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "header.SegmentQuantizer[segment] = bits.ReadOptionalSigned(7)",
+      "replace": "header.SegmentQuantizer[segment] = bits.ReadOptionalSigned(6)"
+    },
+    {
+      "name": "segment filter level read in five bits",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "header.SegmentFilterLevel[segment] = bits.ReadOptionalSigned(6)",
+      "replace": "header.SegmentFilterLevel[segment] = bits.ReadOptionalSigned(5)"
+    },
+    {
+      "name": "segment quantizer absolute and delta swapped",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "header.AbsoluteSegmentValues ? header.SegmentQuantizer[segment] : index + header.SegmentQuantizer[segment]",
+      "replace": "header.AbsoluteSegmentValues ? index + header.SegmentQuantizer[segment] : header.SegmentQuantizer[segment]"
+    },
+    {
+      "name": "y2 dc step is not doubled",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "DcQuantizerSteps[Math.Clamp(index + header.Y2DcDelta, 0, MaxQuantizerIndex)] * 2;",
+      "replace": "DcQuantizerSteps[Math.Clamp(index + header.Y2DcDelta, 0, MaxQuantizerIndex)];"
+    },
+    {
+      "name": "y2 ac step has no floor",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "private const int Y2AcMinimum = 8;",
+      "replace": "private const int Y2AcMinimum = 1;"
+    },
+    {
+      "name": "chroma dc index is not capped",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "MaxChromaDcQuantizerIndex = 117",
+      "replace": "MaxChromaDcQuantizerIndex = 127"
+    },
+    {
+      "name": "partition size table read from its start every time",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "ReadUInt24(file.AsSpan(start + 3 * index))",
+      "replace": "ReadUInt24(file.AsSpan(start))"
+    },
+    {
+      "name": "segment filter level not added to the base in delta mode",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "            if (!header.AbsoluteSegmentValues) level += header.FilterLevel;\n",
+      "replace": ""
+    },
+    {
+      "name": "mode filter delta ignored",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "            if (subblockPrediction) level += header.ModeFilterDelta[0];\n",
+      "replace": ""
+    },
+    {
+      "name": "reference filter delta ignored",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "            level += header.ReferenceFilterDelta[0];\n",
+      "replace": ""
+    },
+    {
+      "name": "sharpness shift swapped",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "interior >>= header.Sharpness > 4 ? 2 : 1;",
+      "replace": "interior >>= header.Sharpness > 4 ? 1 : 2;"
+    },
+    {
+      "name": "sharpness cap removed",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "            if (interior > 9 - header.Sharpness) interior = 9 - header.Sharpness;\n",
+      "replace": ""
+    },
+    {
+      "name": "high variance threshold moves",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "level >= 15 ? 1 : 0",
+      "replace": "level >= 20 ? 1 : 0"
+    },
+    {
+      "name": "edge limit loses the interior part",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "strength.Limit = 2 * level + interior;",
+      "replace": "strength.Limit = 2 * level;"
+    },
+    {
+      "name": "filter runs when the header level is zero",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.cs",
+      "find": "if (header.FilterLevel != 0) ApplyLoopFilter",
+      "replace": "if (true) ApplyLoopFilter"
+    },
+    {
+      "name": "token partition is always the first",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "tokenPartitions[row % tokenPartitions.Length]",
+      "replace": "tokenPartitions[0]"
+    },
+    {
+      "name": "skipped block keeps its y2 context",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "        if (macroblock.LumaMode != LumaSubblockPrediction)\n        {\n            contexts.AboveNonZero[above + 8] = 0;\n            contexts.LeftNonZero[8] = 0;\n        }",
+      "replace": "        {\n            contexts.AboveNonZero[above + 8] = 0;\n            contexts.LeftNonZero[8] = 0;\n        }"
+    },
+    {
+      "name": "subblock mode contexts swapped",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "(above * SubblockModeCount + left) * SubblockProbabilityCount",
+      "replace": "(left * SubblockModeCount + above) * SubblockProbabilityCount"
+    },
+    {
+      "name": "vertical implies the wrong subblock mode",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "LumaVerticalPrediction => 2,",
+      "replace": "LumaVerticalPrediction => 3,"
+    },
+    {
+      "name": "left mode context takes the first column",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "contexts.LeftModes[index] = macroblock.SubblockModes[index * 4 + 3];",
+      "replace": "contexts.LeftModes[index] = macroblock.SubblockModes[index * 4];"
+    },
+    {
+      "name": "left modes survive the row",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "            Array.Fill(contexts.LeftModes, 0);\n",
+      "replace": ""
+    },
+    {
+      "name": "y2 context flag needs two coefficients",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "contexts.AboveNonZero[above + 8] = contexts.LeftNonZero[8] = (byte)(count > 0 ? 1 : 0);",
+      "replace": "contexts.AboveNonZero[above + 8] = contexts.LeftNonZero[8] = (byte)(count > 1 ? 1 : 0);"
+    },
+    {
+      "name": "luma context flag ignores the first position",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "(byte)(count > first ? 1 : 0)",
+      "replace": "(byte)(count > 0 ? 1 : 0)"
+    },
+    {
+      "name": "chroma context flag needs two coefficients",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "contexts.LeftNonZero[contextStart + blockY] = (byte)(count > 0 ? 1 : 0);",
+      "replace": "contexts.LeftNonZero[contextStart + blockY] = (byte)(count > 1 ? 1 : 0);"
+    },
+    {
+      "name": "a lone dc does not count as coefficients",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "count > 1 ? 2 : raster[0] != 0 ? 1 : 0",
+      "replace": "count > 1 ? 2 : 0"
+    },
+    {
+      "name": "dc and ac steps swapped",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "position > 0 ? acStep : dcStep",
+      "replace": "position > 0 ? dcStep : acStep"
+    },
+    {
+      "name": "luma after y2 starts at zero",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "            first = 1;\n            lumaType = BlockTypeLumaAfterY2;",
+      "replace": "            first = 0;\n            lumaType = BlockTypeLumaAfterY2;"
+    },
+    {
+      "name": "large value leaves the next context at one",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "magnitude = ReadLargeMagnitude(bits, probabilities, start);\n                nextContext = 2;",
+      "replace": "magnitude = ReadLargeMagnitude(bits, probabilities, start);\n                nextContext = 1;"
+    },
+    {
+      "name": "extra bits base off by one",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "return ExtraBitBase[category] + extra;",
+      "replace": "return ExtraBitBase[category] + extra + 1;"
+    },
+    {
+      "name": "walsh hadamard rounds by two",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "int dc = temporary[row * 4] + 3;",
+      "replace": "int dc = temporary[row * 4] + 2;"
+    },
+    {
+      "name": "walsh hadamard second output sign",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "(short)(a3 + a2 >> 3)",
+      "replace": "(short)(a3 - a2 >> 3)"
+    },
+    {
+      "name": "dc prediction with both edges drops the left sum",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "count == 2 ? sum + size >> shift + 1",
+      "replace": "count == 2 ? sum >> shift + 1"
+    },
+    {
+      "name": "dc prediction with one edge does not round",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "sum + (size >> 1) >> shift",
+      "replace": "sum >> shift"
+    },
+    {
+      "name": "dc prediction with no edge is 127",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "count == 0 ? 128",
+      "replace": "count == 0 ? 127"
+    },
+    {
+      "name": "true motion ignores the corner",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "work[origin - stride + x] - topLeft);",
+      "replace": "work[origin - stride + x]);"
+    },
+    {
+      "name": "above edge is 128",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "AboveEdgeValue = 127",
+      "replace": "AboveEdgeValue = 128"
+    },
+    {
+      "name": "left edge is 128",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Macroblocks.cs",
+      "find": "LeftEdgeValue = 129",
+      "replace": "LeftEdgeValue = 128"
+    },
+    {
+      "name": "corner of the left column is the above edge",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "work[topRow] = column == 0 ? LeftEdgeValue : frame.Luma[above + x0 - 1];",
+      "replace": "work[topRow] = column == 0 ? AboveEdgeValue : frame.Luma[above + x0 - 1];"
+    },
+    {
+      "name": "top right of the last column is the edge value",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "work[topRow + 17 + index] = frame.Luma[above + x0 + 15];",
+      "replace": "work[topRow + 17 + index] = AboveEdgeValue;"
+    },
+    {
+      "name": "top right is not copied down the right column",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "new[] { 3, 7, 11 }",
+      "replace": "new[] { 3, 7 }"
+    },
+    {
+      "name": "subblock dc shift",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "dc >>= 3;",
+      "replace": "dc >>= 2;"
+    },
+    {
+      "name": "subblock true motion ignores the corner",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "work[origin + y * bps - 1] + work[origin - bps + x] - topLeft",
+      "replace": "work[origin + y * bps - 1] + work[origin - bps + x]"
+    },
+    {
+      "name": "subblock vertical smoothing",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "[Average3(topLeft, a, b), Average3(a, b, c)",
+      "replace": "[Average3(a, a, b), Average3(a, b, c)"
+    },
+    {
+      "name": "subblock horizontal last row",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "Average3(k, l, l)]",
+      "replace": "Average3(k, l, k)]"
+    },
+    {
+      "name": "subblock down left corner",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "Put(3, 3, Average3(g, h, h));",
+      "replace": "Put(3, 3, Average3(g, h, g));"
+    },
+    {
+      "name": "subblock down right edge",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "Put(3, 0, Average3(d, c, b));",
+      "replace": "Put(3, 0, Average3(d, c, c));"
+    },
+    {
+      "name": "subblock vertical right",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "Put(0, 3, Average3(k, j, i));",
+      "replace": "Put(0, 3, Average3(k, j, j));"
+    },
+    {
+      "name": "subblock vertical left",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "Put(3, 3, Average3(f, g, h));",
+      "replace": "Put(3, 3, Average3(f, g, g));"
+    },
+    {
+      "name": "subblock horizontal down",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "Put(1, 3, Average3(l, k, j));",
+      "replace": "Put(1, 3, Average3(l, k, k));"
+    },
+    {
+      "name": "subblock horizontal up tail",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "Put(3, 2, l); Put(2, 2, l);",
+      "replace": "Put(3, 2, k); Put(2, 2, l);"
+    },
+    {
+      "name": "inverse transform dc rounding",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "temporary[line] + DcTransformRound",
+      "replace": "temporary[line] + 3"
+    },
+    {
+      "name": "inverse transform constant two",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "TransformScaleTwo = 35468",
+      "replace": "TransformScaleTwo = 35467"
+    },
+    {
+      "name": "inverse transform constant one",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Predict.cs",
+      "find": "TransformScaleOne = 20091",
+      "replace": "TransformScaleOne = 20090"
+    },
+    {
+      "name": "small filter clamp",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Filter.cs",
+      "find": "ClampSigned(value, 16);",
+      "replace": "ClampSigned(value, 8);"
+    },
+    {
+      "name": "inner filter outer tap",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Filter.cs",
+      "find": "a3 = a1 + 1 >> 1;",
+      "replace": "a3 = a1 >> 1;"
+    },
+    {
+      "name": "edge filter weights",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Filter.cs",
+      "find": "27 * a + 63 >> 7",
+      "replace": "26 * a + 63 >> 7"
+    },
+    {
+      "name": "high variance never chosen",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Filter.cs",
+      "find": "if (HighVariance(plane, at, across, highVariance)) FilterEdgePair",
+      "replace": "if (false) FilterEdgePair"
+    },
+    {
+      "name": "filter threshold weight",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Filter.cs",
+      "find": "4 * Math.Abs(plane[at - step] - plane[at])",
+      "replace": "3 * Math.Abs(plane[at - step] - plane[at])"
+    },
+    {
+      "name": "interior test is strict",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Filter.cs",
+      "find": "Math.Abs(p3 - p2) <= interiorThreshold",
+      "replace": "Math.Abs(p3 - p2) < interiorThreshold"
+    },
+    {
+      "name": "simple filter edge limit",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Filter.cs",
+      "find": "SimpleFilterLoop(frame.Luma, lumaAt, 1, stride, filter.Limit + 4);",
+      "replace": "SimpleFilterLoop(frame.Luma, lumaAt, 1, stride, filter.Limit);"
+    },
+    {
+      "name": "chroma inner edge misplaced",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Filter.cs",
+      "find": "FilterLoop(frame.ChromaBlue, chromaAt + 4, 1, chromaStride",
+      "replace": "FilterLoop(frame.ChromaBlue, chromaAt + 2, 1, chromaStride"
+    },
+    {
+      "name": "luma coefficient of red",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Color.cs",
+      "find": "MultiplyHigh(v, 26149)",
+      "replace": "MultiplyHigh(v, 26148)"
+    },
+    {
+      "name": "green blue term",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Color.cs",
+      "find": "MultiplyHigh(u, 6419)",
+      "replace": "MultiplyHigh(u, 6420)"
+    },
+    {
+      "name": "blue coefficient",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Color.cs",
+      "find": "MultiplyHigh(u, 33050)",
+      "replace": "MultiplyHigh(u, 33051)"
+    },
+    {
+      "name": "blue offset",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Color.cs",
+      "find": "- 17685",
+      "replace": "- 17684"
+    },
+    {
+      "name": "first column chroma rounding",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Color.cs",
+      "find": "Emit(topRow, 0, (3 * topLeft + left + 0x00020002u) >> 2);",
+      "replace": "Emit(topRow, 0, (3 * topLeft + left + 0x00010001u) >> 2);"
+    },
+    {
+      "name": "diagonal rounding",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Color.cs",
+      "find": "left + current + 0x00080008u",
+      "replace": "left + current + 0x00070007u"
+    },
+    {
+      "name": "last row of an even height",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Color.cs",
+      "find": "if (height % 2 == 0) UpsampleRow",
+      "replace": "if (height % 2 == 1) UpsampleRow"
+    },
+    {
+      "name": "last column of an even width",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Color.cs",
+      "find": "if (width % 2 == 0)",
+      "replace": "if (width % 2 == 1)"
+    },
+    {
+      "name": "gradient alpha filter does not clamp",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "Math.Clamp(left + top - plane[index - width - 1], 0, 255)",
+      "replace": "left + top - plane[index - width - 1]"
+    },
+    {
+      "name": "horizontal alpha filter predicts from above",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "                        1 => left,",
+      "replace": "                        1 => top,"
+    },
+    {
+      "name": "alpha first row predicted from nothing",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "predicted = x == 0 ? 0 : plane[index - 1];",
+      "replace": "predicted = 0;"
+    },
+    {
+      "name": "alpha first column predicted from the left",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "else if (x == 0) predicted = plane[index - width];",
+      "replace": "else if (x == 0) predicted = plane[index - 1];"
+    },
+    {
+      "name": "raw alpha starts one byte late",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "Buffer.BlockCopy(file, alpha.Start + 1, plane, 0, plane.Length);",
+      "replace": "Buffer.BlockCopy(file, alpha.Start + 2, plane, 0, plane.Length);"
+    },
+    {
+      "name": "compressed alpha read from red",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "plane[index] = (byte)(argb[index] >> 8);",
+      "replace": "plane[index] = (byte)(argb[index] >> 16);"
+    },
+    {
+      "name": "alpha filter bits misplaced",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "filter = header >> 2 & 3;",
+      "replace": "filter = header >> 3 & 3;"
+    }
   ]
 }

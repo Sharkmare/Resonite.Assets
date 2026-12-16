@@ -375,6 +375,602 @@
       "source": "libwebp's animation decoder through Pillow",
       "alpha": true,
       "lossless": true
+    },
+    {
+      "file": "lossy_gradient_quality_90.webp",
+      "expected": "lossy_gradient_quality_90.expected",
+      "width": 61,
+      "height": 37,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "lossy_gradient_quality_10.webp",
+      "expected": "lossy_gradient_quality_10.expected",
+      "width": 61,
+      "height": 37,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "lossy_noise_quality_75.webp",
+      "expected": "lossy_noise_quality_75.expected",
+      "width": 53,
+      "height": 29,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "lossy_drawing_method_0.webp",
+      "expected": "lossy_drawing_method_0.expected",
+      "width": 97,
+      "height": 61,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "lossy_drawing_method_6.webp",
+      "expected": "lossy_drawing_method_6.expected",
+      "width": 97,
+      "height": 61,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "lossy_one_by_one.webp",
+      "expected": "lossy_one_by_one.expected",
+      "width": 1,
+      "height": 1,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "lossy_two_by_three.webp",
+      "expected": "lossy_two_by_three.expected",
+      "width": 2,
+      "height": 3,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "lossy_odd_sizes.webp",
+      "expected": "lossy_odd_sizes.expected",
+      "width": 33,
+      "height": 17,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "lossy_with_alpha.webp",
+      "expected": "lossy_with_alpha.expected",
+      "width": 70,
+      "height": 40,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": true,
+      "lossless": false
+    },
+    {
+      "file": "lossy_with_reduced_alpha.webp",
+      "expected": "lossy_with_reduced_alpha.expected",
+      "width": 70,
+      "height": 40,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": true,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_16x16_1_partitions_normal_filter.webp",
+      "expected": "synthetic_16x16_1_partitions_normal_filter.expected",
+      "width": 16,
+      "height": 16,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_17x9_2_partitions_simple_filter.webp",
+      "expected": "synthetic_17x9_2_partitions_simple_filter.expected",
+      "width": 17,
+      "height": 9,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_33x47_4_partitions_normal_filter.webp",
+      "expected": "synthetic_33x47_4_partitions_normal_filter.expected",
+      "width": 33,
+      "height": 47,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_64x48_8_partitions_simple_filter.webp",
+      "expected": "synthetic_64x48_8_partitions_simple_filter.expected",
+      "width": 64,
+      "height": 48,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_1x1_1_partitions_normal_filter.webp",
+      "expected": "synthetic_1x1_1_partitions_normal_filter.expected",
+      "width": 1,
+      "height": 1,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_2x3_1_partitions_simple_filter.webp",
+      "expected": "synthetic_2x3_1_partitions_simple_filter.expected",
+      "width": 2,
+      "height": 3,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_100x20_2_partitions_normal_filter.webp",
+      "expected": "synthetic_100x20_2_partitions_normal_filter.expected",
+      "width": 100,
+      "height": 20,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_48x48_1_partitions_simple_filter.webp",
+      "expected": "synthetic_48x48_1_partitions_simple_filter.expected",
+      "width": 48,
+      "height": 48,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_31x65_4_partitions_simple_filter.webp",
+      "expected": "synthetic_31x65_4_partitions_simple_filter.expected",
+      "width": 31,
+      "height": 65,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_80x16_8_partitions_normal_filter.webp",
+      "expected": "synthetic_80x16_8_partitions_normal_filter.expected",
+      "width": 80,
+      "height": 16,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_64x64_1_partitions_normal_filter.webp",
+      "expected": "synthetic_64x64_1_partitions_normal_filter.expected",
+      "width": 64,
+      "height": 64,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_64x64_2_partitions_normal_filter.webp",
+      "expected": "synthetic_64x64_2_partitions_normal_filter.expected",
+      "width": 64,
+      "height": 64,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_96x32_1_partitions_normal_filter.webp",
+      "expected": "synthetic_96x32_1_partitions_normal_filter.expected",
+      "width": 96,
+      "height": 32,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_48x80_4_partitions_normal_filter.webp",
+      "expected": "synthetic_48x80_4_partitions_normal_filter.expected",
+      "width": 48,
+      "height": 80,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_72x40_1_partitions_simple_filter.webp",
+      "expected": "synthetic_72x40_1_partitions_simple_filter.expected",
+      "width": 72,
+      "height": 40,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_40x40_2_partitions_normal_filter.webp",
+      "expected": "synthetic_40x40_2_partitions_normal_filter.expected",
+      "width": 40,
+      "height": 40,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_56x56_1_partitions_normal_filter.webp",
+      "expected": "synthetic_56x56_1_partitions_normal_filter.expected",
+      "width": 56,
+      "height": 56,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_88x24_1_partitions_normal_filter.webp",
+      "expected": "synthetic_88x24_1_partitions_normal_filter.expected",
+      "width": 88,
+      "height": 24,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_alpha_filter_0_raw.webp",
+      "expected": "synthetic_alpha_filter_0_raw.expected",
+      "width": 37,
+      "height": 23,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": true,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_alpha_filter_1_raw.webp",
+      "expected": "synthetic_alpha_filter_1_raw.expected",
+      "width": 37,
+      "height": 23,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": true,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_alpha_filter_2_raw.webp",
+      "expected": "synthetic_alpha_filter_2_raw.expected",
+      "width": 37,
+      "height": 23,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": true,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_alpha_filter_3_raw.webp",
+      "expected": "synthetic_alpha_filter_3_raw.expected",
+      "width": 37,
+      "height": 23,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": true,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_alpha_filter_0_lossless.webp",
+      "expected": "synthetic_alpha_filter_0_lossless.expected",
+      "width": 37,
+      "height": 23,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": true,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_alpha_filter_1_lossless.webp",
+      "expected": "synthetic_alpha_filter_1_lossless.expected",
+      "width": 37,
+      "height": 23,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": true,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_alpha_filter_2_lossless.webp",
+      "expected": "synthetic_alpha_filter_2_lossless.expected",
+      "width": 37,
+      "height": 23,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": true,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_alpha_filter_3_lossless.webp",
+      "expected": "synthetic_alpha_filter_3_lossless.expected",
+      "width": 37,
+      "height": 23,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": true,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_gentle_filter_level_15.webp",
+      "expected": "synthetic_gentle_filter_level_15.expected",
+      "width": 64,
+      "height": 48,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_gentle_filter_level_17.webp",
+      "expected": "synthetic_gentle_filter_level_17.expected",
+      "width": 64,
+      "height": 48,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_gentle_filter_level_19.webp",
+      "expected": "synthetic_gentle_filter_level_19.expected",
+      "width": 64,
+      "height": 48,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "synthetic_gentle_filter_level_40.webp",
+      "expected": "synthetic_gentle_filter_level_40.expected",
+      "width": 64,
+      "height": 48,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "loop_count": 1,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "animation_lossy.webp",
+      "expected": "animation_lossy.expected",
+      "width": 64,
+      "height": 48,
+      "frames": 5,
+      "delays": [
+        50,
+        50,
+        100,
+        70,
+        90
+      ],
+      "loop_count": 2,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": false,
+      "lossless": false
+    },
+    {
+      "file": "animation_lossy_with_alpha.webp",
+      "expected": "animation_lossy_with_alpha.expected",
+      "width": 64,
+      "height": 48,
+      "frames": 5,
+      "delays": [
+        50,
+        50,
+        100,
+        70,
+        90
+      ],
+      "loop_count": 2,
+      "source": "libwebp's decoder through Pillow",
+      "alpha": true,
+      "lossless": false
     }
   ]
 }

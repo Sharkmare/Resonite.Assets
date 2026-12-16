@@ -38,9 +38,8 @@ The library reads and writes the uncompressed DDS layouts the engine decodes wit
 
 ## Image codecs
 
-The library reads PNG, APNG, GIF, lossless WebP and JPEG and writes PNG in .NET, with no imaging library, for glTF and package textures; [docs/formats/png.md](docs/formats/png.md) and [docs/formats/jpeg.md](docs/formats/jpeg.md) and [docs/formats/gif.md](docs/formats/gif.md) and [docs/formats/webp.md](docs/formats/webp.md) describe them. Animated images pack into one atlas texture with an exact timing table ([docs/animation-atlas.md](docs/animation-atlas.md)). Left to do:
+The library reads PNG, APNG, GIF, WebP and JPEG and writes PNG in .NET, with no imaging library, for glTF and package textures; [docs/formats/png.md](docs/formats/png.md) and [docs/formats/jpeg.md](docs/formats/jpeg.md) and [docs/formats/gif.md](docs/formats/gif.md) and [docs/formats/webp.md](docs/formats/webp.md) describe them. Animated images pack into one atlas texture with an exact timing table ([docs/animation-atlas.md](docs/animation-atlas.md)). Left to do:
 
-- Read lossy WebP (VP8), with the alpha plane, into the same `AnimatedImage`.
 - Port the PNG, APNG, GIF and WebP readers, the PNG writer, the JPEG reader, the atlas packer and `PixelImage` with its float conversions to Python and Rust, and let conformance compare the three languages' pixels on the fixtures: PNG exactly, JPEG exactly between the languages, since they share the transform.
 - Read the image a glTF material's `metallicRoughnessTexture` names out of the file, so the repack needs no caller to find its bytes. In .NET the pixels already go from `PngFormat.Read` or `JpegFormat` through `ToRgbaImage`, the repack and `PixelImage.FromRgbaImage` to `PngFormat.Write`.
 

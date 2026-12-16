@@ -124,6 +124,73 @@ public class WebPTests
     }
 
     [Fact]
+    public void A_lossy_still_reports_that_it_is_lossy_and_alpha_comes_from_its_chunk()
+    {
+        Assert.Equal(WebPCompression.Lossy, WebPFormat.Read(Fixture("lossy_gradient_quality_90.webp")).StillCompression);
+        Assert.Equal(PixelLayout.Rgb, WebPFormat.Read(Fixture("lossy_gradient_quality_90.webp")).Still!.Layout);
+        Assert.Equal(PixelLayout.Rgba, WebPFormat.Read(Fixture("lossy_with_alpha.webp")).Still!.Layout);
+        WebPImage animation = WebPFormat.Read(Fixture("animation_lossy_with_alpha.webp"));
+        Assert.All(animation.Controls, control => Assert.True(control.HasAlphaChunk && control.Compression == WebPCompression.Lossy));
+    }
+
+    private const int SyntheticChunkStart = 20;
+
+    [Fact]
+    public void A_lossy_frame_that_is_not_a_key_frame_is_refused()
+    {
+        byte[] damaged = (byte[])Fixture("synthetic_16x16_1_partitions_normal_filter.webp").Clone();
+        damaged[SyntheticChunkStart] |= 1;
+        Assert.Throws<InvalidDataException>(() => WebPFormat.Read(damaged));
+    }
+
+    [Fact]
+    public void A_lossy_frame_without_its_start_code_is_refused()
+    {
+        byte[] damaged = (byte[])Fixture("synthetic_16x16_1_partitions_normal_filter.webp").Clone();
+        damaged[SyntheticChunkStart + 3] = 0x00;
+        Assert.Throws<InvalidDataException>(() => WebPFormat.Read(damaged));
+    }
+
+    [Fact]
+    public void A_lossy_frame_of_size_zero_is_refused()
+    {
+        byte[] damaged = (byte[])Fixture("synthetic_16x16_1_partitions_normal_filter.webp").Clone();
+        damaged[SyntheticChunkStart + 6] = 0x00;
+        damaged[SyntheticChunkStart + 7] = 0x00;
+        Assert.Throws<InvalidDataException>(() => WebPFormat.Read(damaged));
+    }
+
+    [Fact]
+    public void A_first_partition_longer_than_the_chunk_is_refused()
+    {
+        byte[] damaged = (byte[])Fixture("synthetic_16x16_1_partitions_normal_filter.webp").Clone();
+        damaged[SyntheticChunkStart + 2] = 0xFF;
+        Assert.Throws<InvalidDataException>(() => WebPFormat.Read(damaged));
+    }
+
+    [Fact]
+    public void A_truncated_lossy_stream_is_refused()
+    {
+        byte[] file = Fixture("lossy_noise_quality_75.webp");
+        byte[] cut = file[..(file.Length / 2)];
+        Assert.Throws<InvalidDataException>(() => WebPFormat.Read(cut));
+    }
+
+    [Fact]
+    public void An_alpha_chunk_with_an_unknown_compression_or_too_few_bytes_is_refused()
+    {
+        byte[] raw = Fixture("synthetic_alpha_filter_0_raw.webp");
+        int alphaHeader = Array.IndexOf(raw, (byte)'A', 12);
+        while (!(raw[alphaHeader] == 'A' && raw[alphaHeader + 1] == 'L' && raw[alphaHeader + 2] == 'P' && raw[alphaHeader + 3] == 'H')) alphaHeader = Array.IndexOf(raw, (byte)'A', alphaHeader + 1);
+        byte[] unknown = (byte[])raw.Clone();
+        unknown[alphaHeader + 8] = 0x02;
+        Assert.Throws<InvalidDataException>(() => WebPFormat.Read(unknown));
+        byte[] shortened = (byte[])raw.Clone();
+        shortened[alphaHeader + 4] = 10;
+        Assert.ThrowsAny<InvalidDataException>(() => WebPFormat.Read(shortened));
+    }
+
+    [Fact]
     public void An_animation_atlas_packs_from_the_decoded_frames()
     {
         WebPImage webp = WebPFormat.Read(Fixture("animation_opaque.webp"));

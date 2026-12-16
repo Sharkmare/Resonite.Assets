@@ -215,4 +215,53 @@ public static partial class WebPFormat
         }
         return new PixelImage(width, height, keepAlpha ? PixelLayout.Rgba : PixelLayout.Rgb, 8, samples);
     }
+
+    /// <summary>Applies the ALPH filter, a prediction from the pixels already restored.</summary>
+    private static void UnfilterAlpha(byte[] plane, int width, int height, int filter)
+    {
+        if (filter == 0) return;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                int index = y * width + x;
+                int predicted;
+                if (y == 0) predicted = x == 0 ? 0 : plane[index - 1];
+                else if (x == 0) predicted = plane[index - width];
+                else
+                {
+                    int left = plane[index - 1], top = plane[index - width];
+                    predicted = filter switch
+                    {
+                        1 => left,
+                        2 => top,
+                        _ => Math.Clamp(left + top - plane[index - width - 1], 0, 255),
+                    };
+                }
+                plane[index] = (byte)(plane[index] + predicted);
+            }
+        }
+    }
+
+    /// <summary>Reads an ALPH chunk into one alpha byte per pixel.</summary>
+    private static byte[] DecodeAlphaPlane(byte[] file, Chunk alpha, int width, int height)
+    {
+        if (alpha.Length < 1) throw new InvalidDataException("The ALPH chunk is empty.");
+        byte header = file[alpha.Start];
+        int compression = header & 3, filter = header >> 2 & 3;
+        var plane = new byte[width * height];
+        if (compression == 0)
+        {
+            if (alpha.Length - 1 < plane.Length) throw new InvalidDataException($"The ALPH chunk holds {alpha.Length - 1} alpha bytes for {plane.Length} pixels.");
+            Buffer.BlockCopy(file, alpha.Start + 1, plane, 0, plane.Length);
+        }
+        else if (compression == 1)
+        {
+            uint[] argb = DecodeLosslessImage(new LosslessBits(file, alpha.Start + 1, alpha.Start + alpha.Length), width, height);
+            for (int index = 0; index < plane.Length; index++) plane[index] = (byte)(argb[index] >> 8);
+        }
+        else throw new InvalidDataException($"The ALPH chunk uses compression method {compression}.");
+        UnfilterAlpha(plane, width, height, filter);
+        return plane;
+    }
 }

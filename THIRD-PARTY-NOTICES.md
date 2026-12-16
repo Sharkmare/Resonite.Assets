@@ -1,6 +1,6 @@
 # Third-party notices
 
-The code in this repository is MIT licensed (see `LICENSE`). It contains one piece of third-party source, the ported LZ4 encoder below, and one third-party image set, PngSuite. `rust/src/json/scan.rs` is taken from ARGUS JSON (SS13 Research), by the same author and also MIT. The packages below are downloaded by each language's package manager and keep their own licenses.
+The code in this repository is MIT licensed (see `LICENSE`). It contains one piece of third-party source, the ported LZ4 encoder below, the VP8 tables of image-webp, and one third-party image set, PngSuite. `rust/src/json/scan.rs` is taken from ARGUS JSON (SS13 Research), by the same author and also MIT. The packages below are downloaded by each language's package manager and keep their own licenses.
 
 ## Ported source
 
@@ -25,6 +25,38 @@ SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PRO
 SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
 WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## Tables
+
+The VP8 constant tables in `dotnet/src/Resonite.Assets/Textures/WebPFormat.Lossy.Tables.cs` (probabilities, trees, quantizer steps, zigzag and band order) are numbers the VP8 format fixes. They are read out of `src/lossy/common.rs` of image-webp 0.2.5, https://github.com/image-rs/image-webp, which is MIT OR Apache-2.0 and taken here under the MIT license, by `fixtures/webp/extract_vp8_tables.py`. Only the tables are taken; the decoder is this repository's own. The license text of image-webp, which carries no copyright line:
+
+```
+MIT License
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
 ```
 
 ## .NET
