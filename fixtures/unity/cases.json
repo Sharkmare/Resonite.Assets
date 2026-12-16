@@ -2242,6 +2242,497 @@
   "malformed/platform_item_not_a_mapping.meta",
   "malformed/platform_setting_not_a_scalar.meta"
  ],
+ "meshes": [
+  {
+   "file": "legacy/Triangle.asset",
+   "mesh": {
+    "name": "Triangle",
+    "serialized_version": "11",
+    "index_format": 0,
+    "vertex_count": 3,
+    "bounds": {
+     "center": {
+      "x": ".5",
+      "y": ".5",
+      "z": "0"
+     },
+     "extent": {
+      "x": ".5",
+      "y": ".5",
+      "z": "0"
+     }
+    },
+    "sub_meshes": [
+     {
+      "first_byte": "0",
+      "index_count": "3",
+      "topology": "0",
+      "base_vertex": "0",
+      "first_vertex": "0",
+      "vertex_count": "3",
+      "bounds": {
+       "center": {
+        "x": ".5",
+        "y": ".5",
+        "z": "0"
+       },
+       "extent": {
+        "x": ".5",
+        "y": ".5",
+        "z": "0"
+       }
+      }
+     }
+    ],
+    "indices": [
+     0,
+     1,
+     2
+    ],
+    "layout": [
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "3"
+     },
+     {
+      "stream": "0",
+      "offset": "12",
+      "format": "0",
+      "dimension": "3"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "1",
+      "offset": "0",
+      "format": "2",
+      "dimension": "4"
+     },
+     {
+      "stream": "1",
+      "offset": "4",
+      "format": "0",
+      "dimension": "2"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "2",
+      "offset": "0",
+      "format": "0",
+      "dimension": "4"
+     },
+     {
+      "stream": "2",
+      "offset": "16",
+      "format": "10",
+      "dimension": "4"
+     }
+    ],
+    "channels": [
+     {
+      "name": "position",
+      "format": 0,
+      "dimension": 3,
+      "values": [
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0
+      ]
+     },
+     {
+      "name": "normal",
+      "format": 0,
+      "dimension": 3,
+      "values": [
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     },
+     {
+      "name": "color",
+      "format": 2,
+      "dimension": 4,
+      "values": [
+       1.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       1.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       1.0,
+       1.0
+      ]
+     },
+     {
+      "name": "uv0",
+      "format": 0,
+      "dimension": 2,
+      "values": [
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       1.0
+      ]
+     },
+     {
+      "name": "blend_weight",
+      "format": 0,
+      "dimension": 4,
+      "values": [
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     {
+      "name": "blend_indices",
+      "format": 10,
+      "dimension": 4,
+      "values": [
+       0,
+       0,
+       0,
+       0,
+       1,
+       0,
+       0,
+       0,
+       2,
+       0,
+       0,
+       0
+      ]
+     }
+    ],
+    "shape_vertices": [
+     {
+      "vertex": {
+       "x": "0",
+       "y": "0",
+       "z": ".5"
+      },
+      "normal": {
+       "x": "0",
+       "y": "0",
+       "z": "0"
+      },
+      "tangent": {
+       "x": "0",
+       "y": "0",
+       "z": "0"
+      },
+      "index": "1"
+     }
+    ],
+    "shapes": [
+     {
+      "first_vertex": "0",
+      "vertex_count": "1",
+      "has_normals": "0",
+      "has_tangents": "0"
+     }
+    ],
+    "shape_channels": [
+     {
+      "name": "Smile",
+      "name_hash": "123",
+      "frame_index": "0",
+      "frame_count": "1"
+     }
+    ],
+    "full_weights": [
+     "100"
+    ],
+    "bind_poses": [
+     [
+      "1",
+      "0",
+      "0",
+      "0",
+      "0",
+      "1",
+      "0",
+      "0",
+      "0",
+      "0",
+      "1",
+      "0",
+      "0",
+      "0",
+      "0",
+      "1"
+     ]
+    ],
+    "bones_bounds": [
+     {
+      "min": {
+       "x": "-1",
+       "y": "-1",
+       "z": "-1"
+      },
+      "max": {
+       "x": "1",
+       "y": "1",
+       "z": "1"
+      }
+     }
+    ],
+    "bone_name_hashes": "2ccffd86",
+    "root_bone_name_hash": "2264780588"
+   }
+  },
+  {
+   "file": "legacy/TriangleWide.asset",
+   "mesh": {
+    "name": "Triangle",
+    "serialized_version": "11",
+    "index_format": 1,
+    "vertex_count": 3,
+    "bounds": {
+     "center": {
+      "x": ".5",
+      "y": ".5",
+      "z": "0"
+     },
+     "extent": {
+      "x": ".5",
+      "y": ".5",
+      "z": "0"
+     }
+    },
+    "sub_meshes": [
+     {
+      "first_byte": "0",
+      "index_count": "3",
+      "topology": "0",
+      "base_vertex": "0",
+      "first_vertex": "0",
+      "vertex_count": "3",
+      "bounds": {
+       "center": {
+        "x": ".5",
+        "y": ".5",
+        "z": "0"
+       },
+       "extent": {
+        "x": ".5",
+        "y": ".5",
+        "z": "0"
+       }
+      }
+     }
+    ],
+    "indices": [
+     0,
+     1,
+     2
+    ],
+    "layout": [
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "3"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     },
+     {
+      "stream": "0",
+      "offset": "0",
+      "format": "0",
+      "dimension": "0"
+     }
+    ],
+    "channels": [
+     {
+      "name": "position",
+      "format": 0,
+      "dimension": 3,
+      "values": [
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0,
+       0.0,
+       0.0,
+       1.0,
+       0.0
+      ]
+     }
+    ],
+    "shape_vertices": [],
+    "shapes": [],
+    "shape_channels": [],
+    "full_weights": [],
+    "bind_poses": [],
+    "bones_bounds": [],
+    "bone_name_hashes": "",
+    "root_bone_name_hash": "0"
+   }
+  }
+ ],
+ "malformed_meshes": [
+  "malformed/mesh_none.asset",
+  "malformed/mesh_twice.asset",
+  "malformed/mesh_compressed.asset",
+  "malformed/mesh_external_stream.asset",
+  "malformed/mesh_index_format_two.asset",
+  "malformed/mesh_index_hex_odd.asset",
+  "malformed/mesh_index_width.asset",
+  "malformed/mesh_sub_mesh_past_indices.asset",
+  "malformed/mesh_data_size_differs.asset",
+  "malformed/mesh_streams_differ.asset",
+  "malformed/mesh_vertex_format_unread.asset",
+  "malformed/mesh_dimension_five.asset",
+  "malformed/mesh_thirteen_channels.asset",
+  "malformed/mesh_shape_without_tangent.asset"
+ ],
  "human_descriptions": [
   {
    "file": "legacy/Human.fbx.meta",

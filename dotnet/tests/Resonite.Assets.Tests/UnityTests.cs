@@ -19,6 +19,10 @@ public class UnityTests
 
     public static TheoryData<string> HumanDescriptions() => [.. Manifest()["human_descriptions"]!.AsArray().Select(entry => entry!["file"]!.GetValue<string>())];
 
+    public static TheoryData<string> Meshes() => [.. Manifest()["meshes"]!.AsArray().Select(entry => entry!["file"]!.GetValue<string>())];
+
+    public static TheoryData<string> MalformedMeshes() => [.. Manifest()["malformed_meshes"]!.AsArray().Select(entry => entry!.GetValue<string>())];
+
     public static TheoryData<string> MalformedHumanDescriptions() => [.. Manifest()["malformed_human_descriptions"]!.AsArray().Select(entry => entry!.GetValue<string>())];
 
     public static TheoryData<string> MalformedTextureImporters() => [.. Manifest()["malformed_texture_importers"]!.AsArray().Select(entry => entry!.GetValue<string>())];
@@ -66,6 +70,20 @@ public class UnityTests
     [MemberData(nameof(MalformedMaterials))]
     public void A_malformed_material_is_refused(string file) =>
         Assert.Throws<InvalidDataException>(() => UnityMaterial.ReadFile(FixtureFiles.PathOf("unity/" + file)));
+
+    [Theory]
+    [MemberData(nameof(Meshes))]
+    public void A_mesh_reads_as_the_outline_worked_out_by_hand(string file)
+    {
+        JsonNode expected = Case("meshes", "file", file)["mesh"]!;
+        JsonNode actual = UnityJson.Mesh(UnityMesh.ReadFile(FixtureFiles.PathOf("unity/" + file)));
+        Assert.True(JsonNode.DeepEquals(expected, actual), actual.ToJsonString());
+    }
+
+    [Theory]
+    [MemberData(nameof(MalformedMeshes))]
+    public void A_malformed_mesh_is_refused(string file) =>
+        Assert.Throws<InvalidDataException>(() => UnityMesh.ReadFile(FixtureFiles.PathOf("unity/" + file)));
 
     [Theory]
     [MemberData(nameof(HumanDescriptions))]

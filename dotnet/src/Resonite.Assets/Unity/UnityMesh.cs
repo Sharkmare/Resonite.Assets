@@ -1,0 +1,296 @@
+using System.Buffers.Binary;
+using System.Globalization;
+
+namespace Resonite.Assets.Unity;
+
+/// <summary>Three numbers kept as written.</summary>
+public sealed record UnityMeshVector(string X, string Y, string Z);
+
+/// <summary>A bounding box as a center and half extents, kept as written.</summary>
+public sealed record UnityMeshBox(UnityMeshVector Center, UnityMeshVector Extent);
+
+/// <summary>A bone's bounding box as its smallest and largest corner, kept as written.</summary>
+public sealed record UnityMeshRange(UnityMeshVector Min, UnityMeshVector Max);
+
+/// <summary>A run of the index buffer drawn as one topology, kept as written.</summary>
+public sealed record UnityMeshSubMesh(string FirstByte, string IndexCount, string Topology, string BaseVertex, string FirstVertex, string VertexCount, UnityMeshBox Bounds);
+
+/// <summary>Where one vertex attribute sits in the vertex data, kept as written, unused when its dimension is 0.</summary>
+public sealed record UnityMeshChannelLayout(string Stream, string Offset, string Format, string Dimension);
+
+/// <summary>One used vertex attribute decoded to numbers: floats for float32 and unorm8, integers for uint32.</summary>
+public sealed record UnityMeshChannel(string Name, int Format, int Dimension, IReadOnlyList<double> Values);
+
+/// <summary>One blend shape vertex: its delta, normal delta, tangent delta and the mesh vertex it moves.</summary>
+public sealed record UnityMeshShapeVertex(UnityMeshVector Vertex, UnityMeshVector Normal, UnityMeshVector Tangent, string Index);
+
+/// <summary>A frame's run of shape vertices.</summary>
+public sealed record UnityMeshShape(string FirstVertex, string VertexCount, string HasNormals, string HasTangents);
+
+/// <summary>A named blend shape and the frames it owns.</summary>
+public sealed record UnityMeshShapeChannel(string Name, string NameHash, string FrameIndex, string FrameCount);
+
+/// <summary>A Mesh asset with its vertex data and indices decoded and the rest as written.</summary>
+public sealed class UnityMesh
+{
+    public const int MeshClassId = 43;
+    public const int StreamAlignment = 16;
+    public const int FormatFloat32 = 0;
+    public const int FormatUnorm8 = 2;
+    public const int FormatUint32 = 10;
+
+    private static readonly string[] ChannelNames =
+        ["position", "normal", "tangent", "color", "uv0", "uv1", "uv2", "uv3", "uv4", "uv5", "uv6", "uv7", "blend_weight", "blend_indices"];
+
+    private static readonly string[] BindPoseKeys = [.. Enumerable.Range(0, 16).Select(slot => $"e{slot / 4}{slot % 4}")];
+
+    public string Name { get; private init; } = "";
+
+    public string SerializedVersion { get; private init; } = "";
+
+    public int IndexFormat { get; private init; }
+
+    public int VertexCount { get; private init; }
+
+    public UnityMeshBox Bounds { get; private init; } = null!;
+
+    public IReadOnlyList<UnityMeshSubMesh> SubMeshes { get; private init; } = [];
+
+    public IReadOnlyList<long> Indices { get; private init; } = [];
+
+    public IReadOnlyList<UnityMeshChannelLayout> Layout { get; private init; } = [];
+
+    public IReadOnlyList<UnityMeshChannel> Channels { get; private init; } = [];
+
+    public IReadOnlyList<UnityMeshShapeVertex> ShapeVertices { get; private init; } = [];
+
+    public IReadOnlyList<UnityMeshShape> Shapes { get; private init; } = [];
+
+    public IReadOnlyList<UnityMeshShapeChannel> ShapeChannels { get; private init; } = [];
+
+    public IReadOnlyList<string> FullWeights { get; private init; } = [];
+
+    public IReadOnlyList<IReadOnlyList<string>> BindPoses { get; private init; } = [];
+
+    public IReadOnlyList<UnityMeshRange> BonesBounds { get; private init; } = [];
+
+    public string BoneNameHashes { get; private init; } = "";
+
+    public string RootBoneNameHash { get; private init; } = "";
+
+    public static UnityMesh ReadFile(string path) => Read(UnityFile.Read(path), Path.GetFileName(path));
+
+    /// <summary>The one Mesh document of a file, such as a .asset.</summary>
+    public static UnityMesh Read(UnityFile file, string source = "file")
+    {
+        List<UnityDocument> meshes = [.. file.Documents.Where(document => document.ClassId == MeshClassId)];
+        return meshes.Count switch
+        {
+            0 => throw new InvalidDataException($"{source}: holds no Mesh document (class 43)."),
+            > 1 => throw new InvalidDataException($"{source}: holds {meshes.Count} Mesh documents, expected one."),
+            _ => FromDocument(meshes[0], source),
+        };
+    }
+
+    public static UnityMesh FromDocument(UnityDocument document, string source = "file")
+    {
+        if (document.Stripped)
+            throw new InvalidDataException($"{source}: the Mesh document is stripped, a stand-in for an object from a prefab source.");
+        UnityYamlNode fields = document.Fields;
+        string compression = Text(fields, "m_MeshCompression", source);
+        if (compression != "0")
+            throw new InvalidDataException($"{source}: m_MeshCompression is {compression}, and compressed meshes are not read yet.");
+        if (Text(Mapping(fields, "m_StreamData", source), "size", $"{source}: m_StreamData") != "0")
+            throw new InvalidDataException($"{source}: the vertex data is stored in an external stream, which is not read yet.");
+        int indexFormat = Integer(fields, "m_IndexFormat", source);
+        if (indexFormat is not (0 or 1))
+            throw new InvalidDataException($"{source}: m_IndexFormat is {indexFormat}, expected 0 or 1.");
+        UnityYamlNode vertexData = Mapping(fields, "m_VertexData", source);
+        string vertexWhere = $"{source}: m_VertexData";
+        int vertexCount = Integer(vertexData, "m_VertexCount", vertexWhere);
+        UnityMeshChannelLayout[] layout =
+        [.. Items(vertexData, "m_Channels", vertexWhere).Select((channel, index) =>
+        {
+            string where = $"{source}: m_VertexData.m_Channels[{index}]";
+            return new UnityMeshChannelLayout(Text(channel, "stream", where), Text(channel, "offset", where), Text(channel, "format", where), Text(channel, "dimension", where));
+        })];
+        if (layout.Length != ChannelNames.Length)
+            throw new InvalidDataException($"{source}: m_VertexData.m_Channels holds {layout.Length} channels, expected {ChannelNames.Length}.");
+        UnityMeshSubMesh[] subMeshes = [.. Items(fields, "m_SubMeshes", source).Select((item, index) => SubMesh(item, $"{source}: m_SubMeshes[{index}]"))];
+        UnityYamlNode shapes = Mapping(fields, "m_Shapes", source);
+        string shapesWhere = $"{source}: m_Shapes";
+        return new UnityMesh
+        {
+            Name = Text(fields, "m_Name", source),
+            SerializedVersion = Text(fields, "serializedVersion", source),
+            IndexFormat = indexFormat,
+            VertexCount = vertexCount,
+            Bounds = Box(Mapping(fields, "m_LocalAABB", source), "m_Center", "m_Extent", $"{source}: m_LocalAABB"),
+            SubMeshes = subMeshes,
+            Indices = DecodeIndices(Text(fields, "m_IndexBuffer", source), indexFormat, subMeshes, source),
+            Layout = layout,
+            Channels = DecodeChannels(vertexData, layout, vertexCount, source),
+            ShapeVertices = [.. Items(shapes, "vertices", shapesWhere).Select((item, index) =>
+            {
+                string where = $"{shapesWhere}.vertices[{index}]";
+                return new UnityMeshShapeVertex(Vector(item, "vertex", where), Vector(item, "normal", where), Vector(item, "tangent", where), Text(item, "index", where));
+            })],
+            Shapes = [.. Items(shapes, "shapes", shapesWhere).Select((item, index) =>
+            {
+                string where = $"{shapesWhere}.shapes[{index}]";
+                return new UnityMeshShape(Text(item, "firstVertex", where), Text(item, "vertexCount", where), Text(item, "hasNormals", where), Text(item, "hasTangents", where));
+            })],
+            ShapeChannels = [.. Items(shapes, "channels", shapesWhere).Select((item, index) =>
+            {
+                string where = $"{shapesWhere}.channels[{index}]";
+                return new UnityMeshShapeChannel(Text(item, "name", where), Text(item, "nameHash", where), Text(item, "frameIndex", where), Text(item, "frameCount", where));
+            })],
+            FullWeights = Scalars(shapes, "fullWeights", shapesWhere),
+            BindPoses = [.. Items(fields, "m_BindPose", source).Select((item, index) =>
+                (IReadOnlyList<string>)[.. BindPoseKeys.Select(key => Text(item, key, $"{source}: m_BindPose[{index}]"))])],
+            BonesBounds = [.. Items(fields, "m_BonesAABB", source).Select((item, index) =>
+                new UnityMeshRange(Vector(item, "m_Min", $"{source}: m_BonesAABB[{index}]"), Vector(item, "m_Max", $"{source}: m_BonesAABB[{index}]")))],
+            BoneNameHashes = Text(fields, "m_BoneNameHashes", source),
+            RootBoneNameHash = Text(fields, "m_RootBoneNameHash", source),
+        };
+    }
+
+    private static string Text(UnityYamlNode scope, string key, string where) => scope[key] switch
+    {
+        null => throw new InvalidDataException($"{where} has no {key}."),
+        UnityYamlSequence { Items.Count: 0 } => "",
+        UnityYamlScalar scalar => scalar.Value,
+        _ => throw new InvalidDataException($"{where}.{key} is not a scalar."),
+    };
+
+    private static int Integer(UnityYamlNode scope, string key, string where) =>
+        int.TryParse(Text(scope, key, where), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int value)
+            ? value : throw new InvalidDataException($"{where}.{key} is not an integer.");
+
+    private static UnityYamlNode Mapping(UnityYamlNode scope, string key, string where) =>
+        scope[key] is UnityYamlMapping mapping ? mapping : throw new InvalidDataException($"{where}.{key} is not a mapping.");
+
+    private static IReadOnlyList<UnityYamlNode> Items(UnityYamlNode scope, string key, string where) => scope[key] switch
+    {
+        null => throw new InvalidDataException($"{where} has no {key}."),
+        UnityYamlScalar { Value: "" } => [],
+        UnityYamlSequence sequence when sequence.Items.All(item => item is UnityYamlMapping) => sequence.Items,
+        _ => throw new InvalidDataException($"{where}.{key} is not a list of mappings."),
+    };
+
+    private static IReadOnlyList<string> Scalars(UnityYamlNode scope, string key, string where) => scope[key] switch
+    {
+        null => throw new InvalidDataException($"{where} has no {key}."),
+        UnityYamlScalar { Value: "" } => [],
+        UnityYamlSequence sequence when sequence.Items.All(item => item is UnityYamlScalar) => [.. sequence.Items.Select(item => ((UnityYamlScalar)item).Value)],
+        _ => throw new InvalidDataException($"{where}.{key} is not a list of scalars."),
+    };
+
+    private static UnityMeshVector Vector(UnityYamlNode scope, string key, string where)
+    {
+        UnityYamlNode node = Mapping(scope, key, where);
+        return new UnityMeshVector(Text(node, "x", $"{where}.{key}"), Text(node, "y", $"{where}.{key}"), Text(node, "z", $"{where}.{key}"));
+    }
+
+    private static UnityMeshBox Box(UnityYamlNode scope, string centerKey, string extentKey, string where) =>
+        new(Vector(scope, centerKey, where), Vector(scope, extentKey, where));
+
+    private static UnityMeshSubMesh SubMesh(UnityYamlNode item, string where) => new(
+        Text(item, "firstByte", where), Text(item, "indexCount", where), Text(item, "topology", where), Text(item, "baseVertex", where),
+        Text(item, "firstVertex", where), Text(item, "vertexCount", where),
+        Box(Mapping(item, "localAABB", where), "m_Center", "m_Extent", $"{where}.localAABB"));
+
+    private static byte[] HexBytes(string text, string key, string source)
+    {
+        try
+        {
+            return Convert.FromHexString(text);
+        }
+        catch (FormatException)
+        {
+            throw new InvalidDataException($"{source}: {key} is not hexadecimal.");
+        }
+    }
+
+    private static long[] DecodeIndices(string text, int indexFormat, UnityMeshSubMesh[] subMeshes, string source)
+    {
+        byte[] data = HexBytes(text, "m_IndexBuffer", source);
+        int width = indexFormat == 0 ? 2 : 4;
+        if (data.Length % width != 0)
+            throw new InvalidDataException($"{source}: m_IndexBuffer holds {data.Length} bytes, not a multiple of {width}.");
+        for (int index = 0; index < subMeshes.Length; index++)
+        {
+            long firstByte = long.Parse(subMeshes[index].FirstByte, CultureInfo.InvariantCulture);
+            long indexCount = long.Parse(subMeshes[index].IndexCount, CultureInfo.InvariantCulture);
+            if (firstByte < 0 || indexCount < 0 || firstByte + indexCount * width > data.Length)
+                throw new InvalidDataException($"{source}: m_SubMeshes[{index}] reaches past m_IndexBuffer.");
+        }
+        long[] indices = new long[data.Length / width];
+        for (int index = 0; index < indices.Length; index++)
+            indices[index] = width == 2 ? BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(index * 2)) : BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(index * 4));
+        return indices;
+    }
+
+    private static int FormatSize(int format) => format switch
+    {
+        FormatFloat32 or FormatUint32 => 4,
+        FormatUnorm8 => 1,
+        _ => 0,
+    };
+
+    private static List<UnityMeshChannel> DecodeChannels(UnityYamlNode vertexData, UnityMeshChannelLayout[] layout, int vertexCount, string source)
+    {
+        string where = $"{source}: m_VertexData";
+        byte[] data = HexBytes(Text(vertexData, "_typelessdata", where), "_typelessdata", where);
+        if (data.Length != Integer(vertexData, "m_DataSize", where))
+            throw new InvalidDataException($"{where}._typelessdata holds {data.Length} bytes, not m_DataSize.");
+        List<(int Slot, int Stream, int Offset, int Format, int Dimension)> used = [];
+        for (int slot = 0; slot < layout.Length; slot++)
+        {
+            int stream = int.Parse(layout[slot].Stream, CultureInfo.InvariantCulture);
+            int offset = int.Parse(layout[slot].Offset, CultureInfo.InvariantCulture);
+            int format = int.Parse(layout[slot].Format, CultureInfo.InvariantCulture);
+            int dimension = int.Parse(layout[slot].Dimension, CultureInfo.InvariantCulture);
+            if (dimension == 0)
+                continue;
+            if (dimension is < 1 or > 4)
+                throw new InvalidDataException($"{where}: the {ChannelNames[slot]} channel has dimension {dimension}, expected 1 to 4.");
+            if (FormatSize(format) == 0)
+                throw new InvalidDataException($"{where}: the {ChannelNames[slot]} channel uses vertex format {format}, which is not read yet.");
+            used.Add((slot, stream, offset, format, dimension));
+        }
+        SortedDictionary<int, int> strides = [];
+        foreach ((int _, int stream, int offset, int format, int dimension) in used)
+            strides[stream] = Math.Max(strides.GetValueOrDefault(stream), offset + FormatSize(format) * dimension);
+        Dictionary<int, long> starts = [];
+        long position = 0;
+        foreach ((int stream, int stride) in strides)
+        {
+            position = (position + StreamAlignment - 1) / StreamAlignment * StreamAlignment;
+            starts[stream] = position;
+            position += (long)stride * vertexCount;
+        }
+        if (position != data.Length)
+            throw new InvalidDataException($"{where}: its streams need {position} bytes, but _typelessdata holds {data.Length}.");
+        List<UnityMeshChannel> decoded = [];
+        foreach ((int slot, int stream, int offset, int format, int dimension) in used)
+        {
+            double[] values = new double[vertexCount * dimension];
+            for (int vertex = 0; vertex < vertexCount; vertex++)
+            {
+                for (int component = 0; component < dimension; component++)
+                {
+                    int at = (int)(starts[stream] + (long)vertex * strides[stream] + offset + component * FormatSize(format));
+                    values[vertex * dimension + component] = format switch
+                    {
+                        FormatFloat32 => BinaryPrimitives.ReadSingleLittleEndian(data.AsSpan(at)),
+                        FormatUnorm8 => data[at] / 255.0,
+                        _ => BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(at)),
+                    };
+                }
+            }
+            decoded.Add(new UnityMeshChannel(ChannelNames[slot], format, dimension, values));
+        }
+        return decoded;
+    }
+}

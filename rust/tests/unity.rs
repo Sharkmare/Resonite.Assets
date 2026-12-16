@@ -5,8 +5,8 @@ use common::{fixture, read_fixture, scratch};
 use resonite_assets::json::Json;
 use resonite_assets::unity::yaml::{self, YamlNode};
 use resonite_assets::unity::{
-    json_form, AssetBytes, GuidMap, UnityFile, UnityHumanDescription, UnityMaterial, UnityPackage,
-    UnityProject, UnityReference, UnitySceneGraph, UnityTextureImporter,
+    json_form, AssetBytes, GuidMap, UnityFile, UnityHumanDescription, UnityMaterial, UnityMesh,
+    UnityPackage, UnityProject, UnityReference, UnitySceneGraph, UnityTextureImporter,
 };
 use resonite_assets::Error;
 
@@ -107,6 +107,34 @@ fn a_malformed_material_is_refused() {
     let cases = manifest();
     for name in strings(cases.get("malformed_materials").unwrap()) {
         let outcome = UnityMaterial::read_file(fixture(&format!("unity/{name}")));
+        assert!(
+            matches!(outcome, Err(Error::InvalidData(_))),
+            "{name}: {outcome:?}"
+        );
+    }
+}
+
+#[test]
+fn a_mesh_reads_as_the_outline_worked_out_by_hand() {
+    let cases = manifest();
+    let checked = array(cases.get("meshes").unwrap());
+    assert!(!checked.is_empty());
+    for case in checked {
+        let file = text(case.get("file").unwrap());
+        let mesh = UnityMesh::read_file(fixture(&format!("unity/{file}"))).unwrap();
+        assert_eq!(
+            &json_form::mesh(&mesh).unwrap(),
+            case.get("mesh").unwrap(),
+            "{file}"
+        );
+    }
+}
+
+#[test]
+fn a_malformed_mesh_is_refused() {
+    let cases = manifest();
+    for name in strings(cases.get("malformed_meshes").unwrap()) {
+        let outcome = UnityMesh::read_file(fixture(&format!("unity/{name}")));
         assert!(
             matches!(outcome, Err(Error::InvalidData(_))),
             "{name}: {outcome:?}"

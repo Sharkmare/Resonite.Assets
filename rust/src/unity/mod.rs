@@ -5,6 +5,7 @@ pub mod guid_map;
 pub mod human_description;
 pub mod json_form;
 pub mod material;
+pub mod mesh;
 pub mod package;
 pub mod project;
 pub mod scene_graph;
@@ -21,6 +22,10 @@ pub use human_description::{
 pub use material::{
     UnityMaterial, UnityMaterialColor, UnityMaterialNumber, UnityMaterialTexture,
     UnityMaterialVector,
+};
+pub use mesh::{
+    UnityMesh, UnityMeshBox, UnityMeshChannel, UnityMeshChannelLayout, UnityMeshRange,
+    UnityMeshShape, UnityMeshShapeChannel, UnityMeshShapeVertex, UnityMeshSubMesh, UnityMeshVector,
 };
 pub use package::{AssetBytes, UnityPackage, UnityPackageEntry};
 pub use project::UnityProject;

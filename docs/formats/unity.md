@@ -116,6 +116,16 @@ An instance of a model (`.fbx`, `.obj`, `.dae`, `.blend`, `.3ds`, `.max`, `.ma`,
 - `Settings` holds the twist, stretch and spacing values, `GlobalScale`, the root motion bone and the `hasTranslationDoF`, `hasExtraRoot` and `skeletonHasParents` flags, null where the Unity version lacks one. `RootMotionBoneRotation` is the vector some files carry, else null.
 - A `.meta` with no `ModelImporter`, no `humanDescription` or no `guid`, a list that is not a list of mappings, a bone without its names or limit, a limit or transform missing a vector or one of its components, and a setting that is not a scalar is refused by name. An absent `human` or `skeleton` is empty.
 
+## Meshes
+
+`UnityMesh.Read` (`read`) takes the one Mesh document (class 43) of a file such as a `.asset`, `FromDocument` (`from_document`) takes a document of any file, and `ReadFile` (`read_file`) opens a path. The vertex data and the index buffer are decoded and everything else stays as the file wrote it.
+
+- `Indices` is the whole `m_IndexBuffer`, 16-bit when `m_IndexFormat` is 0 and 32-bit when it is 1. Each submesh's `FirstByte` and `IndexCount` must stay inside it.
+- `Layout` is the 14 channel slots in Unity's order: position, normal, tangent, color, `uv0` to `uv7`, blend weight and blend indices, each with its stream, offset, format and dimension as written. A slot with dimension 0 is unused. `Channels` holds each used slot decoded to numbers, vertex by vertex: float32 as is, unorm8 as the byte over 255, uint32 as an integer.
+- A stream's stride is its largest channel offset plus that channel's size, the streams follow each other in order with each starting on a 16-byte boundary, and the streams must fill `_typelessdata` exactly and `_typelessdata` must be `m_DataSize` bytes. The corpus holds 24 such meshes, each laid out this way, and in each the positions sit inside the bounds and the normals are unit length.
+- `Bounds`, `SubMeshes`, `ShapeVertices` (the blend shape deltas and the vertex each moves), `Shapes`, `ShapeChannels` (names and frames), `FullWeights`, `BindPoses` (16 numbers each, row by row), `BonesBounds` and the bone name hashes are values kept as written.
+- Refused by name: a file with no Mesh document or several, a stripped one, `m_MeshCompression` other than 0, vertex data held in an external stream, an index format other than 0 or 1, a vertex format other than float32, unorm8 and uint32, a dimension outside 1 to 4, a channel list that is not 14 slots, vertex data that is not hexadecimal or does not match `m_DataSize` or the streams, and any list or vector of the wrong shape.
+
 ## Command line
 
 ```
@@ -129,12 +139,15 @@ resonite-assets unity texture-importer <file.meta>
 resonite-assets unity texture-importers-each <list file>
 resonite-assets unity human-description <file.meta>
 resonite-assets unity human-descriptions-each <list file>
+resonite-assets unity mesh <file.asset>
+resonite-assets unity meshes-each <list file>
 ```
 
-`package` prints the package `icon` (length, SHA-256, or null) and every entry with its GUID, path, extra pathname lines, `.meta` SHA-256, asset length and SHA-256, whether it has a preview, and its AppleDouble members (`apple_double`: member, length, SHA-256). `documents` prints a file's documents with their class id, fileID (as a string, since it is a 64-bit integer), stripped flag, type name and fields; `meta` prints a `.meta` file's tree. A scalar is a JSON string, a mapping an object in the file's key order, a sequence an array, and a mapping that repeats a key is `{"$entries": [[key, value], ...]}`, since a JSON object cannot hold a key twice. `material` prints a material's fields as above, with each reference as `file_id` (a string), `guid` and `type`. `texture-importer` prints the importer as above, with each group an object keyed by the snake case setting name. `human-description` prints the description as above in snake case, with each vector an object of `x`, `y`, `z` and, for a rotation, `w`. `documents-each` reads a list of paths, one per line, and prints one JSON line per file holding its documents or tree, or why it was refused; it exits 0 when every file was attempted. A refused file exits 1 from the other commands.
+`package` prints the package `icon` (length, SHA-256, or null) and every entry with its GUID, path, extra pathname lines, `.meta` SHA-256, asset length and SHA-256, whether it has a preview, and its AppleDouble members (`apple_double`: member, length, SHA-256). `documents` prints a file's documents with their class id, fileID (as a string, since it is a 64-bit integer), stripped flag, type name and fields; `meta` prints a `.meta` file's tree. A scalar is a JSON string, a mapping an object in the file's key order, a sequence an array, and a mapping that repeats a key is `{"$entries": [[key, value], ...]}`, since a JSON object cannot hold a key twice. `material` prints a material's fields as above, with each reference as `file_id` (a string), `guid` and `type`. `texture-importer` prints the importer as above, with each group an object keyed by the snake case setting name. `human-description` prints the description as above in snake case, with each vector an object of `x`, `y`, `z` and, for a rotation, `w`. `mesh` prints the mesh as above in snake case, the decoded channels as arrays of numbers. `documents-each` reads a list of paths, one per line, and prints one JSON line per file holding its documents or tree, or why it was refused; it exits 0 when every file was attempted. A refused file exits 1 from the other commands.
 
 ## Not read yet
 
 - A model's objects, so a model instance's overrides are not applied.
-- What a document means: a material's variant chain and a mesh stored as `.asset` are fields in the tree, not interpreted.
+- What a document means: a material's variant chain is a field in the tree, not interpreted.
+- Compressed meshes (`m_MeshCompression`), vertex data in an external stream, and the vertex formats float16, snorm8, unorm16, snorm16, uint8, sint8, uint16, sint16 and sint32, which no real mesh in the test corpus uses, and a mesh's conversion into the library's `Mesh`.
 - Binary SerializedFiles, and writing any of these formats.

@@ -58,6 +58,40 @@ def material(unity_material) -> dict:
     }
 
 
+def _mesh_vector(vector) -> dict:
+    return {"x": vector.x, "y": vector.y, "z": vector.z}
+
+
+def _mesh_box(box) -> dict:
+    return {"center": _mesh_vector(box.center), "extent": _mesh_vector(box.extent)}
+
+
+def mesh(unity_mesh) -> dict:
+    return {
+        "name": unity_mesh.name, "serialized_version": unity_mesh.serialized_version,
+        "index_format": unity_mesh.index_format, "vertex_count": unity_mesh.vertex_count,
+        "bounds": _mesh_box(unity_mesh.bounds),
+        "sub_meshes": [{"first_byte": sub.first_byte, "index_count": sub.index_count, "topology": sub.topology,
+                        "base_vertex": sub.base_vertex, "first_vertex": sub.first_vertex,
+                        "vertex_count": sub.vertex_count, "bounds": _mesh_box(sub.bounds)} for sub in unity_mesh.sub_meshes],
+        "indices": list(unity_mesh.indices),
+        "layout": [{"stream": slot.stream, "offset": slot.offset, "format": slot.format, "dimension": slot.dimension}
+                   for slot in unity_mesh.layout],
+        "channels": [{"name": channel.name, "format": channel.format, "dimension": channel.dimension,
+                      "values": list(channel.values)} for channel in unity_mesh.channels],
+        "shape_vertices": [{"vertex": _mesh_vector(shape.vertex), "normal": _mesh_vector(shape.normal),
+                            "tangent": _mesh_vector(shape.tangent), "index": shape.index} for shape in unity_mesh.shape_vertices],
+        "shapes": [{"first_vertex": shape.first_vertex, "vertex_count": shape.vertex_count,
+                    "has_normals": shape.has_normals, "has_tangents": shape.has_tangents} for shape in unity_mesh.shapes],
+        "shape_channels": [{"name": channel.name, "name_hash": channel.name_hash, "frame_index": channel.frame_index,
+                            "frame_count": channel.frame_count} for channel in unity_mesh.shape_channels],
+        "full_weights": list(unity_mesh.full_weights),
+        "bind_poses": [list(pose) for pose in unity_mesh.bind_poses],
+        "bones_bounds": [{"min": _mesh_vector(box.min), "max": _mesh_vector(box.max)} for box in unity_mesh.bones_bounds],
+        "bone_name_hashes": unity_mesh.bone_name_hashes, "root_bone_name_hash": unity_mesh.root_bone_name_hash,
+    }
+
+
 def _human_vector(vector) -> dict:
     parts = {"x": vector.x, "y": vector.y, "z": vector.z}
     if vector.w is not None:

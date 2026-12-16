@@ -5,9 +5,11 @@ use sha2::{Digest, Sha256};
 use super::documents::{UnityFile, UnityReference};
 use super::human_description::{UnityHumanDescription, UnityHumanFields, UnityHumanVector};
 use super::material::{UnityMaterial, UnityMaterialNumber, UnityMaterialVector};
+use super::mesh::{UnityMesh, UnityMeshBox, UnityMeshVector, FORMAT_UINT32};
 use super::package::UnityPackage;
 use super::texture_importer::{UnityTextureFields, UnityTextureImporter};
 use super::yaml::YamlNode;
+use crate::error::Result;
 use crate::json::Json;
 
 pub const REPEATED_KEYS_FORM: &str = "$entries";
@@ -90,6 +92,197 @@ fn numbers(values: &[UnityMaterialNumber]) -> Json {
             })
             .collect(),
     )
+}
+
+fn mesh_vector(vector: &UnityMeshVector) -> Json {
+    Json::Object(vec![
+        ("x".into(), Json::string(vector.x.clone())),
+        ("y".into(), Json::string(vector.y.clone())),
+        ("z".into(), Json::string(vector.z.clone())),
+    ])
+}
+
+fn mesh_box(bounds: &UnityMeshBox) -> Json {
+    Json::Object(vec![
+        ("center".into(), mesh_vector(&bounds.center)),
+        ("extent".into(), mesh_vector(&bounds.extent)),
+    ])
+}
+
+pub fn mesh(unity_mesh: &UnityMesh) -> Result<Json> {
+    let text = |value: &String| Json::string(value.clone());
+    let channels = unity_mesh
+        .channels
+        .iter()
+        .map(|channel| {
+            let values = channel
+                .values
+                .iter()
+                .map(|&value| {
+                    if channel.format == FORMAT_UINT32 {
+                        Ok(Json::integer(value as i64))
+                    } else {
+                        Json::float64(value)
+                    }
+                })
+                .collect::<Result<Vec<_>>>()?;
+            Ok(Json::Object(vec![
+                ("name".into(), Json::string(channel.name)),
+                ("format".into(), Json::integer(channel.format)),
+                ("dimension".into(), Json::integer(channel.dimension)),
+                ("values".into(), Json::Array(values)),
+            ]))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(Json::Object(vec![
+        ("name".into(), text(&unity_mesh.name)),
+        (
+            "serialized_version".into(),
+            text(&unity_mesh.serialized_version),
+        ),
+        (
+            "index_format".into(),
+            Json::integer(unity_mesh.index_format),
+        ),
+        (
+            "vertex_count".into(),
+            Json::integer(unity_mesh.vertex_count),
+        ),
+        ("bounds".into(), mesh_box(&unity_mesh.bounds)),
+        (
+            "sub_meshes".into(),
+            Json::Array(
+                unity_mesh
+                    .sub_meshes
+                    .iter()
+                    .map(|sub| {
+                        Json::Object(vec![
+                            ("first_byte".into(), text(&sub.first_byte)),
+                            ("index_count".into(), text(&sub.index_count)),
+                            ("topology".into(), text(&sub.topology)),
+                            ("base_vertex".into(), text(&sub.base_vertex)),
+                            ("first_vertex".into(), text(&sub.first_vertex)),
+                            ("vertex_count".into(), text(&sub.vertex_count)),
+                            ("bounds".into(), mesh_box(&sub.bounds)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "indices".into(),
+            Json::Array(
+                unity_mesh
+                    .indices
+                    .iter()
+                    .map(|&index| Json::integer(index))
+                    .collect(),
+            ),
+        ),
+        (
+            "layout".into(),
+            Json::Array(
+                unity_mesh
+                    .layout
+                    .iter()
+                    .map(|slot| {
+                        Json::Object(vec![
+                            ("stream".into(), text(&slot.stream)),
+                            ("offset".into(), text(&slot.offset)),
+                            ("format".into(), text(&slot.format)),
+                            ("dimension".into(), text(&slot.dimension)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        ("channels".into(), Json::Array(channels)),
+        (
+            "shape_vertices".into(),
+            Json::Array(
+                unity_mesh
+                    .shape_vertices
+                    .iter()
+                    .map(|shape| {
+                        Json::Object(vec![
+                            ("vertex".into(), mesh_vector(&shape.vertex)),
+                            ("normal".into(), mesh_vector(&shape.normal)),
+                            ("tangent".into(), mesh_vector(&shape.tangent)),
+                            ("index".into(), text(&shape.index)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "shapes".into(),
+            Json::Array(
+                unity_mesh
+                    .shapes
+                    .iter()
+                    .map(|shape| {
+                        Json::Object(vec![
+                            ("first_vertex".into(), text(&shape.first_vertex)),
+                            ("vertex_count".into(), text(&shape.vertex_count)),
+                            ("has_normals".into(), text(&shape.has_normals)),
+                            ("has_tangents".into(), text(&shape.has_tangents)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "shape_channels".into(),
+            Json::Array(
+                unity_mesh
+                    .shape_channels
+                    .iter()
+                    .map(|channel| {
+                        Json::Object(vec![
+                            ("name".into(), text(&channel.name)),
+                            ("name_hash".into(), text(&channel.name_hash)),
+                            ("frame_index".into(), text(&channel.frame_index)),
+                            ("frame_count".into(), text(&channel.frame_count)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        ("full_weights".into(), strings(&unity_mesh.full_weights)),
+        (
+            "bind_poses".into(),
+            Json::Array(
+                unity_mesh
+                    .bind_poses
+                    .iter()
+                    .map(|pose| strings(pose))
+                    .collect(),
+            ),
+        ),
+        (
+            "bones_bounds".into(),
+            Json::Array(
+                unity_mesh
+                    .bones_bounds
+                    .iter()
+                    .map(|range| {
+                        Json::Object(vec![
+                            ("min".into(), mesh_vector(&range.min)),
+                            ("max".into(), mesh_vector(&range.max)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "bone_name_hashes".into(),
+            text(&unity_mesh.bone_name_hashes),
+        ),
+        (
+            "root_bone_name_hash".into(),
+            text(&unity_mesh.root_bone_name_hash),
+        ),
+    ]))
 }
 
 fn human_fields(fields: &UnityHumanFields) -> Json {

@@ -5,13 +5,13 @@ use std::io::Write;
 use super::asset_files::{file_name, CliError};
 use resonite_assets::json::Json;
 use resonite_assets::unity::{
-    json_form, AssetBytes, UnityFile, UnityHumanDescription, UnityMaterial, UnityPackage,
-    UnityTextureImporter,
+    json_form, AssetBytes, UnityFile, UnityHumanDescription, UnityMaterial, UnityMesh,
+    UnityPackage, UnityTextureImporter,
 };
 use resonite_assets::Error;
 
 const USAGE: &str =
-    "unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | material <file.mat> | texture-importer <file.meta> | documents-each <list file> | materials-each <list file> | texture-importers-each <list file> | human-description <file.meta> | human-descriptions-each <list file>";
+    "unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | material <file.mat> | texture-importer <file.meta> | documents-each <list file> | materials-each <list file> | texture-importers-each <list file> | mesh <file.asset> | human-description <file.meta> | human-descriptions-each <list file> | meshes-each <list file>";
 
 pub fn run(arguments: &[&str], output: &mut dyn Write) -> Result<(), CliError> {
     match arguments {
@@ -31,6 +31,8 @@ pub fn run(arguments: &[&str], output: &mut dyn Write) -> Result<(), CliError> {
         ),
         ["documents-each", listing] => documents_each(listing, output),
         ["texture-importers-each", listing] => texture_importers_each(listing, output),
+        ["mesh", path] => write(output, &json_form::mesh(&UnityMesh::read_file(path)?)?),
+        ["meshes-each", listing] => meshes_each(listing, output),
         ["human-description", path] => write(
             output,
             &json_form::human_description(&UnityHumanDescription::read_file(path)?),
@@ -64,6 +66,26 @@ fn documents_each(listing: &str, output: &mut dyn Write) -> Result<(), CliError>
         let mut line = vec![("file".to_owned(), Json::string(path))];
         match read {
             Ok((key, tree)) => line.push((key.to_owned(), tree)),
+            Err(Error::InvalidData(message)) => {
+                line.push(("refused".to_owned(), Json::String(message)))
+            }
+            Err(error) => return Err(error.into()),
+        }
+        writeln!(output, "{}", Json::Object(line).to_text(false))?;
+    }
+    Ok(())
+}
+
+/// One JSON line per listed file: its Mesh, or why it was refused.
+fn meshes_each(listing: &str, output: &mut dyn Write) -> Result<(), CliError> {
+    let text = std::fs::read_to_string(listing)?;
+    for path in text.split('\n').map(|line| line.trim_end_matches('\r')) {
+        if path.is_empty() {
+            continue;
+        }
+        let mut line = vec![("file".to_owned(), Json::string(path))];
+        match UnityMesh::read_file(path).and_then(|mesh| json_form::mesh(&mesh)) {
+            Ok(mesh) => line.push(("mesh".to_owned(), mesh)),
             Err(Error::InvalidData(message)) => {
                 line.push(("refused".to_owned(), Json::String(message)))
             }

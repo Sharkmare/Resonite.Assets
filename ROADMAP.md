@@ -52,7 +52,7 @@ Convert Unity `.anim` clips (YAML) to AnimX and back: float, vector and quaterni
 
 The library reads a `.unitypackage`, Unity's text-serialized YAML, `.meta` files, the GUID map and the scene graph with prefab instances expanded, in .NET, Python and Rust; [docs/formats/unity.md](docs/formats/unity.md) describes it. Left to do:
 
-- Read what the documents mean: a material variant's values through its `m_Parent` chain, and a mesh stored as `.asset`.
+- Read what the documents mean: a material variant's values through its `m_Parent` chain, compressed meshes and the other vertex formats of a `.asset` mesh, and a Unity mesh's conversion into a MeshX mesh.
 - Read a model's objects through [FBX files](#fbx-files), so a model instance's overrides and the objects parented under it resolve.
 - Add a real exported package to the fixtures beside the built ones.
 

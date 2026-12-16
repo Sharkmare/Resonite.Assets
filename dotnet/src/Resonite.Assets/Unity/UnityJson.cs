@@ -90,6 +90,57 @@ public static class UnityJson
         return json;
     }
 
+    private static JsonObject MeshVector(UnityMeshVector vector) => new() { ["x"] = vector.X, ["y"] = vector.Y, ["z"] = vector.Z };
+
+    private static JsonObject MeshBox(UnityMeshBox box) => new() { ["center"] = MeshVector(box.Center), ["extent"] = MeshVector(box.Extent) };
+
+    public static JsonObject Mesh(UnityMesh mesh) => new()
+    {
+        ["name"] = mesh.Name,
+        ["serialized_version"] = mesh.SerializedVersion,
+        ["index_format"] = mesh.IndexFormat,
+        ["vertex_count"] = mesh.VertexCount,
+        ["bounds"] = MeshBox(mesh.Bounds),
+        ["sub_meshes"] = new JsonArray([.. mesh.SubMeshes.Select(sub => (JsonNode)new JsonObject
+        {
+            ["first_byte"] = sub.FirstByte, ["index_count"] = sub.IndexCount, ["topology"] = sub.Topology, ["base_vertex"] = sub.BaseVertex,
+            ["first_vertex"] = sub.FirstVertex, ["vertex_count"] = sub.VertexCount, ["bounds"] = MeshBox(sub.Bounds),
+        })]),
+        ["indices"] = new JsonArray([.. mesh.Indices.Select(index => (JsonNode)JsonValue.Create(index))]),
+        ["layout"] = new JsonArray([.. mesh.Layout.Select(slot => (JsonNode)new JsonObject
+        {
+            ["stream"] = slot.Stream, ["offset"] = slot.Offset, ["format"] = slot.Format, ["dimension"] = slot.Dimension,
+        })]),
+        ["channels"] = new JsonArray([.. mesh.Channels.Select(channel => (JsonNode)new JsonObject
+        {
+            ["name"] = channel.Name,
+            ["format"] = channel.Format,
+            ["dimension"] = channel.Dimension,
+            ["values"] = new JsonArray([.. channel.Values.Select(value => channel.Format == UnityMesh.FormatUint32
+                ? (JsonNode)JsonValue.Create((long)value) : JsonValue.Create(value))]),
+        })]),
+        ["shape_vertices"] = new JsonArray([.. mesh.ShapeVertices.Select(shape => (JsonNode)new JsonObject
+        {
+            ["vertex"] = MeshVector(shape.Vertex), ["normal"] = MeshVector(shape.Normal), ["tangent"] = MeshVector(shape.Tangent), ["index"] = shape.Index,
+        })]),
+        ["shapes"] = new JsonArray([.. mesh.Shapes.Select(shape => (JsonNode)new JsonObject
+        {
+            ["first_vertex"] = shape.FirstVertex, ["vertex_count"] = shape.VertexCount, ["has_normals"] = shape.HasNormals, ["has_tangents"] = shape.HasTangents,
+        })]),
+        ["shape_channels"] = new JsonArray([.. mesh.ShapeChannels.Select(channel => (JsonNode)new JsonObject
+        {
+            ["name"] = channel.Name, ["name_hash"] = channel.NameHash, ["frame_index"] = channel.FrameIndex, ["frame_count"] = channel.FrameCount,
+        })]),
+        ["full_weights"] = new JsonArray([.. mesh.FullWeights.Select(weight => (JsonNode)JsonValue.Create(weight))]),
+        ["bind_poses"] = new JsonArray([.. mesh.BindPoses.Select(pose => (JsonNode)new JsonArray([.. pose.Select(entry => (JsonNode)JsonValue.Create(entry))]))]),
+        ["bones_bounds"] = new JsonArray([.. mesh.BonesBounds.Select(range => (JsonNode)new JsonObject
+        {
+            ["min"] = MeshVector(range.Min), ["max"] = MeshVector(range.Max),
+        })]),
+        ["bone_name_hashes"] = mesh.BoneNameHashes,
+        ["root_bone_name_hash"] = mesh.RootBoneNameHash,
+    };
+
     private static JsonObject HumanVector(UnityHumanVector vector)
     {
         JsonObject json = new() { ["x"] = vector.X, ["y"] = vector.Y, ["z"] = vector.Z };

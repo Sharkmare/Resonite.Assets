@@ -3,6 +3,7 @@ import gzip
 import hashlib
 import io
 import json
+import struct
 import sys
 import tarfile
 from pathlib import Path
@@ -923,6 +924,123 @@ MALFORMED_HUMAN_DESCRIPTIONS = {
 }
 
 
+# A skinned triangle with three vertex streams (float32, unorm8 beside float32, float32 beside uint32), one blend shape
+# frame, one bind pose and one bone box, so each decoded format and the stream alignment are in play.
+MESH_STREAM_ZERO = struct.pack("<18f", 0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 1)
+MESH_STREAM_ONE = b"".join(
+    bytes(color) + struct.pack("<2f", *uv)
+    for color, uv in (((255, 0, 0, 255), (0, 0)), ((0, 255, 0, 255), (1, 0)), ((0, 0, 255, 255), (0, 1))))
+MESH_STREAM_TWO = b"".join(
+    struct.pack("<4f4I", 1, 0, 0, 0, bone, 0, 0, 0) for bone in range(3))
+MESH_VERTEX_DATA = (MESH_STREAM_ZERO + bytes(8) + MESH_STREAM_ONE + bytes(12) + MESH_STREAM_TWO)
+MESH_CHANNEL_SLOTS = [(0, 0, 0, 3), (0, 12, 0, 3), (0, 0, 0, 0), (1, 0, 2, 4), (1, 4, 0, 2)] + [(0, 0, 0, 0)] * 7 + [(2, 0, 0, 4), (2, 16, 10, 4)]
+
+
+def mesh_channels_text(slots):
+    return "".join(f"    - stream: {s}\n      offset: {o}\n      format: {f}\n      dimension: {d}\n" for s, o, f, d in slots)
+
+
+def mesh_asset_text(compression="0", stream_size="0", index_format="0", slots=None, vertex_data=None, data_size=None,
+                    index_hex="000001000200", sub_mesh_count="3", sub_mesh_first_byte="0", vertex_count="3",
+                    with_shapes=True, shape_vertex_extra="      tangent: {x: 0, y: 0, z: 0}\n"):
+    slots = MESH_CHANNEL_SLOTS if slots is None else slots
+    vertex_data = MESH_VERTEX_DATA if vertex_data is None else vertex_data
+    data_size = len(vertex_data) if data_size is None else data_size
+    shapes = (
+        "    vertices:\n    - vertex: {x: 0, y: 0, z: .5}\n      normal: {x: 0, y: 0, z: 0}\n" + shape_vertex_extra +
+        "      index: 1\n    shapes:\n    - firstVertex: 0\n      vertexCount: 1\n      hasNormals: 0\n      hasTangents: 0\n"
+        "    channels:\n    - name: Smile\n      nameHash: 123\n      frameIndex: 0\n      frameCount: 1\n"
+        "    fullWeights:\n    - 100\n"
+        if with_shapes else "    vertices: []\n    shapes: []\n    channels: []\n    fullWeights: []\n")
+    bind_pose = "  m_BindPose:\n  - " + "\n    ".join(f"e{r}{c}: {1 if r == c else 0}" for r in range(4) for c in range(4)) + "\n" if with_shapes else "  m_BindPose: []\n"
+    bones = ("  m_BonesAABB:\n  - m_Min: {x: -1, y: -1, z: -1}\n    m_Max: {x: 1, y: 1, z: 1}\n" if with_shapes
+             else "  m_BonesAABB: []\n")
+    return (
+        "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!43 &4300000\nMesh:\n  m_ObjectHideFlags: 0\n"
+        "  m_CorrespondingSourceObject: {fileID: 0}\n  m_PrefabInstance: {fileID: 0}\n  m_PrefabAsset: {fileID: 0}\n"
+        "  m_Name: Triangle\n  serializedVersion: 11\n  m_SubMeshes:\n  - serializedVersion: 2\n"
+        f"    firstByte: {sub_mesh_first_byte}\n    indexCount: {sub_mesh_count}\n    topology: 0\n    baseVertex: 0\n    firstVertex: 0\n"
+        "    vertexCount: 3\n    localAABB:\n      m_Center: {x: .5, y: .5, z: 0}\n      m_Extent: {x: .5, y: .5, z: 0}\n"
+        "  m_Shapes:\n" + shapes + bind_pose +
+        ("  m_BoneNameHashes: 2ccffd86\n  m_RootBoneNameHash: 2264780588\n" if with_shapes else "  m_BoneNameHashes: \n  m_RootBoneNameHash: 0\n") +
+        bones + f"  m_MeshCompression: {compression}\n  m_IsReadable: 1\n  m_KeepVertices: 1\n  m_KeepIndices: 1\n"
+        f"  m_IndexFormat: {index_format}\n  m_IndexBuffer: {index_hex}\n  m_VertexData:\n    serializedVersion: 3\n"
+        f"    m_VertexCount: {vertex_count}\n    m_Channels:\n" + mesh_channels_text(slots) +
+        f"    m_DataSize: {data_size}\n    _typelessdata: {vertex_data.hex()}\n  m_LocalAABB:\n"
+        "    m_Center: {x: .5, y: .5, z: 0}\n    m_Extent: {x: .5, y: .5, z: 0}\n  m_StreamData:\n"
+        f"    serializedVersion: 2\n    offset: 0\n    size: {stream_size}\n    path: \n")
+
+
+# Three indices of 32 bits and one float32 channel, with nothing skinned.
+MESH_WIDE_TEXT = mesh_asset_text(
+    index_format="1", index_hex="000000000100000002000000", with_shapes=False,
+    slots=[(0, 0, 0, 3)] + [(0, 0, 0, 0)] * 13, vertex_data=struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0))
+MESH_SLOTS_WITHOUT_ONE = MESH_CHANNEL_SLOTS[:-1]
+MESH_UNREAD_FORMAT_SLOTS = [(0, 0, 1, 3)] + MESH_CHANNEL_SLOTS[1:]
+MESH_TWO_DOCUMENTS = mesh_asset_text() + mesh_asset_text().split("\n", 2)[2].replace("&4300000", "&4300001")
+MALFORMED_MESHES = {
+    "mesh_none.asset": MESH_WIDE_TEXT.replace("--- !u!43 &4300000\nMesh:", "--- !u!21 &4300000\nMaterial:"),
+    "mesh_twice.asset": MESH_TWO_DOCUMENTS,
+    "mesh_compressed.asset": mesh_asset_text(compression="2"),
+    "mesh_external_stream.asset": mesh_asset_text(stream_size="8"),
+    "mesh_index_format_two.asset": mesh_asset_text(index_format="2"),
+    "mesh_index_hex_odd.asset": mesh_asset_text(index_hex="00000100020"),
+    "mesh_index_width.asset": mesh_asset_text(index_hex="0000010002"),
+    "mesh_sub_mesh_past_indices.asset": mesh_asset_text(sub_mesh_count="4"),
+    "mesh_data_size_differs.asset": mesh_asset_text(data_size=len(MESH_VERTEX_DATA) - 1),
+    "mesh_streams_differ.asset": mesh_asset_text(vertex_data=MESH_VERTEX_DATA[:-8]),
+    "mesh_vertex_format_unread.asset": mesh_asset_text(slots=MESH_UNREAD_FORMAT_SLOTS),
+    "mesh_dimension_five.asset": mesh_asset_text(slots=[(0, 0, 0, 5)] + MESH_CHANNEL_SLOTS[1:]),
+    "mesh_thirteen_channels.asset": mesh_asset_text(slots=MESH_SLOTS_WITHOUT_ONE),
+    "mesh_shape_without_tangent.asset": mesh_asset_text(shape_vertex_extra=""),
+}
+
+
+def zero_vector():
+    return {"x": "0", "y": "0", "z": "0"}
+
+
+def mesh_outlines():
+    """The meshes worked out by hand from the values the fixtures write, keyed by their path under the fixtures."""
+    box = {"center": {"x": ".5", "y": ".5", "z": "0"}, "extent": {"x": ".5", "y": ".5", "z": "0"}}
+    sub_mesh = {"first_byte": "0", "index_count": "3", "topology": "0", "base_vertex": "0", "first_vertex": "0",
+                "vertex_count": "3", "bounds": box}
+    layout = [{"stream": str(s), "offset": str(o), "format": str(f), "dimension": str(d)} for s, o, f, d in MESH_CHANNEL_SLOTS]
+    wide_layout = [{"stream": "0", "offset": "0", "format": "0", "dimension": "3"}] + [
+        {"stream": "0", "offset": "0", "format": "0", "dimension": "0"}] * 13
+    return {
+        "legacy/Triangle.asset": {
+            "name": "Triangle", "serialized_version": "11", "index_format": 0, "vertex_count": 3, "bounds": box,
+            "sub_meshes": [sub_mesh], "indices": [0, 1, 2], "layout": layout,
+            "channels": [
+                {"name": "position", "format": 0, "dimension": 3, "values": [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]},
+                {"name": "normal", "format": 0, "dimension": 3, "values": [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0]},
+                {"name": "color", "format": 2, "dimension": 4,
+                 "values": [1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0]},
+                {"name": "uv0", "format": 0, "dimension": 2, "values": [0.0, 0.0, 1.0, 0.0, 0.0, 1.0]},
+                {"name": "blend_weight", "format": 0, "dimension": 4,
+                 "values": [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]},
+                {"name": "blend_indices", "format": 10, "dimension": 4, "values": [0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0]},
+            ],
+            "shape_vertices": [{"vertex": {"x": "0", "y": "0", "z": ".5"}, "normal": zero_vector(), "tangent": zero_vector(),
+                                "index": "1"}],
+            "shapes": [{"first_vertex": "0", "vertex_count": "1", "has_normals": "0", "has_tangents": "0"}],
+            "shape_channels": [{"name": "Smile", "name_hash": "123", "frame_index": "0", "frame_count": "1"}],
+            "full_weights": ["100"],
+            "bind_poses": [["1", "0", "0", "0", "0", "1", "0", "0", "0", "0", "1", "0", "0", "0", "0", "1"]],
+            "bones_bounds": [{"min": {"x": "-1", "y": "-1", "z": "-1"}, "max": {"x": "1", "y": "1", "z": "1"}}],
+            "bone_name_hashes": "2ccffd86", "root_bone_name_hash": "2264780588",
+        },
+        "legacy/TriangleWide.asset": {
+            "name": "Triangle", "serialized_version": "11", "index_format": 1, "vertex_count": 3, "bounds": box,
+            "sub_meshes": [sub_mesh], "indices": [0, 1, 2], "layout": wide_layout,
+            "channels": [{"name": "position", "format": 0, "dimension": 3, "values": [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]}],
+            "shape_vertices": [], "shapes": [], "shape_channels": [], "full_weights": [], "bind_poses": [], "bones_bounds": [],
+            "bone_name_hashes": "", "root_bone_name_hash": "0",
+        },
+    }
+
+
 def reference_outline(file_id, guid_text=None, type_=None):
     return {"file_id": str(file_id), "guid": guid_text, "type": type_}
 
@@ -1391,6 +1509,10 @@ def main(argv):
     (legacy / "HumanOld.fbx.meta").write_text(HUMAN_DESCRIPTION_OLD_TEXT, encoding="utf-8", newline="\n")
     for name, content in MALFORMED_HUMAN_DESCRIPTIONS.items():
         (out / "malformed" / name).write_text(content, encoding="utf-8", newline="\n")
+    (legacy / "Triangle.asset").write_text(mesh_asset_text(), encoding="utf-8", newline="\n")
+    (legacy / "TriangleWide.asset").write_text(MESH_WIDE_TEXT, encoding="utf-8", newline="\n")
+    for name, content in MALFORMED_MESHES.items():
+        (out / "malformed" / name).write_text(content, encoding="utf-8", newline="\n")
     (legacy / "Unity4.mat").write_text(UNITY4_MATERIAL_TEXT, encoding="utf-8", newline="\n")
     (legacy / "Unity5Pairs.mat").write_text(UNITY5_PAIRS_MATERIAL_TEXT, encoding="utf-8", newline="\n")
     for name, content in MALFORMED_MATERIALS.items():
@@ -1443,6 +1565,8 @@ def main(argv):
         "texture_importers": [{"file": file, "texture_importer": outline}
                               for file, outline in texture_importer_outlines().items()],
         "malformed_texture_importers": ["malformed/" + name for name in MALFORMED_TEXTURE_IMPORTERS],
+        "meshes": [{"file": file, "mesh": outline} for file, outline in mesh_outlines().items()],
+        "malformed_meshes": ["malformed/" + name for name in MALFORMED_MESHES],
         "human_descriptions": [{"file": file, "human_description": outline}
                                for file, outline in human_description_outlines().items()],
         "malformed_human_descriptions": ["malformed/" + name for name in MALFORMED_HUMAN_DESCRIPTIONS],
