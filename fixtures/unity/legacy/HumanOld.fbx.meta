@@ -1,0 +1,17 @@
+fileFormatVersion: 2
+guid: 0f000000000000000000000000000013
+ModelImporter:
+  copyAvatar: 0
+  humanDescription:
+    human: []
+    skeleton:
+    - name: Rig
+      position: {x: 0, y: 0, z: 0}
+      rotation: {x: 0, y: 0, z: 0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+      transformModified: 1
+    armTwist: 0.5
+    foreArmTwist: 0.42
+    rootMotionBoneName:
+    rootMotionBoneRotation: {x: 0, y: 0, z: 0, w: 1}
+  animationType: 2

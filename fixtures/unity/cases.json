@@ -2242,6 +2242,199 @@
   "malformed/platform_item_not_a_mapping.meta",
   "malformed/platform_setting_not_a_scalar.meta"
  ],
+ "human_descriptions": [
+  {
+   "file": "legacy/Human.fbx.meta",
+   "human_description": {
+    "guid": "0f000000000000000000000000000012",
+    "serialized_version": "3",
+    "importer": {
+     "animation_type": "3",
+     "avatar_setup": "1",
+     "copy_avatar": null
+    },
+    "settings": {
+     "arm_twist": "0.5",
+     "fore_arm_twist": ".5",
+     "upper_leg_twist": "0.5",
+     "leg_twist": "0.5",
+     "arm_stretch": "0.05",
+     "leg_stretch": "0.05",
+     "feet_spacing": "0",
+     "global_scale": "1",
+     "root_motion_bone_name": "Hips",
+     "has_translation_dof": "0",
+     "has_extra_root": "1",
+     "skeleton_has_parents": "1"
+    },
+    "root_motion_bone_rotation": null,
+    "human": [
+     {
+      "bone_name": "Hips",
+      "human_name": "Hips",
+      "limit": {
+       "min": {
+        "x": "0",
+        "y": "0",
+        "z": "0"
+       },
+       "max": {
+        "x": "0",
+        "y": "0",
+        "z": "0"
+       },
+       "value": {
+        "x": "0",
+        "y": "0",
+        "z": "0"
+       },
+       "length": "0",
+       "modified": "0"
+      }
+     },
+     {
+      "bone_name": "Arm.L",
+      "human_name": "LeftUpperArm",
+      "limit": {
+       "min": {
+        "x": "-60",
+        "y": "-30",
+        "z": "-20"
+       },
+       "max": {
+        "x": "60",
+        "y": "30",
+        "z": "20"
+       },
+       "value": {
+        "x": "0",
+        "y": "0",
+        "z": "0"
+       },
+       "length": "0.25",
+       "modified": "1"
+      }
+     }
+    ],
+    "skeleton": [
+     {
+      "name": "Character",
+      "parent_name": "",
+      "position": {
+       "x": "0",
+       "y": "0",
+       "z": "0"
+      },
+      "rotation": {
+       "x": "0",
+       "y": "0",
+       "z": "0",
+       "w": "1"
+      },
+      "scale": {
+       "x": "1",
+       "y": "1",
+       "z": "1"
+      },
+      "transform_modified": null
+     },
+     {
+      "name": "Hips",
+      "parent_name": "Character",
+      "position": {
+       "x": "-0",
+       "y": ".41803354",
+       "z": "2.661807e-09"
+      },
+      "rotation": {
+       "x": "-.707106829",
+       "y": "0",
+       "z": "-0",
+       "w": ".707106829"
+      },
+      "scale": {
+       "x": "1",
+       "y": "1",
+       "z": "1"
+      },
+      "transform_modified": null
+     }
+    ]
+   }
+  },
+  {
+   "file": "legacy/HumanOld.fbx.meta",
+   "human_description": {
+    "guid": "0f000000000000000000000000000013",
+    "serialized_version": null,
+    "importer": {
+     "animation_type": "2",
+     "avatar_setup": null,
+     "copy_avatar": "0"
+    },
+    "settings": {
+     "arm_twist": "0.5",
+     "fore_arm_twist": "0.42",
+     "upper_leg_twist": null,
+     "leg_twist": null,
+     "arm_stretch": null,
+     "leg_stretch": null,
+     "feet_spacing": null,
+     "global_scale": null,
+     "root_motion_bone_name": "",
+     "has_translation_dof": null,
+     "has_extra_root": null,
+     "skeleton_has_parents": null
+    },
+    "root_motion_bone_rotation": {
+     "x": "0",
+     "y": "0",
+     "z": "0",
+     "w": "1"
+    },
+    "human": [],
+    "skeleton": [
+     {
+      "name": "Rig",
+      "parent_name": null,
+      "position": {
+       "x": "0",
+       "y": "0",
+       "z": "0"
+      },
+      "rotation": {
+       "x": "0",
+       "y": "0",
+       "z": "0",
+       "w": "1"
+      },
+      "scale": {
+       "x": "1",
+       "y": "1",
+       "z": "1"
+      },
+      "transform_modified": "1"
+     }
+    ]
+   }
+  }
+ ],
+ "malformed_human_descriptions": [
+  "malformed/no_model_importer.meta",
+  "malformed/no_human_description.meta",
+  "malformed/description_without_guid.meta",
+  "malformed/human_not_a_list.meta",
+  "malformed/human_item_not_a_mapping.meta",
+  "malformed/human_without_bone_name.meta",
+  "malformed/human_without_limit.meta",
+  "malformed/limit_without_min.meta",
+  "malformed/limit_vector_without_z.meta",
+  "malformed/skeleton_not_a_list.meta",
+  "malformed/skeleton_without_name.meta",
+  "malformed/skeleton_rotation_without_w.meta",
+  "malformed/human_setting_not_a_scalar.meta",
+  "malformed/root_motion_rotation_not_a_mapping.meta"
+ ],
  "scenes": [
   {
    "package": "fixture_project.unitypackage",

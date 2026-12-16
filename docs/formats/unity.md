@@ -107,6 +107,15 @@ An instance of a model (`.fbx`, `.obj`, `.dae`, `.blend`, `.3ds`, `.max`, `.ma`,
 - `Platforms` holds every `platformSettings` entry in file order with its build target, maximum size, format, compression, quality, crunch, override flag and resize algorithm. An absent or empty list is empty.
 - A `.meta` with no `TextureImporter` or no `guid`, a group that is not a mapping, a setting that is not a scalar, and a `platformSettings` that is not a list of mappings is refused by name.
 
+## Humanoid avatar description
+
+`UnityHumanDescription.Read` (`read`) takes the tree of a model's `.meta` file, as `UnityFile.ReadMeta` returns it, and `ReadFile` (`read_file`) opens a path. It holds the `humanDescription` of the `ModelImporter` section: the `guid`, the description's `serializedVersion`, and the importer's `animationType`, `avatarSetup` and `copyAvatar` (`Importer`), which say whether the description is used. Nothing is interpreted: every number stays the text the file wrote.
+
+- `Human` holds each mapped bone in file order: the model's `BoneName`, the humanoid slot it fills (`HumanName`), and its `Limit`, the `min`, `max` and `value` vectors with `length` and `modified`.
+- `Skeleton` holds each transform of the model's T-pose in file order: `Name`, `ParentName` (null when the file does not name one, as Unity 5.0 wrote it), `Position`, `Rotation` (with `w`), `Scale` and `TransformModified`.
+- `Settings` holds the twist, stretch and spacing values, `GlobalScale`, the root motion bone and the `hasTranslationDoF`, `hasExtraRoot` and `skeletonHasParents` flags, null where the Unity version lacks one. `RootMotionBoneRotation` is the vector some files carry, else null.
+- A `.meta` with no `ModelImporter`, no `humanDescription` or no `guid`, a list that is not a list of mappings, a bone without its names or limit, a limit or transform missing a vector or one of its components, and a setting that is not a scalar is refused by name. An absent `human` or `skeleton` is empty.
+
 ## Command line
 
 ```
@@ -118,12 +127,14 @@ resonite-assets unity documents-each <list file>
 resonite-assets unity materials-each <list file>
 resonite-assets unity texture-importer <file.meta>
 resonite-assets unity texture-importers-each <list file>
+resonite-assets unity human-description <file.meta>
+resonite-assets unity human-descriptions-each <list file>
 ```
 
-`package` prints the package `icon` (length, SHA-256, or null) and every entry with its GUID, path, extra pathname lines, `.meta` SHA-256, asset length and SHA-256, whether it has a preview, and its AppleDouble members (`apple_double`: member, length, SHA-256). `documents` prints a file's documents with their class id, fileID (as a string, since it is a 64-bit integer), stripped flag, type name and fields; `meta` prints a `.meta` file's tree. A scalar is a JSON string, a mapping an object in the file's key order, a sequence an array, and a mapping that repeats a key is `{"$entries": [[key, value], ...]}`, since a JSON object cannot hold a key twice. `material` prints a material's fields as above, with each reference as `file_id` (a string), `guid` and `type`. `texture-importer` prints the importer as above, with each group an object keyed by the snake case setting name. `documents-each` reads a list of paths, one per line, and prints one JSON line per file holding its documents or tree, or why it was refused; it exits 0 when every file was attempted. A refused file exits 1 from the other commands.
+`package` prints the package `icon` (length, SHA-256, or null) and every entry with its GUID, path, extra pathname lines, `.meta` SHA-256, asset length and SHA-256, whether it has a preview, and its AppleDouble members (`apple_double`: member, length, SHA-256). `documents` prints a file's documents with their class id, fileID (as a string, since it is a 64-bit integer), stripped flag, type name and fields; `meta` prints a `.meta` file's tree. A scalar is a JSON string, a mapping an object in the file's key order, a sequence an array, and a mapping that repeats a key is `{"$entries": [[key, value], ...]}`, since a JSON object cannot hold a key twice. `material` prints a material's fields as above, with each reference as `file_id` (a string), `guid` and `type`. `texture-importer` prints the importer as above, with each group an object keyed by the snake case setting name. `human-description` prints the description as above in snake case, with each vector an object of `x`, `y`, `z` and, for a rotation, `w`. `documents-each` reads a list of paths, one per line, and prints one JSON line per file holding its documents or tree, or why it was refused; it exits 0 when every file was attempted. A refused file exits 1 from the other commands.
 
 ## Not read yet
 
 - A model's objects, so a model instance's overrides are not applied.
-- What a document means: a material's variant chain, a humanoid avatar's bone map and a mesh stored as `.asset` are fields in the tree, not interpreted.
+- What a document means: a material's variant chain and a mesh stored as `.asset` are fields in the tree, not interpreted.
 - Binary SerializedFiles, and writing any of these formats.

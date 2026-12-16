@@ -772,6 +772,157 @@ MALFORMED_TEXTURE_IMPORTERS = {
 }
 
 
+# A ModelImporter .meta with a humanoid description: two bones, a skeleton that names its parents, and the tuning values.
+HUMAN_DESCRIPTION_TEXT = """fileFormatVersion: 2
+guid: 0f000000000000000000000000000012
+ModelImporter:
+  serializedVersion: 22200
+  humanDescription:
+    serializedVersion: 3
+    human:
+    - boneName: Hips
+      humanName: Hips
+      limit:
+        min: {x: 0, y: 0, z: 0}
+        max: {x: 0, y: 0, z: 0}
+        value: {x: 0, y: 0, z: 0}
+        length: 0
+        modified: 0
+    - boneName: Arm.L
+      humanName: LeftUpperArm
+      limit:
+        min: {x: -60, y: -30, z: -20}
+        max: {x: 60, y: 30, z: 20}
+        value: {x: 0, y: 0, z: 0}
+        length: 0.25
+        modified: 1
+    skeleton:
+    - name: Character
+      parentName:
+      position: {x: 0, y: 0, z: 0}
+      rotation: {x: 0, y: 0, z: 0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+    - name: Hips
+      parentName: Character
+      position: {x: -0, y: .41803354, z: 2.661807e-09}
+      rotation: {x: -.707106829, y: 0, z: -0, w: .707106829}
+      scale: {x: 1, y: 1, z: 1}
+    armTwist: 0.5
+    foreArmTwist: .5
+    upperLegTwist: 0.5
+    legTwist: 0.5
+    armStretch: 0.05
+    legStretch: 0.05
+    feetSpacing: 0
+    globalScale: 1
+    rootMotionBoneName: Hips
+    hasTranslationDoF: 0
+    hasExtraRoot: 1
+    skeletonHasParents: 1
+  lastHumanDescriptionAvatarSource: {instanceID: 0}
+  animationType: 3
+  avatarSetup: 1
+  userData:
+"""
+# Unity 5.0 wrote no serializedVersion, named no parents, marked each transform, and kept a root motion rotation.
+HUMAN_DESCRIPTION_OLD_TEXT = """fileFormatVersion: 2
+guid: 0f000000000000000000000000000013
+ModelImporter:
+  copyAvatar: 0
+  humanDescription:
+    human: []
+    skeleton:
+    - name: Rig
+      position: {x: 0, y: 0, z: 0}
+      rotation: {x: 0, y: 0, z: 0, w: 1}
+      scale: {x: 1, y: 1, z: 1}
+      transformModified: 1
+    armTwist: 0.5
+    foreArmTwist: 0.42
+    rootMotionBoneName:
+    rootMotionBoneRotation: {x: 0, y: 0, z: 0, w: 1}
+  animationType: 2
+"""
+HUMAN_VECTOR_KEYS = {"position": ("x", "y", "z"), "rotation": ("x", "y", "z", "w"), "scale": ("x", "y", "z")}
+HUMAN_SETTING_NAMES = ["arm_twist", "fore_arm_twist", "upper_leg_twist", "leg_twist", "arm_stretch", "leg_stretch",
+                       "feet_spacing", "global_scale", "root_motion_bone_name", "has_translation_dof", "has_extra_root",
+                       "skeleton_has_parents"]
+
+
+def vector_outline(*components, w=None):
+    outline = dict(zip(("x", "y", "z"), components))
+    if w is not None:
+        outline["w"] = w
+    return outline
+
+
+def human_description_outlines():
+    """The descriptions worked out by hand from the values the fixtures write, keyed by their path under the fixtures."""
+    zero = vector_outline("0", "0", "0")
+    one = vector_outline("1", "1", "1")
+    return {
+        "legacy/Human.fbx.meta": {
+            "guid": "0f000000000000000000000000000012", "serialized_version": "3",
+            "importer": {"animation_type": "3", "avatar_setup": "1", "copy_avatar": None},
+            "settings": {"arm_twist": "0.5", "fore_arm_twist": ".5", "upper_leg_twist": "0.5", "leg_twist": "0.5",
+                         "arm_stretch": "0.05", "leg_stretch": "0.05", "feet_spacing": "0", "global_scale": "1",
+                         "root_motion_bone_name": "Hips", "has_translation_dof": "0", "has_extra_root": "1",
+                         "skeleton_has_parents": "1"},
+            "root_motion_bone_rotation": None,
+            "human": [
+                {"bone_name": "Hips", "human_name": "Hips",
+                 "limit": {"min": zero, "max": zero, "value": zero, "length": "0", "modified": "0"}},
+                {"bone_name": "Arm.L", "human_name": "LeftUpperArm",
+                 "limit": {"min": vector_outline("-60", "-30", "-20"), "max": vector_outline("60", "30", "20"),
+                           "value": zero, "length": "0.25", "modified": "1"}},
+            ],
+            "skeleton": [
+                {"name": "Character", "parent_name": "", "position": zero, "rotation": vector_outline("0", "0", "0", w="1"),
+                 "scale": one, "transform_modified": None},
+                {"name": "Hips", "parent_name": "Character", "position": vector_outline("-0", ".41803354", "2.661807e-09"),
+                 "rotation": vector_outline("-.707106829", "0", "-0", w=".707106829"), "scale": one,
+                 "transform_modified": None},
+            ],
+        },
+        "legacy/HumanOld.fbx.meta": {
+            "guid": "0f000000000000000000000000000013", "serialized_version": None,
+            "importer": {"animation_type": "2", "avatar_setup": None, "copy_avatar": "0"},
+            "settings": dict.fromkeys(HUMAN_SETTING_NAMES) | {"arm_twist": "0.5", "fore_arm_twist": "0.42",
+                                                                "root_motion_bone_name": ""},
+            "root_motion_bone_rotation": vector_outline("0", "0", "0", w="1"),
+            "human": [],
+            "skeleton": [{"name": "Rig", "parent_name": None, "position": zero,
+                          "rotation": vector_outline("0", "0", "0", w="1"), "scale": one, "transform_modified": "1"}],
+        },
+    }
+
+
+HUMAN_FILE_HEAD = "fileFormatVersion: 2\nguid: 0f00000000000000000000000000000c\nModelImporter:\n  humanDescription:\n"
+# Each is a valid .meta a humanDescription reader still refuses, named for the rule it breaks.
+MALFORMED_HUMAN_DESCRIPTIONS = {
+    "no_model_importer.meta": "fileFormatVersion: 2\nguid: 0f00000000000000000000000000000c\nDefaultImporter:\n  userData:\n",
+    "no_human_description.meta": "fileFormatVersion: 2\nguid: 0f00000000000000000000000000000c\nModelImporter:\n  animationType: 3\n",
+    "description_without_guid.meta": "fileFormatVersion: 2\nModelImporter:\n  humanDescription:\n    human: []\n",
+    "human_not_a_list.meta": HUMAN_FILE_HEAD + "    human: 3\n",
+    "human_item_not_a_mapping.meta": HUMAN_FILE_HEAD + "    human:\n    - 3\n",
+    "human_without_bone_name.meta": HUMAN_FILE_HEAD + "    human:\n    - humanName: Hips\n      limit: {}\n",
+    "human_without_limit.meta": HUMAN_FILE_HEAD + "    human:\n    - boneName: Hips\n      humanName: Hips\n",
+    "limit_without_min.meta": HUMAN_FILE_HEAD
+    + "    human:\n    - boneName: Hips\n      humanName: Hips\n      limit:\n        max: {x: 0, y: 0, z: 0}\n"
+    "        value: {x: 0, y: 0, z: 0}\n",
+    "limit_vector_without_z.meta": HUMAN_FILE_HEAD
+    + "    human:\n    - boneName: Hips\n      humanName: Hips\n      limit:\n        min: {x: 0, y: 0}\n"
+    "        max: {x: 0, y: 0, z: 0}\n        value: {x: 0, y: 0, z: 0}\n",
+    "skeleton_not_a_list.meta": HUMAN_FILE_HEAD + "    skeleton: 3\n",
+    "skeleton_without_name.meta": HUMAN_FILE_HEAD + "    skeleton:\n    - position: {x: 0, y: 0, z: 0}\n",
+    "skeleton_rotation_without_w.meta": HUMAN_FILE_HEAD
+    + "    skeleton:\n    - name: Rig\n      position: {x: 0, y: 0, z: 0}\n      rotation: {x: 0, y: 0, z: 0}\n"
+    "      scale: {x: 1, y: 1, z: 1}\n",
+    "human_setting_not_a_scalar.meta": HUMAN_FILE_HEAD + "    armTwist: {a: 1}\n",
+    "root_motion_rotation_not_a_mapping.meta": HUMAN_FILE_HEAD + "    rootMotionBoneRotation: 3\n",
+}
+
+
 def reference_outline(file_id, guid_text=None, type_=None):
     return {"file_id": str(file_id), "guid": guid_text, "type": type_}
 
@@ -1236,6 +1387,10 @@ def main(argv):
     (legacy / "TextureOld.png.meta").write_text(TEXTURE_IMPORTER_OLD_TEXT, encoding="utf-8", newline="\n")
     for name, content in MALFORMED_TEXTURE_IMPORTERS.items():
         (out / "malformed" / name).write_text(content, encoding="utf-8", newline="\n")
+    (legacy / "Human.fbx.meta").write_text(HUMAN_DESCRIPTION_TEXT, encoding="utf-8", newline="\n")
+    (legacy / "HumanOld.fbx.meta").write_text(HUMAN_DESCRIPTION_OLD_TEXT, encoding="utf-8", newline="\n")
+    for name, content in MALFORMED_HUMAN_DESCRIPTIONS.items():
+        (out / "malformed" / name).write_text(content, encoding="utf-8", newline="\n")
     (legacy / "Unity4.mat").write_text(UNITY4_MATERIAL_TEXT, encoding="utf-8", newline="\n")
     (legacy / "Unity5Pairs.mat").write_text(UNITY5_PAIRS_MATERIAL_TEXT, encoding="utf-8", newline="\n")
     for name, content in MALFORMED_MATERIALS.items():
@@ -1288,6 +1443,9 @@ def main(argv):
         "texture_importers": [{"file": file, "texture_importer": outline}
                               for file, outline in texture_importer_outlines().items()],
         "malformed_texture_importers": ["malformed/" + name for name in MALFORMED_TEXTURE_IMPORTERS],
+        "human_descriptions": [{"file": file, "human_description": outline}
+                               for file, outline in human_description_outlines().items()],
+        "malformed_human_descriptions": ["malformed/" + name for name in MALFORMED_HUMAN_DESCRIPTIONS],
         "scenes": [{"package": "fixture_project.unitypackage", "asset": asset, **outline} for asset, outline in SCENE_OUTLINES.items()],
     }
     (out / "cases.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=True) + "\n", encoding="utf-8")

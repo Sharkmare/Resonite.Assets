@@ -1,0 +1,10 @@
+fileFormatVersion: 2
+guid: 0f00000000000000000000000000000c
+ModelImporter:
+  humanDescription:
+    human:
+    - boneName: Hips
+      humanName: Hips
+      limit:
+        max: {x: 0, y: 0, z: 0}
+        value: {x: 0, y: 0, z: 0}

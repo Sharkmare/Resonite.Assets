@@ -1,5 +1,7 @@
 from .documents import UnityDocument, UnityFile, UnityReference, is_text_serialized
 from .guid_map import GuidMap
+from .human_description import (UnityHumanBone, UnityHumanDescription, UnityHumanLimit, UnityHumanSkeletonBone,
+                                UnityHumanVector)
 from .material import (UnityMaterial, UnityMaterialColor, UnityMaterialNumber, UnityMaterialTexture,
                        UnityMaterialVector)
 from .package import AssetBytes, UnityPackage, UnityPackageEntry
@@ -12,7 +14,8 @@ from .yaml import YamlMapping, YamlNode, YamlScalar, YamlSequence
 __all__ = [
     "AssetBytes", "GuidMap", "UnityDocument", "UnityFile", "UnityModelInstance", "UnityModelObjectReference", "UnityOrigin",
     "UnityMaterial", "UnityMaterialColor", "UnityMaterialNumber", "UnityMaterialTexture", "UnityMaterialVector",
-    "UnityOverride", "UnityPackage", "UnityTextureImporter", "UnityPackageEntry", "UnityProject", "UnityReference", "UnitySceneComponent",
+    "UnityOverride", "UnityPackage", "UnityTextureImporter", "UnityHumanBone", "UnityHumanDescription", "UnityHumanLimit",
+    "UnityHumanSkeletonBone", "UnityHumanVector", "UnityPackageEntry", "UnityProject", "UnityReference", "UnitySceneComponent",
     "UnitySceneGraph", "UnitySceneObject", "UnityStaleOverride", "UnityUnresolvedInstance", "YamlMapping", "YamlNode",
     "YamlScalar", "YamlSequence", "is_text_serialized", "nested_address",
 ]

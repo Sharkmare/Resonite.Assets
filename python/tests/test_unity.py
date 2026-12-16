@@ -5,7 +5,7 @@ from conftest import fixture_bytes, fixture_path
 
 from resonite_assets.binary import AssetFormatError
 from resonite_assets.unity import (AssetBytes, GuidMap, UnityFile, UnityPackage, UnityProject, UnityReference,
-                                   UnityMaterial, UnitySceneGraph, UnityTextureImporter, json_form, yaml)
+                                   UnityHumanDescription, UnityMaterial, UnitySceneGraph, UnityTextureImporter, json_form, yaml)
 
 MANIFEST = json.loads(fixture_path("unity/cases.json").read_text(encoding="utf-8"))
 
@@ -35,6 +35,18 @@ def test_a_material_reads_as_the_outline_worked_out_by_hand(case):
 def test_a_malformed_material_is_refused(name):
     with pytest.raises(AssetFormatError):
         UnityMaterial.read_file(fixture_path("unity/" + name))
+
+
+@pytest.mark.parametrize("case", MANIFEST["human_descriptions"], ids=lambda case: case["file"])
+def test_a_human_description_reads_as_the_outline_worked_out_by_hand(case):
+    description = UnityHumanDescription.read_file(fixture_path("unity/" + case["file"]))
+    assert json_form.human_description(description) == case["human_description"]
+
+
+@pytest.mark.parametrize("name", MANIFEST["malformed_human_descriptions"])
+def test_a_malformed_human_description_is_refused(name):
+    with pytest.raises(AssetFormatError):
+        UnityHumanDescription.read_file(fixture_path("unity/" + name))
 
 
 @pytest.mark.parametrize("case", MANIFEST["texture_importers"], ids=lambda case: case["file"])

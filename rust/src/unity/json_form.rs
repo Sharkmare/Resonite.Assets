@@ -3,6 +3,7 @@
 use sha2::{Digest, Sha256};
 
 use super::documents::{UnityFile, UnityReference};
+use super::human_description::{UnityHumanDescription, UnityHumanFields, UnityHumanVector};
 use super::material::{UnityMaterial, UnityMaterialNumber, UnityMaterialVector};
 use super::package::UnityPackage;
 use super::texture_importer::{UnityTextureFields, UnityTextureImporter};
@@ -89,6 +90,83 @@ fn numbers(values: &[UnityMaterialNumber]) -> Json {
             })
             .collect(),
     )
+}
+
+fn human_fields(fields: &UnityHumanFields) -> Json {
+    Json::Object(
+        fields
+            .iter()
+            .map(|(name, value)| (name.clone(), optional_string(value.clone())))
+            .collect(),
+    )
+}
+
+fn human_vector(vector: &UnityHumanVector) -> Json {
+    let mut parts = vec![
+        ("x".to_owned(), Json::string(vector.x.clone())),
+        ("y".to_owned(), Json::string(vector.y.clone())),
+        ("z".to_owned(), Json::string(vector.z.clone())),
+    ];
+    if let Some(w) = &vector.w {
+        parts.push(("w".to_owned(), Json::string(w.clone())));
+    }
+    Json::Object(parts)
+}
+
+pub fn human_description(description: &UnityHumanDescription) -> Json {
+    let human = description.human.iter().map(|bone| {
+        Json::Object(vec![
+            ("bone_name".into(), Json::string(bone.bone_name.clone())),
+            ("human_name".into(), Json::string(bone.human_name.clone())),
+            (
+                "limit".into(),
+                Json::Object(vec![
+                    ("min".into(), human_vector(&bone.limit.min)),
+                    ("max".into(), human_vector(&bone.limit.max)),
+                    ("value".into(), human_vector(&bone.limit.value)),
+                    ("length".into(), optional_string(bone.limit.length.clone())),
+                    (
+                        "modified".into(),
+                        optional_string(bone.limit.modified.clone()),
+                    ),
+                ]),
+            ),
+        ])
+    });
+    let skeleton = description.skeleton.iter().map(|bone| {
+        Json::Object(vec![
+            ("name".into(), Json::string(bone.name.clone())),
+            (
+                "parent_name".into(),
+                optional_string(bone.parent_name.clone()),
+            ),
+            ("position".into(), human_vector(&bone.position)),
+            ("rotation".into(), human_vector(&bone.rotation)),
+            ("scale".into(), human_vector(&bone.scale)),
+            (
+                "transform_modified".into(),
+                optional_string(bone.transform_modified.clone()),
+            ),
+        ])
+    });
+    Json::Object(vec![
+        ("guid".into(), Json::string(description.guid.clone())),
+        (
+            "serialized_version".into(),
+            optional_string(description.serialized_version.clone()),
+        ),
+        ("importer".into(), human_fields(&description.importer)),
+        ("settings".into(), human_fields(&description.settings)),
+        (
+            "root_motion_bone_rotation".into(),
+            description
+                .root_motion_bone_rotation
+                .as_ref()
+                .map_or(Json::Null, human_vector),
+        ),
+        ("human".into(), Json::Array(human.collect())),
+        ("skeleton".into(), Json::Array(skeleton.collect())),
+    ])
 }
 
 fn texture_fields(fields: &UnityTextureFields) -> Json {

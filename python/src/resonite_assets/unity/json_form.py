@@ -58,6 +58,29 @@ def material(unity_material) -> dict:
     }
 
 
+def _human_vector(vector) -> dict:
+    parts = {"x": vector.x, "y": vector.y, "z": vector.z}
+    if vector.w is not None:
+        parts["w"] = vector.w
+    return parts
+
+
+def human_description(description) -> dict:
+    return {
+        "guid": description.guid, "serialized_version": description.serialized_version,
+        "importer": dict(description.importer), "settings": dict(description.settings),
+        "root_motion_bone_rotation": (_human_vector(description.root_motion_bone_rotation)
+                                      if description.root_motion_bone_rotation is not None else None),
+        "human": [{"bone_name": bone.bone_name, "human_name": bone.human_name,
+                   "limit": {"min": _human_vector(bone.limit.min), "max": _human_vector(bone.limit.max),
+                             "value": _human_vector(bone.limit.value), "length": bone.limit.length,
+                             "modified": bone.limit.modified}} for bone in description.human],
+        "skeleton": [{"name": bone.name, "parent_name": bone.parent_name, "position": _human_vector(bone.position),
+                      "rotation": _human_vector(bone.rotation), "scale": _human_vector(bone.scale),
+                      "transform_modified": bone.transform_modified} for bone in description.skeleton],
+    }
+
+
 def texture_importer(importer) -> dict:
     return {"guid": importer.guid, "serialized_version": importer.serialized_version,
             "settings": dict(importer.settings), "mipmaps": dict(importer.mipmaps), "sampler": dict(importer.sampler),

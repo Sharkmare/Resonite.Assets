@@ -28,6 +28,11 @@ internal static class UnityCommands
             case ["texture-importer", var file]:
                 Write(output, UnityJson.TextureImporter(UnityTextureImporter.ReadFile(file)));
                 return CommandLine.Succeeded;
+            case ["human-description", var file]:
+                Write(output, UnityJson.HumanDescription(UnityHumanDescription.ReadFile(file)));
+                return CommandLine.Succeeded;
+            case ["human-descriptions-each", var list]:
+                return HumanDescriptionsEach(list, output);
             case ["documents-each", var list]:
                 return DocumentsEach(list, output);
             case ["texture-importers-each", var list]:
@@ -35,7 +40,7 @@ internal static class UnityCommands
             case ["materials-each", var list]:
                 return MaterialsEach(list, output);
             default:
-                throw new UsageException("unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | material <file.mat> | texture-importer <file.meta> | documents-each <list file> | materials-each <list file> | texture-importers-each <list file>");
+                throw new UsageException("unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | material <file.mat> | texture-importer <file.meta> | human-description <file.meta> | documents-each <list file> | materials-each <list file> | texture-importers-each <list file> | human-descriptions-each <list file>");
         }
     }
 
@@ -89,6 +94,25 @@ internal static class UnityCommands
             try
             {
                 line["texture_importer"] = UnityJson.TextureImporter(UnityTextureImporter.ReadFile(path));
+            }
+            catch (InvalidDataException error)
+            {
+                line["refused"] = error.Message;
+            }
+            output.WriteLine(line.ToJsonString());
+        }
+        return CommandLine.Succeeded;
+    }
+
+    /// <summary>One JSON line per listed .meta: its humanDescription, or why it was refused.</summary>
+    private static int HumanDescriptionsEach(string list, TextWriter output)
+    {
+        foreach (string path in File.ReadLines(list).Where(line => line.Length > 0))
+        {
+            JsonObject line = new() { ["file"] = path };
+            try
+            {
+                line["human_description"] = UnityJson.HumanDescription(UnityHumanDescription.ReadFile(path));
             }
             catch (InvalidDataException error)
             {

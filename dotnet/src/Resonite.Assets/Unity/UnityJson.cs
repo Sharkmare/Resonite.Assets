@@ -90,6 +90,45 @@ public static class UnityJson
         return json;
     }
 
+    private static JsonObject HumanVector(UnityHumanVector vector)
+    {
+        JsonObject json = new() { ["x"] = vector.X, ["y"] = vector.Y, ["z"] = vector.Z };
+        if (vector.W is not null)
+            json["w"] = vector.W;
+        return json;
+    }
+
+    public static JsonObject HumanDescription(UnityHumanDescription description) => new()
+    {
+        ["guid"] = description.Guid,
+        ["serialized_version"] = description.SerializedVersion,
+        ["importer"] = Fields(description.Importer),
+        ["settings"] = Fields(description.Settings),
+        ["root_motion_bone_rotation"] = description.RootMotionBoneRotation is { } rotation ? HumanVector(rotation) : null,
+        ["human"] = new JsonArray([.. description.Human.Select(bone => (JsonNode)new JsonObject
+        {
+            ["bone_name"] = bone.BoneName,
+            ["human_name"] = bone.HumanName,
+            ["limit"] = new JsonObject
+            {
+                ["min"] = HumanVector(bone.Limit.Min),
+                ["max"] = HumanVector(bone.Limit.Max),
+                ["value"] = HumanVector(bone.Limit.Value),
+                ["length"] = bone.Limit.Length,
+                ["modified"] = bone.Limit.Modified,
+            },
+        })]),
+        ["skeleton"] = new JsonArray([.. description.Skeleton.Select(bone => (JsonNode)new JsonObject
+        {
+            ["name"] = bone.Name,
+            ["parent_name"] = bone.ParentName,
+            ["position"] = HumanVector(bone.Position),
+            ["rotation"] = HumanVector(bone.Rotation),
+            ["scale"] = HumanVector(bone.Scale),
+            ["transform_modified"] = bone.TransformModified,
+        })]),
+    };
+
     public static JsonObject TextureImporter(UnityTextureImporter importer) => new()
     {
         ["guid"] = importer.Guid,

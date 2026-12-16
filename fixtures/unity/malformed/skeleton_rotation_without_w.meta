@@ -1,0 +1,9 @@
+fileFormatVersion: 2
+guid: 0f00000000000000000000000000000c
+ModelImporter:
+  humanDescription:
+    skeleton:
+    - name: Rig
+      position: {x: 0, y: 0, z: 0}
+      rotation: {x: 0, y: 0, z: 0}
+      scale: {x: 1, y: 1, z: 1}
