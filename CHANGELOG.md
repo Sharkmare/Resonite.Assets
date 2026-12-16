@@ -4,6 +4,10 @@ Written from the commit history by `python checks/changelog.py --write`, never b
 
 ## Unreleased
 
+- Unity path hashes: non-ASCII bone paths held to the numbers Unity wrote (484a7a0)
+- All three JSON readers refuse a lone surrogate escape, bad UTF-8 and a byte order mark (842090e)
+- WebP animations follow libwebp's key frame rule; blend overflow fixtures; compression limit test (6a57721)
+- glTF animation to AnimX in .NET, Python and Rust, with every key, time and interpolation kept (c35b6a9)
 - Convert a Unity Mesh to the library Mesh and write it as a .meshx (5844e32)
 - Image codecs in Python and Rust, compared with .NET by conformance (d204cd9)
 - Lossy WebP read in .NET, with the alpha plane (7df02c1)
