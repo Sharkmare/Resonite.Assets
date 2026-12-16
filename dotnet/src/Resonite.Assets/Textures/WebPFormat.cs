@@ -109,6 +109,7 @@ public static partial class WebPFormat
         var frames = new List<AnimationFrame>();
         var controls = new List<WebPFrameControl>();
         WebPFrameControl? previous = null;
+        bool previousWasKeyFrame = false;
         foreach (Chunk frameChunk in chunks.Where(chunk => chunk.Tag == "ANMF"))
         {
             int index = frames.Count;
@@ -127,23 +128,35 @@ public static partial class WebPFormat
                 throw new InvalidDataException($"Frame {index} says {frameWidth}x{frameHeight} but its image is {pixels.Width}x{pixels.Height}.");
             var control = new WebPFrameControl(x, y, frameWidth, frameHeight, duration, (flags & 2) == 0, (flags & 1) != 0, compression, alpha != null);
 
+            bool keyFrame = IsKeyFrame(control, pixels.HasAlpha, previous, previousWasKeyFrame, width, height);
             if (previous is { DisposeToBackground: true }) ClearRectangle(canvas, width, previous);
-            Composite(canvas, width, pixels, control);
+            Composite(canvas, width, pixels, control, blend: control.Blend && !keyFrame, previous is { DisposeToBackground: true } ? previous : null);
             frames.Add(new AnimationFrame(new PixelImage(width, height, PixelLayout.Rgba, 8, (byte[])canvas.Clone()), FrameDelay.FromMilliseconds(duration)));
             controls.Add(control);
             previous = control;
+            previousWasKeyFrame = keyFrame;
         }
         if (frames.Count == 0) throw new InvalidDataException("An animated WebP holds no frame.");
         return new WebPImage(null, new AnimatedImage(frames, loopCount, ImageFileFormat.WebP), info, controls, null);
     }
+
+    /// <summary>libwebp's rule for a frame it decodes onto an already cleared canvas without blending.</summary>
+    private static bool IsKeyFrame(WebPFrameControl control, bool hasAlpha, WebPFrameControl? previous, bool previousWasKeyFrame, int canvasWidth, int canvasHeight)
+    {
+        if (previous is null) return true;
+        if ((!hasAlpha || !control.Blend) && IsFullFrame(control, canvasWidth, canvasHeight)) return true;
+        return previous.DisposeToBackground && (IsFullFrame(previous, canvasWidth, canvasHeight) || previousWasKeyFrame);
+    }
+
+    private static bool IsFullFrame(WebPFrameControl control, int canvasWidth, int canvasHeight) => control.Width == canvasWidth && control.Height == canvasHeight;
 
     private static void ClearRectangle(byte[] canvas, int canvasWidth, WebPFrameControl control)
     {
         for (int row = 0; row < control.Height; row++) Array.Clear(canvas, ((control.Y + row) * canvasWidth + control.X) * RgbaBytes, control.Width * RgbaBytes);
     }
 
-    /// <summary>The blend is libwebp's integer one on straight alpha, so a decoder comparison can be exact.</summary>
-    private static void Composite(byte[] canvas, int canvasWidth, PixelImage frame, WebPFrameControl control)
+    /// <summary>The blend is libwebp's integer one on straight alpha, copying instead where libwebp does.</summary>
+    private static void Composite(byte[] canvas, int canvasWidth, PixelImage frame, WebPFrameControl control, bool blend, WebPFrameControl? clearedRectangle)
     {
         byte[] source = frame.Layout == PixelLayout.Rgba ? frame.Samples : ToRgba(frame);
         for (int row = 0; row < control.Height; row++)
@@ -151,7 +164,7 @@ public static partial class WebPFormat
             for (int column = 0; column < control.Width; column++)
             {
                 int from = (row * control.Width + column) * RgbaBytes, to = ((control.Y + row) * canvasWidth + control.X + column) * RgbaBytes;
-                if (!control.Blend)
+                if (!blend || InsideRectangle(clearedRectangle, control.X + column, control.Y + row))
                 {
                     Buffer.BlockCopy(source, from, canvas, to, RgbaBytes);
                     continue;
@@ -160,6 +173,9 @@ public static partial class WebPFormat
             }
         }
     }
+
+    private static bool InsideRectangle(WebPFrameControl? rectangle, int x, int y) =>
+        rectangle is not null && x >= rectangle.X && x < rectangle.X + rectangle.Width && y >= rectangle.Y && y < rectangle.Y + rectangle.Height;
 
     private static void BlendPixel(byte[] source, int from, byte[] canvas, int to)
     {

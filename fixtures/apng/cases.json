@@ -205,6 +205,50 @@
       "default_image_is_frame": true,
       "source": "exact composite in fractions",
       "tolerance": 0
+    },
+    {
+      "file": "rgba16_blend_extremes.png",
+      "expected": "rgba16_blend_extremes.expected",
+      "width": 25,
+      "height": 25,
+      "bit_depth": 16,
+      "frames": 2,
+      "delays": [
+        [
+          1,
+          10
+        ],
+        [
+          1,
+          10
+        ]
+      ],
+      "plays": 0,
+      "default_image_is_frame": true,
+      "source": "exact composite in fractions",
+      "tolerance": 0
+    },
+    {
+      "file": "rgba8_blend_extremes.png",
+      "expected": "rgba8_blend_extremes.expected",
+      "width": 25,
+      "height": 25,
+      "bit_depth": 8,
+      "frames": 2,
+      "delays": [
+        [
+          1,
+          10
+        ],
+        [
+          1,
+          10
+        ]
+      ],
+      "plays": 0,
+      "default_image_is_frame": true,
+      "source": "exact composite in fractions",
+      "tolerance": 0
     }
   ]
 }

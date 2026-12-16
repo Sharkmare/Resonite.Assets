@@ -244,6 +244,7 @@ fn read_animation(file: &[u8], chunks: &[Chunk], mut info: WebPInfo) -> Result<W
     let mut frames: Vec<AnimationFrame> = Vec::new();
     let mut controls: Vec<WebPFrameControl> = Vec::new();
     let mut previous: Option<WebPFrameControl> = None;
+    let mut previous_was_key_frame = false;
     for frame_chunk in chunks.iter().filter(|chunk| chunk.is(b"ANMF")) {
         let index = frames.len();
         if frame_chunk.length < FRAME_HEADER_BYTES {
@@ -294,16 +295,32 @@ fn read_animation(file: &[u8], chunks: &[Chunk], mut info: WebPInfo) -> Result<W
             has_alpha_chunk: alpha.is_some(),
         };
 
-        if let Some(earlier) = previous.filter(|earlier| earlier.dispose_to_background) {
-            clear_rectangle(&mut canvas, width, &earlier);
+        let key_frame = is_key_frame(
+            &control,
+            pixels.has_alpha(),
+            previous.as_ref(),
+            previous_was_key_frame,
+            (width, height),
+        );
+        let cleared = previous.filter(|earlier| earlier.dispose_to_background);
+        if let Some(earlier) = &cleared {
+            clear_rectangle(&mut canvas, width, earlier);
         }
-        composite(&mut canvas, width, &pixels, &control)?;
+        composite(
+            &mut canvas,
+            width,
+            &pixels,
+            &control,
+            control.blend && !key_frame,
+            cleared.as_ref(),
+        )?;
         frames.push(AnimationFrame {
             canvas: PixelImage::from_samples(width, height, PixelLayout::Rgba, 8, canvas.clone())?,
             delay: FrameDelay::from_milliseconds(duration as i64)?,
         });
         controls.push(control);
         previous = Some(control);
+        previous_was_key_frame = key_frame;
     }
     if frames.is_empty() {
         return Err(invalid_data("An animated WebP holds no frame."));
@@ -329,12 +346,41 @@ fn clear_rectangle(canvas: &mut [u8], canvas_width: usize, control: &WebPFrameCo
     }
 }
 
-// The blend is libwebp's integer one on straight alpha, so a decoder comparison can be exact.
+// libwebp's rule for a frame it decodes onto an already cleared canvas without blending.
+fn is_key_frame(
+    control: &WebPFrameControl,
+    has_alpha: bool,
+    previous: Option<&WebPFrameControl>,
+    previous_was_key_frame: bool,
+    canvas: (usize, usize),
+) -> bool {
+    let Some(earlier) = previous else {
+        return true;
+    };
+    if (!has_alpha || !control.blend) && is_full_frame(control, canvas) {
+        return true;
+    }
+    earlier.dispose_to_background && (is_full_frame(earlier, canvas) || previous_was_key_frame)
+}
+
+fn is_full_frame(control: &WebPFrameControl, canvas: (usize, usize)) -> bool {
+    control.width == canvas.0 && control.height == canvas.1
+}
+
+fn inside_rectangle(rectangle: Option<&WebPFrameControl>, x: usize, y: usize) -> bool {
+    rectangle.is_some_and(|area| {
+        x >= area.x && x < area.x + area.width && y >= area.y && y < area.y + area.height
+    })
+}
+
+// The blend is libwebp's integer one on straight alpha, copying instead where libwebp does.
 fn composite(
     canvas: &mut [u8],
     canvas_width: usize,
     frame: &PixelImage,
     control: &WebPFrameControl,
+    blend: bool,
+    cleared: Option<&WebPFrameControl>,
 ) -> Result<()> {
     let converted;
     let source: &[u8] = if frame.layout == PixelLayout::Rgba {
@@ -347,7 +393,7 @@ fn composite(
         for column in 0..control.width {
             let from = (row * control.width + column) * RGBA_BYTES;
             let to = ((control.y + row) * canvas_width + control.x + column) * RGBA_BYTES;
-            if !control.blend {
+            if !blend || inside_rectangle(cleared, control.x + column, control.y + row) {
                 canvas[to..to + RGBA_BYTES].copy_from_slice(&source[from..from + RGBA_BYTES]);
                 continue;
             }

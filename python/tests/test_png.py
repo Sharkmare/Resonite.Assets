@@ -94,7 +94,7 @@ def test_every_compression_level_reads_back_the_same_samples(level):
 
 @pytest.mark.parametrize("level", [-1, 10])
 def test_a_compression_level_outside_zero_to_nine_is_refused(level):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="compression level is 0 to 9"):
         png.write(noise(2, 2, PixelLayout.GRAY, 8, 1), PngWriteOptions(compression=level))
 
 

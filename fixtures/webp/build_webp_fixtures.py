@@ -289,7 +289,7 @@ def hand_assembled_animation(width, height, frames, loop, background):
     return b"RIFF" + struct.pack("<I", len(body)) + body
 
 
-def write_assembled(out, name, width, height, frames, loop, background, durations, cases):
+def write_assembled(out, name, width, height, frames, loop, background, durations, cases, libwebp_only=False):
     path = out / f"{name}.webp"
     path.write_bytes(hand_assembled_animation(width, height, frames, loop, background))
     with Image.open(path) as decoded:
@@ -300,7 +300,7 @@ def write_assembled(out, name, width, height, frames, loop, background, duration
     (out / f"{name}.expected").write_bytes(b"".join(canvases))
     cases.append(
         dict(file=path.name, expected=f"{name}.expected", width=width, height=height, frames=len(canvases), delays=durations, loop_count=loop,
-             source="libwebp's animation decoder through Pillow", alpha=True, lossless=True))
+             source="libwebp's animation decoder through Pillow", alpha=True, lossless=True, **({"libwebp_only": True} if libwebp_only else {})))
 
 
 def blend_and_dispose_cases(out, rng, cases):
@@ -322,6 +322,47 @@ def blend_and_dispose_cases(out, rng, cases):
     write_assembled(out, "blend_and_dispose", 40, 30, frames, 2, 0xFF336699, durations, cases)
 
 
+def blend_extremes_cases(out, cases):
+    """Every source alpha over the extreme destination alphas and colours, where the 24-bit scale could overflow."""
+    colours = [0, 1, 127, 128, 254, 255]
+    destination_alphas = [1, 2, 64, 128, 200, 254, 255, 0]
+    width, height = 64, 32
+    destination, source = Image.new("RGBA", (width, height)), Image.new("RGBA", (width, height))
+    destination_pixels, source_pixels = [], []
+    for index in range(width * height):
+        destination_alpha = destination_alphas[index // 256 % len(destination_alphas)]
+        source_alpha = index % 256
+        destination_colour, source_colour = index // 7, index // 3
+        destination_pixels.append((colours[destination_colour % 6], colours[(destination_colour + 1) % 6], colours[(destination_colour + 4) % 6], destination_alpha))
+        source_pixels.append((colours[source_colour % 6], colours[(source_colour + 5) % 6], colours[(source_colour + 2) % 6], source_alpha))
+    destination.putdata(destination_pixels)
+    source.putdata(source_pixels)
+    frames = [anmf(0, 0, destination, 50, True, False), anmf(0, 0, source, 50, True, False)]
+    write_assembled(out, "blend_extremes", width, height, frames, 0, 0x00000000, [50, 50], cases, libwebp_only=True)
+
+
+def key_frame_cases(out, cases):
+    """Frames libwebp decodes without blending (key frames) and the pixels it copies inside a disposed rectangle."""
+    rng = random.Random(SEED + 1)
+
+    def translucent(width, height):
+        image = Image.new("RGBA", (width, height))
+        image.putdata([tuple(rng.randrange(256) for _ in range(3)) + (rng.choice([0, 1, 60, 128, 200, 254, 255]),) for _ in range(width * height)])
+        return image
+
+    layers = [
+        (0, 0, translucent(40, 30), 50, True, False),
+        (4, 6, translucent(20, 14), 60, True, True),
+        (10, 10, translucent(16, 12), 70, True, False),
+        (0, 0, translucent(40, 30), 80, True, True),
+        (6, 8, translucent(10, 10), 90, True, True),
+        (2, 20, translucent(12, 8), 40, True, True),
+        (20, 4, translucent(14, 10), 45, True, False),
+    ]
+    frames = [anmf(x, y, image, duration, blend, dispose) for x, y, image, duration, blend, dispose in layers]
+    write_assembled(out, "key_frame_rules", 40, 30, frames, 0, 0x00000000, [layer[3] for layer in layers], cases, libwebp_only=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=HERE)
@@ -335,6 +376,8 @@ def main():
     write_animation(out, "animation_opaque", animation_frames(64, 48, rng, False), [40, 80, 120, 40, 200], 0, dict(method=4), cases)
     write_animation(out, "animation_with_alpha", animation_frames(64, 48, rng, True), [30, 30, 60, 90, 120], 3, dict(method=4), cases)
     blend_and_dispose_cases(out, rng, cases)
+    blend_extremes_cases(out, cases)
+    key_frame_cases(out, cases)
     lossy_pillow_cases(out, rng, cases)
     synthetic_cases(out, rng, cases)
     gentle_cases(out, cases)

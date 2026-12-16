@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Resonite.Assets.Textures;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
@@ -36,11 +37,21 @@ public static class WebPComparison
                 if (!perDecoder.TryGetValue(agreement.Name, out var counts)) perDecoder[agreement.Name] = counts = [];
                 counts[agreement.Outcome] = counts.GetValueOrDefault(agreement.Outcome) + 1;
             }
-            if (agreements.All(agreement => agreement.Outcome != "Matched")) failed++;
+            if (agreements.All(agreement => agreement.Outcome != "Matched") && !LibwebpOnly(path)) failed++;
         }
         Console.WriteLine($"webp files {compared}, with no decoder agreeing or refused by us: {failed}");
         foreach (var (name, counts) in perDecoder) Console.WriteLine($"  {name}: " + string.Join(", ", counts.OrderBy(entry => entry.Key).Select(entry => $"{entry.Key} {entry.Value}")));
         return failed == 0 ? 0 : 1;
+    }
+
+    /// <summary>True when the fixtures' cases.json marks the file as one only libwebp blends this way.</summary>
+    private static bool LibwebpOnly(string path)
+    {
+        string manifest = Path.Combine(Path.GetDirectoryName(path)!, "cases.json");
+        if (!File.Exists(manifest)) return false;
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(manifest));
+        return document.RootElement.GetProperty("cases").EnumerateArray().Any(entry =>
+            entry.GetProperty("file").GetString() == Path.GetFileName(path) && entry.TryGetProperty("libwebp_only", out JsonElement flag) && flag.GetBoolean());
     }
 
     private static List<(byte[] Rgba, int Milliseconds)> OurFrames(WebPImage image)

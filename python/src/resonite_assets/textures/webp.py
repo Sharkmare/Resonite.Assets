@@ -226,6 +226,7 @@ def _read_animation(file: bytes, chunks: list[_Chunk], info: WebPInfo) -> WebPIm
     frames: list[AnimationFrame] = []
     controls: list[WebPFrameControl] = []
     previous = None
+    previous_was_key_frame = False
     for frame_chunk in (chunk for chunk in chunks if chunk.tag == "ANMF"):
         index = len(frames)
         if frame_chunk.length < FRAME_HEADER_BYTES:
@@ -247,22 +248,39 @@ def _read_animation(file: bytes, chunks: list[_Chunk], info: WebPInfo) -> WebPIm
             raise AssetFormatError(f"Frame {index} says {frame_width}x{frame_height} but its image is {pixels.width}x{pixels.height}.")
         control = WebPFrameControl(x, y, frame_width, frame_height, duration, (flags & 2) == 0, (flags & 1) != 0, compression, alpha is not None)
 
-        if previous is not None and previous.dispose_to_background:
-            canvas[previous.y:previous.y + previous.height, previous.x:previous.x + previous.width] = 0
-        _composite(canvas, pixels, control)
+        key_frame = _is_key_frame(control, pixels.has_alpha, previous, previous_was_key_frame, width, height)
+        cleared = previous if previous is not None and previous.dispose_to_background else None
+        if cleared is not None:
+            canvas[cleared.y:cleared.y + cleared.height, cleared.x:cleared.x + cleared.width] = 0
+        _composite(canvas, pixels, control, control.blend and not key_frame, cleared)
         frames.append(AnimationFrame(PixelImage(width, height, PixelLayout.RGBA, 8, canvas.tobytes()), FrameDelay.from_milliseconds(duration)))
         controls.append(control)
         previous = control
+        previous_was_key_frame = key_frame
     if not frames:
         raise AssetFormatError("An animated WebP holds no frame.")
     return WebPImage(None, AnimatedImage(frames, loop_count, ImageFileFormat.WEBP), info, controls, None)
 
 
-def _composite(canvas: np.ndarray, frame: PixelImage, control: WebPFrameControl) -> None:
-    """The blend is libwebp's integer one on straight alpha, so a decoder comparison can be exact."""
+def _is_key_frame(control: WebPFrameControl, has_alpha: bool, previous: WebPFrameControl | None, previous_was_key_frame: bool,
+                  canvas_width: int, canvas_height: int) -> bool:
+    """libwebp's rule for a frame it decodes onto an already cleared canvas without blending."""
+    if previous is None:
+        return True
+    if (not has_alpha or not control.blend) and _is_full_frame(control, canvas_width, canvas_height):
+        return True
+    return previous.dispose_to_background and (_is_full_frame(previous, canvas_width, canvas_height) or previous_was_key_frame)
+
+
+def _is_full_frame(control: WebPFrameControl, canvas_width: int, canvas_height: int) -> bool:
+    return control.width == canvas_width and control.height == canvas_height
+
+
+def _composite(canvas: np.ndarray, frame: PixelImage, control: WebPFrameControl, blend: bool, cleared: WebPFrameControl | None) -> None:
+    """The blend is libwebp's integer one on straight alpha, copying instead where libwebp does."""
     source = np.frombuffer(frame.to_rgba().samples, dtype=np.uint8).reshape(control.height, control.width, RGBA_BYTES)
     target = canvas[control.y:control.y + control.height, control.x:control.x + control.width]
-    if not control.blend:
+    if not blend:
         target[...] = source
         return
     wide_source = source.astype(np.int64)
@@ -278,7 +296,13 @@ def _composite(canvas: np.ndarray, frame: PixelImage, control: WebPFrameControl)
     blended[..., 3] = blended_alpha
     opaque = (source_alpha == 255)[..., None]
     transparent = (source_alpha == 0)[..., None]
-    target[...] = np.where(opaque, wide_source, np.where(transparent, wide_target, blended)).astype(np.uint8)
+    result = np.where(opaque, wide_source, np.where(transparent, wide_target, blended))
+    if cleared is not None:
+        inside = np.zeros((control.height, control.width), dtype=bool)
+        top, left = max(cleared.y - control.y, 0), max(cleared.x - control.x, 0)
+        inside[top:max(cleared.y + cleared.height - control.y, 0), left:max(cleared.x + cleared.width - control.x, 0)] = True
+        result = np.where(inside[..., None], wide_source, result)
+    target[...] = result.astype(np.uint8)
 
 
 def _decode_bitstream(file: bytes, image: _Chunk, alpha: _Chunk | None) -> tuple[PixelImage, WebPCompression]:

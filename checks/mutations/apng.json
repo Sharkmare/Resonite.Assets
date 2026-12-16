@@ -24,6 +24,8 @@
     {"name": "grid ties go to more columns", "file": "dotnet/src/Resonite.Assets/Textures/AnimationAtlas.cs",
      "find": "side == bestSide && empty >= bestEmpty", "replace": "side == bestSide && empty > bestEmpty"},
     {"name": "width limit off by one", "file": "dotnet/src/Resonite.Assets/Textures/AnimationAtlas.cs",
-     "find": "if (width > maxSide || height > maxSide) continue;", "replace": "if (width > maxSide + 1 || height > maxSide) continue;"}
-  ]
+     "find": "if (width > maxSide || height > maxSide) continue;", "replace": "if (width > maxSide + 1 || height > maxSide) continue;"},
+    {"name": "over numerator in 32 bits", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Animation.cs", "find": "long numerator = source[channel] * sourceAlpha * max + target[channel] * targetWeight;", "replace": "long numerator = (int)(source[channel] * sourceAlpha * max + target[channel] * targetWeight);"},
+    {"name": "over alpha scaled in 32 bits", "file": "dotnet/src/Resonite.Assets/Textures/PngFormat.Animation.cs", "find": "long alphaScaled = sourceAlpha * max + targetWeight;", "replace": "long alphaScaled = (int)(sourceAlpha * max + targetWeight);"}
+]
 }

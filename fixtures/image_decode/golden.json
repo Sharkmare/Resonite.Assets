@@ -191,6 +191,58 @@
    "width": 13
   }
  },
+ "apng/rgba16_blend_extremes.png": {
+  "atlas": {
+   "columns": 1,
+   "frame_count": 2,
+   "frame_height": 25,
+   "frame_width": 25,
+   "frames": [
+    {
+     "delay_denominator": 10,
+     "delay_numerator": 1,
+     "index": 0,
+     "start_denominator": 1,
+     "start_numerator": 0
+    },
+    {
+     "delay_denominator": 10,
+     "delay_numerator": 1,
+     "index": 1,
+     "start_denominator": 10,
+     "start_numerator": 1
+    }
+   ],
+   "height": 50,
+   "loop_count": 0,
+   "rows": 2,
+   "sha256": "d2ebfa534f2a0b08aa5635698ec34c21265bb4e5ea2a7f967c946e3fff9786f3",
+   "total_denominator": 5,
+   "total_numerator": 1,
+   "width": 25
+  },
+  "decode": {
+   "animated": true,
+   "bit_depth": 16,
+   "format": "png",
+   "frames": [
+    {
+     "delay_denominator": 10,
+     "delay_numerator": 1,
+     "sha256": "c24a3b606bd2c7d05beb60cabe595159d51619a6a5dc83498ccb5eaa2d20c242"
+    },
+    {
+     "delay_denominator": 10,
+     "delay_numerator": 1,
+     "sha256": "ff2b658a90b7f85b377ad5a59a1f037259d0529aad94244f3bd59a34d260e6a9"
+    }
+   ],
+   "height": 25,
+   "layout": "rgba",
+   "loop_count": 0,
+   "width": 25
+  }
+ },
  "apng/rgba16_every_operation.png": {
   "atlas": {
    "columns": 2,
@@ -277,6 +329,58 @@
    "layout": "rgba",
    "loop_count": 3,
    "width": 12
+  }
+ },
+ "apng/rgba8_blend_extremes.png": {
+  "atlas": {
+   "columns": 1,
+   "frame_count": 2,
+   "frame_height": 25,
+   "frame_width": 25,
+   "frames": [
+    {
+     "delay_denominator": 10,
+     "delay_numerator": 1,
+     "index": 0,
+     "start_denominator": 1,
+     "start_numerator": 0
+    },
+    {
+     "delay_denominator": 10,
+     "delay_numerator": 1,
+     "index": 1,
+     "start_denominator": 10,
+     "start_numerator": 1
+    }
+   ],
+   "height": 50,
+   "loop_count": 0,
+   "rows": 2,
+   "sha256": "9eb4fa722e501ae0c281900c02fa111b5b4122a1eb9e25e3a0de2204a5f846a8",
+   "total_denominator": 5,
+   "total_numerator": 1,
+   "width": 25
+  },
+  "decode": {
+   "animated": true,
+   "bit_depth": 8,
+   "format": "png",
+   "frames": [
+    {
+     "delay_denominator": 10,
+     "delay_numerator": 1,
+     "sha256": "9295d290b9c02c9e8969ad66f78e83712da85572f97c9b8af6e942aebac73d6f"
+    },
+    {
+     "delay_denominator": 10,
+     "delay_numerator": 1,
+     "sha256": "30c1bf959b03963ff8196ce74bb2f18352108c79d0f7a0befc336ed6e8288fef"
+    }
+   ],
+   "height": 25,
+   "layout": "rgba",
+   "loop_count": 0,
+   "width": 25
   }
  },
  "apng/rgba8_every_operation_fallback.png": {
@@ -4629,6 +4733,58 @@
    "width": 40
   }
  },
+ "webp/blend_extremes.webp": {
+  "atlas": {
+   "columns": 1,
+   "frame_count": 2,
+   "frame_height": 32,
+   "frame_width": 64,
+   "frames": [
+    {
+     "delay_denominator": 20,
+     "delay_numerator": 1,
+     "index": 0,
+     "start_denominator": 1,
+     "start_numerator": 0
+    },
+    {
+     "delay_denominator": 20,
+     "delay_numerator": 1,
+     "index": 1,
+     "start_denominator": 20,
+     "start_numerator": 1
+    }
+   ],
+   "height": 64,
+   "loop_count": 0,
+   "rows": 2,
+   "sha256": "d4de0b324db4398cc2df156ea6a794749112eb79406ea5e79b23696fd7236044",
+   "total_denominator": 10,
+   "total_numerator": 1,
+   "width": 64
+  },
+  "decode": {
+   "animated": true,
+   "bit_depth": 8,
+   "format": "webp",
+   "frames": [
+    {
+     "delay_denominator": 20,
+     "delay_numerator": 1,
+     "sha256": "48f010fda389e01a852bc5dca04acf476b88026470d0819f1ad2c782e8a12ed5"
+    },
+    {
+     "delay_denominator": 20,
+     "delay_numerator": 1,
+     "sha256": "8dffb82befdeb570fd88a3fbc7c3aaf55ea4ce4dcb15b9408042dc6266054a9c"
+    }
+   ],
+   "height": 32,
+   "layout": "rgba",
+   "loop_count": 0,
+   "width": 64
+  }
+ },
  "webp/correlated_channels.webp": {
   "decode": {
    "animated": false,
@@ -4786,6 +4942,118 @@
     }
    ],
    "height": 40,
+   "layout": "rgba",
+   "loop_count": 0,
+   "width": 40
+  }
+ },
+ "webp/key_frame_rules.webp": {
+  "atlas": {
+   "columns": 2,
+   "frame_count": 7,
+   "frame_height": 30,
+   "frame_width": 40,
+   "frames": [
+    {
+     "delay_denominator": 20,
+     "delay_numerator": 1,
+     "index": 0,
+     "start_denominator": 1,
+     "start_numerator": 0
+    },
+    {
+     "delay_denominator": 50,
+     "delay_numerator": 3,
+     "index": 1,
+     "start_denominator": 20,
+     "start_numerator": 1
+    },
+    {
+     "delay_denominator": 100,
+     "delay_numerator": 7,
+     "index": 2,
+     "start_denominator": 100,
+     "start_numerator": 11
+    },
+    {
+     "delay_denominator": 25,
+     "delay_numerator": 2,
+     "index": 3,
+     "start_denominator": 50,
+     "start_numerator": 9
+    },
+    {
+     "delay_denominator": 100,
+     "delay_numerator": 9,
+     "index": 4,
+     "start_denominator": 50,
+     "start_numerator": 13
+    },
+    {
+     "delay_denominator": 25,
+     "delay_numerator": 1,
+     "index": 5,
+     "start_denominator": 20,
+     "start_numerator": 7
+    },
+    {
+     "delay_denominator": 200,
+     "delay_numerator": 9,
+     "index": 6,
+     "start_denominator": 100,
+     "start_numerator": 39
+    }
+   ],
+   "height": 120,
+   "loop_count": 0,
+   "rows": 4,
+   "sha256": "7875932f2bc5a75104eaa7d92268992c82188973e3930b52faa18fbd0931bbc2",
+   "total_denominator": 200,
+   "total_numerator": 87,
+   "width": 80
+  },
+  "decode": {
+   "animated": true,
+   "bit_depth": 8,
+   "format": "webp",
+   "frames": [
+    {
+     "delay_denominator": 20,
+     "delay_numerator": 1,
+     "sha256": "459bce0332e1cbc3dabfbd3443f1fdd6b1d3ed6b24c4b026ba62a0337980d678"
+    },
+    {
+     "delay_denominator": 50,
+     "delay_numerator": 3,
+     "sha256": "3d2fb932998796a80d1b88b75732741b9b49ffb0d9caf9395819e092bd1479f1"
+    },
+    {
+     "delay_denominator": 100,
+     "delay_numerator": 7,
+     "sha256": "0e26f363e5a4ca05a5a2e2d30481a8f453889c759002e8fdd78c772e3309babb"
+    },
+    {
+     "delay_denominator": 25,
+     "delay_numerator": 2,
+     "sha256": "246f7cc3a458d92727bb6c4c42101d7c6657fe7a3620213e8891a408202ef2a7"
+    },
+    {
+     "delay_denominator": 100,
+     "delay_numerator": 9,
+     "sha256": "f16829df859c9233bba40c8cd8e3a013930d56cdd6e3e9c58dd22bcdec10354d"
+    },
+    {
+     "delay_denominator": 25,
+     "delay_numerator": 1,
+     "sha256": "a4d5d81a2b3a1c684b8821004e79df60918b76a80f22a117480b2a6439ff2ba9"
+    },
+    {
+     "delay_denominator": 200,
+     "delay_numerator": 9,
+     "sha256": "5640c210b355fe15ffdfd7fbb49eb9edf815089d8510d68893daae7f4fcc5f8d"
+    }
+   ],
+   "height": 30,
    "layout": "rgba",
    "loop_count": 0,
    "width": 40

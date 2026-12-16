@@ -612,6 +612,36 @@
       "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
       "find": "filter = header >> 2 & 3;",
       "replace": "filter = header >> 3 & 3;"
+    },
+    {
+      "name": "blend scale rounds up",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "int scale = (1 << 24) / blendedAlpha;",
+      "replace": "int scale = ((1 << 24) + blendedAlpha - 1) / blendedAlpha;"
+    },
+    {
+      "name": "key frame still blends",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "blend: control.Blend && !keyFrame,",
+      "replace": "blend: control.Blend,"
+    },
+    {
+      "name": "cleared rectangle blended",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "previous is { DisposeToBackground: true } ? previous : null);",
+      "replace": "null);"
+    },
+    {
+      "name": "key frame after disposal ignores the earlier key frame",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "(IsFullFrame(previous, canvasWidth, canvasHeight) || previousWasKeyFrame);",
+      "replace": "IsFullFrame(previous, canvasWidth, canvasHeight);"
+    },
+    {
+      "name": "full frame with alpha is a key frame",
+      "file": "dotnet/src/Resonite.Assets/Textures/WebPFormat.cs",
+      "find": "if ((!hasAlpha || !control.Blend) && IsFullFrame",
+      "replace": "if (IsFullFrame"
     }
   ]
 }

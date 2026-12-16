@@ -221,6 +221,38 @@ def hand_case(name, width, height, bit_depth, colour_type, plan, default_is_fram
             "default_image_is_frame": default_is_frame, "source": "exact composite in fractions", "tolerance": 0}
 
 
+def extreme_levels(bit_depth):
+    maximum = (1 << bit_depth) - 1
+    alphas = sorted({1, 2, maximum >> 1, (maximum >> 1) + 1, maximum - 1})
+    colours = sorted({0, 1, (maximum >> 1) + 1, maximum - 1, maximum})
+    return alphas, colours
+
+
+def extreme_blend_case(name, bit_depth, out):
+    """Every pair of extreme alphas and colours blended Over, so a narrow integer in a blend overflows or rounds wrongly."""
+    alphas, colours = extreme_levels(bit_depth)
+    pairs = [(target_alpha, source_alpha, target_colour, source_colour)
+             for target_alpha in alphas for source_alpha in alphas for target_colour in range(len(colours)) for source_colour in range(len(colours))]
+    width = len(alphas) * len(alphas)
+    height = len(colours) * len(colours)
+    target_samples, source_samples = [], []
+    for target_alpha, source_alpha, target_colour, source_colour in pairs:
+        target_samples += [colours[target_colour], colours[(target_colour + 1) % len(colours)], colours[(target_colour + 2) % len(colours)], target_alpha]
+        source_samples += [colours[source_colour], colours[(source_colour + 2) % len(colours)], colours[(source_colour + 1) % len(colours)], source_alpha]
+    frames = [
+        {"x": 0, "y": 0, "width": width, "height": height, "num": 1, "den": 10, "dispose": DISPOSE_NONE, "blend": BLEND_SOURCE,
+         "samples": raw_of(target_samples, bit_depth)},
+        {"x": 0, "y": 0, "width": width, "height": height, "num": 1, "den": 10, "dispose": DISPOSE_NONE, "blend": BLEND_OVER,
+         "samples": raw_of(source_samples, bit_depth)},
+    ]
+    path = out / f"{name}.png"
+    path.write_bytes(write_apng(width, height, bit_depth, COLOUR_TYPE_RGBA, frames, True, 0, None, None))
+    (out / f"{name}.expected").write_bytes(composite(width, height, bit_depth, COLOUR_TYPE_RGBA, frames, None))
+    return {"file": path.name, "expected": f"{name}.expected", "width": width, "height": height, "bit_depth": bit_depth,
+            "frames": 2, "delays": [[1, 10], [1, 10]], "plays": 0, "default_image_is_frame": True,
+            "source": "exact composite in fractions", "tolerance": 0}
+
+
 def build(out):
     out.mkdir(parents=True, exist_ok=True)
     every_operation = [
@@ -243,6 +275,8 @@ def build(out):
         hand_case("gray16_colour_key", 9, 7, 16, COLOUR_TYPE_GRAY,
                   [(0, 0, 9, 7, 1, 30, DISPOSE_NONE, BLEND_SOURCE), (3, 2, 4, 4, 1, 30, DISPOSE_NONE, BLEND_OVER),
                    (1, 1, 5, 3, 2, 30, DISPOSE_PREVIOUS, BLEND_SOURCE)], True, 0, 7, out, transparent=4660),
+        extreme_blend_case("rgba16_blend_extremes", 16, out),
+        extreme_blend_case("rgba8_blend_extremes", 8, out),
     ]
     (out / "cases.json").write_text(json.dumps({"cases": cases}, indent=2) + "\n", encoding="utf-8")
     return len(cases)

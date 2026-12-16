@@ -377,6 +377,43 @@
       "lossless": true
     },
     {
+      "file": "blend_extremes.webp",
+      "expected": "blend_extremes.expected",
+      "width": 64,
+      "height": 32,
+      "frames": 2,
+      "delays": [
+        50,
+        50
+      ],
+      "loop_count": 0,
+      "source": "libwebp's animation decoder through Pillow",
+      "alpha": true,
+      "lossless": true,
+      "libwebp_only": true
+    },
+    {
+      "file": "key_frame_rules.webp",
+      "expected": "key_frame_rules.expected",
+      "width": 40,
+      "height": 30,
+      "frames": 7,
+      "delays": [
+        50,
+        60,
+        70,
+        80,
+        90,
+        40,
+        45
+      ],
+      "loop_count": 0,
+      "source": "libwebp's animation decoder through Pillow",
+      "alpha": true,
+      "lossless": true,
+      "libwebp_only": true
+    },
+    {
       "file": "lossy_gradient_quality_90.webp",
       "expected": "lossy_gradient_quality_90.expected",
       "width": 61,
