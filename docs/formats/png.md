@@ -1,6 +1,6 @@
 # PNG
 
-The namespace `Resonite.Assets.Textures` reads and writes PNG in .NET with no imaging library: `PngFormat.Read` and `PngFormat.Write`, or `ImageFile.Read` when the file may be PNG or JPEG. It decodes glTF and package textures to pixels, for example to feed `MetallicMap.FromGltfMetallicRoughness`. Python and Rust follow (see the [roadmap](../../ROADMAP.md#image-codecs)).
+The namespace `Resonite.Assets.Textures` reads and writes PNG in .NET with no imaging library: `PngFormat.Read` and `PngFormat.Write`, or `ImageFile.Read` when the file may be PNG or JPEG. It decodes glTF and package textures to pixels, for example to feed `MetallicMap.FromGltfMetallicRoughness`. Python has the same readers and writer in `resonite_assets.textures.png` (`read`, `read_animated`, `write`), and Rust in `resonite_assets::textures::png` (`read`, `read_animated`, `write`), with `resonite-assets image decode`, `image to-png` and `image atlas` on the command line.
 
 ```csharp
 PngImage png = PngFormat.Read("albedo.png");

@@ -2,6 +2,8 @@
 
 `AnimationAtlas.Pack` puts every frame of an `AnimatedImage` (from `PngFormat.ReadAnimated` or `GifFormat.Read` or `WebPFormat.Read`) into one texture, with the grid, the frame count and an exact timing table. In world the texture plays through `UVAtlasAnimator`, whose `AtlasInfo` takes the grid and the frame count.
 
+Python has the same packer: `resonite_assets.textures.animation_atlas.AnimationAtlas.pack(animation)`, with `gradient_steps()` and `animx_clip(name, node)`. Rust has it as `resonite_assets::textures::animation_atlas::AnimationAtlas::pack(&animation, max_side)`, with `gradient_steps()` and `anim_x_clip(name, node, property)`. `resonite-assets image atlas FILE` prints the grid and timing as JSON for any animated PNG, GIF or WebP.
+
 ```csharp
 AnimationAtlas atlas = AnimationAtlas.Pack(PngFormat.ReadAnimated("sparkle.png").Animation);
 PngFormat.Write(atlas.Image);                   // the texture

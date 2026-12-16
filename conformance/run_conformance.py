@@ -33,6 +33,7 @@ DATA_URI_PREFIX = "data:application/octet-stream;base64,"
 GLB_HEADER = struct.Struct("<4sII")
 GLB_CHUNK = struct.Struct("<I4s")
 BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+IMAGE_GOLDEN = "image_decode/golden.json"
 UNITY = "unity"
 UNITY_MANIFEST = "cases.json"
 # Any program that exits without writing the glb stands in for a Blender whose export failed.
@@ -192,6 +193,8 @@ def misuse_cases(fixtures: Path, scratch: Path) -> list[MisuseCase]:
         MisuseCase("package tree to a mesh", ("package", "tree", f"{out}/missing.resonitepackage", f"{out}/x.meshx"), MISUSED),
         MisuseCase("check of a file that is no model", ("check", f"{out}/missing.txt"), MISUSED),
         MisuseCase("unity with no command", ("unity",), MISUSED),
+        MisuseCase("image with no command", ("image",), MISUSED),
+        MisuseCase("image with an unknown command", ("image", "resize", f"{out}/missing.png"), MISUSED),
         MisuseCase("unity with an unknown command", ("unity", "scene", f"{out}/missing.unity"), MISUSED),
         MisuseCase("check fixing an unknown finding", ("check", f"{out}/missing.glb", "--fixed", "no-such-finding"), MISUSED),
         MisuseCase("check of a glb given a Blender", ("check", model, "--blender", FAILING_BLENDER), MISUSED),
@@ -469,6 +472,34 @@ def _import_check_failure(case: ImportCheckCase, completed: subprocess.Completed
     return None
 
 
+def check_images(language: Language, fixtures: Path, scratch: Path) -> Report:
+    """Every image fixture decoded to the golden hashes, delays and atlas, and the refused ones refused."""
+    report = Report()
+    check = f"image {language.name}"
+    for name, entry in _json(fixtures / IMAGE_GOLDEN).items():
+        completed = run_cli(language, ["image", "decode", str(fixtures / name)])
+        report.record(check, _image_failure(name, "decode", completed, entry, "decode"))
+        if "atlas" in entry:
+            completed = run_cli(language, ["image", "atlas", str(fixtures / name)])
+            report.record(check, _image_failure(name, "atlas", completed, entry, "atlas"))
+    return report
+
+
+def _image_failure(name: str, command: str, completed: subprocess.CompletedProcess, entry: dict, key: str) -> str | None:
+    if entry.get("refused"):
+        return None if completed.returncode == FAILED else f"{name}: exit {completed.returncode}, expected the refusal"
+    if completed.returncode != SUCCEEDED:
+        return f"{name} {command}: exit {completed.returncode}: {completed.stderr.strip()[:200]}"
+    try:
+        produced = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        return f"{name} {command}: the output is not JSON"
+    if produced != entry[key]:
+        differing = sorted(field for field in set(produced) | set(entry[key]) if produced.get(field) != entry[key].get(field))
+        return f"{name} {command}: differs in {differing}"
+    return None
+
+
 def check_unity(language: Language, fixtures: Path, scratch: Path) -> Report:
     """Every Unity reader's JSON against the fixture outlines, and every malformed fixture refused."""
     report = Report()
@@ -729,6 +760,7 @@ def run_all(languages: list[Language], fixtures: Path, keep_folder: Path | None)
             report.merge(check_writing(language, languages, fixtures, written, scratch))
             report.merge(check_packages(language, languages, fixtures, written, scratch))
             report.merge(check_import_checks(language, fixtures))
+            report.merge(check_images(language, fixtures, scratch))
             report.merge(check_unity(language, fixtures, scratch))
             report.merge(check_unity_materials(language, fixtures, scratch))
             report.merge(check_unity_texture_importers(language, fixtures, scratch))

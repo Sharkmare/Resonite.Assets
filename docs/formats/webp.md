@@ -1,6 +1,6 @@
 # WebP
 
-The namespace `Resonite.Assets.Textures` reads WebP in .NET with no imaging library: `WebPFormat.Read` returns a still as a `PixelImage` or an animation as the same `AnimatedImage` the APNG and GIF readers fill, so `AnimationAtlas.Pack` takes it unchanged. Lossless files (VP8L), lossy files (VP8) with their alpha plane, and animations of either are read. Python and Rust follow (see the [roadmap](../../ROADMAP.md#image-codecs)). There is no writer.
+The namespace `Resonite.Assets.Textures` reads WebP in .NET with no imaging library: `WebPFormat.Read` returns a still as a `PixelImage` or an animation as the same `AnimatedImage` the APNG and GIF readers fill, so `AnimationAtlas.Pack` takes it unchanged. Lossless files (VP8L), lossy files (VP8) with their alpha plane, and animations of either are read. Python reads it with `resonite_assets.textures.webp.read`, and Rust with `resonite_assets::textures::webp::read` (`resonite-assets image decode` prints it as JSON). There is no writer.
 
 ```csharp
 WebPImage webp = WebPFormat.Read("sprite.webp");

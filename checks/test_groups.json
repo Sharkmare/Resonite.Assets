@@ -195,7 +195,17 @@
           "{root}/python/tests/test_packages.py",
           "{root}/python/tests/test_unity.py",
           "{root}/python/tests/test_cli.py",
-          "{root}/python/tests/test_cross_language.py"
+          "{root}/python/tests/test_cross_language.py",
+          "{root}/python/tests/test_pixel_image.py",
+          "{root}/python/tests/test_animated_image.py",
+          "{root}/python/tests/test_animation_atlas.py",
+          "{root}/python/tests/test_png.py",
+          "{root}/python/tests/test_pngsuite.py",
+          "{root}/python/tests/test_apng.py",
+          "{root}/python/tests/test_gif.py",
+          "{root}/python/tests/test_jpeg.py",
+          "{root}/python/tests/test_webp.py",
+          "{root}/python/tests/test_image_cli.py"
         ]
       ],
       "env": {
@@ -240,6 +250,26 @@
           "import_checks",
           "--test",
           "unity",
+          "--test",
+          "pixel_image",
+          "--test",
+          "animated_image",
+          "--test",
+          "animation_atlas",
+          "--test",
+          "png",
+          "--test",
+          "png_suite",
+          "--test",
+          "apng",
+          "--test",
+          "gif",
+          "--test",
+          "jpeg",
+          "--test",
+          "webp",
+          "--test",
+          "image_file",
           "--lib"
         ]
       ]

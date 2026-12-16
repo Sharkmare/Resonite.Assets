@@ -1,6 +1,6 @@
 # GIF
 
-The namespace `Resonite.Assets.Textures` reads GIF in .NET with no imaging library: `GifFormat.Read` returns every frame composited onto the logical screen as 8-bit RGBA, in the same `AnimatedImage` the APNG reader fills, so `AnimationAtlas.Pack` takes it unchanged. Python and Rust follow (see the [roadmap](../../ROADMAP.md#image-codecs)). There is no writer.
+The namespace `Resonite.Assets.Textures` reads GIF in .NET with no imaging library: `GifFormat.Read` returns every frame composited onto the logical screen as 8-bit RGBA, in the same `AnimatedImage` the APNG reader fills, so `AnimationAtlas.Pack` takes it unchanged. Python reads it with `resonite_assets.textures.gif.read`, and Rust with `resonite_assets::textures::gif::read` (`resonite-assets image decode` prints it as JSON). There is no writer.
 
 ```csharp
 GifImage gif = GifFormat.Read("sparkle.gif");

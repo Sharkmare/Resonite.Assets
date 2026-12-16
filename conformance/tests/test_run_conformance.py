@@ -48,6 +48,18 @@ def test_copying_language_fails_every_engine_lz4_write(tmp_path):
     assert len([failure for failure in report.failures if "writes the engine's LZ4" in failure]) == len(lz4_writes)
 
 
+def test_image_golden_names_files_that_exist_and_covers_every_image_folder():
+    golden = conformance._json(FIXTURES / conformance.IMAGE_GOLDEN)
+    assert all((FIXTURES / name).is_file() for name in golden)
+    assert {name.split("/")[0] for name in golden} == {"apng", "gif", "jpeg", "pngsuite", "webp"}
+
+
+def test_copying_language_fails_every_image_case(tmp_path):
+    golden = conformance._json(FIXTURES / conformance.IMAGE_GOLDEN)
+    report = conformance.check_images(COPYING_LANGUAGE, FIXTURES, tmp_path)
+    assert len(report.failures) == len(golden) + sum("atlas" in entry for entry in golden.values())
+
+
 def test_base64_cases_cover_each_whitespace_and_trailing_bits():
     cases = conformance.base64_cases(b"A", [" ", "\t", "\r", "\n"], ["\v"])
     assert [(case.text, case.accepted) for case in cases] == [

@@ -410,3 +410,166 @@ fn check_misuse_exits_with_the_usage_code_before_the_model_is_opened() {
         &["check", "a.fbx", "--expect-materials", "materials.json"],
     );
 }
+
+fn image_json(arguments: &[&str]) -> resonite_assets::json::Json {
+    let output = run(arguments);
+    assert_eq!(
+        Some(SUCCEEDED),
+        output.status.code(),
+        "{arguments:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    resonite_assets::json::Json::parse(&output.stdout).unwrap()
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn json_text(value: &resonite_assets::json::Json, key: &str) -> String {
+    match value.get(key) {
+        Some(resonite_assets::json::Json::String(text)) => text.clone(),
+        Some(resonite_assets::json::Json::Number(text)) => text.clone(),
+        Some(resonite_assets::json::Json::Bool(flag)) => flag.to_string(),
+        other => panic!("{key}: {other:?}"),
+    }
+}
+
+fn frame_hashes(value: &resonite_assets::json::Json) -> Vec<String> {
+    match value.get("frames") {
+        Some(resonite_assets::json::Json::Array(frames)) => frames
+            .iter()
+            .map(|frame| json_text(frame, "sha256"))
+            .collect(),
+        other => panic!("frames: {other:?}"),
+    }
+}
+
+#[test]
+fn image_decode_describes_each_format_by_its_pixels() {
+    use resonite_assets::textures::{gif, jpeg, png, webp};
+    let png_path = path_text(&fixture("pngsuite/basn6a16.png"));
+    let described = image_json(&["image", "decode", &png_path]);
+    let expected = png::read_file(fixture("pngsuite/basn6a16.png"))
+        .unwrap()
+        .pixels;
+    assert_eq!("png", json_text(&described, "format"));
+    assert_eq!("rgba", json_text(&described, "layout"));
+    assert_eq!("16", json_text(&described, "bit_depth"));
+    assert_eq!("false", json_text(&described, "animated"));
+    assert_eq!(
+        vec![sha256_hex(&expected.samples)],
+        frame_hashes(&described)
+    );
+
+    let jpeg_path = path_text(&fixture("jpeg/colour_420.jpg"));
+    let described = image_json(&["image", "decode", &jpeg_path]);
+    let expected = jpeg::read_file(fixture("jpeg/colour_420.jpg"))
+        .unwrap()
+        .pixels;
+    assert_eq!("jpeg", json_text(&described, "format"));
+    assert_eq!("rgb", json_text(&described, "layout"));
+    assert_eq!(
+        vec![sha256_hex(&expected.samples)],
+        frame_hashes(&described)
+    );
+
+    let gif_path = path_text(&fixture("gif/pillow_four_frames.gif"));
+    let described = image_json(&["image", "decode", &gif_path]);
+    let expected = gif::read_file(fixture("gif/pillow_four_frames.gif")).unwrap();
+    assert_eq!("gif", json_text(&described, "format"));
+    assert_eq!("true", json_text(&described, "animated"));
+    let hashes: Vec<String> = expected
+        .animation
+        .frames
+        .iter()
+        .map(|frame| sha256_hex(&frame.canvas.samples))
+        .collect();
+    assert_eq!(hashes, frame_hashes(&described));
+
+    let still_gif = path_text(&fixture("gif/single_global_palette.gif"));
+    assert_eq!(
+        "false",
+        json_text(&image_json(&["image", "decode", &still_gif]), "animated")
+    );
+
+    let webp_path = path_text(&fixture("webp/lossy_with_alpha.webp"));
+    let described = image_json(&["image", "decode", &webp_path]);
+    let expected = webp::read_file(fixture("webp/lossy_with_alpha.webp")).unwrap();
+    assert_eq!("webp", json_text(&described, "format"));
+    assert_eq!("rgba", json_text(&described, "layout"));
+    assert_eq!(
+        vec![sha256_hex(&expected.still.unwrap().samples)],
+        frame_hashes(&described)
+    );
+}
+
+#[test]
+fn image_decode_reports_an_apng_as_animated_with_its_delays() {
+    let path = path_text(&fixture("apng/rgba16_every_operation.png"));
+    let described = image_json(&["image", "decode", &path]);
+    assert_eq!("png", json_text(&described, "format"));
+    assert_eq!("true", json_text(&described, "animated"));
+    assert_eq!(5, frame_hashes(&described).len());
+    let first = match described.get("frames") {
+        Some(resonite_assets::json::Json::Array(frames)) => frames[0].clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_ne!("0", json_text(&first, "delay_numerator"));
+}
+
+#[test]
+fn image_atlas_packs_an_animation_and_refuses_a_still() {
+    let animated = path_text(&fixture("gif/pillow_four_frames.gif"));
+    let atlas = image_json(&["image", "atlas", &animated]);
+    assert_eq!("4", json_text(&atlas, "frame_count"));
+    assert_eq!("2", json_text(&atlas, "columns"));
+    assert_eq!("2", json_text(&atlas, "rows"));
+    assert_eq!("6", json_text(&atlas, "total_numerator"));
+    assert_eq!("25", json_text(&atlas, "total_denominator"));
+    let still = path_text(&fixture("jpeg/colour_420.jpg"));
+    assert_exit(FAILED, &["image", "atlas", &still]);
+}
+
+#[test]
+fn image_to_png_writes_the_first_frame_and_leaves_nothing_on_failure() {
+    let out = scratch("cli_image_to_png");
+    let target = path_text(&out.join("first.png"));
+    let source = path_text(&fixture("gif/pillow_four_frames.gif"));
+    assert_exit(SUCCEEDED, &["image", "to-png", &source, &target]);
+    let described = image_json(&["image", "decode", &target]);
+    let original = image_json(&["image", "decode", &source]);
+    assert_eq!("png", json_text(&described, "format"));
+    assert_eq!(
+        vec![frame_hashes(&original)[0].clone()],
+        frame_hashes(&described)
+    );
+
+    let missing = path_text(&out.join("missing.png"));
+    let garbage = out.join("garbage.png");
+    std::fs::write(&garbage, [1, 2, 3, 4]).unwrap();
+    assert_exit(FAILED, &["image", "to-png", &path_text(&garbage), &missing]);
+    assert!(!Path::new(&missing).exists());
+}
+
+#[test]
+fn image_misuse_and_failure_exit_codes_match_the_contract() {
+    let out = scratch("cli_image_misuse");
+    let garbage = out.join("garbage.bin");
+    std::fs::write(&garbage, [0u8; 16]).unwrap();
+    assert_exit(MISUSED, &["image"]);
+    assert_exit(MISUSED, &["image", "decode"]);
+    assert_exit(MISUSED, &["image", "frobnicate", "file"]);
+    assert_exit(MISUSED, &["image", "to-png", "only-one-argument"]);
+    assert_exit(
+        FAILED,
+        &["image", "decode", &path_text(&out.join("absent.png"))],
+    );
+    assert_exit(FAILED, &["image", "decode", &path_text(&garbage)]);
+    let corrupt = path_text(&fixture("pngsuite/xcsn0g01.png"));
+    assert_exit(FAILED, &["image", "decode", &corrupt]);
+}

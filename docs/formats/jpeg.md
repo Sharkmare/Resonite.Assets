@@ -1,6 +1,6 @@
 # JPEG
 
-The namespace `Resonite.Assets.Textures` reads JPEG in .NET with no imaging library: `JpegFormat.Read`, or `ImageFile.Read` when the file may be PNG or JPEG. It does not write JPEG: every encoder in this library is lossless unless asked otherwise, and a lossy one, when it comes, is opt-in and named for what it loses. Python and Rust follow (see the [roadmap](../../ROADMAP.md#image-codecs)).
+The namespace `Resonite.Assets.Textures` reads JPEG in .NET with no imaging library: `JpegFormat.Read`, or `ImageFile.Read` when the file may be PNG or JPEG. It does not write JPEG: every encoder in this library is lossless unless asked otherwise, and a lossy one, when it comes, is opt-in and named for what it loses. Python reads it with `resonite_assets.textures.jpeg.read` (numpy, no imaging library), and Rust with `resonite_assets::textures::jpeg::read` (`resonite-assets image decode` prints it as JSON).
 
 ```csharp
 JpegImage jpeg = JpegFormat.Read("albedo.jpg");

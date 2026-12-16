@@ -46,3 +46,53 @@ pub fn scratch(name: &str) -> PathBuf {
     std::fs::create_dir_all(&path).unwrap();
     path
 }
+
+pub fn fixture_cases(folder: &str) -> Vec<resonite_assets::json::Json> {
+    use resonite_assets::json::Json;
+    match Json::parse(&read_fixture(&format!("{folder}/cases.json"))).unwrap() {
+        Json::Object(properties) => {
+            match properties.into_iter().find(|(name, _)| name == "cases") {
+                Some((_, Json::Array(cases))) => cases,
+                _ => panic!("{folder}/cases.json has no cases array"),
+            }
+        }
+        _ => panic!("{folder}/cases.json is not an object"),
+    }
+}
+
+pub fn case_number(case: &resonite_assets::json::Json, key: &str) -> i64 {
+    match case.get(key) {
+        Some(resonite_assets::json::Json::Number(text)) => text.parse().unwrap(),
+        other => panic!("{key} is not a number: {other:?}"),
+    }
+}
+
+pub fn case_text<'a>(case: &'a resonite_assets::json::Json, key: &str) -> &'a str {
+    case.get(key)
+        .and_then(|value| value.as_str())
+        .unwrap_or_else(|| panic!("{key} is not a string"))
+}
+
+pub fn case_flag(case: &resonite_assets::json::Json, key: &str) -> bool {
+    match case.get(key) {
+        Some(resonite_assets::json::Json::Bool(flag)) => *flag,
+        other => panic!("{key} is not a boolean: {other:?}"),
+    }
+}
+
+pub fn case_list<'a>(
+    case: &'a resonite_assets::json::Json,
+    key: &str,
+) -> &'a [resonite_assets::json::Json] {
+    match case.get(key) {
+        Some(resonite_assets::json::Json::Array(items)) => items,
+        other => panic!("{key} is not an array: {other:?}"),
+    }
+}
+
+pub fn json_integer(value: &resonite_assets::json::Json) -> i64 {
+    match value {
+        resonite_assets::json::Json::Number(text) => text.parse().unwrap(),
+        other => panic!("not a number: {other:?}"),
+    }
+}

@@ -1,5 +1,6 @@
 mod asset_files;
 mod describe;
+mod image;
 mod model_check;
 mod unity;
 
@@ -26,6 +27,7 @@ const USAGE: &str = "usage:
   resonite-assets package pack <folder> <package>
   resonite-assets unity package <file.unitypackage>
   resonite-assets unity documents <file> | unity meta <file.meta> | unity documents-each <list file>
+  resonite-assets image decode <file> | image to-png <input> <output.png> | image atlas <file>
   resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--fail-on ID[,ID]] [--expect-materials <file.json>] [--accept-strip NAME] [--accept-strips-below UNITS] [--blender <blender.exe>]
 
 The extension names the format: .meshx, .animx, .animj, .bson, .json (data tree as typed JSON),
@@ -43,6 +45,7 @@ pub fn run(arguments: &[String], output: &mut dyn Write, errors: &mut dyn Write)
         },
         ["info", path] => describe::file(path, output),
         ["unity", unity_arguments @ ..] => unity::run(unity_arguments, output),
+        ["image", image_arguments @ ..] => image::run(image_arguments, output),
         ["convert", input, target, options @ ..] => encoding_option(options).and_then(|encoding| {
             check_convertible(input, target, encoding)?;
             write_whole(target, |staged| convert(input, staged, encoding))
