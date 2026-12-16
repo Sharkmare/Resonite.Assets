@@ -4,6 +4,8 @@ Written from the commit history by `python checks/changelog.py --write`, never b
 
 ## Unreleased
 
+- Unity humanDescription: a model .meta's humanoid bone map, limits and T-pose skeleton in .NET, Python and Rust, held to hand-worked outlines (643b547)
+- Unity TextureImporter: a .meta's import settings in .NET, Python and Rust, held to hand-worked outlines (7dfbbf1)
 - Unity materials: a Material document read for its shader, parent, keywords and property sheet in .NET, Python and Rust (0143d3f)
 - GIF read in .NET, composited frames with exact delays (2b0262d)
 - Unity packages: the package icon, .icon.png beside the GUID folders, is read in .NET, Python and Rust (f970ece)
