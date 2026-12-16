@@ -5,8 +5,8 @@ use common::{fixture, read_fixture, scratch};
 use resonite_assets::json::Json;
 use resonite_assets::unity::yaml::{self, YamlNode};
 use resonite_assets::unity::{
-    json_form, AssetBytes, GuidMap, UnityFile, UnityPackage, UnityProject, UnityReference,
-    UnitySceneGraph,
+    json_form, AssetBytes, GuidMap, UnityFile, UnityMaterial, UnityPackage, UnityProject,
+    UnityReference, UnitySceneGraph,
 };
 use resonite_assets::Error;
 
@@ -83,6 +83,34 @@ fn a_malformed_package_is_refused() {
             Err(other) => panic!("{name} failed with {other:?}, not as malformed data"),
             Ok(_) => panic!("{name} was read"),
         }
+    }
+}
+
+#[test]
+fn a_material_reads_as_the_outline_worked_out_by_hand() {
+    let cases = manifest();
+    let checked = array(cases.get("materials").unwrap());
+    assert!(!checked.is_empty());
+    for case in checked {
+        let file = text(case.get("file").unwrap());
+        let material = UnityMaterial::read_file(fixture(&format!("unity/{file}"))).unwrap();
+        assert_eq!(
+            &json_form::material(&material),
+            case.get("material").unwrap(),
+            "{file}"
+        );
+    }
+}
+
+#[test]
+fn a_malformed_material_is_refused() {
+    let cases = manifest();
+    for name in strings(cases.get("malformed_materials").unwrap()) {
+        let outcome = UnityMaterial::read_file(fixture(&format!("unity/{name}")));
+        assert!(
+            matches!(outcome, Err(Error::InvalidData(_))),
+            "{name}: {outcome:?}"
+        );
     }
 }
 

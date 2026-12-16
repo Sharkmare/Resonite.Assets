@@ -3,6 +3,7 @@
 pub mod documents;
 pub mod guid_map;
 pub mod json_form;
+pub mod material;
 pub mod package;
 pub mod project;
 pub mod scene_graph;
@@ -11,6 +12,10 @@ pub mod yaml;
 
 pub use documents::{is_text_serialized, UnityDocument, UnityFile, UnityReference};
 pub use guid_map::GuidMap;
+pub use material::{
+    UnityMaterial, UnityMaterialColor, UnityMaterialNumber, UnityMaterialTexture,
+    UnityMaterialVector,
+};
 pub use package::{AssetBytes, UnityPackage, UnityPackageEntry};
 pub use project::UnityProject;
 pub use scene_graph::{

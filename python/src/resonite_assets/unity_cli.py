@@ -6,9 +6,9 @@ from typing import TextIO
 
 from .binary import AssetFormatError
 from .model_check import UsageError
-from .unity import AssetBytes, UnityFile, UnityPackage, json_form
+from .unity import AssetBytes, UnityFile, UnityMaterial, UnityPackage, json_form
 
-USAGE = "unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | documents-each <list file>"
+USAGE = "unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | material <file.mat> | documents-each <list file> | materials-each <list file>"
 
 
 def run(arguments: list[str], output: TextIO) -> int:
@@ -19,8 +19,12 @@ def run(arguments: list[str], output: TextIO) -> int:
             _write(output, json_form.documents(UnityFile.read_file(path)))
         case ["meta", path]:
             _write(output, json_form.node(UnityFile.read_meta(Path(path).read_bytes(), Path(path).name)))
+        case ["material", path]:
+            _write(output, json_form.material(UnityMaterial.read_file(path)))
         case ["documents-each", listing]:
             _documents_each(listing, output)
+        case ["materials-each", listing]:
+            _materials_each(listing, output)
         case _:
             raise UsageError(USAGE)
     return 0
@@ -38,6 +42,20 @@ def _documents_each(listing: str, output: TextIO) -> None:
                 line["meta"] = json_form.node(UnityFile.read_meta(Path(path).read_bytes(), Path(path).name))
             else:
                 line["documents"] = json_form.documents(UnityFile.read_file(path))
+        except AssetFormatError as error:
+            line["refused"] = str(error)
+        output.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+
+def _materials_each(listing: str, output: TextIO) -> None:
+    """One JSON line per file named in the list: its Material, or why it was refused."""
+    for path in Path(listing).read_text(encoding="utf-8").split("\n"):
+        path = path.rstrip("\r")
+        if not path:
+            continue
+        line = {"file": path}
+        try:
+            line["material"] = json_form.material(UnityMaterial.read_file(path))
         except AssetFormatError as error:
             line["refused"] = str(error)
         output.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")

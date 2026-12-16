@@ -1723,6 +1723,309 @@
   "file": "legacy/Deep.asset",
   "levels": 254
  },
+ "materials": [
+  {
+   "file": "project/Assets/Fixture/Materials/Red.mat",
+   "material": {
+    "name": "Red",
+    "shader": {
+     "file_id": "46",
+     "guid": "0000000000000000f000000000000000",
+     "type": 0
+    },
+    "parent": {
+     "file_id": "0",
+     "guid": null,
+     "type": null
+    },
+    "keywords": [
+     "_EMISSION"
+    ],
+    "invalid_keywords": [],
+    "custom_render_queue": -1,
+    "lightmap_flags": 4,
+    "double_sided_gi": false,
+    "enable_instancing_variants": false,
+    "disabled_shader_passes": [],
+    "string_tags": [],
+    "textures": [
+     {
+      "name": "_MainTex",
+      "texture": {
+       "file_id": "2800000",
+       "guid": "0f000000000000000000000000000008",
+       "type": 3
+      },
+      "scale": {
+       "x": "2",
+       "y": "2"
+      },
+      "offset": {
+       "x": "0",
+       "y": "0"
+      }
+     },
+     {
+      "name": "_BumpMap",
+      "texture": {
+       "file_id": "0",
+       "guid": null,
+       "type": null
+      },
+      "scale": {
+       "x": "1",
+       "y": "1"
+      },
+      "offset": {
+       "x": "0",
+       "y": "0"
+      }
+     }
+    ],
+    "floats": [
+     {
+      "name": "_Glossiness",
+      "value": "0.25"
+     },
+     {
+      "name": "_Metallic",
+      "value": "0"
+     }
+    ],
+    "ints": [],
+    "colors": [
+     {
+      "name": "_Color",
+      "r": "1",
+      "g": "0",
+      "b": "0",
+      "a": "1"
+     },
+     {
+      "name": "_EmissionColor",
+      "r": "0",
+      "g": "0",
+      "b": "0",
+      "a": "1"
+     }
+    ]
+   }
+  },
+  {
+   "file": "project/Assets/Fixture/Materials/RedVariant.mat",
+   "material": {
+    "name": "RedVariant",
+    "shader": {
+     "file_id": "46",
+     "guid": "0000000000000000f000000000000000",
+     "type": 0
+    },
+    "parent": {
+     "file_id": "2100000",
+     "guid": "0f000000000000000000000000000006",
+     "type": 2
+    },
+    "keywords": [],
+    "invalid_keywords": [],
+    "custom_render_queue": -1,
+    "lightmap_flags": 4,
+    "double_sided_gi": false,
+    "enable_instancing_variants": false,
+    "disabled_shader_passes": [],
+    "string_tags": [],
+    "textures": [],
+    "floats": [
+     {
+      "name": "_Glossiness",
+      "value": "0.75"
+     }
+    ],
+    "ints": [],
+    "colors": []
+   }
+  },
+  {
+   "file": "legacy/Legacy.mat",
+   "material": {
+    "name": "Legacy",
+    "shader": null,
+    "parent": null,
+    "keywords": [],
+    "invalid_keywords": [],
+    "custom_render_queue": -1,
+    "lightmap_flags": 0,
+    "double_sided_gi": false,
+    "enable_instancing_variants": false,
+    "disabled_shader_passes": [],
+    "string_tags": [],
+    "textures": [],
+    "floats": [
+     {
+      "name": "_Glossiness",
+      "value": "0.5"
+     },
+     {
+      "name": "_Metallic",
+      "value": "0"
+     }
+    ],
+    "ints": [],
+    "colors": []
+   }
+  },
+  {
+   "file": "legacy/Unity5Pairs.mat",
+   "material": {
+    "name": "Unity5Pairs",
+    "shader": {
+     "file_id": "4800000",
+     "guid": "0f00000000000000000000000000000f",
+     "type": 3
+    },
+    "parent": null,
+    "keywords": [],
+    "invalid_keywords": [],
+    "custom_render_queue": -1,
+    "lightmap_flags": 4,
+    "double_sided_gi": false,
+    "enable_instancing_variants": false,
+    "disabled_shader_passes": [],
+    "string_tags": [],
+    "textures": [
+     {
+      "name": "_BumpMap",
+      "texture": {
+       "file_id": "2800000",
+       "guid": "0f00000000000000000000000000000e",
+       "type": 3
+      },
+      "scale": {
+       "x": "1",
+       "y": "1"
+      },
+      "offset": {
+       "x": "0",
+       "y": "0"
+      }
+     }
+    ],
+    "floats": [
+     {
+      "name": "_Glossiness",
+      "value": "0.5"
+     }
+    ],
+    "ints": [],
+    "colors": [
+     {
+      "name": "_Color",
+      "r": "0.25",
+      "g": "0.5",
+      "b": "0.75",
+      "a": "1"
+     }
+    ]
+   }
+  },
+  {
+   "file": "legacy/Unity4.mat",
+   "material": {
+    "name": "Unity4",
+    "shader": {
+     "file_id": "10752",
+     "guid": "0000000000000000f000000000000000",
+     "type": 0
+    },
+    "parent": null,
+    "keywords": [
+     "_ALPHATEST_ON",
+     "_EMISSION"
+    ],
+    "invalid_keywords": [],
+    "custom_render_queue": 2450,
+    "lightmap_flags": 5,
+    "double_sided_gi": false,
+    "enable_instancing_variants": false,
+    "disabled_shader_passes": [],
+    "string_tags": [
+     [
+      "RenderType",
+      "TransparentCutout"
+     ]
+    ],
+    "textures": [
+     {
+      "name": "_MainTex",
+      "texture": {
+       "file_id": "2800000",
+       "guid": "0f00000000000000000000000000000e",
+       "type": 3
+      },
+      "scale": {
+       "x": "2",
+       "y": "3"
+      },
+      "offset": {
+       "x": "0.5",
+       "y": "0"
+      }
+     },
+     {
+      "name": "_BumpMap",
+      "texture": {
+       "file_id": "0",
+       "guid": null,
+       "type": null
+      },
+      "scale": {
+       "x": "1",
+       "y": "1"
+      },
+      "offset": {
+       "x": "0",
+       "y": "0"
+      }
+     }
+    ],
+    "floats": [
+     {
+      "name": "_Cutoff",
+      "value": "0.5"
+     }
+    ],
+    "ints": [],
+    "colors": [
+     {
+      "name": "_Color",
+      "r": "1",
+      "g": "0.5",
+      "b": "0.25",
+      "a": "1"
+     }
+    ]
+   }
+  }
+ ],
+ "malformed_materials": [
+  "malformed/no_material.mat",
+  "malformed/two_materials.mat",
+  "malformed/stripped_material.mat",
+  "malformed/section_not_a_list.mat",
+  "malformed/section_item_with_two_keys.mat",
+  "malformed/section_pair_without_name.mat",
+  "malformed/unity4_entry_not_data.mat",
+  "malformed/unity4_entry_without_name.mat",
+  "malformed/texture_without_scale.mat",
+  "malformed/texture_not_a_reference.mat",
+  "malformed/float_not_a_scalar.mat",
+  "malformed/color_without_alpha.mat",
+  "malformed/render_queue_not_an_integer.mat",
+  "malformed/render_queue_out_of_range.mat",
+  "malformed/flag_not_zero_or_one.mat",
+  "malformed/shader_not_a_reference.mat",
+  "malformed/keywords_not_a_list.mat",
+  "malformed/tag_map_not_text.mat"
+ ],
  "scenes": [
   {
    "package": "fixture_project.unitypackage",

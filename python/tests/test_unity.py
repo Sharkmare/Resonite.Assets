@@ -5,7 +5,7 @@ from conftest import fixture_bytes, fixture_path
 
 from resonite_assets.binary import AssetFormatError
 from resonite_assets.unity import (AssetBytes, GuidMap, UnityFile, UnityPackage, UnityProject, UnityReference,
-                                   UnitySceneGraph, json_form, yaml)
+                                   UnityMaterial, UnitySceneGraph, json_form, yaml)
 
 MANIFEST = json.loads(fixture_path("unity/cases.json").read_text(encoding="utf-8"))
 
@@ -24,6 +24,17 @@ def test_a_yaml_file_reads_as_the_tree_it_was_written_from(case):
         assert json_form.node(UnityFile.read_meta(data)) == case["meta"]
     else:
         assert json_form.documents(UnityFile.read(data)) == case["documents"]
+
+
+@pytest.mark.parametrize("case", MANIFEST["materials"], ids=lambda case: case["file"])
+def test_a_material_reads_as_the_outline_worked_out_by_hand(case):
+    assert json_form.material(UnityMaterial.read_file(fixture_path("unity/" + case["file"]))) == case["material"]
+
+
+@pytest.mark.parametrize("name", MANIFEST["malformed_materials"])
+def test_a_malformed_material_is_refused(name):
+    with pytest.raises(AssetFormatError):
+        UnityMaterial.read_file(fixture_path("unity/" + name))
 
 
 @pytest.mark.parametrize("name", MANIFEST["malformed_packages"])

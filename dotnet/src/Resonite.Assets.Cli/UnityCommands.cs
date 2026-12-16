@@ -22,10 +22,15 @@ internal static class UnityCommands
             case ["meta", var file]:
                 Write(output, UnityJson.Node(UnityFile.ReadMeta(File.ReadAllBytes(file), Path.GetFileName(file))));
                 return CommandLine.Succeeded;
+            case ["material", var file]:
+                Write(output, UnityJson.Material(UnityMaterial.ReadFile(file)));
+                return CommandLine.Succeeded;
             case ["documents-each", var list]:
                 return DocumentsEach(list, output);
+            case ["materials-each", var list]:
+                return MaterialsEach(list, output);
             default:
-                throw new UsageException("unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | documents-each <list file>");
+                throw new UsageException("unity takes: package <file.unitypackage> | documents <file> | meta <file.meta> | material <file.mat> | documents-each <list file> | materials-each <list file>");
         }
     }
 
@@ -41,6 +46,25 @@ internal static class UnityCommands
                 line[meta ? "meta" : "documents"] = meta
                     ? UnityJson.Node(UnityFile.ReadMeta(File.ReadAllBytes(path), Path.GetFileName(path)))
                     : UnityJson.Documents(UnityFile.Read(path));
+            }
+            catch (InvalidDataException error)
+            {
+                line["refused"] = error.Message;
+            }
+            output.WriteLine(line.ToJsonString());
+        }
+        return CommandLine.Succeeded;
+    }
+
+    /// <summary>One JSON line per listed file: its Material, or why it was refused.</summary>
+    private static int MaterialsEach(string list, TextWriter output)
+    {
+        foreach (string path in File.ReadLines(list).Where(line => line.Length > 0))
+        {
+            JsonObject line = new() { ["file"] = path };
+            try
+            {
+                line["material"] = UnityJson.Material(UnityMaterial.ReadFile(path));
             }
             catch (InvalidDataException error)
             {

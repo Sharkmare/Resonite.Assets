@@ -22,6 +22,42 @@ def documents(unity_file) -> list:
              "type": document.type_name, "fields": node(document.fields)} for document in unity_file.documents]
 
 
+def reference(value) -> dict | None:
+    if value is None:
+        return None
+    return {"file_id": str(value.file_id), "guid": value.guid, "type": value.type}
+
+
+def _vector(value) -> dict:
+    return {"x": value.x, "y": value.y}
+
+
+def _numbers(values) -> list:
+    return [{"name": number.name, "value": number.value} for number in values]
+
+
+def material(unity_material) -> dict:
+    return {
+        "name": unity_material.name,
+        "shader": reference(unity_material.shader),
+        "parent": reference(unity_material.parent),
+        "keywords": list(unity_material.keywords),
+        "invalid_keywords": list(unity_material.invalid_keywords),
+        "custom_render_queue": unity_material.custom_render_queue,
+        "lightmap_flags": unity_material.lightmap_flags,
+        "double_sided_gi": unity_material.double_sided_gi,
+        "enable_instancing_variants": unity_material.enable_instancing_variants,
+        "disabled_shader_passes": list(unity_material.disabled_shader_passes),
+        "string_tags": [[key, value] for key, value in unity_material.string_tags],
+        "textures": [{"name": texture.name, "texture": reference(texture.texture), "scale": _vector(texture.scale),
+                      "offset": _vector(texture.offset)} for texture in unity_material.textures],
+        "floats": _numbers(unity_material.floats),
+        "ints": _numbers(unity_material.ints),
+        "colors": [{"name": color.name, "r": color.r, "g": color.g, "b": color.b, "a": color.a}
+                   for color in unity_material.colors],
+    }
+
+
 def package(unity_package) -> dict:
     icon = unity_package.icon
     return {"icon": None if icon is None else {"length": icon.length, "sha256": icon.sha256}, "entries": [{

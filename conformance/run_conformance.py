@@ -514,6 +514,39 @@ def check_unity(language: Language, fixtures: Path, scratch: Path) -> Report:
     return report
 
 
+def check_unity_materials(language: Language, fixtures: Path, scratch: Path) -> Report:
+    """Each reader's Material JSON against the hand-worked outlines, malformed ones refused."""
+    report = Report()
+    folder = fixtures / UNITY
+    manifest = _json(folder / UNITY_MANIFEST)
+    check = f"unity-material {language.name}"
+    for case in manifest["materials"]:
+        completed = run_cli(language, ["unity", "material", str(folder / case["file"])])
+        report.record(check, _unity_json_failure(case["file"], completed, case["material"]))
+    for name in manifest["malformed_materials"]:
+        completed = run_cli(language, ["unity", "material", str(folder / name)])
+        report.record(check, None if completed.returncode == FAILED else f"{name}: exit {completed.returncode}, expected {FAILED}")
+    listing = scratch / "unity_materials.txt"
+    names = [case["file"] for case in manifest["materials"]] + manifest["malformed_materials"]
+    listing.write_text("".join(str(folder / name) + "\n" for name in names), encoding="utf-8")
+    completed = run_cli(language, ["unity", "materials-each", str(listing)])
+    if completed.returncode != SUCCEEDED:
+        report.record(check, f"materials-each: exit {completed.returncode}: {completed.stderr.strip()[:200]}")
+        return report
+    lines = [json.loads(line) for line in completed.stdout.split("\n") if line]
+    if len(lines) != len(names):
+        report.record(check, f"materials-each: {len(lines)} lines for {len(names)} files")
+        return report
+    expected = {case["file"]: case["material"] for case in manifest["materials"]}
+    for name, line in zip(names, lines):
+        if name in expected:
+            failure = None if line.get("material") == expected[name] else f"{name}: material differs from the outline"
+        else:
+            failure = None if "refused" in line else f"{name}: read, expected a refusal"
+        report.record(check, failure)
+    return report
+
+
 def _unity_json_failure(label: str, completed: subprocess.CompletedProcess, expected) -> str | None:
     if completed.returncode != SUCCEEDED:
         return f"{label}: exit {completed.returncode}: {completed.stderr.strip()[:200]}"
@@ -575,6 +608,7 @@ def run_all(languages: list[Language], fixtures: Path, keep_folder: Path | None)
             report.merge(check_packages(language, languages, fixtures, written, scratch))
             report.merge(check_import_checks(language, fixtures))
             report.merge(check_unity(language, fixtures, scratch))
+            report.merge(check_unity_materials(language, fixtures, scratch))
             report.merge(check_misuse(language, fixtures, scratch))
             report.merge(check_base64(language, fixtures, scratch))
             return report

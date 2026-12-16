@@ -2,7 +2,8 @@
 
 use sha2::{Digest, Sha256};
 
-use super::documents::UnityFile;
+use super::documents::{UnityFile, UnityReference};
+use super::material::{UnityMaterial, UnityMaterialNumber, UnityMaterialVector};
 use super::package::UnityPackage;
 use super::yaml::YamlNode;
 use crate::json::Json;
@@ -46,6 +47,129 @@ pub fn documents(file: &UnityFile) -> Json {
             })
             .collect(),
     )
+}
+
+pub fn reference(value: Option<&UnityReference>) -> Json {
+    value.map_or(Json::Null, |reference| {
+        Json::Object(vec![
+            (
+                "file_id".into(),
+                Json::string(reference.file_id.to_string()),
+            ),
+            ("guid".into(), optional_string(reference.guid.clone())),
+            (
+                "type".into(),
+                reference.reference_type.map_or(Json::Null, Json::integer),
+            ),
+        ])
+    })
+}
+
+fn vector(value: &UnityMaterialVector) -> Json {
+    Json::Object(vec![
+        ("x".into(), Json::string(value.x.clone())),
+        ("y".into(), Json::string(value.y.clone())),
+    ])
+}
+
+fn strings(values: &[String]) -> Json {
+    Json::Array(values.iter().cloned().map(Json::String).collect())
+}
+
+fn numbers(values: &[UnityMaterialNumber]) -> Json {
+    Json::Array(
+        values
+            .iter()
+            .map(|number| {
+                Json::Object(vec![
+                    ("name".into(), Json::string(number.name.clone())),
+                    ("value".into(), Json::string(number.value.clone())),
+                ])
+            })
+            .collect(),
+    )
+}
+
+pub fn material(unity_material: &UnityMaterial) -> Json {
+    Json::Object(vec![
+        ("name".into(), Json::string(unity_material.name.clone())),
+        ("shader".into(), reference(unity_material.shader.as_ref())),
+        ("parent".into(), reference(unity_material.parent.as_ref())),
+        ("keywords".into(), strings(&unity_material.keywords)),
+        (
+            "invalid_keywords".into(),
+            strings(&unity_material.invalid_keywords),
+        ),
+        (
+            "custom_render_queue".into(),
+            Json::integer(unity_material.custom_render_queue),
+        ),
+        (
+            "lightmap_flags".into(),
+            Json::integer(unity_material.lightmap_flags),
+        ),
+        (
+            "double_sided_gi".into(),
+            Json::Bool(unity_material.double_sided_gi),
+        ),
+        (
+            "enable_instancing_variants".into(),
+            Json::Bool(unity_material.enable_instancing_variants),
+        ),
+        (
+            "disabled_shader_passes".into(),
+            strings(&unity_material.disabled_shader_passes),
+        ),
+        (
+            "string_tags".into(),
+            Json::Array(
+                unity_material
+                    .string_tags
+                    .iter()
+                    .map(|(key, value)| {
+                        Json::Array(vec![Json::string(key.clone()), Json::string(value.clone())])
+                    })
+                    .collect(),
+            ),
+        ),
+        (
+            "textures".into(),
+            Json::Array(
+                unity_material
+                    .textures
+                    .iter()
+                    .map(|texture| {
+                        Json::Object(vec![
+                            ("name".into(), Json::string(texture.name.clone())),
+                            ("texture".into(), reference(Some(&texture.texture))),
+                            ("scale".into(), vector(&texture.scale)),
+                            ("offset".into(), vector(&texture.offset)),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+        ("floats".into(), numbers(&unity_material.floats)),
+        ("ints".into(), numbers(&unity_material.ints)),
+        (
+            "colors".into(),
+            Json::Array(
+                unity_material
+                    .colors
+                    .iter()
+                    .map(|color| {
+                        Json::Object(vec![
+                            ("name".into(), Json::string(color.name.clone())),
+                            ("r".into(), Json::string(color.r.clone())),
+                            ("g".into(), Json::string(color.g.clone())),
+                            ("b".into(), Json::string(color.b.clone())),
+                            ("a".into(), Json::string(color.a.clone())),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+    ])
 }
 
 fn hex(bytes: &[u8]) -> String {

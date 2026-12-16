@@ -36,6 +36,52 @@ public static class UnityJson
             ["fields"] = Node(document.Fields),
         })];
 
+    public static JsonObject Reference(UnityReference? reference) => reference is null ? null! : new()
+    {
+        ["file_id"] = reference.FileId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        ["guid"] = reference.Guid,
+        ["type"] = reference.Type,
+    };
+
+    private static JsonObject Vector(UnityMaterialVector vector) => new() { ["x"] = vector.X, ["y"] = vector.Y };
+
+    private static JsonArray Strings(IEnumerable<string> values) => new([.. values.Select(value => (JsonNode)JsonValue.Create(value))]);
+
+    public static JsonObject Material(UnityMaterial material) => new()
+    {
+        ["name"] = material.Name,
+        ["shader"] = Reference(material.Shader),
+        ["parent"] = Reference(material.Parent),
+        ["keywords"] = Strings(material.Keywords),
+        ["invalid_keywords"] = Strings(material.InvalidKeywords),
+        ["custom_render_queue"] = material.CustomRenderQueue,
+        ["lightmap_flags"] = material.LightmapFlags,
+        ["double_sided_gi"] = material.DoubleSidedGi,
+        ["enable_instancing_variants"] = material.EnableInstancingVariants,
+        ["disabled_shader_passes"] = Strings(material.DisabledShaderPasses),
+        ["string_tags"] = new JsonArray([.. material.StringTags.Select(tag => (JsonNode)new JsonArray(JsonValue.Create(tag.Key), JsonValue.Create(tag.Value)))]),
+        ["textures"] = new JsonArray([.. material.Textures.Select(texture => (JsonNode)new JsonObject
+        {
+            ["name"] = texture.Name,
+            ["texture"] = Reference(texture.Texture),
+            ["scale"] = Vector(texture.Scale),
+            ["offset"] = Vector(texture.Offset),
+        })]),
+        ["floats"] = Numbers(material.Floats),
+        ["ints"] = Numbers(material.Ints),
+        ["colors"] = new JsonArray([.. material.Colors.Select(color => (JsonNode)new JsonObject
+        {
+            ["name"] = color.Name,
+            ["r"] = color.R,
+            ["g"] = color.G,
+            ["b"] = color.B,
+            ["a"] = color.A,
+        })]),
+    };
+
+    private static JsonArray Numbers(IEnumerable<UnityMaterialNumber> numbers) =>
+        new([.. numbers.Select(number => (JsonNode)new JsonObject { ["name"] = number.Name, ["value"] = number.Value })]);
+
     public static JsonObject Package(UnityPackage package) => new()
     {
         ["icon"] = package.Icon is null ? null : new JsonObject

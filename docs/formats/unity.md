@@ -89,19 +89,31 @@ What cannot be applied is listed, not dropped:
 
 An instance of a model (`.fbx`, `.obj`, `.dae`, `.blend`, `.3ds`, `.max`, `.ma`, `.mb`, `.dxf`, `.skp`, or any asset whose `.meta` holds a `ModelImporter`) stays a reference with its overrides and removed objects, since the library does not read a model's objects yet. An object parented under an object of a model records that object, and a component added onto one is listed apart.
 
+## Materials
+
+`UnityMaterial.Read` (`read`) takes the one Material document (class 21) of a file such as a `.mat`, `FromDocument` (`from_document`) takes a document of any file, and `ReadFile` (`read_file`) opens a path. Nothing is interpreted: the values are the file's, in the file's order.
+
+- `Shader` and `Parent` are references, null when the field is absent. A built-in shader is a reference with the all-zero `0000000000000000f000000000000000` GUID, and the library does not resolve the parent chain, so a variant's inherited values stay with its parent.
+- `Textures` holds each `m_TexEnvs` slot with its texture reference (a null reference for an empty slot), tiling and offset. `Floats`, `Ints` and `Colors` hold each saved property with its name and its numbers kept as the text the file wrote, since a number's spelling is part of the file, and a color is its four components `r`, `g`, `b`, `a`. Properties repeat in file order and a repeated name is kept.
+- A property section is a list of one-key mappings (the form Unity writes now), a list of `first.name` and `second` pairs (Unity 5), or Unity 4's repeated `data` entries of those pairs. An absent or empty section is empty, and any other shape is refused.
+- `Keywords` is `m_ValidKeywords`, or the words of `m_ShaderKeywords` (a string or a list) in files that predate it, with `InvalidKeywords` from `m_InvalidKeywords`. `CustomRenderQueue` is -1 and `LightmapFlags` 0 when absent, and `DoubleSidedGi` and `EnableInstancingVariants` are false.
+- A file with no Material document or several, a stripped Material, a section that is none of the forms above, a slot without a texture reference, tiling or offset, a color without all four components, a render queue or flag that is not an integer (a flag must be 0 or 1), or a keyword list, tag map, shader or parent of the wrong kind is refused by name.
+
 ## Command line
 
 ```
 resonite-assets unity package <file.unitypackage>
 resonite-assets unity documents <file>
 resonite-assets unity meta <file.meta>
+resonite-assets unity material <file.mat>
 resonite-assets unity documents-each <list file>
+resonite-assets unity materials-each <list file>
 ```
 
-`package` prints the package `icon` (length, SHA-256, or null) and every entry with its GUID, path, extra pathname lines, `.meta` SHA-256, asset length and SHA-256, whether it has a preview, and its AppleDouble members (`apple_double`: member, length, SHA-256). `documents` prints a file's documents with their class id, fileID (as a string, since it is a 64-bit integer), stripped flag, type name and fields; `meta` prints a `.meta` file's tree. A scalar is a JSON string, a mapping an object in the file's key order, a sequence an array, and a mapping that repeats a key is `{"$entries": [[key, value], ...]}`, since a JSON object cannot hold a key twice. `documents-each` reads a list of paths, one per line, and prints one JSON line per file holding its documents or tree, or why it was refused; it exits 0 when every file was attempted. A refused file exits 1 from the other commands.
+`package` prints the package `icon` (length, SHA-256, or null) and every entry with its GUID, path, extra pathname lines, `.meta` SHA-256, asset length and SHA-256, whether it has a preview, and its AppleDouble members (`apple_double`: member, length, SHA-256). `documents` prints a file's documents with their class id, fileID (as a string, since it is a 64-bit integer), stripped flag, type name and fields; `meta` prints a `.meta` file's tree. A scalar is a JSON string, a mapping an object in the file's key order, a sequence an array, and a mapping that repeats a key is `{"$entries": [[key, value], ...]}`, since a JSON object cannot hold a key twice. `material` prints a material's fields as above, with each reference as `file_id` (a string), `guid` and `type`. `documents-each` reads a list of paths, one per line, and prints one JSON line per file holding its documents or tree, or why it was refused; it exits 0 when every file was attempted. A refused file exits 1 from the other commands.
 
 ## Not read yet
 
 - A model's objects, so a model instance's overrides are not applied.
-- What a document means: a material's shader properties, a texture's import settings, a humanoid avatar's bone map and a mesh stored as `.asset` are fields in the tree, not interpreted.
+- What a document means: a material's variant chain, a texture's import settings, a humanoid avatar's bone map and a mesh stored as `.asset` are fields in the tree, not interpreted.
 - Binary SerializedFiles, and writing any of these formats.

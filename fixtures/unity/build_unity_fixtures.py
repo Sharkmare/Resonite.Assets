@@ -475,6 +475,174 @@ LEGACY_MATERIAL_TREE = {
         ["data", {"first": {"name": "_Glossiness"}, "second": "0.5"}],
         ["data", {"first": {"name": "_Metallic"}, "second": "0"}]]}},
 }
+# Unity 4's property sheets, and the keyword string and tag map older material files carry.
+UNITY4_MATERIAL_TEXT = """%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 6
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_Name: Unity4
+  m_Shader: {fileID: 10752, guid: 0000000000000000f000000000000000, type: 0}
+  m_ShaderKeywords: _ALPHATEST_ON _EMISSION
+  m_LightmapFlags: 5
+  m_CustomRenderQueue: 2450
+  stringTagMap:
+    RenderType: TransparentCutout
+  m_SavedProperties:
+    serializedVersion: 2
+    m_TexEnvs:
+      data:
+        first:
+          name: _MainTex
+        second:
+          m_Texture: {fileID: 2800000, guid: 0f00000000000000000000000000000e, type: 3}
+          m_Scale: {x: 2, y: 3}
+          m_Offset: {x: 0.5, y: 0}
+      data:
+        first:
+          name: _BumpMap
+        second:
+          m_Texture: {fileID: 0}
+          m_Scale: {x: 1, y: 1}
+          m_Offset: {x: 0, y: 0}
+    m_Floats:
+      data:
+        first:
+          name: _Cutoff
+        second: 0.5
+    m_Colors:
+      data:
+        first:
+          name: _Color
+        second: {r: 1, g: 0.5, b: 0.25, a: 1}
+"""
+
+
+# Unity 5's property lists of first and second pairs, and a keyword list where older files write a string.
+UNITY5_PAIRS_MATERIAL_TEXT = """%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 6
+  m_ObjectHideFlags: 0
+  m_PrefabParentObject: {fileID: 0}
+  m_PrefabInternal: {fileID: 0}
+  m_Name: Unity5Pairs
+  m_Shader: {fileID: 4800000, guid: 0f00000000000000000000000000000f, type: 3}
+  m_ShaderKeywords: []
+  m_LightmapFlags: 4
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  m_SavedProperties:
+    serializedVersion: 2
+    m_TexEnvs:
+    - first:
+        name: _BumpMap
+      second:
+        m_Texture: {fileID: 2800000, guid: 0f00000000000000000000000000000e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Floats:
+    - first:
+        name: _Glossiness
+      second: 0.5
+    m_Colors:
+    - first:
+        name: _Color
+      second: {r: 0.25, g: 0.5, b: 0.75, a: 1}
+"""
+
+
+def reference_outline(file_id, guid_text=None, type_=None):
+    return {"file_id": str(file_id), "guid": guid_text, "type": type_}
+
+
+def texture_outline(name, texture, scale=("1", "1"), offset=("0", "0")):
+    return {"name": name, "texture": texture, "scale": {"x": scale[0], "y": scale[1]},
+            "offset": {"x": offset[0], "y": offset[1]}}
+
+
+def number_outline(name, value):
+    return {"name": name, "value": value}
+
+
+def color_outline(name, r, g, b, a):
+    return {"name": name, "r": r, "g": g, "b": b, "a": a}
+
+
+def material_outline(**fields):
+    """What a reader returns for a material that holds nothing, with the fields a file sets laid over it."""
+    outline = {"name": "", "shader": None, "parent": None, "keywords": [], "invalid_keywords": [],
+               "custom_render_queue": -1, "lightmap_flags": 0, "double_sided_gi": False,
+               "enable_instancing_variants": False, "disabled_shader_passes": [], "string_tags": [],
+               "textures": [], "floats": [], "ints": [], "colors": []}
+    outline.update(fields)
+    return outline
+
+
+def material_outlines():
+    """The materials worked out by hand from the values the fixture writes, keyed by their path under the fixtures."""
+    null_reference = reference_outline(0)
+    standard = reference_outline(46, "0000000000000000f000000000000000", 0)
+    checker = reference_outline(2800000, guid("Assets/Fixture/Textures/Checker.png"), 3)
+    red = guid("Assets/Fixture/Materials/Red.mat")
+    return {
+        "project/Assets/Fixture/Materials/Red.mat": material_outline(
+            name="Red", shader=standard, parent=null_reference, keywords=["_EMISSION"], lightmap_flags=4,
+            textures=[texture_outline("_MainTex", checker, scale=("2", "2")),
+                      texture_outline("_BumpMap", null_reference)],
+            floats=[number_outline("_Glossiness", "0.25"), number_outline("_Metallic", "0")],
+            colors=[color_outline("_Color", "1", "0", "0", "1"), color_outline("_EmissionColor", "0", "0", "0", "1")]),
+        "project/Assets/Fixture/Materials/RedVariant.mat": material_outline(
+            name="RedVariant", shader=standard, parent=reference_outline(2100000, red, 2), lightmap_flags=4,
+            floats=[number_outline("_Glossiness", "0.75")]),
+        "legacy/Legacy.mat": material_outline(
+            name="Legacy", floats=[number_outline("_Glossiness", "0.5"), number_outline("_Metallic", "0")]),
+        "legacy/Unity5Pairs.mat": material_outline(
+            name="Unity5Pairs", shader=reference_outline(4800000, "0f00000000000000000000000000000f", 3),
+            lightmap_flags=4,
+            textures=[texture_outline("_BumpMap", reference_outline(2800000, "0f00000000000000000000000000000e", 3))],
+            floats=[number_outline("_Glossiness", "0.5")], colors=[color_outline("_Color", "0.25", "0.5", "0.75", "1")]),
+        "legacy/Unity4.mat": material_outline(
+            name="Unity4", shader=reference_outline(10752, "0000000000000000f000000000000000", 0),
+            keywords=["_ALPHATEST_ON", "_EMISSION"], lightmap_flags=5, custom_render_queue=2450,
+            string_tags=[["RenderType", "TransparentCutout"]],
+            textures=[texture_outline("_MainTex", reference_outline(2800000, "0f00000000000000000000000000000e", 3),
+                                      scale=("2", "3"), offset=("0.5", "0")),
+                      texture_outline("_BumpMap", null_reference)],
+            floats=[number_outline("_Cutoff", "0.5")], colors=[color_outline("_Color", "1", "0.5", "0.25", "1")]),
+    }
+
+
+def material_text(body, header="--- !u!21 &2100000"):
+    return "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n" + header + "\nMaterial:\n" + body
+
+
+# Each is valid YAML a Material reader still refuses, named for the rule it breaks.
+MALFORMED_MATERIALS = {
+    "no_material.mat": "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!1 &1\nGameObject:\n  m_Name: Not a material\n",
+    "two_materials.mat": material_text("  m_Name: One\n") + material_text("  m_Name: Two\n", "--- !u!21 &2100001"),
+    "stripped_material.mat": material_text("  m_CorrespondingSourceObject: {fileID: 2100000}\n", "--- !u!21 &2100000 stripped"),
+    "section_not_a_list.mat": material_text("  m_SavedProperties:\n    m_Floats: 3\n"),
+    "section_item_with_two_keys.mat": material_text("  m_SavedProperties:\n    m_Floats:\n    - _A: 1\n      _B: 2\n"),
+    "section_pair_without_name.mat": material_text("  m_SavedProperties:\n    m_Floats:\n    - first: {}\n      second: 1\n"),
+    "unity4_entry_not_data.mat": material_text("  m_SavedProperties:\n    m_Floats:\n      info:\n        first:\n          name: _A\n        second: 1\n"),
+    "unity4_entry_without_name.mat": material_text("  m_SavedProperties:\n    m_Floats:\n      data:\n        second: 1\n"),
+    "texture_without_scale.mat": material_text("  m_SavedProperties:\n    m_TexEnvs:\n    - _MainTex:\n        m_Texture: {fileID: 0}\n        m_Offset: {x: 0, y: 0}\n"),
+    "texture_not_a_reference.mat": material_text("  m_SavedProperties:\n    m_TexEnvs:\n    - _MainTex:\n        m_Texture: none\n        m_Scale: {x: 1, y: 1}\n        m_Offset: {x: 0, y: 0}\n"),
+    "float_not_a_scalar.mat": material_text("  m_SavedProperties:\n    m_Floats:\n    - _A: {x: 1}\n"),
+    "color_without_alpha.mat": material_text("  m_SavedProperties:\n    m_Colors:\n    - _Color: {r: 1, g: 1, b: 1}\n"),
+    "render_queue_not_an_integer.mat": material_text("  m_CustomRenderQueue: soon\n"),
+    "render_queue_out_of_range.mat": material_text("  m_CustomRenderQueue: 2147483648\n"),
+    "flag_not_zero_or_one.mat": material_text("  m_DoubleSidedGI: 2\n"),
+    "shader_not_a_reference.mat": material_text("  m_Shader: Standard\n"),
+    "keywords_not_a_list.mat": material_text("  m_ValidKeywords: _A\n"),
+    "tag_map_not_text.mat": material_text("  stringTagMap:\n    RenderType: {a: 1}\n"),
+}
+
+
 # Unity writes a PluginImporter's empty key bare as ": Any"; YAML loaders refuse it, the readers take the key "".
 PLUGIN_META_TEXT = """fileFormatVersion: 2
 guid: 0f00000000000000000000000000000d
@@ -847,6 +1015,10 @@ def main(argv):
     (legacy / "Legacy.mat").write_text(LEGACY_MATERIAL_TEXT, encoding="utf-8", newline="\n")
     yaml_cases.append({"file": "legacy/Legacy.mat", "documents": [
         {"class_id": 21, "file_id": "2100000", "stripped": False, "type": "Material", "fields": LEGACY_MATERIAL_TREE}]})
+    (legacy / "Unity4.mat").write_text(UNITY4_MATERIAL_TEXT, encoding="utf-8", newline="\n")
+    (legacy / "Unity5Pairs.mat").write_text(UNITY5_PAIRS_MATERIAL_TEXT, encoding="utf-8", newline="\n")
+    for name, content in MALFORMED_MATERIALS.items():
+        (out / "malformed" / name).write_text(content, encoding="utf-8", newline="\n")
     (legacy / "Plugin.dll.meta").write_text(PLUGIN_META_TEXT, encoding="utf-8", newline="\n")
     yaml_cases.append({"file": "legacy/Plugin.dll.meta", "meta": PLUGIN_META_TREE})
     # Recorded as a count of `a` keys because its outline is deeper than JSON readers take by default.
@@ -890,6 +1062,8 @@ def main(argv):
         "malformed_packages": malformed,
         "malformed_yaml": malformed_yaml,
         "deepest": {"file": "legacy/Deep.asset", "levels": deep_levels},
+        "materials": [{"file": file, "material": outline} for file, outline in material_outlines().items()],
+        "malformed_materials": ["malformed/" + name for name in MALFORMED_MATERIALS],
         "scenes": [{"package": "fixture_project.unitypackage", "asset": asset, **outline} for asset, outline in SCENE_OUTLINES.items()],
     }
     (out / "cases.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=True) + "\n", encoding="utf-8")

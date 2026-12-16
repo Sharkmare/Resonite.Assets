@@ -13,6 +13,10 @@ public class UnityTests
 
     public static TheoryData<string> YamlFiles() => [.. Manifest()["yaml"]!.AsArray().Select(entry => entry!["file"]!.GetValue<string>())];
 
+    public static TheoryData<string> Materials() => [.. Manifest()["materials"]!.AsArray().Select(entry => entry!["file"]!.GetValue<string>())];
+
+    public static TheoryData<string> MalformedMaterials() => [.. Manifest()["malformed_materials"]!.AsArray().Select(entry => entry!.GetValue<string>())];
+
     public static TheoryData<string> MalformedPackages() => [.. Manifest()["malformed_packages"]!.AsArray().Select(entry => entry!.GetValue<string>())];
 
     public static TheoryData<string> MalformedYaml() => [.. Manifest()["malformed_yaml"]!.AsArray().Select(entry => entry!.GetValue<string>())];
@@ -40,6 +44,20 @@ public class UnityTests
             : UnityJson.Documents(UnityFile.Read(path));
         Assert.Equal((entry["meta"] ?? entry["documents"])!.ToJsonString(), actual.ToJsonString());
     }
+
+    [Theory]
+    [MemberData(nameof(Materials))]
+    public void A_material_reads_as_the_outline_worked_out_by_hand(string file)
+    {
+        JsonNode expected = Case("materials", "file", file)["material"]!;
+        JsonNode actual = UnityJson.Material(UnityMaterial.ReadFile(FixtureFiles.PathOf("unity/" + file)));
+        Assert.True(JsonNode.DeepEquals(expected, actual), actual.ToJsonString());
+    }
+
+    [Theory]
+    [MemberData(nameof(MalformedMaterials))]
+    public void A_malformed_material_is_refused(string file) =>
+        Assert.Throws<InvalidDataException>(() => UnityMaterial.ReadFile(FixtureFiles.PathOf("unity/" + file)));
 
     [Theory]
     [MemberData(nameof(MalformedPackages))]
