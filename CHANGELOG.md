@@ -4,6 +4,13 @@ Written from the commit history by `python checks/changelog.py --write`, never b
 
 ## Unreleased
 
+- Convert a Unity Mesh to the library Mesh and write it as a .meshx (5844e32)
+- Image codecs in Python and Rust, compared with .NET by conformance (d204cd9)
+- Lossy WebP read in .NET, with the alpha plane (7df02c1)
+- Lossless and animated WebP read in .NET (cab88d9)
+- Unity meshes: read compressed meshes (levels 1 to 3), proved against what a fresh Unity session decoded from the files (af48ab5)
+- Unity meshes: read all twelve vertex formats, each proved against a mesh Unity wrote and read back (49d9fd0)
+- Unity Mesh: a text .asset mesh's submeshes, indices, decoded vertex channels, blend shapes and bind poses in .NET, Python and Rust, held to hand-worked outlines (0a47349)
 - Unity humanDescription: a model .meta's humanoid bone map, limits and T-pose skeleton in .NET, Python and Rust, held to hand-worked outlines (643b547)
 - Unity TextureImporter: a .meta's import settings in .NET, Python and Rust, held to hand-worked outlines (7dfbbf1)
 - Unity materials: a Material document read for its shader, parent, keywords and property sheet in .NET, Python and Rust (0143d3f)
