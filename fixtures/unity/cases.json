@@ -3270,7 +3270,11 @@
   }
  ],
  "unity_written_path_hashes": {
-  "Armature/Hips": 3561920168
+  "Armature/Hips": 3561920168,
+  "Root": 3066451557,
+  "Wurzel/H\u00fcfte/Schulter": 585158817,
+  "\u00c4rmel": 3211745566,
+  "\u65e5\u672c/\u9aa8": 4172009251
  },
  "mesh_conversion_refusals": [
   {

@@ -1052,7 +1052,13 @@ BONE_PATH_CASES = [
      "refusal": "bone 0 hash %d matches more than one candidate path" % zlib.crc32(AMBIGUOUS_PAIR[0].encode("utf-8"))},
 ]
 # What Unity wrote for the transform path Armature/Hips in a mesh it saved, kept as a number.
-UNITY_WRITTEN_PATH_HASHES = {"Armature/Hips": 3561920168}
+UNITY_WRITTEN_PATH_HASHES = {
+    "Armature/Hips": 3561920168,
+    "Root": 3066451557,
+    "Wurzel/H\u00fcfte/Schulter": 585158817,
+    "\u00c4rmel": 3211745566,
+    "\u65e5\u672c/\u9aa8": 4172009251,
+}
 
 CONVERSION_STRIP_TOPOLOGY = 1
 UNITY_MADE_TOPOLOGY_REFUSALS = {"TopologyQuads": 2, "TopologyLines": 3, "TopologyLineStrip": 4}
