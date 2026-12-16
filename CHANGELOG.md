@@ -4,6 +4,7 @@ Written from the commit history by `python checks/changelog.py --write`, never b
 
 ## Unreleased
 
+- Unity packages: the package icon, .icon.png beside the GUID folders, is read in .NET, Python and Rust (f970ece)
 - PngSuite tests and StbImageSharp as a third image oracle (3c6fd7b)
 - APNG read and an animation atlas packer, in .NET (eab0b07)
 - PixelImage from float RGBA at 8 or 16 bits, so a repacked map writes back as PNG (a534cf5)
