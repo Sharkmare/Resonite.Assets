@@ -1,0 +1,95 @@
+{
+  "command": [
+    "dotnet",
+    "test",
+    "{root}/dotnet/tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj",
+    "--filter",
+    "FullyQualifiedName~GltfAnimationTests"
+  ],
+  "mutations": [
+    {
+      "name": "translation x is not mirrored",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfToAnimation.cs",
+      "find": "mirror ? new Float3(-output[slot * 3],",
+      "replace": "mirror ? new Float3(output[slot * 3],"
+    },
+    {
+      "name": "rotation z is not mirrored",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfToAnimation.cs",
+      "find": "-output[slot * 4 + 2], output[slot * 4 + 3])",
+      "replace": "output[slot * 4 + 2], output[slot * 4 + 3])"
+    },
+    {
+      "name": "rotation y is not mirrored",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfToAnimation.cs",
+      "find": "new(output[slot * 4], -output[slot * 4 + 1],",
+      "replace": "new(output[slot * 4], output[slot * 4 + 1],"
+    },
+    {
+      "name": "step plays linear",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfToAnimation.cs",
+      "find": "\"STEP\" => KeyframeInterpolation.Hold,",
+      "replace": "\"STEP\" => KeyframeInterpolation.Linear,"
+    },
+    {
+      "name": "cubic spline plays linear",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfToAnimation.cs",
+      "find": "\"CUBICSPLINE\" => KeyframeInterpolation.CubicBezier,",
+      "replace": "\"CUBICSPLINE\" => KeyframeInterpolation.Linear,"
+    },
+    {
+      "name": "left control point leans the wrong way",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfToAnimation.cs",
+      "find": "(times[key] - times[key - 1]) / 3f, -1);",
+      "replace": "(times[key] - times[key - 1]) / 3f, 1);"
+    },
+    {
+      "name": "right control point spans the whole step",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfToAnimation.cs",
+      "find": "(times[key + 1] - times[key]) / 3f, 1);",
+      "replace": "(times[key + 1] - times[key]), 1);"
+    },
+    {
+      "name": "rotation signs are not continued",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfToAnimation.cs",
+      "find": "if (Dot(previous, current) < 0f)",
+      "replace": "if (Dot(previous, current) < -2f)"
+    },
+    {
+      "name": "unnamed node name differs",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfToAnimation.cs",
+      "find": "$\"nodes[{node}]\"",
+      "replace": "$\"node {node}\""
+    },
+    {
+      "name": "every weight reads the first target",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfToAnimation.cs",
+      "find": "output[slot * targetCount + offset]",
+      "replace": "output[slot * targetCount]"
+    },
+    {
+      "name": "global duration keeps the engine default",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfToAnimation.cs",
+      "find": "result.GlobalDuration = result.MaxTrackDuration;",
+      "replace": "result.GlobalDuration = float.MaxValue;"
+    },
+    {
+      "name": "the nlerp difference is never a loss",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfToAnimation.cs",
+      "find": "internal const double NlerpNoiseRadians = 1e-6;",
+      "replace": "internal const double NlerpNoiseRadians = 10.0;"
+    },
+    {
+      "name": "pointer channels are dropped silently",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfToAnimation.cs",
+      "find": "ledger.Add(AnimationPointerChannels);",
+      "replace": "_ = 0;"
+    },
+    {
+      "name": "a decreasing time is accepted",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfToAnimation.cs",
+      "find": "if (index > 0 && times[index] < times[index - 1])",
+      "replace": "if (index > 0 && times[index] < times[index - 1] - 1e9f)"
+    }
+  ]
+}

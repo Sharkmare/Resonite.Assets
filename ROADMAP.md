@@ -4,9 +4,9 @@ Work that is planned but not done. Each section says what is finished when it la
 
 ## glTF and MeshX
 
-The library converts a glTF mesh to MeshX and a MeshX to `.glb` in .NET, Python and Rust, checked against the engine's own import; [docs/formats/gltf.md](docs/formats/gltf.md) describes it. Left to do:
+The library converts a glTF mesh to MeshX, a glTF animation to AnimX and a MeshX to `.glb` in .NET, Python and Rust, checked against the engine's own import; [docs/formats/gltf.md](docs/formats/gltf.md) describes it. Left to do:
 
-- Add `convert` between `.glb`, `.gltf` and `.meshx` to the command line in all three languages at once, with `--allow-loss`, `--mesh` and the influence option, and let conformance check it.
+- Add `convert` between `.glb`, `.gltf`, `.meshx` and `.animx` to the command line in all three languages at once, with `--allow-loss`, `--mesh` and the influence option, and let conformance check it.
 - Convert a whole glTF scene to a saved object (BRSON) or a ResonitePackage, carrying the meshes, materials, textures, node transforms and skeleton that a MeshX leaves out. It builds on [authoring saved objects](#authoring-saved-objects).
 
 ## FBX files

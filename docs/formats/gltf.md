@@ -1,6 +1,6 @@
 # glTF
 
-Resonite imports `.glb` and `.gltf` files with Assimp, in `FrooxEngine.ModelImporter`. The library converts one glTF mesh to MeshX and a MeshX to `.glb` the same way, in .NET (`Resonite.Assets.Gltf`), Python (`resonite_assets.gltf`) and Rust (`resonite_assets::gltf`). All three give the same MeshX bytes for every fixture. The `convert` command follows, as [ROADMAP.md](../../ROADMAP.md#gltf-and-meshx) describes.
+Resonite imports `.glb` and `.gltf` files with Assimp, in `FrooxEngine.ModelImporter`. The library converts one glTF mesh to MeshX, one glTF animation to AnimX, and a MeshX to `.glb` the same way, in .NET (`Resonite.Assets.Gltf`), Python (`resonite_assets.gltf`) and Rust (`resonite_assets::gltf`). All three give the same MeshX bytes for every fixture. The `convert` command follows, as [ROADMAP.md](../../ROADMAP.md#gltf-and-meshx) describes.
 
 ## Converting a mesh
 
@@ -134,9 +134,59 @@ let map = metallic_map::from_gltf_metallic_roughness(&image, &GltfMetallicMapOpt
 
 Metallic is `blue * metallicFactor` in all three colour channels and alpha is `1 - green * roughnessFactor`, so the factors are in the map. A factor outside 0 to 1 is refused. The image is decoded pixels (`RgbaImage`, or a float32 array of shape `(height, width, 4)` in Python). In .NET, `ImageFile.Read(bytes).Pixels.ToRgbaImage()` gives one from a PNG or JPEG texture ([png.md](png.md), [jpeg.md](jpeg.md)), and `PngFormat.Write(PixelImage.FromRgbaImage(map, bitDepth))` writes the map back as a PNG at the texture's depth. Python and Rust read and write no image file yet. The import-matching option gives what the import makes of the texture instead: no metallic, and smoothness `1 - red`, with the factors ignored. The engine test `MetallicMapEngineTests` runs the engine's own composition delegate on engine bitmaps and compares both.
 
+## Converting an animation
+
+```csharp
+GltfAnimationConversion result = GltfToAnimation.Convert("model.glb", new GltfAnimationOptions { AnimationName = "Walk" });
+AnimXFormat.Write("walk.animx", result.Animation);
+foreach (GltfAnimationTarget target in result.Targets)
+    Console.WriteLine($"{target.TrackIndex}: node {target.NodeIndex} '{target.NodeName}' {target.Path}");
+```
+
+```python
+from resonite_assets import animx
+from resonite_assets.gltf import GltfAnimationOptions, to_animation
+
+result = to_animation.convert_file("model.glb", GltfAnimationOptions(animation_name="Walk"))
+animx.write_file("walk.animx", result.animation)
+```
+
+```rust
+let result = to_animation::convert_file("model.glb", &GltfAnimationOptions { animation_name: Some("Walk".into()), ..Default::default() })?;
+animx::write_file("walk.animx", &result.animation, AssetEncoding::Lz4)?;
+```
+
+One glTF animation becomes one `Animation`. A file with one animation needs no choice. With several, pass the name or index; otherwise the converter stops and lists them. Every key keeps its time and its interpolation, and nothing is resampled.
+
+| glTF | AnimX |
+|---|---|
+| translation channel | A `float3` track, node as below, property `Position`. X is negated, as for mesh vertices. |
+| rotation channel | A `floatQ` track, property `Rotation`. Y and Z are negated, which is the engine's mirror of a rotation about the X flip. |
+| scale channel | A `float3` track, property `Scale`, unchanged. |
+| weights channel | One `float` track per morph target, property `BlendShape/N` with N the target's index, unchanged. The node's mesh names the target in `extras.targetNames`, which the result's targets carry. |
+| `LINEAR` | `Linear`. |
+| `STEP` | `Hold`. |
+| `CUBICSPLINE` | `CubicBezier`: a key's value is the middle element of its triple, and the in and out tangents become control points. With a step of time T from a key to the next, the key's right control point is its value plus T/3 times its out tangent, and the next key's left control point is its value minus T/3 times that key's in tangent. The engine's Bezier evaluation of those points is glTF's Hermite curve, and the key at each end leaves its unused side at its own value. Tangents are mirrored with their values. |
+
+A track's node is the glTF node's name, or `nodes[N]` for an unnamed node, as the bone names are. Two nodes of one name are two tracks of that name, told apart by the node index in `Targets` (the converter warns). `Targets` lists, for each track in order, the glTF node index and name, the path, and for a morph weight the target index and name, so a caller binds by index and does not depend on the string. The animation's global duration is its longest track, as the engine sets it.
+
+Rotation keys of a `LINEAR` channel keep the short way: a key whose dot product with the key before is negative has its sign flipped, which is the same rotation, and the engine's interpolation then takes the short path (the converter counts these in a warning). The engine blends two rotation keys with a normalized lerp and glTF with a slerp. The two agree at both keys and part in between by at most 0.001 degrees for a 10 degree turn, 0.9 degrees for a 90 degree turn and 6.8 degrees for a 170 degree turn, so a linear rotation segment that parts by more than a millionth of a radian is the loss `rotation-linear-nlerp`. `CUBICSPLINE` rotations are normalized by the engine as glTF says, so they have no such loss.
+
+An animation channel whose target the library cannot place is refused unless the loss is allowed:
+
+| Loss | Counted in | When allowed |
+|---|---|---|
+| `animation-pointer-channels` | channels | A channel that targets a property by pointer (`KHR_animation_pointer`) is left out. |
+| `channels-without-node` | channels | A channel with no target node is left out. |
+| `rotation-linear-nlerp` | segments | A linear rotation segment plays as a normalized lerp, which parts from glTF's slerp. The warning gives the largest difference in degrees. |
+
+A sampler whose input and output counts disagree, a time that is negative, not finite or earlier than the key before it, an interpolation other than the three above, a weights channel whose count does not match the node's mesh, and a cubic spline of one key are refused as invalid data.
+
+The engine's own import (`ModelImporter.ImportAnimations`, through Assimp) keeps less, which the converter does not copy. It reads only the translation, rotation and scale channels, plays every key `Linear` (a `STEP` or `CUBICSPLINE` channel keeps its keys and values and loses its interpolation and tangents), makes no track from a morph weight channel, pads each animated node with a one key track for each property the file does not animate, skips a clip of no length or without node channels, and merges animations that each hold one node channel into one clip named after the file. For a file with only `LINEAR` translation, rotation and scale channels, the converter's keys and the engine's agree, with times within one float step and values within 3e-7. `testing/engine_probes/gltf_animation_live.py` in the Resonite research repository imports a file with the engine on a test client and compares every key: the hand worked fixtures and a real file of four animations and 109 tracks agreed.
+
 ## Scene parts
 
-A MeshX holds one mesh. The converter warns about everything else in the file it leaves behind: materials, textures, animations, other meshes, cameras, lights, nodes that carry a transform, and default blendshape weights. A working Resonite item that needs them is a saved object (BRSON) or a ResonitePackage.
+A MeshX holds one mesh. The converter warns about everything else in the file it leaves behind: materials, textures, animations (converted on their own, above), other meshes, cameras, lights, nodes that carry a transform, and default blendshape weights. A working Resonite item that needs them is a saved object (BRSON) or a ResonitePackage.
 
 ## MeshX to glb
 
@@ -154,6 +204,8 @@ JSON numbers are written as .NET's `float.ToString("R")` writes them: the shorte
 ## Tests
 
 - `GltfTests` (.NET), `test_gltf.py` (Python) and `tests/gltf.rs` (Rust) check every mapping and loss on the fixtures, and that each converted fixture survives `.glb` and back.
+- `GltfAnimationTests` (.NET), `test_gltf_animation.py` (Python) and `tests/gltf_animation.rs` (Rust) check the animation conversion on hand worked keys, and every language gives each `animation_NAME.converted.plain.animx` fixture byte for byte.
+- `checks/mutations/gltf_animation.json` holds fourteen faults, from an unmirrored translation to a cubic tangent on the wrong side; `python checks/mutate.py checks/mutations/gltf_animation.json` puts each one in and shows `GltfAnimationTests` fail.
 - `GltfEngineTests` imports every fixture with the Assimp library Resonite ships, the importer's flags, the engine's `PreprocessScene` and the steps of `ImportMesh`, and compares the result with the converter's corner by corner. Where the two differ on purpose, the test says which side does what.
 - `fixtures/gltf/cases.json` lists each input, the MeshX it gives, and the losses it reports. Each language converts every case to those exact bytes.
 - `NAME.written.glb` is the converted fixture mesh as .NET writes it, and every language writes the same bytes. `float_text.json` holds .NET's text for 4,000 floats: edge values, each power of ten and its neighbours, and values spread over every exponent.

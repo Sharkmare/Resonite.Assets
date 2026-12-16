@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Resonite.Assets.Animations;
 using Resonite.Assets.Compression;
 using Resonite.Assets.Gltf;
 using Resonite.Assets.Meshes;
@@ -89,9 +90,40 @@ public static class GltfFixtures
             ["losses"] = new JsonObject(oddConversion.Losses.Select(loss => KeyValuePair.Create(loss.Name, (JsonNode?)loss.Count))),
         });
 
-        var manifest = new JsonObject { ["cases"] = cases, ["containers"] = containers, ["malformed"] = malformed, ["attribute_names"] = named };
+        var animations = new JsonArray();
+        foreach (GltfAnimationCase animationCase in GltfAnimationFixtureCatalog.Cases)
+        {
+            byte[] glb = animationCase.Build().Glb();
+            GltfAnimationConversion conversion = ConvertAnimation(glb, animationCase);
+            yield return ($"animation_{animationCase.Name}.glb", glb);
+            yield return ($"animation_{animationCase.Name}.converted.plain.animx", AnimXFormat.ToArray(conversion.Animation, AssetEncoding.Plain));
+            animations.Add(new JsonObject
+            {
+                ["input"] = $"animation_{animationCase.Name}.glb",
+                ["output"] = $"animation_{animationCase.Name}.converted.plain.animx",
+                ["allow"] = new JsonArray([.. animationCase.AllowedLosses.Select(name => (JsonNode)name)]),
+                ["losses"] = new JsonObject(conversion.Losses.Select(loss => KeyValuePair.Create(loss.Name, (JsonNode?)loss.Count))),
+                ["warnings"] = conversion.Warnings.Count,
+                ["targets"] = new JsonArray([.. conversion.Targets.Select(target => (JsonNode)new JsonObject
+                {
+                    ["node"] = target.NodeIndex,
+                    ["name"] = target.NodeName,
+                    ["path"] = target.Path.ToString().ToLowerInvariant(),
+                    ["morph_target"] = target.MorphTargetIndex,
+                    ["morph_name"] = target.MorphTargetName,
+                })]),
+            });
+        }
+
+        var manifest = new JsonObject { ["cases"] = cases, ["containers"] = containers, ["malformed"] = malformed, ["attribute_names"] = named, ["animations"] = animations };
         yield return (FloatTextName, Encoding.UTF8.GetBytes(FloatText() + "\n"));
         yield return (ManifestName, Encoding.UTF8.GetBytes(manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true, NewLine = "\n" }) + "\n"));
+    }
+
+    public static GltfAnimationConversion ConvertAnimation(byte[] glb, GltfAnimationCase animationCase)
+    {
+        using GltfFile file = GltfFile.Read(new MemoryStream(glb), baseDirectory: null);
+        return GltfToAnimation.Convert(file, new GltfAnimationOptions { AllowedLosses = animationCase.AllowedLosses });
     }
 
     public static GltfMeshConversion Convert(byte[] glb, GltfCase gltfCase)

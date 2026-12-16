@@ -174,5 +174,128 @@
         "custom-attributes": 6
       }
     }
+  ],
+  "animations": [
+    {
+      "input": "animation_transforms_linear.glb",
+      "output": "animation_transforms_linear.converted.plain.animx",
+      "allow": [],
+      "losses": {},
+      "warnings": 0,
+      "targets": [
+        {
+          "node": 0,
+          "name": "Arm",
+          "path": "translation",
+          "morph_target": null,
+          "morph_name": null
+        },
+        {
+          "node": 0,
+          "name": "Arm",
+          "path": "scale",
+          "morph_target": null,
+          "morph_name": null
+        },
+        {
+          "node": 1,
+          "name": "nodes[1]",
+          "path": "rotation",
+          "morph_target": null,
+          "morph_name": null
+        }
+      ]
+    },
+    {
+      "input": "animation_step_and_cubic.glb",
+      "output": "animation_step_and_cubic.converted.plain.animx",
+      "allow": [],
+      "losses": {},
+      "warnings": 0,
+      "targets": [
+        {
+          "node": 0,
+          "name": "Spline",
+          "path": "translation",
+          "morph_target": null,
+          "morph_name": null
+        },
+        {
+          "node": 0,
+          "name": "Spline",
+          "path": "rotation",
+          "morph_target": null,
+          "morph_name": null
+        },
+        {
+          "node": 1,
+          "name": "Stepper",
+          "path": "translation",
+          "morph_target": null,
+          "morph_name": null
+        }
+      ]
+    },
+    {
+      "input": "animation_morph_weights.glb",
+      "output": "animation_morph_weights.converted.plain.animx",
+      "allow": [],
+      "losses": {},
+      "warnings": 0,
+      "targets": [
+        {
+          "node": 0,
+          "name": "Face",
+          "path": "weights",
+          "morph_target": 0,
+          "morph_name": "Smile"
+        },
+        {
+          "node": 0,
+          "name": "Face",
+          "path": "weights",
+          "morph_target": 1,
+          "morph_name": "Blink"
+        },
+        {
+          "node": 1,
+          "name": "Face Cubic",
+          "path": "weights",
+          "morph_target": 0,
+          "morph_name": "Smile"
+        },
+        {
+          "node": 1,
+          "name": "Face Cubic",
+          "path": "weights",
+          "morph_target": 1,
+          "morph_name": "Blink"
+        }
+      ]
+    },
+    {
+      "input": "animation_lossy.glb",
+      "output": "animation_lossy.converted.plain.animx",
+      "allow": [
+        "animation-pointer-channels",
+        "channels-without-node",
+        "rotation-linear-nlerp"
+      ],
+      "losses": {
+        "animation-pointer-channels": 1,
+        "channels-without-node": 1,
+        "rotation-linear-nlerp": 1
+      },
+      "warnings": 2,
+      "targets": [
+        {
+          "node": 0,
+          "name": "Dial",
+          "path": "rotation",
+          "morph_target": null,
+          "morph_name": null
+        }
+      ]
+    }
   ]
 }
