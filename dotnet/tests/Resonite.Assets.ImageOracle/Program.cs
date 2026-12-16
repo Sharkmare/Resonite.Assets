@@ -7,6 +7,7 @@ const string Usage = """
       image-oracle self-check JPEG_FIXTURES
       image-oracle compare-apng [--tolerance N] [--detail N] ROOT...
       image-oracle compare-gif [--detail N] ROOT...
+      image-oracle compare-webp [--tolerance N] [--detail N] ROOT...
       image-oracle compare --format png|jpeg [--glb | --glb-only] [--stride N] [--limit N] [--report FILE] ROOT...
       image-oracle time --format png|jpeg [--glb | --glb-only] [--stride N] [--limit N] [--rounds N] ROOT...
     --format picks the file extensions collected (.png, or .jpg and .jpeg) and the decoders timed; compare decodes each
@@ -63,6 +64,10 @@ switch (command)
         if (roots.Count == 0) break;
         IEnumerable<string> gifFiles = roots.SelectMany(root => File.Exists(root) ? [root] : Directory.EnumerateFiles(root, "*.gif", SearchOption.AllDirectories));
         return GifComparison.Run(gifFiles, Number("--detail", 0));
+    case "compare-webp":
+        if (roots.Count == 0) break;
+        IEnumerable<string> webpFiles = roots.SelectMany(root => File.Exists(root) ? [root] : Directory.EnumerateFiles(root, "*.webp", SearchOption.AllDirectories));
+        return WebPComparison.Run(webpFiles, Number("--detail", 0), Number("--tolerance", 0));
     case "compare-apng":
         if (roots.Count == 0) break;
         IEnumerable<string> apngFiles = roots.SelectMany(root => File.Exists(root) ? [root] : Directory.EnumerateFiles(root, "*.png", SearchOption.AllDirectories));

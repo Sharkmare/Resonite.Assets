@@ -61,7 +61,7 @@ To add a format, add its entry to `catalog/formats.json`, then run `python catal
 | [JPEG](jpeg.md) | .jpg, .jpeg, .jpe, .jfif, .jif | texture | Texture | [planned](../../ROADMAP.md#image-codecs) |  |
 | [GIF](gif.md) | .gif | texture | Texture | [planned](../../ROADMAP.md#image-codecs) |  |
 | [DDS](dds.md) | .dds | texture | Texture | [planned](../../ROADMAP.md#dds-textures) |  |
-| WebP | .webp | texture | Texture | catalogued |  |
+| [WebP](webp.md) | .webp | texture | Texture | [planned](../../ROADMAP.md#image-codecs) |  |
 | OpenEXR | .exr | texture | Texture | catalogued |  |
 | Cube LUT | .cube | volume | Volume | catalogued |  |
 | WAVE | .wav, .wave | audio | Audio | catalogued |  |

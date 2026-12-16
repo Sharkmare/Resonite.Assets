@@ -68,7 +68,8 @@
         "dotnet/tests/Resonite.Assets.ImageOracle/**",
         "fixtures/jpeg/**",
         "fixtures/pngsuite/**",
-        "fixtures/gif/**"
+        "fixtures/gif/**",
+        "fixtures/webp/**"
       ],
       "run": [
         [
@@ -105,6 +106,19 @@
           "--",
           "compare-gif",
           "{root}/fixtures/gif"
+        ],
+        [
+          "dotnet",
+          "run",
+          "--project",
+          "{root}/dotnet/tests/Resonite.Assets.ImageOracle/Resonite.Assets.ImageOracle.csproj",
+          "-c",
+          "Release",
+          "--",
+          "compare-webp",
+          "--tolerance",
+          "2",
+          "{root}/fixtures/webp"
         ]
       ]
     },
