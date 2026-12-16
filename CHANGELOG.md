@@ -4,6 +4,8 @@ Written from the commit history by `python checks/changelog.py --write`, never b
 
 ## Unreleased
 
+- PngSuite tests and StbImageSharp as a third image oracle (3c6fd7b)
+- APNG read and an animation atlas packer, in .NET (eab0b07)
 - PixelImage from float RGBA at 8 or 16 bits, so a repacked map writes back as PNG (a534cf5)
 - Pack tests change an asset named by the main record, not the first one the filesystem lists (96d3971)
 - Fixtures: LZ4 and glTF inputs built from exact values, the same bytes on every platform (608adc9)
