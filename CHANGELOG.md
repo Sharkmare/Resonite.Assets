@@ -4,6 +4,8 @@ Written from the commit history by `python checks/changelog.py --write`, never b
 
 ## Unreleased
 
+- Unity materials: a Material document read for its shader, parent, keywords and property sheet in .NET, Python and Rust (0143d3f)
+- GIF read in .NET, composited frames with exact delays (2b0262d)
 - Unity packages: the package icon, .icon.png beside the GUID folders, is read in .NET, Python and Rust (f970ece)
 - PngSuite tests and StbImageSharp as a third image oracle (3c6fd7b)
 - APNG read and an animation atlas packer, in .NET (eab0b07)
