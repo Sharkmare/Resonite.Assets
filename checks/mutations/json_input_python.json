@@ -1,0 +1,65 @@
+{
+  "command": [
+    "python",
+    "{root}/checks/changed_tests.py",
+    "--all",
+    "--only",
+    "python"
+  ],
+  "mutations": [
+    {
+      "name": "invalid UTF-8 replaced",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "text = bytes(text).decode(\"utf-8\")",
+      "replace": "text = bytes(text).decode(\"utf-8\", \"replace\")"
+    },
+    {
+      "name": "encoded surrogate accepted",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "text = bytes(text).decode(\"utf-8\")",
+      "replace": "text = bytes(text).decode(\"utf-8\", \"surrogatepass\")"
+    },
+    {
+      "name": "lone low surrogate accepted",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "        if unit in _LOW_SURROGATES:\n            raise",
+      "replace": "        if False:\n            raise"
+    },
+    {
+      "name": "lone high surrogate accepted",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "        if following is None or following.start() != escape.end() or int(following.group(1) or \"0\", 16) not in _LOW_SURROGATES:\n            raise",
+      "replace": "        if False:\n            raise"
+    },
+    {
+      "name": "pair split by other text accepted",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "following is None or following.start() != escape.end() or ",
+      "replace": "following is None or "
+    },
+    {
+      "name": "escaped backslash read as an escape start",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "_ESCAPE = re.compile(r\"\\\\(?:u([0-9a-fA-F]{4})|.)\", re.DOTALL)",
+      "replace": "_ESCAPE = re.compile(r\"\\\\u([0-9a-fA-F]{4})\", re.DOTALL)"
+    },
+    {
+      "name": "surrogate scan skips lower case digits",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "_SURROGATE_ESCAPE_START = re.compile(r\"\\\\u[dD][89a-fA-F]\")",
+      "replace": "_SURROGATE_ESCAPE_START = re.compile(r\"\\\\u[dD][89]\")"
+    },
+    {
+      "name": "loads skips the check",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "    text = checked_text(text)\n    try:",
+      "replace": "    try:"
+    },
+    {
+      "name": "glTF reader skips the check",
+      "file": "python/src/resonite_assets/gltf/file.py",
+      "find": "text = jsontext.checked_text(json_bytes)",
+      "replace": "text = json_bytes.decode(\"utf-8\")"
+    }
+  ]
+}

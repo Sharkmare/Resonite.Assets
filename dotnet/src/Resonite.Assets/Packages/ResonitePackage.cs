@@ -60,8 +60,7 @@ public sealed class ResonitePackage : IDisposable
     {
         if (!_records.TryGetValue(recordId, out ZipArchiveEntry? entry))
             throw new KeyNotFoundException($"The package has no {recordId}{PackageLayout.RecordExtension}.");
-        using Stream stream = entry.Open();
-        return JsonNode.Parse(stream)?.AsObject() ?? throw new InvalidDataException($"{recordId} is not a JSON object.");
+        return JsonInput.ParseNode(ReadAll(entry))?.AsObject() ?? throw new InvalidDataException($"{recordId} is not a JSON object.");
     }
 
     public string MainAssetSignature()
@@ -89,8 +88,7 @@ public sealed class ResonitePackage : IDisposable
     {
         if (!_metadata.TryGetValue(signature, out var found))
             return null;
-        using Stream stream = found.Entry.Open();
-        return (found.Kind, JsonNode.Parse(stream)!.AsObject());
+        return (found.Kind, JsonInput.ParseNode(ReadAll(found.Entry))!.AsObject());
     }
 
     public IEnumerable<string> VariantsOf(string signature)

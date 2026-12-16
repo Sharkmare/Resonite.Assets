@@ -26,7 +26,9 @@ public sealed record ImportCheckOptions
     // The expected-materials file, a JSON object from material name to the texture slots it must have.
     public static IReadOnlyDictionary<string, IReadOnlyCollection<string>> ReadExpectedMaterials(string path)
     {
-        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+        byte[] json = File.ReadAllBytes(path);
+        JsonInput.Validate(json);
+        using JsonDocument document = JsonDocument.Parse(json);
         if (document.RootElement.ValueKind != JsonValueKind.Object)
             throw new InvalidDataException($"{path}: expected materials are a JSON object from material name to an array of texture slots.");
         var expected = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal);

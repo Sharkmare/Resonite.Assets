@@ -1,0 +1,65 @@
+{
+  "command": [
+    "dotnet",
+    "test",
+    "{root}/dotnet/tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj",
+    "--filter",
+    "FullyQualifiedName~JsonInputTests"
+  ],
+  "mutations": [
+    {
+      "name": "byte order mark accepted",
+      "file": "dotnet/src/Resonite.Assets/JsonInput.cs",
+      "find": "if (utf8Json.StartsWith(ByteOrderMark)) throw",
+      "replace": "if (false) throw"
+    },
+    {
+      "name": "invalid UTF-8 accepted",
+      "file": "dotnet/src/Resonite.Assets/JsonInput.cs",
+      "find": "if (!Utf8.IsValid(utf8Json)) throw",
+      "replace": "if (false) throw"
+    },
+    {
+      "name": "lone low surrogate accepted",
+      "file": "dotnet/src/Resonite.Assets/JsonInput.cs",
+      "find": "if (unit is >= 0xDC00 and <= 0xDFFF) throw",
+      "replace": "if (false) throw"
+    },
+    {
+      "name": "lone high surrogate accepted",
+      "file": "dotnet/src/Resonite.Assets/JsonInput.cs",
+      "find": "if (!pairs) throw",
+      "replace": "if (false) throw"
+    },
+    {
+      "name": "pair split by other text accepted",
+      "file": "dotnet/src/Resonite.Assets/JsonInput.cs",
+      "find": "bool pairs = position + 1 < utf8Json.Length && utf8Json[position] == (byte)'\\\\' && utf8Json[position + 1] == (byte)'u'\n                && ",
+      "replace": "bool pairs = "
+    },
+    {
+      "name": "escaped backslash read as an escape start",
+      "file": "dotnet/src/Resonite.Assets/JsonInput.cs",
+      "find": "                position += 2;\n                continue;",
+      "replace": "                position += 1;\n                continue;"
+    },
+    {
+      "name": "data tree reader skips the check",
+      "file": "dotnet/src/Resonite.Assets/DataTrees/DataTreeJson.cs",
+      "find": "        JsonInput.Validate(utf8Json);\n",
+      "replace": ""
+    },
+    {
+      "name": "AnimJ reader skips the check",
+      "file": "dotnet/src/Resonite.Assets/Animations/AnimJFormat.cs",
+      "find": "        JsonInput.Validate(utf8Json);\n",
+      "replace": ""
+    },
+    {
+      "name": "glTF reader skips the check",
+      "file": "dotnet/src/Resonite.Assets/Gltf/GltfFile.cs",
+      "find": "        JsonInput.Validate(json);\n",
+      "replace": ""
+    }
+  ]
+}

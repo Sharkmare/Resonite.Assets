@@ -48,6 +48,7 @@ public sealed class GltfFile : IDisposable
         (byte[] json, byte[]? glbBinary) = bytes.Length >= 4 && BinaryPrimitives.ReadUInt32LittleEndian(bytes) == GlbMagic
             ? SplitGlb(bytes)
             : (bytes, null);
+        JsonInput.Validate(json);
         JsonDocument document = JsonDocument.Parse(json);
         try
         {

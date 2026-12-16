@@ -8,6 +8,7 @@ from urllib.parse import unquote
 import numpy as np
 
 from .. import base64_text
+from .. import jsontext
 from ..binary import AssetFormatError
 
 GLB_MAGIC = b"glTF"
@@ -79,9 +80,10 @@ class GltfFile:
     @classmethod
     def read(cls, data: bytes, base_directory: str | Path | None) -> GltfFile:
         json_bytes, glb_binary = _split_glb(data) if data[:4] == GLB_MAGIC else (data, None)
+        text = jsontext.checked_text(json_bytes)
         try:
-            root = json.loads(json_bytes.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            root = json.loads(text)
+        except json.JSONDecodeError as error:
             raise AssetFormatError(f"The glTF JSON cannot be read: {error}") from error
         _require_readable(root)
         return cls(root, _load_buffers(root, glb_binary, base_directory))

@@ -95,7 +95,7 @@ public static class PackageFolder
     }
 
     private static JsonObject ReadJson(string path)
-        => JsonNode.Parse(File.ReadAllBytes(path))?.AsObject() ?? throw new InvalidDataException($"{path} is not a JSON object.");
+        => JsonInput.ParseNode(File.ReadAllBytes(path))?.AsObject() ?? throw new InvalidDataException($"{path} is not a JSON object.");
 
     private static void WriteJson(string path, JsonNode node)
     {

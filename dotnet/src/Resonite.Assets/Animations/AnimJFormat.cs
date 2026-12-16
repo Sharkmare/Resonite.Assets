@@ -10,6 +10,7 @@ public static class AnimJFormat
 
     public static Animation Parse(ReadOnlySpan<byte> utf8Json)
     {
+        JsonInput.Validate(utf8Json);
         var reader = new Utf8JsonReader(utf8Json, new JsonReaderOptions { AllowTrailingCommas = false });
         using JsonDocument document = JsonDocument.ParseValue(ref reader);
         JsonElement root = document.RootElement;

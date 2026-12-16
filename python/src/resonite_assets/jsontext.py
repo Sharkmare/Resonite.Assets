@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import enum
 import json
+import re
 import sys
 import unicodedata
 from contextlib import contextmanager
@@ -66,14 +67,48 @@ def _refuse_constant(name: str):
     raise AssetFormatError(f"'{name}' is not valid JSON.")
 
 
+_SURROGATE_ESCAPE_START = re.compile(r"\\u[dD][89a-fA-F]")
+_ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|.)", re.DOTALL)
+_HIGH_SURROGATES = range(0xD800, 0xDC00)
+_LOW_SURROGATES = range(0xDC00, 0xE000)
+
+
+def checked_text(text: str | bytes) -> str:
+    """Decodes JSON as UTF-8 and refuses a lone surrogate escape, as the other languages do."""
+    if isinstance(text, (bytes, bytearray)):
+        try:
+            text = bytes(text).decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise AssetFormatError(f"JSON is not valid UTF-8: {error}") from error
+    if _SURROGATE_ESCAPE_START.search(text):
+        _require_paired_surrogate_escapes(text)
+    return text
+
+
+def _require_paired_surrogate_escapes(text: str) -> None:
+    escapes = list(_ESCAPE.finditer(text))
+    index = 0
+    while index < len(escapes):
+        escape = escapes[index]
+        unit = int(escape.group(1), 16) if escape.group(1) else None
+        index += 1
+        if unit in _LOW_SURROGATES:
+            raise AssetFormatError("JSON has a lone low surrogate escape.")
+        if unit not in _HIGH_SURROGATES:
+            continue
+        following = escapes[index] if index < len(escapes) else None
+        if following is None or following.start() != escape.end() or int(following.group(1) or "0", 16) not in _LOW_SURROGATES:
+            raise AssetFormatError("JSON has a lone high surrogate escape.")
+        index += 1
+
+
 def loads(text: str | bytes):
+    text = checked_text(text)
     try:
         return json.loads(text, object_pairs_hook=JsonObject, parse_int=JsonNumber, parse_float=JsonNumber,
                           parse_constant=_refuse_constant)
     except json.JSONDecodeError as error:
         raise AssetFormatError(f"Invalid JSON: {error}") from error
-    except UnicodeDecodeError as error:
-        raise AssetFormatError(f"JSON is not valid UTF-8: {error}") from error
 
 
 # JsonNode.Parse, refusing a repeated property name and keeping non-canonical numbers as text.

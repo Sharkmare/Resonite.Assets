@@ -34,6 +34,7 @@ GLB_HEADER = struct.Struct("<4sII")
 GLB_CHUNK = struct.Struct("<I4s")
 BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 IMAGE_GOLDEN = "image_decode/golden.json"
+JSON_INPUT_MANIFEST = "json_input/cases.json"
 UNITY = "unity"
 UNITY_MANIFEST = "cases.json"
 # Any program that exits without writing the glb stands in for a Blender whose export failed.
@@ -500,6 +501,19 @@ def _image_failure(name: str, command: str, completed: subprocess.CompletedProce
     return None
 
 
+def check_json_input(language: Language, fixtures: Path, scratch: Path) -> Report:
+    """Every JSON reader refuses the inputs the fixtures list and accepts their controls."""
+    report = Report()
+    check = f"json input {language.name}"
+    for case in _json(fixtures / JSON_INPUT_MANIFEST)["cases"]:
+        file = fixtures / "json_input" / case["file"]
+        arguments = [part.format(file=file, scratch=scratch) for part in case["command"]]
+        completed = run_cli(language, arguments)
+        failure = None if completed.returncode == case["exit"] else f"{case['file']}: exit {completed.returncode}, expected {case['exit']}: {completed.stderr.strip()[:160]}"
+        report.record(check, failure)
+    return report
+
+
 def check_unity(language: Language, fixtures: Path, scratch: Path) -> Report:
     """Every Unity reader's JSON against the fixture outlines, and every malformed fixture refused."""
     report = Report()
@@ -816,6 +830,7 @@ def run_all(languages: list[Language], fixtures: Path, keep_folder: Path | None)
             report.merge(check_packages(language, languages, fixtures, written, scratch))
             report.merge(check_import_checks(language, fixtures))
             report.merge(check_images(language, fixtures, scratch))
+            report.merge(check_json_input(language, fixtures, scratch))
             report.merge(check_unity(language, fixtures, scratch))
             report.merge(check_unity_materials(language, fixtures, scratch))
             report.merge(check_unity_texture_importers(language, fixtures, scratch))

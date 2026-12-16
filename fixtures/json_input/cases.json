@@ -1,0 +1,290 @@
+{
+  "cases": [
+    {
+      "file": "datatree_lone_high_surrogate_escape.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_lone_low_surrogate_escape.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_high_surrogate_without_its_pair.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_high_surrogate_followed_by_hex_digits.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_high_and_low_surrogate_escapes_apart.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_invalid_utf8_byte.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_utf8_encoded_surrogate.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_leading_byte_order_mark.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_surrogate_pair_escape.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 0
+    },
+    {
+      "file": "datatree_escaped_backslash_before_surrogate_text.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 0
+    },
+    {
+      "file": "datatree_multibyte_utf8.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 0
+    },
+    {
+      "file": "animj_lone_high_surrogate_escape.animj",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.animx"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "animj_lone_low_surrogate_escape.animj",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.animx"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "animj_high_surrogate_without_its_pair.animj",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.animx"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "animj_high_surrogate_followed_by_hex_digits.animj",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.animx"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "animj_high_and_low_surrogate_escapes_apart.animj",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.animx"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "animj_invalid_utf8_byte.animj",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.animx"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "animj_utf8_encoded_surrogate.animj",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.animx"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "animj_leading_byte_order_mark.animj",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.animx"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "animj_surrogate_pair_escape.animj",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.animx"
+      ],
+      "exit": 0
+    },
+    {
+      "file": "animj_escaped_backslash_before_surrogate_text.animj",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.animx"
+      ],
+      "exit": 0
+    },
+    {
+      "file": "animj_multibyte_utf8.animj",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.animx"
+      ],
+      "exit": 0
+    },
+    {
+      "file": "gltf_lone_high_surrogate_escape.gltf",
+      "command": [
+        "check",
+        "{file}"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "gltf_lone_low_surrogate_escape.gltf",
+      "command": [
+        "check",
+        "{file}"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "gltf_high_surrogate_without_its_pair.gltf",
+      "command": [
+        "check",
+        "{file}"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "gltf_high_surrogate_followed_by_hex_digits.gltf",
+      "command": [
+        "check",
+        "{file}"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "gltf_high_and_low_surrogate_escapes_apart.gltf",
+      "command": [
+        "check",
+        "{file}"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "gltf_invalid_utf8_byte.gltf",
+      "command": [
+        "check",
+        "{file}"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "gltf_utf8_encoded_surrogate.gltf",
+      "command": [
+        "check",
+        "{file}"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "gltf_leading_byte_order_mark.gltf",
+      "command": [
+        "check",
+        "{file}"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "gltf_surrogate_pair_escape.gltf",
+      "command": [
+        "check",
+        "{file}"
+      ],
+      "exit": 0
+    },
+    {
+      "file": "gltf_escaped_backslash_before_surrogate_text.gltf",
+      "command": [
+        "check",
+        "{file}"
+      ],
+      "exit": 0
+    },
+    {
+      "file": "gltf_multibyte_utf8.gltf",
+      "command": [
+        "check",
+        "{file}"
+      ],
+      "exit": 0
+    }
+  ]
+}

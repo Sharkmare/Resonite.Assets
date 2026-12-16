@@ -28,6 +28,7 @@ public static class DataTreeJson
 
     public static DataTreeNode Parse(ReadOnlySpan<byte> utf8Json)
     {
+        JsonInput.Validate(utf8Json);
         var reader = new Utf8JsonReader(utf8Json, new JsonReaderOptions { MaxDepth = MaxDepth });
         using JsonDocument document = JsonDocument.ParseValue(ref reader);
         return ReadNode(document.RootElement);

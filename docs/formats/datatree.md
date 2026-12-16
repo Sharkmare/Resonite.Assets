@@ -29,6 +29,8 @@ Numbers are written as .NET's round-trip text, measured against `Utf8JsonWriter.
 
 Strings are written with .NET's relaxed escaping (`JavaScriptEncoder.UnsafeRelaxedJsonEscaping`), which still escapes controls, separators other than the space, surrogates, private use, U+FEFF and code points the .NET Unicode tables call unassigned, measured over every BMP code point against the .NET 11 tool. Other format characters, such as U+00AD and U+200B, are written raw.
 
+Every JSON file the library reads (typed JSON, AnimJ, glTF, package records) is held to the same input rules in .NET, Python and Rust: a leading byte order mark, bytes that are not UTF-8 and a lone surrogate escape (`\ud800` or `\udc00` not paired) refuse the file with the malformed-input error, and `fixtures/json_input` holds one file per input in each of the three formats plus controls that must read. The rules are explicit because the .NET and Python parsers accept these inputs by default, and a file one language reads and another refuses breaks conformance.
+
 ## Engine tests
 
 The corpus engine tests skip an asset stored larger than `RESONITE_ASSETS_CORPUS_MAX_MB` (default 32): a saved world's tree decodes to tens of millions of nodes, and holding the engine's copy beside this library's runs to tens of gigabytes.

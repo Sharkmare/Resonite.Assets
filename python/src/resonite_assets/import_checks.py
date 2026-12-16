@@ -11,6 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import jsontext
+
 from .fbx.document import FbxDocument
 from .fbx import to_mesh as fbx_to_mesh
 from .fbx.scene import FbxScene, object_kind, object_name, vector3_property
@@ -108,7 +110,7 @@ class ImportCheckOptions:
 
 # A JSON object from material name to the texture slots it must have.
 def read_expected_materials(path: str | Path) -> dict[str, list[str]]:
-    document = json.loads(Path(path).read_text(encoding="utf-8"))
+    document = json.loads(jsontext.checked_text(Path(path).read_bytes()))
     if not isinstance(document, dict):
         raise ValueError(f"{path}: expected materials are a JSON object from material name to an array of texture slots.")
     for material, slots in document.items():
