@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import enum
 import json
+import math
 import re
 import sys
 import unicodedata
@@ -198,14 +199,17 @@ def single_text(number: float) -> str:
 
 
 def double_text(number: float) -> str:
-    if not np.isfinite(number):
+    value = float(number)
+    if not math.isfinite(value):
         raise ValueError(f"{number} cannot be written as a JSON number.")
-    if number == 0:
-        return "-0" if np.signbit(number) else "0"
+    if value == 0:
+        return "-0" if math.copysign(1.0, value) < 0 else "0"
     # repr is the shortest round-trip text with ties read as round-half-even, the same choice .NET makes.
-    shortest = Decimal(repr(abs(float(number)))).normalize()
-    digits = "".join(str(digit) for digit in shortest.as_tuple().digits)
-    return ("-" if number < 0 else "") + _layout(digits, shortest.adjusted() + 1, _DOUBLE_POSITIONAL_DIGITS)
+    mantissa, _, exponent = repr(abs(value)).partition("e")
+    whole, _, fraction = mantissa.partition(".")
+    significant = (whole + fraction).lstrip("0")
+    point = len(whole) + int(exponent or 0) - (len(whole) + len(fraction) - len(significant))
+    return ("-" if value < 0 else "") + _layout(significant.rstrip("0"), point, _DOUBLE_POSITIONAL_DIGITS)
 
 
 # numpy's shortest float32 text misses boundary values round-half-even reads back, unlike .NET.
@@ -288,79 +292,146 @@ def _relaxed_keeps(character: str) -> bool:
     return category not in _RELAXED_FORBIDDEN_CATEGORIES
 
 
+_SAFE_RUNS = {
+    Escaping.RELAXED: re.compile(r"[ !#-\[\]-~]*"),
+    Escaping.DEFAULT: re.compile("[" + "".join(re.escape(chr(code)) for code in range(0x20, 0x7F) if chr(code) != "\\" and chr(code) not in _HTML_SENSITIVE) + "]*"),
+}
+
+
+def _escape_character(character: str, escaping: Escaping) -> str:
+    code = ord(character)
+    if character == "\\":
+        return "\\\\"
+    if character in _SHORT_ESCAPES:
+        return _SHORT_ESCAPES[character]
+    if escaping == Escaping.RELAXED:
+        if character == '"':
+            return '\\"'
+        return character if code <= 0xFFFF and _relaxed_keeps(character) else _unicode_escape(code)
+    return character if 0x20 <= code < 0x7F and character not in _HTML_SENSITIVE else _unicode_escape(code)
+
+
+class _EscapeTable(dict):
+    """Each character's escaped text, worked out the first time the character is written."""
+
+    def __init__(self, escaping: Escaping) -> None:
+        super().__init__()
+        self._escaping = escaping
+
+    def __missing__(self, character: str) -> str:
+        escaped = self[character] = _escape_character(character, self._escaping)
+        return escaped
+
+
+_ESCAPE_TABLES = {escaping: _EscapeTable(escaping) for escaping in Escaping}
+
+
 def escape_string(text: str, escaping: Escaping = Escaping.RELAXED) -> str:
-    parts = ['"']
-    for character in text:
-        code = ord(character)
-        if character == "\\":
-            parts.append("\\\\")
-        elif character in _SHORT_ESCAPES:
-            parts.append(_SHORT_ESCAPES[character])
-        elif escaping == Escaping.RELAXED:
-            if character == '"':
-                parts.append('\\"')
-            elif code <= 0xFFFF and _relaxed_keeps(character):
-                parts.append(character)
-            else:
-                parts.append(_unicode_escape(code))
-        elif 0x20 <= code < 0x7F and character not in _HTML_SENSITIVE:
-            parts.append(character)
-        else:
-            parts.append(_unicode_escape(code))
-    parts.append('"')
-    return "".join(parts)
+    if _SAFE_RUNS[escaping].fullmatch(text):
+        return f'"{text}"'
+    return '"' + "".join(map(_ESCAPE_TABLES[escaping].__getitem__, text)) + '"'
 
 
 def dumps(value, indented: bool = True, escaping: Escaping = Escaping.RELAXED) -> str:
     parts: list[str] = []
-    _write(parts, value, 0, indented, escaping)
+    _write(_WriteState(parts.append, indented, escaping), value, 0)
     return "".join(parts)
 
 
-def _write(parts: list[str], value, depth: int, indented: bool, escaping: Escaping) -> None:
-    if isinstance(value, (JsonRaw, JsonNumber)):
-        parts.append(value)
-    elif isinstance(value, JsonDecimal):
-        parts.append(value.text)
-    elif value is None:
-        parts.append("null")
-    elif value is True:
-        parts.append("true")
-    elif value is False:
-        parts.append("false")
-    elif isinstance(value, str):
-        parts.append(escape_string(value, escaping))
-    elif isinstance(value, int):
-        parts.append(str(int(value)))
-    elif isinstance(value, float):
-        parts.append(format_double(value))
-    elif isinstance(value, (dict, JsonObject)):
-        items = list(value.items()) if isinstance(value, dict) else list(value)
-        _write_container(parts, "{", "}", items, depth, indented, escaping, keyed=True)
-    elif isinstance(value, (list, tuple)):
-        _write_container(parts, "[", "]", list(value), depth, indented, escaping, keyed=False)
-    else:
-        raise TypeError(f"{type(value).__name__} has no JSON form.")
+_WRITER_KINDS_IN_ORDER = (JsonRaw, JsonNumber, JsonDecimal, str, int, float, dict, JsonObject, list, tuple)
 
 
-def _write_container(parts: list[str], opener: str, closer: str, items: list, depth: int, indented: bool,
-                     escaping: Escaping, keyed: bool) -> None:
-    parts.append(opener)
+class _WriteState:
+    __slots__ = ("append", "indented", "escaping", "separators")
+
+    def __init__(self, append, indented: bool, escaping: Escaping) -> None:
+        self.append = append
+        self.indented = indented
+        self.escaping = escaping
+        self.separators = [NEWLINE + INDENT * depth for depth in range(8)]
+
+    def newline(self, depth: int) -> str:
+        separators = self.separators
+        while depth >= len(separators):
+            separators.append(NEWLINE + INDENT * len(separators))
+        return separators[depth]
+
+
+# Plain functions with one call per level keep deep nesting within the C stack.
+def _write(state: _WriteState, value, depth: int) -> None:
+    writer = _WRITERS.get(type(value))
+    if writer is None:
+        writer = _writer_for_subclass(value)
+    writer(state, value, depth)
+
+
+def _writer_for_subclass(value):
+    for kind in _WRITER_KINDS_IN_ORDER:
+        if isinstance(value, kind):
+            return _WRITERS[kind]
+    raise TypeError(f"{type(value).__name__} has no JSON form.")
+
+
+def _write_text(state: _WriteState, value, depth: int) -> None:
+    state.append(value)
+
+
+def _write_decimal(state: _WriteState, value, depth: int) -> None:
+    state.append(value.text)
+
+
+def _write_null(state: _WriteState, value, depth: int) -> None:
+    state.append("null")
+
+
+def _write_boolean(state: _WriteState, value, depth: int) -> None:
+    state.append("true" if value else "false")
+
+
+def _write_string(state: _WriteState, value, depth: int) -> None:
+    state.append(escape_string(value, state.escaping))
+
+
+def _write_integer(state: _WriteState, value, depth: int) -> None:
+    state.append(str(int(value)))
+
+
+def _write_float(state: _WriteState, value, depth: int) -> None:
+    state.append(format_double(value))
+
+
+def _write_object(state: _WriteState, value, depth: int) -> None:
+    items = list(value.items()) if isinstance(value, dict) else list(value)
+    append, escaping = state.append, state.escaping
     if not items:
-        parts.append(closer)
+        append("{}")
         return
-    for index, item in enumerate(items):
-        if index:
-            parts.append(",")
-        if indented:
-            parts.append(NEWLINE + INDENT * (depth + 1))
-        if keyed:
-            key, child = item
-            parts.append(escape_string(key, escaping))
-            parts.append(": " if indented else ":")
-            _write(parts, child, depth + 1, indented, escaping)
-        else:
-            _write(parts, item, depth + 1, indented, escaping)
-    if indented:
-        parts.append(NEWLINE + INDENT * depth)
-    parts.append(closer)
+    indentation = state.newline(depth + 1) if state.indented else ""
+    colon = ": " if state.indented else ":"
+    opening = "{"
+    for key, child in items:
+        append(opening + indentation + escape_string(key, escaping) + colon)
+        _write(state, child, depth + 1)
+        opening = ","
+    append((state.newline(depth) if state.indented else "") + "}")
+
+
+def _write_list(state: _WriteState, value, depth: int) -> None:
+    append = state.append
+    if not value:
+        append("[]")
+        return
+    indentation = state.newline(depth + 1) if state.indented else ""
+    opening = "["
+    for child in value:
+        append(opening + indentation)
+        _write(state, child, depth + 1)
+        opening = ","
+    append((state.newline(depth) if state.indented else "") + "]")
+
+
+_WRITERS = {
+    str: _write_string, JsonNumber: _write_text, JsonRaw: _write_text, JsonDecimal: _write_decimal, bool: _write_boolean,
+    type(None): _write_null, int: _write_integer, float: _write_float, dict: _write_object, JsonObject: _write_object,
+    list: _write_list, tuple: _write_list,
+}

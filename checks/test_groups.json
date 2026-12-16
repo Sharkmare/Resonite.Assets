@@ -208,7 +208,8 @@
           "{root}/python/tests/test_jpeg.py",
           "{root}/python/tests/test_webp.py",
           "{root}/python/tests/test_image_cli.py",
-          "{root}/python/tests/test_json_input.py"
+          "{root}/python/tests/test_json_input.py",
+          "{root}/python/tests/test_json_writer.py"
         ]
       ],
       "env": {

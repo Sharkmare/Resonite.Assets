@@ -368,6 +368,24 @@ def _require_json_depth(depth: int) -> None:
 
 # depth counts the containers already open around node, as Utf8JsonWriter does.
 def _to_json(node, depth: int):
+    kind = type(node)
+    if kind is str or kind is bool or node is None:
+        return node
+    if kind is int:
+        return node
+    if kind is dict:
+        _require_json_depth(depth + 1)
+        return {key: _to_json(child, depth + 1) for key, child in node.items()}
+    if kind is list:
+        _require_json_depth(depth + 1)
+        return [_to_json(child, depth + 1) for child in node]
+    if kind is float and math.isfinite(node):
+        digits = jsontext.double_text(node)
+        return jsontext.JsonRaw(digits if "." in digits or "E" in digits else digits + ".0")
+    return _to_json_other(node, depth)
+
+
+def _to_json_other(node, depth: int):
     if isinstance(node, (dict, list)):
         _require_json_depth(depth + 1)
     if isinstance(node, dict):

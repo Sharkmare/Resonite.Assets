@@ -1,0 +1,77 @@
+{
+  "command": [
+    "python",
+    "{root}/checks/changed_tests.py",
+    "--all",
+    "--only",
+    "python"
+  ],
+  "mutations": [
+    {
+      "name": "DEL kept in the plain run",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "re.compile(r\"[ !#-\\[\\]-~]*\")",
+      "replace": "re.compile(r\"[ !#-\\[\\]-\\x7f]*\")"
+    },
+    {
+      "name": "HTML sensitive kept in the default plain run",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "if chr(code) != \"\\\\\" and chr(code) not in _HTML_SENSITIVE)",
+      "replace": "if chr(code) != \"\\\\\")"
+    },
+    {
+      "name": "one escape table for both modes",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "_EscapeTable(escaping) for escaping in Escaping}",
+      "replace": "_EscapeTable(Escaping.RELAXED) for escaping in Escaping}"
+    },
+    {
+      "name": "indent beyond the prepared depths is one level short",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "separators.append(NEWLINE + INDENT * len(separators))",
+      "replace": "separators.append(NEWLINE + INDENT * (len(separators) - 1))"
+    },
+    {
+      "name": "compact output has a space after the colon",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "colon = \": \" if state.indented else \":\"",
+      "replace": "colon = \": \""
+    },
+    {
+      "name": "empty object gets a space",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "append(\"{}\")",
+      "replace": "append(\"{ }\")"
+    },
+    {
+      "name": "list closer indented one level too deep",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "append((state.newline(depth) if state.indented else \"\") + \"]\")",
+      "replace": "append((state.newline(depth + 1) if state.indented else \"\") + \"]\")"
+    },
+    {
+      "name": "double text keeps leading zeros in the point",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "point = len(whole) + int(exponent or 0) - (len(whole) + len(fraction) - len(significant))",
+      "replace": "point = len(whole) + int(exponent or 0)"
+    },
+    {
+      "name": "object subclass written as a list",
+      "file": "python/src/resonite_assets/jsontext.py",
+      "find": "_WRITER_KINDS_IN_ORDER = (JsonRaw, JsonNumber, JsonDecimal, str, int, float, dict, JsonObject, list, tuple)",
+      "replace": "_WRITER_KINDS_IN_ORDER = (JsonRaw, JsonNumber, JsonDecimal, str, int, float, list, dict, JsonObject, tuple)"
+    },
+    {
+      "name": "whole double loses its point",
+      "file": "python/src/resonite_assets/datatrees.py",
+      "find": "        return jsontext.JsonRaw(digits if \".\" in digits or \"E\" in digits else digits + \".0\")\n    return _to_json_other",
+      "replace": "        return jsontext.JsonRaw(digits)\n    return _to_json_other"
+    },
+    {
+      "name": "dictionary depth not checked",
+      "file": "python/src/resonite_assets/datatrees.py",
+      "find": "    if kind is dict:\n        _require_json_depth(depth + 1)\n",
+      "replace": "    if kind is dict:\n"
+    }
+  ]
+}

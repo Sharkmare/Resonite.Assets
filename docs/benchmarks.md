@@ -12,7 +12,7 @@ All three languages time the same operations on the same inputs, so the numbers 
 |---|---|
 | grid mesh | MeshX write and read: plain, LZ4, LZMA |
 | curve animation | AnimX write and read: plain, LZ4, LZMA |
-| slot tree | BSON write and read; data tree file write and read: LZ4, LZMA, Brotli |
+| slot tree | BSON write and read; data tree file write and read: LZ4, LZMA, Brotli; typed JSON write and read, indented and compact (Python only) |
 
 To run them:
 
@@ -23,6 +23,10 @@ cargo bench --offline --manifest-path rust/Cargo.toml
 ```
 
 The .NET and Rust runners time a case the same way: three warm-up runs, then runs until there are at least ten and two seconds have passed, one stopwatch reading each. Both print the median and the fastest run; .NET adds the 90th percentile and the bytes allocated per run. An argument such as `lzma` or `meshx` keeps only the cases whose label contains it. `--check` on the .NET runner alternates a spin with twice that spin, and with a mix that is the single spin 1 run in 4, and fails unless the median of each run's time over the single spin beside it reads as 1.6 to 2.4. Dividing within a pair cancels a slow stretch of the machine, which timing the two spins in separate budgets read as work. The check's logic is tested against a fake clock in `dotnet/tests/Resonite.Assets.Benchmarks.Tests`, and the wall-clock check itself runs only locally, since a shared runner's clock is not a measurement.
+
+## Typed JSON writer
+
+The Python writer for typed JSON builds one list of strings from a table that maps each value type to its writer, escapes a string that is all printable ASCII without a quote or backslash in one regular expression match, and looks every other character up once in a per-character table. The slot tree above, written indented to 758408 bytes, takes a median of 33.7 ms where the character loop and the isinstance chain it replaced took 86.0 ms, and the standard library's `json.dumps(indent=2)` on the same tree as plain data takes 16.3 ms. The three were timed in alternating rounds on one machine for 39 rounds after three warm-up rounds, and the output is byte for byte what the old writer produced. The numbers come from `python/benchmarks/bench.py --only "Typed JSON"` and a comparison against `python/tests/json_writer_reference.py`, which keeps the old writer so the tests can hold the new one to its output.
 
 ## Image codecs
 
