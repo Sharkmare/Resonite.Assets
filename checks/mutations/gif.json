@@ -1,0 +1,31 @@
+{
+  "command": ["dotnet", "test", "{root}/dotnet/tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj", "--filter", "FullyQualifiedName~GifTests"],
+  "mutations": [
+    {"name": "interlace passes in the wrong order", "file": "dotnet/src/Resonite.Assets/Textures/GifFormat.cs",
+     "find": "InterlaceStarts = [0, 4, 2, 1]", "replace": "InterlaceStarts = [0, 2, 4, 1]"},
+    {"name": "restore to previous does not restore", "file": "dotnet/src/Resonite.Assets/Textures/GifFormat.cs",
+     "find": "        else if (before != null) RestoreRegion(canvas, width, x, y, frameWidth, frameHeight, before);", "replace": ""},
+    {"name": "restore to background leaves the frame", "file": "dotnet/src/Resonite.Assets/Textures/GifFormat.cs",
+     "find": "        if (dispose == GifDispose.RestoreToBackground) ClearRegion(canvas, width, x, y, frameWidth, frameHeight);", "replace": "        if (dispose == GifDispose.RestoreToBackground) { }"},
+    {"name": "transparent index drawn as a colour", "file": "dotnet/src/Resonite.Assets/Textures/GifFormat.cs",
+     "find": "                if (paletteIndex == control.TransparentIndex) continue;", "replace": ""},
+    {"name": "loop count plays one time short", "file": "dotnet/src/Resonite.Assets/Textures/GifFormat.cs",
+     "find": "var repeats => repeats.Value + 1", "replace": "var repeats => repeats.Value"},
+    {"name": "delay read as milliseconds", "file": "dotnet/src/Resonite.Assets/Textures/GifFormat.cs",
+     "find": "FrameDelay.FromCentiseconds(control.DelayCentiseconds)", "replace": "FrameDelay.FromMilliseconds(control.DelayCentiseconds)"},
+    {"name": "frame may reach one pixel past the screen", "file": "dotnet/src/Resonite.Assets/Textures/GifFormat.cs",
+     "find": "x + frameWidth > width ||", "replace": "x + frameWidth > width + 1 ||"},
+    {"name": "undefined dispose values keep their number", "file": "dotnet/src/Resonite.Assets/Textures/GifFormat.cs",
+     "find": "DisposeValue <= (byte)GifDispose.RestoreToPrevious ? (GifDispose)DisposeValue : GifDispose.Unspecified", "replace": "(GifDispose)DisposeValue"},
+    {"name": "local colour table ignored", "file": "dotnet/src/Resonite.Assets/Textures/GifFormat.cs",
+     "find": "byte[]? palette = local ? reader.Take(RgbBytes << ((packed & 7) + 1), \"a local colour table\").ToArray() : globalPalette;", "replace": "if (local) reader.Take(RgbBytes << ((packed & 7) + 1), \"a local colour table\");\n        byte[]? palette = globalPalette;"},
+    {"name": "repeat code takes the wrong first colour", "file": "dotnet/src/Resonite.Assets/Textures/GifFormat.Lzw.cs",
+     "find": "stack[stackSize++] = (byte)first;", "replace": "stack[stackSize++] = (byte)previous;"},
+    {"name": "code width stops growing early", "file": "dotnet/src/Resonite.Assets/Textures/GifFormat.Lzw.cs",
+     "find": "codeSize < MaxCodeBits) codeSize++;", "replace": "codeSize < MaxCodeBits - 1) codeSize++;"},
+    {"name": "clear code keeps the grown width", "file": "dotnet/src/Resonite.Assets/Textures/GifFormat.Lzw.cs",
+     "find": "                nextCode = endCode + 1;\n                codeSize = minimumCodeSize + 1;\n                previous = -1;", "replace": "                nextCode = endCode + 1;\n                previous = -1;"},
+    {"name": "short image data accepted", "file": "dotnet/src/Resonite.Assets/Textures/GifFormat.Lzw.cs",
+     "find": "        if (written < pixelCount)\n            throw", "replace": "        if (false)\n            throw"}
+  ]
+}

@@ -1,6 +1,6 @@
 # Animation atlas
 
-`AnimationAtlas.Pack` puts every frame of an `AnimatedImage` (from `PngFormat.ReadAnimated`, and from the GIF and WebP readers when they land) into one texture, with the grid, the frame count and an exact timing table. In world the texture plays through `UVAtlasAnimator`, whose `AtlasInfo` takes the grid and the frame count.
+`AnimationAtlas.Pack` puts every frame of an `AnimatedImage` (from `PngFormat.ReadAnimated` or `GifFormat.Read`, and from the WebP reader when it lands) into one texture, with the grid, the frame count and an exact timing table. In world the texture plays through `UVAtlasAnimator`, whose `AtlasInfo` takes the grid and the frame count.
 
 ```csharp
 AnimationAtlas atlas = AnimationAtlas.Pack(PngFormat.ReadAnimated("sparkle.png").Animation);

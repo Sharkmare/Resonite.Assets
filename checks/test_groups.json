@@ -67,7 +67,8 @@
         "dotnet/src/Resonite.Assets/Textures/**",
         "dotnet/tests/Resonite.Assets.ImageOracle/**",
         "fixtures/jpeg/**",
-        "fixtures/pngsuite/**"
+        "fixtures/pngsuite/**",
+        "fixtures/gif/**"
       ],
       "run": [
         [
@@ -93,6 +94,17 @@
           "--format",
           "png",
           "{root}/fixtures/pngsuite"
+        ],
+        [
+          "dotnet",
+          "run",
+          "--project",
+          "{root}/dotnet/tests/Resonite.Assets.ImageOracle/Resonite.Assets.ImageOracle.csproj",
+          "-c",
+          "Release",
+          "--",
+          "compare-gif",
+          "{root}/fixtures/gif"
         ]
       ]
     },

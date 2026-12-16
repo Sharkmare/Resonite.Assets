@@ -1,0 +1,183 @@
+{
+  "cases": [
+    {
+      "file": "single_global_palette.gif",
+      "expected": "single_global_palette.expected",
+      "width": 13,
+      "height": 9,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "plays": 1,
+      "version": "89a",
+      "source": "composite of the source indices"
+    },
+    {
+      "file": "noise_fills_the_code_table.gif",
+      "expected": "noise_fills_the_code_table.expected",
+      "width": 90,
+      "height": 70,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "plays": 1,
+      "version": "89a",
+      "source": "composite of the source indices"
+    },
+    {
+      "file": "runs_use_the_repeat_code.gif",
+      "expected": "runs_use_the_repeat_code.expected",
+      "width": 64,
+      "height": 64,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "plays": 1,
+      "version": "89a",
+      "source": "composite of the source indices"
+    },
+    {
+      "file": "interlaced_thirteen_rows.gif",
+      "expected": "interlaced_thirteen_rows.expected",
+      "width": 7,
+      "height": 13,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "plays": 1,
+      "version": "89a",
+      "source": "composite of the source indices"
+    },
+    {
+      "file": "interlaced_three_rows.gif",
+      "expected": "interlaced_three_rows.expected",
+      "width": 5,
+      "height": 3,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "plays": 1,
+      "version": "89a",
+      "source": "composite of the source indices"
+    },
+    {
+      "file": "two_colours.gif",
+      "expected": "two_colours.expected",
+      "width": 11,
+      "height": 11,
+      "frames": 1,
+      "delays": [
+        0
+      ],
+      "plays": 1,
+      "version": "89a",
+      "source": "composite of the source indices"
+    },
+    {
+      "file": "all_dispose_and_transparency.gif",
+      "expected": "all_dispose_and_transparency.expected",
+      "width": 20,
+      "height": 14,
+      "frames": 5,
+      "delays": [
+        1,
+        0,
+        7,
+        65535,
+        100
+      ],
+      "plays": 4,
+      "version": "89a",
+      "source": "composite of the source indices"
+    },
+    {
+      "file": "local_palettes.gif",
+      "expected": "local_palettes.expected",
+      "width": 12,
+      "height": 10,
+      "frames": 3,
+      "delays": [
+        5,
+        5,
+        5
+      ],
+      "plays": 0,
+      "version": "89a",
+      "source": "composite of the source indices"
+    },
+    {
+      "file": "no_global_table.gif",
+      "expected": "no_global_table.expected",
+      "width": 6,
+      "height": 6,
+      "frames": 1,
+      "delays": [
+        3
+      ],
+      "plays": 1,
+      "version": "89a",
+      "source": "composite of the source indices"
+    },
+    {
+      "file": "gif87a_no_control_block.gif",
+      "expected": "gif87a_no_control_block.expected",
+      "width": 9,
+      "height": 9,
+      "frames": 2,
+      "delays": [
+        0,
+        0
+      ],
+      "plays": 1,
+      "version": "87a",
+      "source": "composite of the source indices"
+    },
+    {
+      "file": "extensions_are_skipped.gif",
+      "expected": "extensions_are_skipped.expected",
+      "width": 8,
+      "height": 8,
+      "frames": 1,
+      "delays": [
+        9
+      ],
+      "plays": 2,
+      "version": "89a",
+      "source": "composite of the source indices"
+    },
+    {
+      "file": "one_by_one.gif",
+      "expected": "one_by_one.expected",
+      "width": 1,
+      "height": 1,
+      "frames": 1,
+      "delays": [
+        2
+      ],
+      "plays": 1,
+      "version": "89a",
+      "source": "composite of the source indices"
+    },
+    {
+      "file": "pillow_four_frames.gif",
+      "expected": "pillow_four_frames.expected",
+      "width": 23,
+      "height": 17,
+      "frames": 4,
+      "delays": [
+        2,
+        5,
+        7,
+        10
+      ],
+      "plays": 0,
+      "version": "89a",
+      "source": "Pillow"
+    }
+  ]
+}

@@ -59,6 +59,7 @@ To add a format, add its entry to `catalog/formats.json`, then run `python catal
 | SOG gaussian splat | .sog | splat | GaussianSplat | catalogued |  |
 | [PNG](png.md) | .png | texture | Texture | [planned](../../ROADMAP.md#image-codecs) |  |
 | [JPEG](jpeg.md) | .jpg, .jpeg, .jpe, .jfif, .jif | texture | Texture | [planned](../../ROADMAP.md#image-codecs) |  |
+| [GIF](gif.md) | .gif | texture | Texture | [planned](../../ROADMAP.md#image-codecs) |  |
 | [DDS](dds.md) | .dds | texture | Texture | [planned](../../ROADMAP.md#dds-textures) |  |
 | WebP | .webp | texture | Texture | catalogued |  |
 | OpenEXR | .exr | texture | Texture | catalogued |  |
