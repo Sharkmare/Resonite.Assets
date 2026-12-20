@@ -102,6 +102,8 @@ public static class GltfFixtures
                 ["input"] = $"animation_{animationCase.Name}.glb",
                 ["output"] = $"animation_{animationCase.Name}.converted.plain.animx",
                 ["allow"] = new JsonArray([.. animationCase.AllowedLosses.Select(name => (JsonNode)name)]),
+                ["subdivide_linear_rotations"] = animationCase.SubdivideLinearRotations,
+                ["added_rotation_keys"] = conversion.AddedRotationKeys,
                 ["losses"] = new JsonObject(conversion.Losses.Select(loss => KeyValuePair.Create(loss.Name, (JsonNode?)loss.Count))),
                 ["warnings"] = conversion.Warnings.Count,
                 ["targets"] = new JsonArray([.. conversion.Targets.Select(target => (JsonNode)new JsonObject
@@ -123,7 +125,7 @@ public static class GltfFixtures
     public static GltfAnimationConversion ConvertAnimation(byte[] glb, GltfAnimationCase animationCase)
     {
         using GltfFile file = GltfFile.Read(new MemoryStream(glb), baseDirectory: null);
-        return GltfToAnimation.Convert(file, new GltfAnimationOptions { AllowedLosses = animationCase.AllowedLosses });
+        return GltfToAnimation.Convert(file, new GltfAnimationOptions { AllowedLosses = animationCase.AllowedLosses, SubdivideLinearRotations = animationCase.SubdivideLinearRotations });
     }
 
     public static GltfMeshConversion Convert(byte[] glb, GltfCase gltfCase)

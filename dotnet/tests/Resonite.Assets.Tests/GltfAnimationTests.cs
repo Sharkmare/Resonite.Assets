@@ -179,6 +179,61 @@ public class GltfAnimationTests
         Assert.Contains("nlerp", conversion.Warnings[1]);
     }
 
+    // Subdivided, the engine's nlerp between every pair of keys follows glTF's slerp.
+    [Fact]
+    public void Subdivided_linear_rotations_keep_the_files_keys_and_follow_slerp_between_them()
+    {
+        using GltfFile file = GltfFile.Read(new MemoryStream(GltfAnimationFixtureCatalog.Lossy().Glb()), baseDirectory: null);
+        GltfAnimationConversion conversion = GltfToAnimation.Convert(file, new GltfAnimationOptions
+        {
+            AllowedLosses = [GltfToAnimation.AnimationPointerChannels, GltfToAnimation.ChannelsWithoutNode],
+            SubdivideLinearRotations = true,
+        });
+
+        Assert.DoesNotContain(conversion.Losses, loss => loss.Name == GltfToAnimation.RotationLinearNlerp);
+        List<Keyframe<FloatQ>> keys = Curve<FloatQ>(conversion, 0).Keyframes;
+        var start = new FloatQ(0, 0, 0, 1);
+        var turned = new FloatQ(0.5f, -0.5f, -0.5f, 0.5f);
+        Assert.Equal(new Keyframe<FloatQ>(0f, start), keys[0]);
+        Assert.Equal(new Keyframe<FloatQ>(1f, turned), keys[^2]);
+        Assert.Equal(new Keyframe<FloatQ>(2f, turned), keys[^1]);
+
+        int added = keys.Count - 3;
+        double arc = Math.Acos(0.5);
+        Assert.Equal(added + 1, GltfToAnimation.PartsWithin(arc, GltfToAnimation.NlerpNoiseRadians / 2));
+        Assert.True(GltfToAnimation.NlerpDeviationRadians(start, Reference(start, turned, 1f / added)) > GltfToAnimation.NlerpNoiseRadians / 2);
+        for (int index = 1; index <= added; index++)
+        {
+            Assert.InRange(keys[index].Time, keys[index - 1].Time + 1e-6f, 1f - 1e-6f);
+            FloatQ expected = Reference(start, turned, keys[index].Time);
+            FloatQ actual = keys[index].Value;
+            double largestGap = new[] { actual.X - expected.X, actual.Y - expected.Y, actual.Z - expected.Z, actual.W - expected.W }.Max(Math.Abs);
+            Assert.True(largestGap < 1e-5, $"key {index} at {keys[index].Time} is {actual}, slerp gives {expected}");
+        }
+        for (int index = 0; index + 1 < keys.Count; index++)
+            Assert.True(GltfToAnimation.NlerpDeviationRadians(keys[index].Value, keys[index + 1].Value) <= GltfToAnimation.NlerpNoiseRadians);
+        Assert.Equal(added, conversion.AddedRotationKeys);
+        Assert.Contains($"{added} slerp keys were added", string.Join("\n", conversion.Warnings));
+        Assert.DoesNotContain(conversion.Warnings, warning => warning.Contains("paths part by", StringComparison.Ordinal));
+
+        static FloatQ Reference(FloatQ from, FloatQ to, float along)
+        {
+            System.Numerics.Quaternion slerp = System.Numerics.Quaternion.Slerp(new(from.X, from.Y, from.Z, from.W), new(to.X, to.Y, to.Z, to.W), along);
+            return new FloatQ(slerp.X, slerp.Y, slerp.Z, slerp.W);
+        }
+    }
+
+    [Fact]
+    public void Without_subdivision_the_nlerp_loss_still_refuses()
+    {
+        using GltfFile file = GltfFile.Read(new MemoryStream(GltfAnimationFixtureCatalog.Lossy().Glb()), baseDirectory: null);
+        var refused = Assert.Throws<LossRefusedException>(() => GltfToAnimation.Convert(file, new GltfAnimationOptions
+        {
+            AllowedLosses = [GltfToAnimation.AnimationPointerChannels, GltfToAnimation.ChannelsWithoutNode],
+        }));
+        Assert.Contains(refused.Losses, loss => loss.Name == GltfToAnimation.RotationLinearNlerp);
+    }
+
     [Fact]
     public void The_nlerp_deviation_is_zero_for_equal_rotations_and_grows_with_the_angle()
     {

@@ -22,6 +22,8 @@ struct Case {
     losses: Vec<ConversionLoss>,
     warnings: usize,
     targets: Vec<String>,
+    subdivide_linear_rotations: bool,
+    added_rotation_keys: usize,
 }
 
 fn text(value: &Json) -> String {
@@ -81,6 +83,11 @@ fn cases() -> Vec<Case> {
                         )
                     })
                     .collect(),
+                subdivide_linear_rotations: matches!(
+                    case.get("subdivide_linear_rotations"),
+                    Some(Json::Bool(true))
+                ),
+                added_rotation_keys: number(case.get("added_rotation_keys").unwrap()),
             }
         })
         .collect()
@@ -115,6 +122,7 @@ fn every_case_converts_to_its_animx_with_the_listed_losses_targets_and_warnings(
         let file = GltfFile::read(&read_fixture(&format!("gltf/{}", case.input)), None).unwrap();
         let options = GltfAnimationOptions {
             allowed_losses: case.allow.clone(),
+            subdivide_linear_rotations: case.subdivide_linear_rotations,
             ..GltfAnimationOptions::default()
         };
         let conversion = to_animation::convert(&file, &options).unwrap();
@@ -142,6 +150,11 @@ fn every_case_converts_to_its_animx_with_the_listed_losses_targets_and_warnings(
             })
             .collect();
         assert_eq!(targets, case.targets, "{}", case.input);
+        assert_eq!(
+            conversion.added_rotation_keys, case.added_rotation_keys,
+            "{}",
+            case.input
+        );
     }
 }
 

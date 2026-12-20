@@ -42,6 +42,8 @@ class GltfAnimationOptions:
     animation_index: int | None = None
     animation_name: str | None = None
     allowed_losses: tuple[str, ...] | list[str] = ()
+    # Adds slerp keys inside linear rotation segments so nlerp keeps the file's motion.
+    subdivide_linear_rotations: bool = False
 
 
 # What a track animates: the glTF node by index and name, and for morph weights the target it drives.
@@ -61,6 +63,8 @@ class GltfAnimationConversion:
     targets: list[GltfAnimationTarget]
     losses: list[ConversionLoss]
     warnings: list[str] = field(default_factory=list)
+    # The slerp keys subdivide_linear_rotations added inside linear rotation segments.
+    added_rotation_keys: int = 0
 
 
 def convert_file(path: str | Path, options: GltfAnimationOptions | None = None) -> GltfAnimationConversion:
@@ -72,7 +76,7 @@ def convert(file: GltfFile, options: GltfAnimationOptions | None = None) -> Gltf
     ledger = LossLedger(LOSS_NAMES, options.allowed_losses)
     animation_index = _select_animation(file, options)
     description = file.item("animations", animation_index)
-    converter = _Converter(file, description, ledger)
+    converter = _Converter(file, description, ledger, options.subdivide_linear_rotations)
     converter.run()
     losses = ledger.require_allowed()
     if not converter.tracks:
@@ -80,7 +84,7 @@ def convert(file: GltfFile, options: GltfAnimationOptions | None = None) -> Gltf
     name = _name_of(description) or f"animations[{animation_index}]"
     animation = Animation(name=name, tracks=converter.tracks)
     animation.global_duration = animation.max_track_duration
-    return GltfAnimationConversion(animation, converter.targets, losses, _warnings(file, animation_index, converter))
+    return GltfAnimationConversion(animation, converter.targets, losses, _warnings(file, animation_index, converter), converter.subdivision_keys)
 
 
 def _warnings(file: GltfFile, animation_index: int, converter: "_Converter") -> list[str]:
@@ -97,6 +101,10 @@ def _warnings(file: GltfFile, animation_index: int, converter: "_Converter") -> 
     if converter.duplicate_tracks:
         subject = "track repeats a node and property" if converter.duplicate_tracks == 1 else "tracks repeat a node and property"
         warnings.append(f"{converter.duplicate_tracks} {subject} of an earlier track; both are kept, told apart by their node index.")
+    if converter.subdivision_keys:
+        subject = "slerp key was" if converter.subdivision_keys == 1 else "slerp keys were"
+        warnings.append(f"{converter.subdivision_keys} {subject} added inside linear rotation segments, "
+                        "so the engine's nlerp stays within a millionth of a radian of glTF's slerp.")
     if converter.largest_nlerp_deviation_radians > 0:
         warnings.append("Linear rotation keys play as nlerp in the engine and as slerp in glTF; "
                         f"the paths part by at most {_format_degrees(math.degrees(converter.largest_nlerp_deviation_radians))} degrees.")
@@ -139,9 +147,32 @@ def _dot(first: tuple, second: tuple) -> np.float32:
 
 # The most the nlerp path between two unit quaternions strays from slerp, as an angle.
 def nlerp_deviation_radians(start: tuple, end: tuple) -> float:
-    dot = min(1.0, abs(float(start[0]) * float(end[0]) + float(start[1]) * float(end[1]) + float(start[2]) * float(end[2])
-                       + float(start[3]) * float(end[3])))
-    arc = math.acos(dot)
+    return _nlerp_deviation_for_arc(_half_arc(start, end))
+
+
+# The angle between two quaternions on the unit sphere, half the turn between the rotations they are.
+def _half_arc(start: tuple, end: tuple) -> float:
+    return math.acos(min(1.0, abs(float(start[0]) * float(end[0]) + float(start[1]) * float(end[1]) + float(start[2]) * float(end[2])
+                                  + float(start[3]) * float(end[3]))))
+
+
+# The fewest equal parts of a segment whose nlerp stays within the limit.
+def parts_within(arc: float, limit_radians: float) -> int:
+    parts = 1
+    while _nlerp_deviation_for_arc(arc / parts) > limit_radians:
+        parts += 1
+    return parts
+
+
+# glTF's spherical interpolation in double, rounded to float32.
+def slerp(start: tuple, end: tuple, arc: float, along: float) -> tuple:
+    sine = math.sin(arc)
+    start_weight = math.sin((1 - along) * arc) / sine
+    end_weight = math.sin(along * arc) / sine
+    return tuple(float(np.float32(start_weight * float(first) + end_weight * float(second))) for first, second in zip(start, end))
+
+
+def _nlerp_deviation_for_arc(arc: float) -> float:
     largest = 0.0
     for sample in range(1, _NLERP_SAMPLES):
         fraction = sample / _NLERP_SAMPLES
@@ -155,8 +186,10 @@ def _offset(value: tuple, tangent: tuple, scale: np.float32, sign: int) -> tuple
 
 
 class _Converter:
-    def __init__(self, file: GltfFile, animation: dict, ledger: LossLedger):
+    def __init__(self, file: GltfFile, animation: dict, ledger: LossLedger, subdivide_linear_rotations: bool = False):
         self.file = file
+        self.subdivide_linear_rotations = subdivide_linear_rotations
+        self.subdivision_keys = 0
         self.animation = animation
         self.ledger = ledger
         self.tracks: list[AnimationTrack] = []
@@ -265,11 +298,37 @@ class _Converter:
             if _dot(previous, current) < 0:
                 keyframes[index].value = tuple(-component for component in current)
                 self.sign_flips += 1
+        if self.subdivide_linear_rotations:
+            self._subdivide(track)
+            keyframes = track.keyframes
         for index in range(len(keyframes) - 1):
             deviation = nlerp_deviation_radians(keyframes[index].value, keyframes[index + 1].value)
             if deviation > NLERP_NOISE_RADIANS:
                 self.ledger.add(ROTATION_LINEAR_NLERP)
                 self.largest_nlerp_deviation_radians = max(self.largest_nlerp_deviation_radians, deviation)
+
+    # Each part gets half the noise limit, leaving room for float32 rounding of the written keys.
+    def _subdivide(self, track: CurveTrack) -> None:
+        keys = []
+        for index, start in enumerate(track.keyframes):
+            keys.append(start)
+            if index + 1 == len(track.keyframes):
+                break
+            end = track.keyframes[index + 1]
+            arc = _half_arc(start.value, end.value)
+            parts = parts_within(arc, NLERP_NOISE_RADIANS / 2)
+            # A segment of no duration has no in-between to play.
+            if parts == 1 or end.time <= start.time:
+                continue
+            span = float(np.float32(end.time) - np.float32(start.time))
+            for part in range(1, parts):
+                along = part / parts
+                time = float(np.float32(float(start.time) + span * along))
+                if time <= keys[-1].time or time >= end.time:
+                    continue
+                keys.append(Keyframe(time, slerp(start.value, end.value, arc, along)))
+                self.subdivision_keys += 1
+        track.keyframes = keys
 
     def _add_weights(self, node, node_name, node_description, times, output, interpolation, outputs_per_key, channel_index) -> None:
         per_key = len(times) * outputs_per_key

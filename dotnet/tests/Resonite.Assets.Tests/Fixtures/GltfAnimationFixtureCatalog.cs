@@ -4,7 +4,7 @@ using Resonite.Assets.Gltf;
 namespace Resonite.Assets.Tests.Fixtures;
 
 // Each case's `animation_NAME.converted.plain.animx` is the output with its listed losses allowed.
-public sealed record GltfAnimationCase(string Name, Func<TestGltf> Build, string[] AllowedLosses);
+public sealed record GltfAnimationCase(string Name, Func<TestGltf> Build, string[] AllowedLosses, bool SubdivideLinearRotations = false);
 
 // Numbers are exact in float32 and cubic steps are 3, so every expected key is worked by hand.
 public static class GltfAnimationFixtureCatalog
@@ -15,6 +15,9 @@ public static class GltfAnimationFixtureCatalog
         new("step_and_cubic", StepAndCubic, []),
         new("morph_weights", MorphWeights, []),
         new("lossy", Lossy, [.. GltfToAnimation.LossNames]),
+        // The lossy file with its linear rotation kept as motion: every language writes the same slerp keys.
+        new("lossy_subdivided", Lossy, [GltfToAnimation.AnimationPointerChannels, GltfToAnimation.ChannelsWithoutNode], SubdivideLinearRotations: true),
+        new("rotation_subdivided", UnevenTurns, [], SubdivideLinearRotations: true),
     ];
 
     private static JsonObject Channel(int sampler, int? node, string path) =>
@@ -117,6 +120,17 @@ public static class GltfAnimationFixtureCatalog
         AddAnimation(gltf, "Turn",
             new JsonArray(Channel(0, 0, "rotation"), Channel(1, null, "translation"), Channel(1, 0, "pointer")),
             new JsonArray(Sampler(times, turns, null), Sampler(times, moves, null)));
+        return WithScene(gltf);
+    }
+
+    // Key times float32 cannot hold exactly and two turns of different size.
+    internal static TestGltf UnevenTurns()
+    {
+        var gltf = new TestGltf();
+        gltf.Add("nodes", Node("Dial"));
+        int times = gltf.Floats([0.1f, 0.7f, 2.3f], "SCALAR", withBounds: true);
+        int turns = gltf.Floats([0, 0, 0, 1, 0, 0.6f, 0, 0.8f, 0.8f, 0, 0, 0.6f], "VEC4");
+        AddAnimation(gltf, "Uneven", new JsonArray(Channel(0, 0, "rotation")), new JsonArray(Sampler(times, turns, null)));
         return WithScene(gltf);
     }
 }

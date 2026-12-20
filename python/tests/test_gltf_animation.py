@@ -23,12 +23,13 @@ def converted(name, allow=None, animation_index=None, animation_name=None):
 
 @pytest.mark.parametrize("case", CASES, ids=lambda case: case["input"])
 def test_every_case_converts_to_its_animx_with_the_listed_losses_targets_and_warnings(case):
-    options = GltfAnimationOptions(allowed_losses=case["allow"])
+    options = GltfAnimationOptions(allowed_losses=case["allow"], subdivide_linear_rotations=case["subdivide_linear_rotations"])
     conversion = to_animation.convert_file(fixture_path(f"gltf/{case['input']}"), options)
 
     assert animx.to_bytes(conversion.animation, AssetEncoding.PLAIN) == fixture_bytes(f"gltf/{case['output']}")
     assert {loss.name: loss.count for loss in conversion.losses} == case["losses"]
     assert len(conversion.warnings) == case["warnings"]
+    assert conversion.added_rotation_keys == case["added_rotation_keys"]
     assert [{"node": target.node_index, "name": target.node_name, "path": target.path.value, "morph_target": target.morph_target_index,
              "morph_name": target.morph_target_name} for target in conversion.targets] == case["targets"]
 

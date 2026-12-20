@@ -10,6 +10,9 @@ public sealed class GltfAnimationOptions
     public int? AnimationIndex { get; init; }
     public string? AnimationName { get; init; }
     public IReadOnlyCollection<string> AllowedLosses { get; init; } = [];
+
+    /// <summary>Adds slerp keys inside linear rotation segments so nlerp keeps the file motion.</summary>
+    public bool SubdivideLinearRotations { get; init; }
 }
 
 public enum GltfAnimationPath
@@ -23,7 +26,11 @@ public enum GltfAnimationPath
 /// <summary>What a track animates: the glTF node by index and name, and for morph weights the target it drives.</summary>
 public sealed record GltfAnimationTarget(int TrackIndex, int NodeIndex, string NodeName, GltfAnimationPath Path, int? MorphTargetIndex, string? MorphTargetName);
 
-public sealed record GltfAnimationConversion(Animation Animation, IReadOnlyList<GltfAnimationTarget> Targets, IReadOnlyList<ConversionLoss> Losses, IReadOnlyList<string> Warnings);
+public sealed record GltfAnimationConversion(Animation Animation, IReadOnlyList<GltfAnimationTarget> Targets, IReadOnlyList<ConversionLoss> Losses, IReadOnlyList<string> Warnings)
+{
+    /// <summary>The slerp keys SubdivideLinearRotations added inside linear rotation segments.</summary>
+    public int AddedRotationKeys { get; init; }
+}
 
 /// <summary>One glTF animation as AnimX keys, times and interpolations in the engine's mirrored space.</summary>
 public static class GltfToAnimation
@@ -55,7 +62,7 @@ public static class GltfToAnimation
         var ledger = new LossLedger(LossNames, options.AllowedLosses);
         int animationIndex = SelectAnimation(file, options);
         JsonElement animation = file.Item("animations", animationIndex);
-        var converter = new Converter(file, animation, ledger);
+        var converter = new Converter(file, animation, ledger, options.SubdivideLinearRotations);
         converter.Run();
         var result = new Animation { Name = NameOf(animation) is { Length: > 0 } name ? name : $"animations[{animationIndex}]" };
         result.Tracks.AddRange(converter.Tracks);
@@ -63,7 +70,7 @@ public static class GltfToAnimation
         if (result.Tracks.Count == 0)
             throw new InvalidDataException($"Animation {animationIndex} has no channel this conversion can hold.");
         result.GlobalDuration = result.MaxTrackDuration;
-        return new GltfAnimationConversion(result, converter.Targets, losses, Warnings(file, animationIndex, converter));
+        return new GltfAnimationConversion(result, converter.Targets, losses, Warnings(file, animationIndex, converter)) { AddedRotationKeys = converter.SubdivisionKeys };
     }
 
     private static List<string> Warnings(GltfFile file, int animationIndex, Converter converter)
@@ -77,6 +84,8 @@ public static class GltfToAnimation
             warnings.Add($"{converter.EqualTimeSteps} key{(converter.EqualTimeSteps == 1 ? " shares" : "s share")} its time with the key before; the file's order is kept.");
         if (converter.DuplicateTracks > 0)
             warnings.Add($"{converter.DuplicateTracks} track{(converter.DuplicateTracks == 1 ? " repeats" : "s repeat")} a node and property of an earlier track; both are kept, told apart by their node index.");
+        if (converter.SubdivisionKeys > 0)
+            warnings.Add($"{converter.SubdivisionKeys} slerp key{(converter.SubdivisionKeys == 1 ? " was" : "s were")} added inside linear rotation segments, so the engine's nlerp stays within a millionth of a radian of glTF's slerp.");
         if (converter.LargestNlerpDeviationRadians > 0)
             warnings.Add($"Linear rotation keys play as nlerp in the engine and as slerp in glTF; the paths part by at most {converter.LargestNlerpDeviationRadians * 180 / Math.PI:0.####} degrees.");
         return warnings;
@@ -102,7 +111,7 @@ public static class GltfToAnimation
 
     private static string NameOf(JsonElement element) => element.TryGetProperty("name", out JsonElement name) ? name.GetString() ?? "" : "";
 
-    private sealed class Converter(GltfFile file, JsonElement animation, LossLedger ledger)
+    private sealed class Converter(GltfFile file, JsonElement animation, LossLedger ledger, bool subdivideLinearRotations)
     {
         public List<AnimationTrack> Tracks { get; } = [];
         public List<GltfAnimationTarget> Targets { get; } = [];
@@ -110,6 +119,7 @@ public static class GltfToAnimation
         public int EqualTimeSteps { get; private set; }
         public int DuplicateTracks { get; private set; }
         public double LargestNlerpDeviationRadians { get; private set; }
+        public int SubdivisionKeys { get; private set; }
 
         public void Run()
         {
@@ -251,6 +261,8 @@ public static class GltfToAnimation
                     SignFlips++;
                 }
             }
+            if (subdivideLinearRotations)
+                Subdivide(track);
             for (int index = 0; index + 1 < track.Keyframes.Count; index++)
             {
                 double deviation = NlerpDeviationRadians(track.Keyframes[index].Value, track.Keyframes[index + 1].Value);
@@ -260,6 +272,36 @@ public static class GltfToAnimation
                     LargestNlerpDeviationRadians = Math.Max(LargestNlerpDeviationRadians, deviation);
                 }
             }
+        }
+
+        // Each part gets half the noise limit, leaving room for float32 rounding of the written keys.
+        private void Subdivide(CurveTrack<FloatQ> track)
+        {
+            var keys = new List<Keyframe<FloatQ>>(track.Keyframes.Count);
+            for (int index = 0; index < track.Keyframes.Count; index++)
+            {
+                Keyframe<FloatQ> from = track.Keyframes[index];
+                keys.Add(from);
+                if (index + 1 == track.Keyframes.Count)
+                    break;
+                Keyframe<FloatQ> to = track.Keyframes[index + 1];
+                double arc = HalfArc(from.Value, to.Value);
+                int parts = PartsWithin(arc, NlerpNoiseRadians / 2);
+                // A segment of no duration has no in-between to play.
+                if (parts == 1 || to.Time <= from.Time)
+                    continue;
+                for (int part = 1; part < parts; part++)
+                {
+                    double along = (double)part / parts;
+                    float time = (float)(from.Time + (to.Time - from.Time) * along);
+                    if (time <= keys[^1].Time || time >= to.Time)
+                        continue;
+                    keys.Add(new Keyframe<FloatQ>(time, Slerp(from.Value, to.Value, arc, along)));
+                    SubdivisionKeys++;
+                }
+            }
+            track.Keyframes.Clear();
+            track.Keyframes.AddRange(keys);
         }
 
         private static float Dot(FloatQ a, FloatQ b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z + a.W * b.W;
@@ -325,10 +367,34 @@ public static class GltfToAnimation
     }
 
     /// <summary>The most the nlerp path between two unit quaternions strays from slerp, as an angle.</summary>
-    internal static double NlerpDeviationRadians(FloatQ from, FloatQ to)
+    internal static double NlerpDeviationRadians(FloatQ from, FloatQ to) => NlerpDeviationRadians(HalfArc(from, to));
+
+    // The angle between two quaternions on the unit sphere, half the turn between the rotations they are.
+    private static double HalfArc(FloatQ from, FloatQ to) =>
+        Math.Acos(Math.Min(1.0, Math.Abs((double)from.X * to.X + (double)from.Y * to.Y + (double)from.Z * to.Z + (double)from.W * to.W)));
+
+    // The fewest equal parts of a segment whose nlerp stays within the limit.
+    internal static int PartsWithin(double arc, double limitRadians)
     {
-        double dot = Math.Min(1.0, Math.Abs((double)from.X * to.X + (double)from.Y * to.Y + (double)from.Z * to.Z + (double)from.W * to.W));
-        double arc = Math.Acos(dot);
+        int parts = 1;
+        while (NlerpDeviationRadians(arc / parts) > limitRadians)
+            parts++;
+        return parts;
+    }
+
+    // glTF's spherical interpolation, in double, between keys already in one hemisphere.
+    internal static FloatQ Slerp(FloatQ from, FloatQ to, double arc, double along)
+    {
+        double sine = Math.Sin(arc);
+        double fromWeight = Math.Sin((1 - along) * arc) / sine;
+        double toWeight = Math.Sin(along * arc) / sine;
+        return new FloatQ(
+            (float)(fromWeight * from.X + toWeight * to.X), (float)(fromWeight * from.Y + toWeight * to.Y),
+            (float)(fromWeight * from.Z + toWeight * to.Z), (float)(fromWeight * from.W + toWeight * to.W));
+    }
+
+    private static double NlerpDeviationRadians(double arc)
+    {
         double largest = 0;
         for (int sample = 1; sample < NlerpSamples; sample++)
         {

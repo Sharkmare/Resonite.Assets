@@ -52,6 +52,8 @@ pub struct GltfAnimationOptions {
     pub animation_index: Option<usize>,
     pub animation_name: Option<String>,
     pub allowed_losses: Vec<String>,
+    /// Adds slerp keys inside linear rotation segments so nlerp keeps the file's motion.
+    pub subdivide_linear_rotations: bool,
 }
 
 /// What a track animates: the glTF node by index and name, and for morph weights the target it drives.
@@ -71,6 +73,8 @@ pub struct GltfAnimationConversion {
     pub targets: Vec<GltfAnimationTarget>,
     pub losses: Vec<ConversionLoss>,
     pub warnings: Vec<String>,
+    /// The slerp keys `subdivide_linear_rotations` added inside linear rotation segments.
+    pub added_rotation_keys: usize,
 }
 
 pub fn convert_file(
@@ -84,7 +88,7 @@ pub fn convert(file: &GltfFile, options: &GltfAnimationOptions) -> Result<GltfAn
     let mut ledger = LossLedger::new(&LOSS_NAMES, &options.allowed_losses)?;
     let animation_index = select_animation(file, options)?;
     let description = file.item("animations", animation_index)?;
-    let mut converter = Converter::new(file);
+    let mut converter = Converter::new(file, options.subdivide_linear_rotations);
     converter.run(description, &mut ledger)?;
     let losses = ledger.require_allowed()?;
     if converter.tracks.is_empty() {
@@ -108,6 +112,7 @@ pub fn convert(file: &GltfFile, options: &GltfAnimationOptions) -> Result<GltfAn
         targets: converter.targets,
         losses,
         warnings,
+        added_rotation_keys: converter.subdivision_keys,
     })
 }
 
@@ -150,6 +155,17 @@ fn warnings(file: &GltfFile, animation_index: usize, converter: &Converter) -> V
         warnings.push(format!(
             "{} {subject} of an earlier track; both are kept, told apart by their node index.",
             converter.duplicate_tracks
+        ));
+    }
+    if converter.subdivision_keys > 0 {
+        let subject = if converter.subdivision_keys == 1 {
+            "slerp key was"
+        } else {
+            "slerp keys were"
+        };
+        warnings.push(format!(
+            "{} {subject} added inside linear rotation segments, so the engine's nlerp stays within a millionth of a radian of glTF's slerp.",
+            converter.subdivision_keys
         ));
     }
     if converter.largest_nlerp_deviation_radians > 0.0 {
@@ -222,13 +238,46 @@ fn dot(first: FloatQ, second: FloatQ) -> f32 {
 
 /// The most the nlerp path between two unit quaternions strays from slerp, as an angle.
 pub fn nlerp_deviation_radians(start: FloatQ, end: FloatQ) -> f64 {
-    let dot = (f64::from(start.x) * f64::from(end.x)
+    nlerp_deviation_for_arc(half_arc(start, end))
+}
+
+/// The angle between two quaternions on the unit sphere, half the turn between the rotations they are.
+fn half_arc(start: FloatQ, end: FloatQ) -> f64 {
+    (f64::from(start.x) * f64::from(end.x)
         + f64::from(start.y) * f64::from(end.y)
         + f64::from(start.z) * f64::from(end.z)
         + f64::from(start.w) * f64::from(end.w))
     .abs()
-    .min(1.0);
-    let arc = dot.acos();
+    .min(1.0)
+    .acos()
+}
+
+/// The fewest equal parts of a segment whose nlerp stays within the limit.
+pub fn parts_within(arc: f64, limit_radians: f64) -> usize {
+    let mut parts = 1usize;
+    while nlerp_deviation_for_arc(arc / parts as f64) > limit_radians {
+        parts += 1;
+    }
+    parts
+}
+
+/// glTF's spherical interpolation, in double, between keys already in one hemisphere.
+pub fn slerp(start: FloatQ, end: FloatQ, arc: f64, along: f64) -> FloatQ {
+    let sine = arc.sin();
+    let start_weight = ((1.0 - along) * arc).sin() / sine;
+    let end_weight = (along * arc).sin() / sine;
+    let blend = |first: f32, second: f32| {
+        (start_weight * f64::from(first) + end_weight * f64::from(second)) as f32
+    };
+    FloatQ::new(
+        blend(start.x, end.x),
+        blend(start.y, end.y),
+        blend(start.z, end.z),
+        blend(start.w, end.w),
+    )
+}
+
+fn nlerp_deviation_for_arc(arc: f64) -> f64 {
     let mut largest = 0.0f64;
     for sample in 1..NLERP_SAMPLES {
         let fraction = f64::from(sample) / f64::from(NLERP_SAMPLES);
@@ -278,6 +327,8 @@ struct Converter<'a> {
     equal_time_steps: usize,
     duplicate_tracks: usize,
     largest_nlerp_deviation_radians: f64,
+    subdivide_linear_rotations: bool,
+    subdivision_keys: usize,
 }
 
 struct ChannelKeys<'a> {
@@ -291,7 +342,7 @@ struct ChannelKeys<'a> {
 }
 
 impl<'a> Converter<'a> {
-    fn new(file: &'a GltfFile) -> Self {
+    fn new(file: &'a GltfFile, subdivide_linear_rotations: bool) -> Self {
         Self {
             file,
             tracks: Vec::new(),
@@ -300,6 +351,8 @@ impl<'a> Converter<'a> {
             equal_time_steps: 0,
             duplicate_tracks: 0,
             largest_nlerp_deviation_radians: 0.0,
+            subdivide_linear_rotations,
+            subdivision_keys: 0,
         }
     }
 
@@ -516,6 +569,9 @@ impl<'a> Converter<'a> {
                 self.sign_flips += 1;
             }
         }
+        if self.subdivide_linear_rotations {
+            self.subdivide(track);
+        }
         for index in 0..track.keyframes.len().saturating_sub(1) {
             let deviation = nlerp_deviation_radians(
                 track.keyframes[index].value,
@@ -528,6 +584,57 @@ impl<'a> Converter<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Each part gets half the noise limit, leaving room for float32 rounding of the written keys.
+    fn subdivide(&mut self, track: &mut CurveTrack<FloatQ>) {
+        let mut keys: Vec<Keyframe<FloatQ>> = Vec::with_capacity(track.keyframes.len());
+        for index in 0..track.keyframes.len() {
+            let (start, end) = match &track.keyframes[index..] {
+                [start, end, ..] => (
+                    Keyframe {
+                        time: start.time,
+                        value: start.value,
+                    },
+                    Keyframe {
+                        time: end.time,
+                        value: end.value,
+                    },
+                ),
+                [last] => {
+                    keys.push(Keyframe {
+                        time: last.time,
+                        value: last.value,
+                    });
+                    break;
+                }
+                [] => break,
+            };
+            keys.push(Keyframe {
+                time: start.time,
+                value: start.value,
+            });
+            let arc = half_arc(start.value, end.value);
+            let parts = parts_within(arc, NLERP_NOISE_RADIANS / 2.0);
+            // A segment of no duration has no in-between to play.
+            if parts == 1 || end.time <= start.time {
+                continue;
+            }
+            for part in 1..parts {
+                let along = part as f64 / parts as f64;
+                let time =
+                    (f64::from(start.time) + f64::from(end.time - start.time) * along) as f32;
+                if time <= keys[keys.len() - 1].time || time >= end.time {
+                    continue;
+                }
+                keys.push(Keyframe {
+                    time,
+                    value: slerp(start.value, end.value, arc, along),
+                });
+                self.subdivision_keys += 1;
+            }
+        }
+        track.keyframes = keys;
     }
 
     fn add_weights(&mut self, keys: &ChannelKeys, node_description: &Json) -> Result<()> {

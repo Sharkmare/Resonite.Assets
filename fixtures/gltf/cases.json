@@ -180,6 +180,8 @@
       "input": "animation_transforms_linear.glb",
       "output": "animation_transforms_linear.converted.plain.animx",
       "allow": [],
+      "subdivide_linear_rotations": false,
+      "added_rotation_keys": 0,
       "losses": {},
       "warnings": 0,
       "targets": [
@@ -210,6 +212,8 @@
       "input": "animation_step_and_cubic.glb",
       "output": "animation_step_and_cubic.converted.plain.animx",
       "allow": [],
+      "subdivide_linear_rotations": false,
+      "added_rotation_keys": 0,
       "losses": {},
       "warnings": 0,
       "targets": [
@@ -240,6 +244,8 @@
       "input": "animation_morph_weights.glb",
       "output": "animation_morph_weights.converted.plain.animx",
       "allow": [],
+      "subdivide_linear_rotations": false,
+      "added_rotation_keys": 0,
       "losses": {},
       "warnings": 0,
       "targets": [
@@ -281,12 +287,56 @@
         "channels-without-node",
         "rotation-linear-nlerp"
       ],
+      "subdivide_linear_rotations": false,
+      "added_rotation_keys": 0,
       "losses": {
         "animation-pointer-channels": 1,
         "channels-without-node": 1,
         "rotation-linear-nlerp": 1
       },
       "warnings": 2,
+      "targets": [
+        {
+          "node": 0,
+          "name": "Dial",
+          "path": "rotation",
+          "morph_target": null,
+          "morph_name": null
+        }
+      ]
+    },
+    {
+      "input": "animation_lossy_subdivided.glb",
+      "output": "animation_lossy_subdivided.converted.plain.animx",
+      "allow": [
+        "animation-pointer-channels",
+        "channels-without-node"
+      ],
+      "subdivide_linear_rotations": true,
+      "added_rotation_keys": 41,
+      "losses": {
+        "animation-pointer-channels": 1,
+        "channels-without-node": 1
+      },
+      "warnings": 2,
+      "targets": [
+        {
+          "node": 0,
+          "name": "Dial",
+          "path": "rotation",
+          "morph_target": null,
+          "morph_name": null
+        }
+      ]
+    },
+    {
+      "input": "animation_rotation_subdivided.glb",
+      "output": "animation_rotation_subdivided.converted.plain.animx",
+      "allow": [],
+      "subdivide_linear_rotations": true,
+      "added_rotation_keys": 67,
+      "losses": {},
+      "warnings": 1,
       "targets": [
         {
           "node": 0,
