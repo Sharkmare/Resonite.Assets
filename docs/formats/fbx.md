@@ -99,6 +99,7 @@ Each row was measured by importing the fixtures, and patched copies of them, wit
 - **Shapes without normals.** The engine's Assimp drops a shape whose geometry has no `Normals` array (`fbx-shape-without-normals-dropped`). The converter keeps it, with position deltas only.
 
 - **Blendshape names.** The import names the blendshape of a single-shape channel `channel.shape` as well, so a channel Blender wrote as `Smile` arrives as `Smile.Smile` (`fbx-blendshape-renamed`). The `PerChannel` layout keeps the channel's name.
+- **Animation time.** The import reads Assimp's animation times as milliseconds though Assimp gives seconds, so a 2.0 second stack arrives as a clip of 0.002 seconds on engine 2.57.5 (`fbx-animation-time-scaled`, measured in a live client). The converter keeps the file's seconds, and the engine's AnimX load runs no importer.
 
 ### Checking a file
 
@@ -109,6 +110,7 @@ Each row was measured by importing the fixtures, and patched copies of them, wit
 | `fbx-in-between-shapes-split` | a channel holds more than one shape | `geometry/channel` |
 | `fbx-shape-without-normals-dropped` | a shape has no `Normals` array | `geometry/channel.shape` |
 | `fbx-blendshape-renamed` | a channel holds one shape, which arrives as `channel.shape` | `geometry/channel` |
+| `fbx-animation-time-scaled` | an animation stack holds at least one key on a transform curve (`Lcl Translation`, `Lcl Rotation` or `Lcl Scaling`); the import plays the clip 1000 times too fast | the stack |
 | `duplicate-blendshape-name` | an arriving shape takes a name already taken, and the import appends `_` | |
 | `empty-blendshape-stripped` | no delta of an arriving shape reaches 0.001 mesh units | `geometry/channel.shape`, under its imported name |
 | `bone-influences-over-4` | a control point has more than four cluster weights | |

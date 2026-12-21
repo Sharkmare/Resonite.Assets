@@ -204,6 +204,15 @@ def test_an_fbx_file_reports_five_influences_and_mirrored_nodes():
     assert fbx_summary("blender_skinned") == []
 
 
+def test_an_fbx_file_reports_each_animation_stack_that_holds_transform_keys_by_its_name():
+    assert fbx_summary("scene_animation") == [(import_checks.FBX_ANIMATION_TIME_SCALED, 1, ("Wave",))]
+    assert fbx_summary("scene_two_stacks") == [(import_checks.FBX_ANIMATION_TIME_SCALED, 2, ("First", "Second"))]
+    assert fbx_summary("scene_blendshape") == []
+    fixed = import_checks.ImportCheckOptions(fixed_findings=[import_checks.FBX_ANIMATION_TIME_SCALED])
+    assert fbx_summary("scene_animation", fixed) == []
+    assert fbx_summary("scene_transforms") == []
+
+
 @pytest.mark.parametrize("options", [
     import_checks.ImportCheckOptions(expected_materials={"Body": []}),
     import_checks.ImportCheckOptions(fixed_findings=["no-such-finding"]),

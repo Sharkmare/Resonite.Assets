@@ -496,6 +496,30 @@ fn an_fbx_file_reports_five_influences_and_mirrored_nodes() {
 }
 
 #[test]
+fn an_fbx_file_reports_each_animation_stack_that_holds_transform_keys_by_its_name() {
+    let options = ImportCheckOptions::default();
+    assert_eq!(
+        vec![finding(import_checks::FBX_ANIMATION_TIME_SCALED, 1, "Wave")],
+        fbx_summary("scene_animation", &options)
+    );
+    assert_eq!(
+        vec![finding(
+            import_checks::FBX_ANIMATION_TIME_SCALED,
+            2,
+            "First,Second"
+        )],
+        fbx_summary("scene_two_stacks", &options)
+    );
+    assert!(fbx_summary("scene_blendshape", &options).is_empty());
+    let fixed = ImportCheckOptions {
+        fixed_findings: vec![import_checks::FBX_ANIMATION_TIME_SCALED.to_owned()],
+        ..ImportCheckOptions::default()
+    };
+    assert!(fbx_summary("scene_animation", &fixed).is_empty());
+    assert!(fbx_summary("scene_transforms", &options).is_empty());
+}
+
+#[test]
 fn the_fbx_check_refuses_expected_materials_and_unknown_ids() {
     let path = fixture("fbx/blender_shape_keys.fbx");
     let materials = ImportCheckOptions {

@@ -15,7 +15,7 @@ from . import jsontext
 
 from .fbx.document import FbxDocument
 from .fbx import to_mesh as fbx_to_mesh
-from .fbx.scene import FbxScene, object_kind, object_name, vector3_property
+from .fbx.scene import FbxScene, as_integer, as_text, object_kind, object_name, vector3_property
 from .fbx.to_mesh import FbxBlendShapeLayout, FbxMeshOptions
 from .gltf import GltfFile, GltfMeshOptions, to_mesh
 from .meshes import BlendShape, Mesh
@@ -69,7 +69,8 @@ BLEND_FINDING_IDS = (BLEND_WITHOUT_BLENDER, BLEND_EXPORT_FAILED)
 FBX_IN_BETWEEN_SHAPES_SPLIT = "fbx-in-between-shapes-split"
 FBX_SHAPE_WITHOUT_NORMALS_DROPPED = "fbx-shape-without-normals-dropped"
 FBX_BLENDSHAPE_RENAMED = "fbx-blendshape-renamed"
-FBX_FINDING_IDS = (FBX_IN_BETWEEN_SHAPES_SPLIT, FBX_SHAPE_WITHOUT_NORMALS_DROPPED, FBX_BLENDSHAPE_RENAMED)
+FBX_ANIMATION_TIME_SCALED = "fbx-animation-time-scaled"
+FBX_FINDING_IDS = (FBX_IN_BETWEEN_SHAPES_SPLIT, FBX_SHAPE_WITHOUT_NORMALS_DROPPED, FBX_BLENDSHAPE_RENAMED, FBX_ANIMATION_TIME_SCALED)
 ALL_FINDING_IDS = BLEND_FINDING_IDS + FINDING_IDS + FBX_FINDING_IDS
 # Every finding the FBX check reports, including the glTF findings it shares, in catalog order.
 FBX_CHECK_FINDING_IDS = (BONE_INFLUENCES_OVER_4, EMPTY_BLENDSHAPE_STRIPPED, DUPLICATE_BLENDSHAPE_NAME, *FBX_FINDING_IDS, NEGATIVE_SCALE_NODE)
@@ -511,6 +512,8 @@ def check_fbx(document: FbxDocument, options: ImportCheckOptions | None = None) 
         geometry = next((child for child in scene.children(model) if child.name == "Geometry" and object_kind(child) == "Mesh"), None)
         if geometry is not None:
             _check_fbx_geometry(scene, model, geometry, options, counts, names)
+    for stack in (node for node in scene.objects if node.name == "AnimationStack" and _fbx_stack_holds_transform_keys(scene, document, node)):
+        _name(counts, names, FBX_ANIMATION_TIME_SCALED, object_name(stack))
     for model in _imported_models(scene):
         if _fbx_mirrors(model):
             _name(counts, names, NEGATIVE_SCALE_NODE, object_name(model))
@@ -568,6 +571,27 @@ def _check_fbx_geometry(scene: FbxScene, model, geometry, options: ImportCheckOp
 # Assimp's ShapeGeometry skips a shape that lacks Indexes, Vertices or Normals.
 def _fbx_shape_arrives(shape) -> bool:
     return shape.child("Normals") is not None
+
+
+FBX_TRANSFORM_PROPERTIES = ("Lcl Translation", "Lcl Rotation", "Lcl Scaling")
+
+
+def _fbx_stack_holds_transform_keys(scene: FbxScene, document: FbxDocument, stack) -> bool:
+    connections = document.node("Connections")
+    transform_curve_nodes = {
+        as_integer(connection.properties[1].value) for connection in (connections.children if connections is not None else [])
+        if connection.name == "C" and len(connection.properties) >= 4 and as_text(connection.properties[0].value) == "OP"
+        and as_text(connection.properties[3].value) in FBX_TRANSFORM_PROPERTIES}
+    for layer in (child for child in scene.children(stack) if child.name == "AnimationLayer"):
+        for curve_node in (child for child in scene.children(layer) if child.name == "AnimationCurveNode"):
+            if not curve_node.properties or as_integer(curve_node.properties[0].value) not in transform_curve_nodes:
+                continue
+            for curve in (child for child in scene.children(curve_node) if child.name == "AnimationCurve"):
+                key_time = curve.child("KeyTime")
+                listed = key_time.properties[0].value if key_time is not None and key_time.properties else None
+                if isinstance(listed, np.ndarray) and listed.size > 0:
+                    return True
+    return False
 
 
 def _fbx_children(scene: FbxScene, geometry, deformer_kind: str, channel_kind: str):

@@ -1,5 +1,7 @@
 #if ENGINE
 using Assimp;
+using Resonite.Assets.Animations;
+using Resonite.Assets.Compression;
 using Resonite.Assets.Fbx;
 using Resonite.Assets.ImportChecks;
 using EngineMeshX = Elements.Assets.MeshX;
@@ -81,6 +83,34 @@ public class FbxImportCheckEngineTests
         Assert.Equal(["Bone 1", "Bone 2", "Bone 3", "Bone 4"], bones);
         Assert.Equal(1f, binding.weight0 + binding.weight1 + binding.weight2 + binding.weight3, 5);
         Assert.Equal(trimmed.Length, Finding(Name, GltfImportCheck.BoneInfluencesOver4)!.Count);
+    }
+
+    // Assimp's animation times are seconds, which the import then reads as milliseconds.
+    [Fact]
+    public void Assimp_gives_the_animation_times_of_each_stack_in_seconds_as_the_file_holds_them()
+    {
+        const string Name = "scene_animation";
+        Assimp.Animation animation = Import(Name).Animations.Single();
+        ImportFinding finding = Finding(Name, FbxImportCheck.AnimationTimeScaled)!;
+        double[] keySeconds = [.. animation.NodeAnimationChannels.SelectMany(channel => channel.PositionKeys.Select(key => key.Time / animation.TicksPerSecond))];
+
+        Assert.Equal(2.0, animation.DurationInTicks / animation.TicksPerSecond, 6);
+        Assert.Contains(1.5, keySeconds.Select(seconds => Math.Round(seconds, 6)));
+        Assert.Equal([animation.Name], finding.Names);
+        Assert.Equal(1, finding.Count);
+    }
+
+    // The package route writes AnimX in seconds, and the engine's AnimX load runs no importer.
+    [Fact]
+    public void The_converted_animation_keeps_the_seconds_the_import_reads_as_milliseconds()
+    {
+        const string Name = "scene_animation";
+        FbxAnimationConversion converted = FbxSceneFile.Read(PathOf(Name)).ConvertAnimation(new FbxAnimationOptions { AllowedLosses = FbxSceneFile.AnimationLossNames });
+        using var stream = new MemoryStream(AnimXFormat.ToArray(converted.Animation, AssetEncoding.Plain));
+        var loaded = new Elements.Assets.AnimX(stream);
+
+        Assert.Equal(2.0f, loaded.GlobalDuration, 5);
+        Assert.Equal(2.0f, Enumerable.Range(0, loaded.TrackCount).Max(track => loaded[track].Duration), 5);
     }
 
     // The package route writes the PerChannel mesh, so drivers keep the channel names Blender wrote.

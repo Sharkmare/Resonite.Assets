@@ -140,6 +140,19 @@
       "package": {"route": "avoids", "how": "The converter's PerChannel blendshape layout names each blendshape after its channel, and the engine's MeshX loads the name as written.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX(string): the asset load runs no importer"], "test": "The_converted_mesh_keeps_the_channel_names_the_import_renames"}
     },
     {
+      "id": "fbx-animation-time-scaled",
+      "formats": ["fbx"],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "animation stacks",
+      "summary": "An animation stack holds keys on a transform curve (Lcl Translation, Lcl Rotation or Lcl Scaling); a stack with only blendshape keys is not counted, and a live client imports no clip from it. The import reads Assimp's animation times as milliseconds, though Assimp gives seconds for FBX, so every clip plays 1000 times too fast. Measured on engine 2.57.5: a stack 2.0 seconds long arrives as a clip of 0.002 seconds, a key at 1.5 seconds lands at 0.0015 and a key at 1.0 at 0.001, and the track values are unchanged.",
+      "responsible": [{"party": "resonite", "role": "ModelImporter scales the tick times of an FBX animation by 0.001 as if they were milliseconds.", "issues": []}],
+      "engine": ["FrooxEngine.ModelImporter.GetDuration: FBX files scale tick times by 0.001"],
+      "proof": "live",
+      "workaround": "Scale the clip's keys by 1000 after import, or import the animation as a package.",
+      "package": {"route": "avoids", "how": "The converter keeps the file's seconds, and the engine's AnimX load runs no importer.", "proof": "engine-oracle", "engine": ["Elements.Assets.AnimX(Stream): the asset load runs no importer"], "test": "The_converted_animation_keeps_the_seconds_the_import_reads_as_milliseconds"}
+    },
+    {
       "id": "morph-target-weights-ignored",
       "formats": ["gltf"],
       "effect": "changes",

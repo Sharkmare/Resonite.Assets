@@ -7,9 +7,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::error::{invalid_argument, invalid_data, invalid_operation, Result};
-use crate::fbx::to_mesh::{self as fbx_to_mesh, kind, object_name, vector3_property, Scene};
+use crate::fbx::to_mesh::{
+    self as fbx_to_mesh, as_integer, kind, object_name, text_of, vector3_property, Scene,
+};
 use crate::fbx::FbxDocument;
-use crate::fbx::{FbxBlendShapeLayout, FbxMeshOptions, FbxNode};
+use crate::fbx::{FbxBlendShapeLayout, FbxMeshOptions, FbxNode, FbxProperty};
 use crate::gltf::file::integer_of;
 use crate::gltf::{to_mesh, GltfFile, GltfMeshOptions};
 use crate::json::Json;
@@ -1044,19 +1046,22 @@ fn scratch_folder() -> Result<PathBuf> {
 pub const FBX_IN_BETWEEN_SHAPES_SPLIT: &str = "fbx-in-between-shapes-split";
 pub const FBX_SHAPE_WITHOUT_NORMALS_DROPPED: &str = "fbx-shape-without-normals-dropped";
 pub const FBX_BLENDSHAPE_RENAMED: &str = "fbx-blendshape-renamed";
-pub const FBX_FINDING_IDS: [&str; 3] = [
+pub const FBX_ANIMATION_TIME_SCALED: &str = "fbx-animation-time-scaled";
+pub const FBX_FINDING_IDS: [&str; 4] = [
     FBX_IN_BETWEEN_SHAPES_SPLIT,
     FBX_SHAPE_WITHOUT_NORMALS_DROPPED,
     FBX_BLENDSHAPE_RENAMED,
+    FBX_ANIMATION_TIME_SCALED,
 ];
 /// Every finding the FBX check reports, the glTF ones it shares included, in the catalog's order.
-pub const FBX_CHECK_FINDING_IDS: [&str; 7] = [
+pub const FBX_CHECK_FINDING_IDS: [&str; 8] = [
     BONE_INFLUENCES_OVER_4,
     EMPTY_BLENDSHAPE_STRIPPED,
     DUPLICATE_BLENDSHAPE_NAME,
     FBX_IN_BETWEEN_SHAPES_SPLIT,
     FBX_SHAPE_WITHOUT_NORMALS_DROPPED,
     FBX_BLENDSHAPE_RENAMED,
+    FBX_ANIMATION_TIME_SCALED,
     NEGATIVE_SCALE_NODE,
 ];
 
@@ -1092,6 +1097,16 @@ pub fn check_fbx(
         {
             check_fbx_geometry(&scene, model, geometry, options, &mut counts, &mut names)?;
         }
+    }
+    for stack in scene.objects.iter().filter(|node| {
+        node.name == "AnimationStack" && fbx_stack_holds_transform_keys(document, &scene, node)
+    }) {
+        name(
+            &mut counts,
+            &mut names,
+            FBX_ANIMATION_TIME_SCALED,
+            object_name(stack),
+        );
     }
     for model in imported_models(&scene) {
         if fbx_mirrors(model)? {
@@ -1257,6 +1272,49 @@ fn check_fbx_geometry(
 // Assimp's ShapeGeometry skips a shape that lacks Indexes, Vertices or Normals.
 fn fbx_shape_arrives(shape: &FbxNode) -> bool {
     shape.child("Normals").is_some()
+}
+
+const FBX_TRANSFORM_PROPERTIES: [&str; 3] = ["Lcl Translation", "Lcl Rotation", "Lcl Scaling"];
+
+fn fbx_stack_holds_transform_keys(document: &FbxDocument, scene: &Scene, stack: &FbxNode) -> bool {
+    let transform_curve_nodes: HashSet<i64> = document
+        .node("Connections")
+        .map_or(&[][..], |node| node.children.as_slice())
+        .iter()
+        .filter(|connection| {
+            connection.name == "C"
+                && connection.properties.len() >= 4
+                && text_of(&connection.properties[0]) == Some("OP")
+                && text_of(&connection.properties[3])
+                    .is_some_and(|property| FBX_TRANSFORM_PROPERTIES.contains(&property))
+        })
+        .filter_map(|connection| as_integer(&connection.properties[1]))
+        .collect();
+    scene
+        .children(stack)
+        .into_iter()
+        .filter(|layer| layer.name == "AnimationLayer")
+        .any(|layer| {
+            scene.children(layer).into_iter().any(|curve_node| {
+                curve_node.name == "AnimationCurveNode"
+                    && curve_node
+                        .properties
+                        .first()
+                        .and_then(as_integer)
+                        .is_some_and(|id| transform_curve_nodes.contains(&id))
+                    && scene.children(curve_node).into_iter().any(|curve| {
+                        curve.name == "AnimationCurve"
+                            && match curve
+                                .child("KeyTime")
+                                .and_then(|child| child.properties.first())
+                            {
+                                Some(FbxProperty::LongArray(listed)) => !listed.is_empty(),
+                                Some(FbxProperty::IntArray(listed)) => !listed.is_empty(),
+                                _ => false,
+                            }
+                    })
+            })
+        })
 }
 
 fn imported_models<'document>(scene: &Scene<'document>) -> Vec<&'document FbxNode> {

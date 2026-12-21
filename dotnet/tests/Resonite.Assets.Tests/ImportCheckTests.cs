@@ -145,6 +145,16 @@ public class ImportCheckTests
     }
 
     [Fact]
+    public void An_fbx_file_reports_each_animation_stack_that_holds_transform_keys_by_its_name()
+    {
+        Assert.Equal([(FbxImportCheck.AnimationTimeScaled, 1, "Wave")], FbxSummary("scene_animation"));
+        Assert.Equal([(FbxImportCheck.AnimationTimeScaled, 2, "First,Second")], FbxSummary("scene_two_stacks"));
+        Assert.Empty(FbxSummary("scene_blendshape"));
+        Assert.Empty(FbxSummary("scene_animation", new ImportCheckOptions { FixedFindings = [FbxImportCheck.AnimationTimeScaled] }));
+        Assert.Empty(FbxSummary("scene_transforms"));
+    }
+
+    [Fact]
     public void The_fbx_check_refuses_expected_materials_and_unknown_ids()
     {
         string path = FixtureFiles.PathOf("fbx/blender_shape_keys.fbx");

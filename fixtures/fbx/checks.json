@@ -198,6 +198,75 @@
           "Depth Mirror"
         ]
       }
+    },
+    {
+      "name": "scene_animation",
+      "input": "scene_animation.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "fbx-animation-time-scaled": 1
+      },
+      "names": {
+        "fbx-animation-time-scaled": [
+          "Wave"
+        ]
+      }
+    },
+    {
+      "name": "scene_two_stacks",
+      "input": "scene_two_stacks.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "fbx-animation-time-scaled": 2
+      },
+      "names": {
+        "fbx-animation-time-scaled": [
+          "First",
+          "Second"
+        ]
+      }
+    },
+    {
+      "name": "scene_cubic_key",
+      "input": "scene_cubic_key.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "fbx-animation-time-scaled": 1
+      },
+      "names": {
+        "fbx-animation-time-scaled": [
+          "Cubic"
+        ]
+      }
+    },
+    {
+      "name": "scene_negative_time",
+      "input": "scene_negative_time.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "fbx-animation-time-scaled": 1
+      },
+      "names": {
+        "fbx-animation-time-scaled": [
+          "Early"
+        ]
+      }
+    },
+    {
+      "name": "scene_blendshape",
+      "input": "scene_blendshape.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {}
     }
   ]
 }

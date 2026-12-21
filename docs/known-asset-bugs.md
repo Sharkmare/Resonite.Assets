@@ -60,6 +60,19 @@ A blendshape's Shape geometry has no Normals array. The import drops the shape; 
 - Workaround: Write a Normals array, even of zeros, for every shape.
 - As a package (avoids): The converter keeps the shape with position deltas only, and the engine's MeshX loads it as a blendshape without normals. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `A_shape_without_normals_reaches_the_engine_mesh` (`Elements.Assets.BlendShape.HasNormals`).
 
+### `fbx-animation-time-scaled`
+
+An animation stack holds keys on a transform curve (Lcl Translation, Lcl Rotation or Lcl Scaling); a stack with only blendshape keys is not counted, and a live client imports no clip from it. The import reads Assimp's animation times as milliseconds, though Assimp gives seconds for FBX, so every clip plays 1000 times too fast. Measured on engine 2.57.5: a stack 2.0 seconds long arrives as a clip of 0.002 seconds, a key at 1.5 seconds lands at 0.0015 and a key at 1.0 at 0.001, and the track values are unchanged.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: fbx. Counted in animation stacks.
+- Responsible: Resonite. ModelImporter scales the tick times of an FBX animation by 0.001 as if they were milliseconds.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImporter.GetDuration: FBX files scale tick times by 0.001`.
+- Proof: Imported in a running Resonite client.
+- Workaround: Scale the clip's keys by 1000 after import, or import the animation as a package.
+- As a package (avoids): The converter keeps the file's seconds, and the engine's AnimX load runs no importer. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `The_converted_animation_keeps_the_seconds_the_import_reads_as_milliseconds` (`Elements.Assets.AnimX(Stream): the asset load runs no importer`).
+
 ### `morph-target-weights-ignored`
 
 A mesh sets a non-zero default morph target weight. Assimp reads it, and the imported renderer starts every blendshape weight at 0.

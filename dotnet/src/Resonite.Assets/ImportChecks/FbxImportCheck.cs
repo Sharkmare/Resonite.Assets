@@ -9,8 +9,9 @@ public static class FbxImportCheck
     public const string InBetweenShapesSplit = "fbx-in-between-shapes-split";
     public const string ShapeWithoutNormalsDropped = "fbx-shape-without-normals-dropped";
     public const string BlendshapeRenamed = "fbx-blendshape-renamed";
+    public const string AnimationTimeScaled = "fbx-animation-time-scaled";
 
-    public static IReadOnlyList<string> FindingIds { get; } = [InBetweenShapesSplit, ShapeWithoutNormalsDropped, BlendshapeRenamed];
+    public static IReadOnlyList<string> FindingIds { get; } = [InBetweenShapesSplit, ShapeWithoutNormalsDropped, BlendshapeRenamed, AnimationTimeScaled];
 
     /// <summary>Every finding the FBX check reports, its own and the shared glTF ones, in the catalog's order.</summary>
     public static IReadOnlyList<string> CheckFindingIds { get; } =
@@ -36,6 +37,8 @@ public static class FbxImportCheck
             if (geometry is not null)
                 CheckGeometry(scene, model, geometry, options, counts, names);
         }
+        foreach (FbxNode stack in scene.Objects.Where(node => node.Name == "AnimationStack" && HoldsTransformKeys(scene, document, node)))
+            Name(counts, names, AnimationTimeScaled, FbxScene.ObjectName(stack));
         foreach (FbxNode model in ImportedModels(scene).Where(Mirrors))
             Name(counts, names, GltfImportCheck.NegativeScaleNode, FbxScene.ObjectName(model));
         return new ImportCheckReport([.. CheckFindingIds
@@ -103,6 +106,21 @@ public static class FbxImportCheck
         scene.Children(geometry)
             .Where(deformer => deformer.Name == "Deformer" && FbxScene.Kind(deformer) == "BlendShape")
             .SelectMany(deformer => scene.Children(deformer).Where(child => child.Name == "Deformer" && FbxScene.Kind(child) == "BlendShapeChannel"));
+
+    private static readonly string[] TransformProperties = ["Lcl Translation", "Lcl Rotation", "Lcl Scaling"];
+
+    private static bool HoldsTransformKeys(FbxScene scene, FbxDocument document, FbxNode stack)
+    {
+        HashSet<long> transformCurveNodes = [.. (document.Node("Connections")?.Children ?? [])
+            .Where(connection => connection.Name == "C" && connection.Properties.Count >= 4 && FbxScene.Text(connection.Properties[0]) == "OP"
+                && TransformProperties.Contains(FbxScene.Text(connection.Properties[3])))
+            .Select(connection => FbxScene.AsLong(connection.Properties[1]) ?? -1)];
+        return scene.Children(stack).Where(layer => layer.Name == "AnimationLayer")
+            .SelectMany(scene.Children)
+            .Where(node => node.Name == "AnimationCurveNode" && FbxScene.AsLong(node.Properties[0]) is long id && transformCurveNodes.Contains(id))
+            .SelectMany(scene.Children).Where(curve => curve.Name == "AnimationCurve")
+            .Any(curve => curve.Child("KeyTime")?.Properties.FirstOrDefault()?.Value is Array { Length: > 0 });
+    }
 
     private static IEnumerable<FbxNode> ImportedModels(FbxScene scene)
     {
