@@ -1,0 +1,618 @@
+; FBX 7.4.0 project file
+; One model per transform property.
+FBXHeaderExtension:  {
+	FBXHeaderVersion: 1003
+	FBXVersion: 7400
+}
+GlobalSettings:  {
+	Version: 1000
+	Properties70:  {
+		P: "UpAxis", "int", "Integer", "",1
+		P: "UpAxisSign", "int", "Integer", "",1
+		P: "FrontAxis", "int", "Integer", "",2
+		P: "FrontAxisSign", "int", "Integer", "",1
+		P: "CoordAxis", "int", "Integer", "",0
+		P: "CoordAxisSign", "int", "Integer", "",1
+		P: "UnitScaleFactor", "double", "Number", "",1
+	}
+}
+Objects:  {
+	Model: 500, "Model::Translation", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",1.0,2.0,3.0
+		}
+	}
+	Model: 501, "Model::Rotation Offset", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "RotationOffset", "Vector3D", "", "",1.0,2.0,3.0
+		}
+	}
+	Model: 502, "Model::Rotation Pivot Only", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "RotationPivot", "Vector3D", "", "",1.0,2.0,3.0
+		}
+	}
+	Model: 503, "Model::Rotation Pivot With Rotation", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "RotationPivot", "Vector3D", "", "",1.0,2.0,3.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",30.0,40.0,50.0
+		}
+	}
+	Model: 504, "Model::Pre Rotation", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PreRotation", "Vector3D", "", "",30.0,40.0,50.0
+		}
+	}
+	Model: 505, "Model::Rotation", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",30.0,40.0,50.0
+		}
+	}
+	Model: 506, "Model::Post Rotation", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PostRotation", "Vector3D", "", "",30.0,40.0,50.0
+		}
+	}
+	Model: 507, "Model::Pre And Rotation", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PreRotation", "Vector3D", "", "",30.0,40.0,50.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",-20.0,10.0,60.0
+		}
+	}
+	Model: 508, "Model::Rotation And Post", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PostRotation", "Vector3D", "", "",30.0,40.0,50.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",-20.0,10.0,60.0
+		}
+	}
+	Model: 509, "Model::Scaling Offset", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "ScalingOffset", "Vector3D", "", "",1.0,2.0,3.0
+		}
+	}
+	Model: 510, "Model::Scaling Pivot With Scaling", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "ScalingPivot", "Vector3D", "", "",1.0,2.0,3.0
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",2.0,3.0,4.0
+		}
+	}
+	Model: 511, "Model::Scaling", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",2.0,3.0,4.0
+		}
+	}
+	Model: 512, "Model::Geometric Translation", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "GeometricTranslation", "Vector3D", "", "",1.0,2.0,3.0
+		}
+	}
+	Model: 513, "Model::Geometric Rotation", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "GeometricRotation", "Vector3D", "", "",30.0,40.0,50.0
+		}
+	}
+	Model: 514, "Model::Geometric Scaling", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "GeometricScaling", "Vector3D", "", "",2.0,3.0,4.0
+		}
+	}
+	Model: 515, "Model::Rotation Order XYZ", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",30.0,40.0,50.0
+			P: "RotationOrder", "enum", "", "",0
+		}
+	}
+	Model: 516, "Model::Rotation Order XZY", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",30.0,40.0,50.0
+			P: "RotationOrder", "enum", "", "",1
+		}
+	}
+	Model: 517, "Model::Rotation Order YZX", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",30.0,40.0,50.0
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 518, "Model::Rotation Order YXZ", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",30.0,40.0,50.0
+			P: "RotationOrder", "enum", "", "",3
+		}
+	}
+	Model: 519, "Model::Rotation Order ZXY", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",30.0,40.0,50.0
+			P: "RotationOrder", "enum", "", "",4
+		}
+	}
+	Model: 520, "Model::Rotation Order ZYX", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",30.0,40.0,50.0
+			P: "RotationOrder", "enum", "", "",5
+		}
+	}
+	Model: 521, "Model::Pre And Rotation Order XYZ", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,19.0,-19.0
+			P: "RotationOrder", "enum", "", "",0
+		}
+	}
+	Model: 522, "Model::Rotation And Post Order XYZ", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,19.0,-19.0
+			P: "RotationOrder", "enum", "", "",0
+		}
+	}
+	Model: 523, "Model::Post Alone Order XYZ", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "RotationOrder", "enum", "", "",0
+		}
+	}
+	Model: 524, "Model::Pre Alone Order XYZ", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "RotationOrder", "enum", "", "",0
+		}
+	}
+	Model: 525, "Model::Pre And Rotation Order XZY", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,19.0,-19.0
+			P: "RotationOrder", "enum", "", "",1
+		}
+	}
+	Model: 526, "Model::Rotation And Post Order XZY", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,19.0,-19.0
+			P: "RotationOrder", "enum", "", "",1
+		}
+	}
+	Model: 527, "Model::Post Alone Order XZY", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "RotationOrder", "enum", "", "",1
+		}
+	}
+	Model: 528, "Model::Pre Alone Order XZY", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "RotationOrder", "enum", "", "",1
+		}
+	}
+	Model: 529, "Model::Pre And Rotation Order YZX", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,19.0,-19.0
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 530, "Model::Rotation And Post Order YZX", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,19.0,-19.0
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 531, "Model::Post Alone Order YZX", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 532, "Model::Pre Alone Order YZX", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 533, "Model::Pre And Rotation Order YXZ", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,19.0,-19.0
+			P: "RotationOrder", "enum", "", "",3
+		}
+	}
+	Model: 534, "Model::Rotation And Post Order YXZ", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,19.0,-19.0
+			P: "RotationOrder", "enum", "", "",3
+		}
+	}
+	Model: 535, "Model::Post Alone Order YXZ", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "RotationOrder", "enum", "", "",3
+		}
+	}
+	Model: 536, "Model::Pre Alone Order YXZ", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "RotationOrder", "enum", "", "",3
+		}
+	}
+	Model: 537, "Model::Pre And Rotation Order ZXY", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,19.0,-19.0
+			P: "RotationOrder", "enum", "", "",4
+		}
+	}
+	Model: 538, "Model::Rotation And Post Order ZXY", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,19.0,-19.0
+			P: "RotationOrder", "enum", "", "",4
+		}
+	}
+	Model: 539, "Model::Post Alone Order ZXY", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "RotationOrder", "enum", "", "",4
+		}
+	}
+	Model: 540, "Model::Pre Alone Order ZXY", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "RotationOrder", "enum", "", "",4
+		}
+	}
+	Model: 541, "Model::Pre And Rotation Order ZYX", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,19.0,-19.0
+			P: "RotationOrder", "enum", "", "",5
+		}
+	}
+	Model: 542, "Model::Rotation And Post Order ZYX", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,19.0,-19.0
+			P: "RotationOrder", "enum", "", "",5
+		}
+	}
+	Model: 543, "Model::Post Alone Order ZYX", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "RotationOrder", "enum", "", "",5
+		}
+	}
+	Model: 544, "Model::Pre Alone Order ZYX", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "RotationOrder", "enum", "", "",5
+		}
+	}
+	Model: 545, "Model::Full Order YZX", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",4.5,1.0,1.5
+			P: "RotationOffset", "Vector3D", "", "",0.75,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.75,1.0
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,16.0,-19.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.6000000000000001,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.75
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.75,0.8,1.4
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 546, "Model::Full Order YZX Without Lcl Translation", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "RotationOffset", "Vector3D", "", "",0.75,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.75,1.0
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,16.0,-19.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.6000000000000001,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.75
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.75,0.8,1.4
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 547, "Model::Full Order YZX Without RotationOffset", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",4.5,1.0,1.5
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.75,1.0
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,16.0,-19.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.6000000000000001,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.75
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.75,0.8,1.4
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 548, "Model::Full Order YZX Without RotationPivot", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",4.5,1.0,1.5
+			P: "RotationOffset", "Vector3D", "", "",0.75,0.5,-0.75
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,16.0,-19.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.6000000000000001,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.75
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.75,0.8,1.4
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 549, "Model::Full Order YZX Without PreRotation", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",4.5,1.0,1.5
+			P: "RotationOffset", "Vector3D", "", "",0.75,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.75,1.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,16.0,-19.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.6000000000000001,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.75
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.75,0.8,1.4
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 550, "Model::Full Order YZX Without Lcl Rotation", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",4.5,1.0,1.5
+			P: "RotationOffset", "Vector3D", "", "",0.75,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.75,1.0
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.6000000000000001,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.75
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.75,0.8,1.4
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 551, "Model::Full Order YZX Without PostRotation", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",4.5,1.0,1.5
+			P: "RotationOffset", "Vector3D", "", "",0.75,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.75,1.0
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,16.0,-19.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.6000000000000001,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.75
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.75,0.8,1.4
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 552, "Model::Full Order YZX Without ScalingOffset", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",4.5,1.0,1.5
+			P: "RotationOffset", "Vector3D", "", "",0.75,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.75,1.0
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,16.0,-19.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.75
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.75,0.8,1.4
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 553, "Model::Full Order YZX Without ScalingPivot", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",4.5,1.0,1.5
+			P: "RotationOffset", "Vector3D", "", "",0.75,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.75,1.0
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,16.0,-19.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.6000000000000001,-0.3
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.75,0.8,1.4
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 554, "Model::Full Order YZX Without Lcl Scaling", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",4.5,1.0,1.5
+			P: "RotationOffset", "Vector3D", "", "",0.75,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.75,1.0
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,16.0,-19.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.6000000000000001,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.75
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 555, "Model::Full Order YZX Without GeometricTranslation", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",4.5,1.0,1.5
+			P: "RotationOffset", "Vector3D", "", "",0.75,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.75,1.0
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,16.0,-19.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.6000000000000001,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.75
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.75,0.8,1.4
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 556, "Model::Full Order YZX Without GeometricRotation", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",4.5,1.0,1.5
+			P: "RotationOffset", "Vector3D", "", "",0.75,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.75,1.0
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,16.0,-19.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.6000000000000001,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.75
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.75,0.8,1.4
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 557, "Model::Full Order YZX Without GeometricScaling", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",4.5,1.0,1.5
+			P: "RotationOffset", "Vector3D", "", "",0.75,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.75,1.0
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,16.0,-19.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.6000000000000001,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.75
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.75,0.8,1.4
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+}
+Connections:  {
+	C: "OO", 500, 0
+	C: "OO", 501, 0
+	C: "OO", 502, 0
+	C: "OO", 503, 0
+	C: "OO", 504, 0
+	C: "OO", 505, 0
+	C: "OO", 506, 0
+	C: "OO", 507, 0
+	C: "OO", 508, 0
+	C: "OO", 509, 0
+	C: "OO", 510, 0
+	C: "OO", 511, 0
+	C: "OO", 512, 0
+	C: "OO", 513, 0
+	C: "OO", 514, 0
+	C: "OO", 515, 0
+	C: "OO", 516, 0
+	C: "OO", 517, 0
+	C: "OO", 518, 0
+	C: "OO", 519, 0
+	C: "OO", 520, 0
+	C: "OO", 521, 0
+	C: "OO", 522, 0
+	C: "OO", 523, 0
+	C: "OO", 524, 0
+	C: "OO", 525, 0
+	C: "OO", 526, 0
+	C: "OO", 527, 0
+	C: "OO", 528, 0
+	C: "OO", 529, 0
+	C: "OO", 530, 0
+	C: "OO", 531, 0
+	C: "OO", 532, 0
+	C: "OO", 533, 0
+	C: "OO", 534, 0
+	C: "OO", 535, 0
+	C: "OO", 536, 0
+	C: "OO", 537, 0
+	C: "OO", 538, 0
+	C: "OO", 539, 0
+	C: "OO", 540, 0
+	C: "OO", 541, 0
+	C: "OO", 542, 0
+	C: "OO", 543, 0
+	C: "OO", 544, 0
+	C: "OO", 545, 0
+	C: "OO", 546, 0
+	C: "OO", 547, 0
+	C: "OO", 548, 0
+	C: "OO", 549, 0
+	C: "OO", 550, 0
+	C: "OO", 551, 0
+	C: "OO", 552, 0
+	C: "OO", 553, 0
+	C: "OO", 554, 0
+	C: "OO", 555, 0
+	C: "OO", 556, 0
+	C: "OO", 557, 0
+}

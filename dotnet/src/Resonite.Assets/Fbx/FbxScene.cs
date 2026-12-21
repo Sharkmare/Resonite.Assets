@@ -35,6 +35,8 @@ internal sealed class FbxScene
     public IEnumerable<FbxNode> RootChildren =>
         childrenOf.TryGetValue(0, out List<long>? children) ? children.Where(byId.ContainsKey).Select(child => byId[child]) : [];
 
+    public FbxNode? Find(long id) => byId.TryGetValue(id, out FbxNode? node) ? node : null;
+
     public IEnumerable<FbxNode> Children(FbxNode node) =>
         idOf.TryGetValue(node, out long id) && childrenOf.TryGetValue(id, out List<long>? children)
             ? children.Where(byId.ContainsKey).Select(child => byId[child])

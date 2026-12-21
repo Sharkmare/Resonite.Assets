@@ -1,0 +1,153 @@
+; FBX 7.4.0 project file
+; Models with every Euler order, pivots, offsets, pre and post rotation, and a parent chain.
+FBXHeaderExtension:  {
+	FBXHeaderVersion: 1003
+	FBXVersion: 7400
+}
+GlobalSettings:  {
+	Version: 1000
+	Properties70:  {
+		P: "UpAxis", "int", "Integer", "",1
+		P: "UpAxisSign", "int", "Integer", "",1
+		P: "FrontAxis", "int", "Integer", "",2
+		P: "FrontAxisSign", "int", "Integer", "",1
+		P: "CoordAxis", "int", "Integer", "",0
+		P: "CoordAxisSign", "int", "Integer", "",1
+		P: "UnitScaleFactor", "double", "Number", "",1
+	}
+}
+Objects:  {
+	Model: 1000, "Model::Order XYZ", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",1.5,-1.0,0.5
+			P: "RotationOffset", "Vector3D", "", "",0.25,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.25,1.0
+			P: "PreRotation", "Vector3D", "", "",10.0,-20.0,5.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",15.0,22.0,-33.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,12.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.2,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.25
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.25,0.6,1.8
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",0
+		}
+	}
+	Model: 1001, "Model::Order XZY", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",3.0,0.0,1.0
+			P: "RotationOffset", "Vector3D", "", "",0.5,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.5,1.0
+			P: "PreRotation", "Vector3D", "", "",20.0,-20.0,10.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",30.0,19.0,-26.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,24.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.4,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.5
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.5,0.7,1.6
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",1
+		}
+	}
+	Model: 1002, "Model::Order YZX", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",4.5,1.0,1.5
+			P: "RotationOffset", "Vector3D", "", "",0.75,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-0.75,1.0
+			P: "PreRotation", "Vector3D", "", "",30.0,-20.0,15.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",45.0,16.0,-19.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,36.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.6000000000000001,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,0.75
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",1.75,0.8,1.4
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",2
+		}
+	}
+	Model: 1003, "Model::Order YXZ", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",6.0,2.0,2.0
+			P: "RotationOffset", "Vector3D", "", "",1.0,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-1.0,1.0
+			P: "PreRotation", "Vector3D", "", "",40.0,-20.0,20.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",60.0,13.0,-12.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,48.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,0.8,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,1.0
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",2.0,0.9,1.2
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",3
+		}
+	}
+	Model: 1004, "Model::Order ZXY", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",7.5,3.0,2.5
+			P: "RotationOffset", "Vector3D", "", "",1.25,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-1.25,1.0
+			P: "PreRotation", "Vector3D", "", "",50.0,-20.0,25.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",75.0,10.0,-5.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,60.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,1.0,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,1.25
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",2.25,1.0,1.0
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",4
+		}
+	}
+	Model: 1005, "Model::Order ZYX", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",9.0,4.0,3.0
+			P: "RotationOffset", "Vector3D", "", "",1.5,0.5,-0.75
+			P: "RotationPivot", "Vector3D", "", "",0.5,-1.5,1.0
+			P: "PreRotation", "Vector3D", "", "",60.0,-20.0,30.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",90.0,7.0,2.0
+			P: "PostRotation", "Vector3D", "", "",-8.0,72.0,3.0
+			P: "ScalingOffset", "Vector3D", "", "",0.1,1.2000000000000002,-0.3
+			P: "ScalingPivot", "Vector3D", "", "",-0.5,0.75,1.5
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",2.5,1.1,0.7999999999999998
+			P: "GeometricTranslation", "Vector3D", "", "",0.3,0.4,0.5
+			P: "GeometricRotation", "Vector3D", "", "",30.0,0.0,-10.0
+			P: "GeometricScaling", "Vector3D", "", "",1.5,1.0,0.5
+			P: "RotationOrder", "enum", "", "",5
+		}
+	}
+	Model: 1100, "Model::Parent", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",3.0,0.0,0.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",0.0,90.0,0.0
+			P: "Lcl Scaling", "Lcl Scaling", "", "A",2.0,2.0,2.0
+		}
+	}
+	Model: 1101, "Model::Child", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",1.0,2.0,3.0
+			P: "PreRotation", "Vector3D", "", "",0.0,0.0,45.0
+		}
+	}
+}
+Connections:  {
+	C: "OO", 1000, 0
+	C: "OO", 1001, 0
+	C: "OO", 1002, 0
+	C: "OO", 1003, 0
+	C: "OO", 1004, 0
+	C: "OO", 1005, 0
+	C: "OO", 1100, 0
+	C: "OO", 1101, 1100
+}

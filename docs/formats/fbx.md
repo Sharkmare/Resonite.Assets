@@ -129,8 +129,52 @@ A loss is refused unless it is allowed by name, as for glTF.
 
 A geometry without `Vertices` or `PolygonVertexIndex`, a corner that names a missing vertex, a last polygon with no end marker, or a layer that maps fewer values than the geometry needs is refused as invalid data.
 
+## Reading the scene
+
+`FbxSceneFile.Read` (.NET) gives the scene of a file: the Model tree, each model's local transform, the mesh bound to each model, the materials and their texture links, the skins with their bind poses, and the animation stacks. `ConvertMesh` runs the mesh conversion above for one model, and `ConvertAnimation` converts one animation stack.
+
+```csharp
+FbxSceneFile scene = FbxSceneFile.Read("model.fbx");
+foreach (FbxModel model in scene.Models)
+    Console.WriteLine($"{model.Name} {model.EngineTransform.Position}");
+FbxAnimationConversion clip = scene.ConvertAnimation(new FbxAnimationOptions { StackName = "Walk" });
+```
+
+### Node transforms
+
+A model's `LocalMatrix` is composed as the FBX SDK documents it: `T * Roff * Rp * Rpre * R * Rpost^-1 * Rp^-1 * Soff * Sp * S * Sp^-1`, in double precision with column vectors. Pre and post rotation are XYZ Euler angles in degrees, `R` takes the model's `RotationOrder` (`XYZ` turns X first, so its matrix is `Rz * Ry * Rx`), and the Spheric order is refused by name. A matrix listed in the file (`Transform`, `TransformLink`, a pose `Matrix`) is written column after column, so entry `i` is row `i mod 4`, column `i div 4`.
+
+A model's `InheritType` is kept in its transform properties and not applied: a child takes its parent's matrix as one product, as Assimp and the engine compose it, and the SDK's two other inherit types differ only under a non-uniform parent scale.
+
+`EngineTransform` is the matrix after the import's X mirror (`S * M * S` with `S = diag(-1, 1, 1)`), split into the position, rotation and scale a slot takes: position `(-x, y, z)`, rotation `(x, -y, -z, w)`, scale unchanged. `HasShear` is true when the local matrix is not a rotation and a scale, and then `EngineTransform` is the nearest one and not the same matrix.
+
+The geometric transform moves the model's geometry and not its children, and has its own matrix, `GeometricMatrix`. Assimp turns the geometric rotation by the model's own rotation order, as the engine imports through Assimp, and the reader does the same.
+
+The engine tests (`FbxSceneEngineTests`) compare every model's matrix with Assimp's chain for it, for every Euler order, with each pivot, offset and pre and post rotation alone and together, and for real files named in `RESONITE_ASSETS_FBX_FILES` (none are committed). Assimp's `PreprocessScene` mirror is checked against `EngineTransform` on the same files.
+
+### Skins and materials
+
+`Skins` lists each mesh's clusters: the joint model, the cluster `Transform` and `TransformLink` matrices, and the control points with their weights. `BindPoses` lists the `BindPose` entries that name the mesh or one of its joints. A material keeps every property of its `Properties70` block and a list of texture links, each naming the slot (`DiffuseColor`, `NormalMap`) and holding the texture's file names, its UV properties and the bytes of its video clip when the file embeds them.
+
+### Animation
+
+`ConvertAnimation` reads one stack, chosen by `StackIndex` or `StackName` (a file with several stacks needs one), and refuses a stack with more than one layer (`fbx-animation-layers`). Each model with an animated translation, rotation or scale gets position, rotation and scale tracks named for the model, holding the model's whole local transform at every key time of any of its curves, in the mirrored space and as the slot holds it. Times are seconds (`KTime / 46186158000`). The interpolation of a key follows its `KeyAttrFlags` entry: constant is Hold, linear is Linear. A blendshape channel's `DeformPercent` becomes a track named `BlendShape/<index>` on the mesh model, at one hundredth.
+
+| Loss | When |
+|---|---|
+| `fbx-between-key-motion-differs` | a segment where the engine's blend of the two keys (lerp for positions and scales, nlerp for rotations) parts from the file's curves, such as Euler angle curves or a pivot turning a rotation into a translation; counted per segment |
+| `fbx-cubic-tangents` | a key with cubic interpolation, which plays as linear; counted per key |
+| `fbx-mixed-interpolation-in-one-track` | the curves of one model change interpolation at the same key and the keys of the tracks cannot say both |
+| `fbx-negative-key-times-shifted` | a key before time zero, so every time moves later by the earliest, as the engine's import does |
+| `fbx-sheared-keys` | a key whose local matrix is not a rotation and a scale |
+| `fbx-unsupported-animated-properties` | a curve node that animates anything but a model's translation, rotation or scale or a blendshape weight |
+
+The engine's own import of an FBX file with pivots keeps the pivot chain as separate slots, so a clip it makes names the chain slots (`Model_$AssimpFbx$_Translation`) and not the model.
+
 ## Fixtures
 
 `fixtures/fbx/build_fbx_fixtures.py` writes a binary file at versions 7400 and 7500 and an ASCII file, each with an outline of the tree it was written from. The outline holds every value as text and every array as its count and SHA-256, so it is independent of the readers. Each language reads each file and must give its outline exactly, and refuses every file in `fixtures/fbx/malformed/`.
+
+`fixtures/fbx/build_scene_fixtures.py` writes the scene fixtures (`scene_*.fbx`): models in every Euler order with pivots, offsets and pre and post rotation, and animation stacks with linear, constant, cubic and negative keys; the values are tabled in the script and are independent of the reader.
 
 `fixtures/fbx/export_blender_fixtures.py`, run in Blender 4.4, exports the mesh cases: polygons with two materials and two UV maps, a skinned strip, shape keys, and a mesh with tangents. Six files are written by hand for what Blender does not export: `synthetic_mesh.fbx` (a line, a point, a second colour set and indexed UVs), `synthetic_in_between.fbx` (a channel with an in-between shape), `synthetic_shape_without_normals.fbx`, `synthetic_blendshape_findings.fbx` (a duplicate channel name and a shape that moves nothing), `synthetic_five_influences.fbx` (a vertex in five clusters) and `synthetic_mirrored_nodes.fbx` (a mirror, a mirror in depth, and a turn of two mirrors). `checks.json` gives each file's `check` report, which the conformance runner holds every language to. `conversions.json` lists each case with its MeshX, the losses it allows and the losses it reports. The .NET tests write the MeshX files (`RESONITE_ASSETS_WRITE_FIXTURES=1`) and the engine tests compare each one with the engine's import of the same file.
