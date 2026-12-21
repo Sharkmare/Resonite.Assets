@@ -210,7 +210,23 @@ def negative_time_fixture() -> str:
     return document(objects, connections, "A key before time zero.")
 
 
+def blendshape_fixture() -> str:
+    objects = model_text(2000, "Face", {})
+    connections = '\tC: "OO", 2000, 0\n'
+    objects += '\tGeometry: 100, "Geometry::Face", "Mesh" {\n\t\tVertices: *9 {\n\t\t\ta: 0,0,0,1,0,0,0,1,0\n\t\t}\n\t\tPolygonVertexIndex: *3 {\n\t\t\ta: 0,1,-3\n\t\t}\n\t}\n'
+    objects += '\tDeformer: 200, "Deformer::Shapes", "BlendShape" {\n\t}\n\tDeformer: 201, "SubDeformer::Smile", "BlendShapeChannel" {\n\t}\n\tDeformer: 202, "SubDeformer::Frown", "BlendShapeChannel" {\n\t}\n'
+    connections += '\tC: "OO", 100, 2000\n\tC: "OO", 200, 100\n\tC: "OO", 201, 200\n\tC: "OO", 202, 200\n'
+    objects += '\tAnimationStack: 3000, "AnimStack::Blink", "" {\n\t}\n\tAnimationLayer: 3001, "AnimLayer::BaseLayer", "" {\n\t}\n'
+    connections += '\tC: "OO", 3001, 3000\n'
+    objects += curve_node_text(3100, "DeformPercent", (0.0, 0.0, 0.0)).replace('"d|X"', '"d|DeformPercent"').replace('\t\t\tP: "d|Y", "Number", "", "A",0.0\n', '').replace('\t\t\tP: "d|Z", "Number", "", "A",0.0\n', '')
+    connections += '\tC: "OO", 3100, 3001\n\tC: "OP", 3100, 202, "DeformPercent"\n'
+    objects += curve_text(3101, "DeformPercent", [0.0, 1.0], [0.0, 50.0], [LINEAR_KEY], [2])
+    connections += '\tC: "OP", 3101, 3100, "d|DeformPercent"\n'
+    return document(objects, connections, "A blendshape weight animated in percent, on the second channel of a mesh.")
+
+
 FIXTURES = {
+    "scene_blendshape.fbx": blendshape_fixture,
     "scene_transforms.fbx": transforms_fixture,
     "scene_transform_parts.fbx": parts_fixture,
     "scene_animation.fbx": animation_fixture,

@@ -78,9 +78,9 @@ internal sealed class FbxAnimationConverter(FbxSceneFile file, FbxAnimationOptio
         ledger.Add(FbxSceneFile.UnsupportedCurveNodes, unsupported);
         double earliest = 0;
         var curves = new Dictionary<long, Curve?[]>();
-        foreach ((FbxNode node, long id, _, _, _) in curveNodes)
+        foreach ((FbxNode node, long id, _, string property, _) in curveNodes)
         {
-            Curve?[] components = [Component(id, "d|X"), Component(id, "d|Y"), Component(id, "d|Z")];
+            Curve?[] components = property == "DeformPercent" ? [Component(id, "d|DeformPercent"), null, null] : [Component(id, "d|X"), Component(id, "d|Y"), Component(id, "d|Z")];
             curves[id] = components;
             foreach (Curve? curve in components.Where(c => c is not null))
                 if (curve!.Ticks.Length > 0)

@@ -13,7 +13,7 @@ public class FbxSceneGoldenTests
 {
     private static readonly string[] Files =
     [
-        "scene_transforms", "scene_transform_parts", "scene_animation", "scene_cubic_key", "scene_two_stacks", "scene_negative_time",
+        "scene_transforms", "scene_transform_parts", "scene_animation", "scene_blendshape", "scene_cubic_key", "scene_two_stacks", "scene_negative_time",
         "blender_skinned", "blender_polygons", "blender_shape_keys", "synthetic_mirrored_nodes",
     ];
 
@@ -21,6 +21,7 @@ public class FbxSceneGoldenTests
     [
         ("scene_animation", "allowed", All()),
         ("scene_animation", "refused", new FbxAnimationOptions()),
+        ("scene_blendshape", "allowed", All()),
         ("scene_cubic_key", "allowed", All()),
         ("scene_cubic_key", "refused", new FbxAnimationOptions()),
         ("scene_negative_time", "allowed", All()),

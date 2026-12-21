@@ -4263,6 +4263,94 @@
         }
       ]
     },
+    "scene_blendshape": {
+      "settings": {
+        "upAxis": 1,
+        "frontAxis": 2,
+        "coordAxis": 0,
+        "unitScaleFactor": 1,
+        "timeMode": 0
+      },
+      "models": [
+        {
+          "name": "Face",
+          "kind": "LimbNode",
+          "parent": null,
+          "local": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "geometric": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ],
+          "hasShear": false,
+          "geometry": {
+            "name": "Face",
+            "polygons": 1
+          },
+          "materials": []
+        }
+      ],
+      "roots": [
+        "Face"
+      ],
+      "materials": [],
+      "skins": [],
+      "stacks": [
+        {
+          "name": "Blink",
+          "layers": 1,
+          "curveNodes": 1,
+          "start": 0,
+          "stop": 0
+        }
+      ]
+    },
     "scene_cubic_key": {
       "settings": {
         "upAxis": 1,
@@ -5707,6 +5795,40 @@
       ],
       "file": "scene_animation",
       "case": "refused"
+    },
+    {
+      "name": "Blink",
+      "duration": 1,
+      "tracks": [
+        {
+          "node": "Face",
+          "property": "BlendShape/1",
+          "target": "BlendShape",
+          "model": "Face",
+          "interpolations": [
+            "Linear",
+            "Linear"
+          ],
+          "keys": [
+            {
+              "time": 0,
+              "value": [
+                0
+              ]
+            },
+            {
+              "time": 1,
+              "value": [
+                0.5
+              ]
+            }
+          ]
+        }
+      ],
+      "losses": [],
+      "warningCount": 0,
+      "file": "scene_blendshape",
+      "case": "allowed"
     },
     {
       "name": "Cubic",
