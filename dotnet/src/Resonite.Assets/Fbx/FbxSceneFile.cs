@@ -26,7 +26,7 @@ public sealed record FbxTransformProperties(
     double[] Translation, double[] RotationOffset, double[] RotationPivot, double[] PreRotation, double[] Rotation, double[] PostRotation,
     double[] ScalingOffset, double[] ScalingPivot, double[] Scaling,
     double[] GeometricTranslation, double[] GeometricRotation, double[] GeometricScaling,
-    FbxRotationOrder RotationOrder, bool RotationActive, FbxInheritType? InheritType);
+    FbxRotationOrder RotationOrder, bool RotationActive, FbxInheritType InheritType);
 
 /// <summary>FbxEuler::EOrder: the first axis named turns first.</summary>
 public enum FbxRotationOrder
@@ -46,10 +46,10 @@ public enum FbxInheritType
     /// <summary>Rotations compose first, then scales, so a rotated child is not sheared.</summary>
     RrSs,
 
-    /// <summary>The parent's rotation, then the child's scale, then the child's rotation, then the parent's scale.</summary>
+    /// <summary>The parent transform as one matrix, as Assimp and the engine compose it, and the default.</summary>
     RSrs,
 
-    /// <summary>The parent transform as one matrix, as Assimp and the engine compose it.</summary>
+    /// <summary>The parent's scale is not inherited.</summary>
     Rrs,
 }
 

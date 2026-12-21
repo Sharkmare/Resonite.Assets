@@ -147,6 +147,20 @@ public class FbxSceneTests
     }
 
     [Fact]
+    public void An_inherit_type_other_than_the_default_is_refused_by_name()
+    {
+        NotSupportedException refused = Assert.Throws<NotSupportedException>(() => Ascii("""
+            Model: 1, "Model::Bone", "LimbNode" {
+                Properties70:  {
+                    P: "InheritType", "enum", "", "",0
+                }
+            }
+            """));
+
+        Assert.Contains("fbx-inherit-type", refused.Message);
+    }
+
+    [Fact]
     public void A_stack_with_two_layers_is_refused_by_name()
     {
         FbxSceneFile file = Ascii("""

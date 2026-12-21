@@ -208,6 +208,28 @@ public class FbxSceneEngineTests
         Assert.True(compared >= 8, $"compared only {compared} keys");
     }
 
+    // Assimp plays a pivoted model's keys on its end node, under chain parts that keep file values.
+    [Fact]
+    public void Assimps_playback_of_a_pivoted_model_stacks_its_keys_on_the_static_chain_and_parts_from_the_scene_read()
+    {
+        Scene scene = ImportRaw("scene_animation.fbx");
+        Assimp.Animation animation = scene.Animations.Single();
+        double[] stacked = FbxTransforms.Multiply(ModelMatrixBeforeEnd(scene, "Arm"), LocalAt(animation, "Arm", 0));
+        FbxEngineTransform played = FbxTransforms.Decompose(stacked, out _);
+        FbxAnimationConversion converted = FbxSceneFile.Read(Fixtures.PathOf("fbx/scene_animation.fbx")).ConvertAnimation(new FbxAnimationOptions { AllowedLosses = FbxSceneFile.AnimationLossNames });
+        CurveTrack<Float3> position = (CurveTrack<Float3>)converted.Animation.Tracks[converted.Targets.Single(target => target.Model.Name == "Arm" && target.Property == FbxAnimationProperty.Translation).TrackIndex];
+
+        Assert.True(Math.Abs(played.Position.X - (-position.Keyframes[0].Value.X)) > 0.5, $"playback {played.Position} against the scene read {position.Keyframes[0].Value}");
+    }
+
+    private static double[] ModelMatrixBeforeEnd(Scene scene, string model)
+    {
+        double[] matrix = FbxTransforms.Identity();
+        for (Node current = ChainStart(scene, model); current.Name != model; current = current.Children.Single(child => child.Name == model || child.Name.StartsWith(model + PivotChainMarker, StringComparison.Ordinal)))
+            matrix = FbxTransforms.Multiply(matrix, Elements(current.Transform));
+        return matrix;
+    }
+
     private static float TimeOf(AnimationTrack track, int index) => track switch
     {
         CurveTrack<Float3> vectors => vectors.Keyframes[index].Time,

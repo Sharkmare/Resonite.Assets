@@ -96,12 +96,16 @@ internal sealed class FbxSceneReader(FbxDocument document)
         int order = properties.TryGetValue("RotationOrder", out FbxPropertyValue? rotationOrder) ? (int)rotationOrder.Number() : 0;
         if (order is < 0 or > (int)FbxRotationOrder.SphericXYZ)
             throw new InvalidDataException($"Rotation order {order} is not an FBX Euler order.");
-        FbxInheritType? inherit = properties.TryGetValue("InheritType", out FbxPropertyValue? inheritType) ? (FbxInheritType)(int)inheritType.Number() : null;
+        int inherit = properties.TryGetValue("InheritType", out FbxPropertyValue? inheritType) ? (int)inheritType.Number() : (int)FbxInheritType.RSrs;
+        if (inherit != (int)FbxInheritType.RSrs)
+            throw new NotSupportedException($"fbx-inherit-type: inherit type {inherit} composes a child with its parent differently from the plain matrix product this reader applies.");
+        if (properties.TryGetValue("RotationActive", out FbxPropertyValue? active) && active.Number() == 0)
+            throw new NotSupportedException("fbx-rotation-inactive: a model with RotationActive off takes its pre and post rotation differently from the composition this reader applies.");
         return new FbxTransformProperties(
             Vector("Lcl Translation", 0), Vector("RotationOffset", 0), Vector("RotationPivot", 0), Vector("PreRotation", 0), Vector("Lcl Rotation", 0), Vector("PostRotation", 0),
             Vector("ScalingOffset", 0), Vector("ScalingPivot", 0), Vector("Lcl Scaling", 1),
             Vector("GeometricTranslation", 0), Vector("GeometricRotation", 0), Vector("GeometricScaling", 1),
-            (FbxRotationOrder)order, !properties.TryGetValue("RotationActive", out FbxPropertyValue? active) || active.Number() != 0, inherit);
+            (FbxRotationOrder)order, true, FbxInheritType.RSrs);
     }
 
     private void AttachGeometry(FbxModel model, Dictionary<long, FbxMaterial> materials)

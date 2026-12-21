@@ -144,11 +144,11 @@ FbxAnimationConversion clip = scene.ConvertAnimation(new FbxAnimationOptions { S
 
 A model's `LocalMatrix` is composed as the FBX SDK documents it: `T * Roff * Rp * Rpre * R * Rpost^-1 * Rp^-1 * Soff * Sp * S * Sp^-1`, in double precision with column vectors. Pre and post rotation are XYZ Euler angles in degrees, `R` takes the model's `RotationOrder` (`XYZ` turns X first, so its matrix is `Rz * Ry * Rx`), and the Spheric order is refused by name. A matrix listed in the file (`Transform`, `TransformLink`, a pose `Matrix`) is written column after column, so entry `i` is row `i mod 4`, column `i div 4`.
 
-A model's `InheritType` is kept in its transform properties and not applied: a child takes its parent's matrix as one product, as Assimp and the engine compose it, and the SDK's two other inherit types differ only under a non-uniform parent scale.
+A child takes its parent's matrix as one product, as Assimp and the engine compose it, which is the SDK's default inherit type (`RSrs`, 1). A model with `RotationActive` off is refused by name (`fbx-rotation-inactive`). A model with any other `InheritType` is refused by name (`fbx-inherit-type`) because the other two compose a rotated child under a non-uniform parent scale differently.
 
 `EngineTransform` is the matrix after the import's X mirror (`S * M * S` with `S = diag(-1, 1, 1)`), split into the position, rotation and scale a slot takes: position `(-x, y, z)`, rotation `(x, -y, -z, w)`, scale unchanged. `HasShear` is true when the local matrix is not a rotation and a scale, and then `EngineTransform` is the nearest one and not the same matrix.
 
-The geometric transform moves the model's geometry and not its children, and has its own matrix, `GeometricMatrix`. Assimp turns the geometric rotation by the model's own rotation order, as the engine imports through Assimp, and the reader does the same.
+The geometric transform moves the model's geometry and not its children, and has its own matrix, `GeometricMatrix`. The reader turns the geometric rotation by the model's own rotation order, as Assimp does and the engine imports through Assimp; the SDK's own rule for it is unchecked.
 
 The engine tests (`FbxSceneEngineTests`) compare every model's matrix with Assimp's chain for it, for every Euler order, with each pivot, offset and pre and post rotation alone and together, and for real files named in `RESONITE_ASSETS_FBX_FILES` (none are committed). Assimp's `PreprocessScene` mirror is checked against `EngineTransform` on the same files.
 
