@@ -8,7 +8,7 @@ using Resonite.Assets.Values;
 
 namespace Resonite.Assets.Tests;
 
-// fixtures/fbx/scene_reading.json is what every language's scene read must give; RESONITE_ASSETS_WRITE_FIXTURES=1 rewrites it.
+// The golden file every language's scene read is held to.
 public class FbxSceneGoldenTests
 {
     private static readonly string[] Files =
