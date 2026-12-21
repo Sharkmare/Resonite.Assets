@@ -23,6 +23,10 @@ def as_integer(value) -> int | None:
     return int(value) if isinstance(value, (int, np.integer)) and not isinstance(value, bool) else None
 
 
+def as_text(value) -> str | None:
+    return value if isinstance(value, str) else None
+
+
 def as_number(value) -> float | None:
     return float(value) if isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, bool) else None
 
@@ -37,6 +41,38 @@ def vector3_property(node: FbxNode, name: str) -> tuple[float, float, float] | N
                 raise AssetFormatError(f"Property '{name}' is not three numbers.")
             return values[0], values[1], values[2]
     return None
+
+
+INT32_MIN = -0x80000000
+INT32_MAX = 0x7FFFFFFF
+
+
+def node_text(node: FbxNode | None) -> str | None:
+    return node.properties[0].value if node is not None and node.properties and isinstance(node.properties[0].value, str) else None
+
+
+def node_integer(node: FbxNode | None) -> int | None:
+    return as_integer(node.properties[0].value) if node is not None and node.properties else None
+
+
+def node_doubles(node: FbxNode | None, what: str) -> np.ndarray | None:
+    if node is None or not node.properties:
+        return None
+    values = node.properties[0].value
+    if not isinstance(values, np.ndarray) or values.dtype == np.bool_:
+        raise AssetFormatError(f"{what} is not a number array.")
+    return values.astype(np.float64)
+
+
+def node_ints(node: FbxNode | None, what: str) -> np.ndarray | None:
+    if node is None or not node.properties:
+        return None
+    values = node.properties[0].value
+    if not isinstance(values, np.ndarray) or values.dtype.kind != "i":
+        raise AssetFormatError(f"{what} is not an integer array.")
+    if values.size and (values.min() < INT32_MIN or values.max() > INT32_MAX):
+        raise AssetFormatError(f"{what} is not an integer array.")
+    return values.astype(np.int64)
 
 
 # Children keep the order the file's connections list them in.
@@ -61,6 +97,9 @@ class FbxScene:
             if child is None or parent is None:
                 continue
             self._children_of.setdefault(parent, []).append(child)
+
+    def find(self, identifier: int) -> FbxNode | None:
+        return self._by_id.get(identifier)
 
     def root_children(self) -> list[FbxNode]:
         """The objects connected to the scene root, id 0."""

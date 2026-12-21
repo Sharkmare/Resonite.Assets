@@ -12,7 +12,7 @@ from ..engine_import import engine_bindings, mirrored_column_major
 from ..gltf.to_mesh import BoneInfluenceTrim
 from ..meshes import BlendShape, BlendShapeFrame, Bone, ColorProfile, Mesh, Submesh, SubmeshTopology, UvChannel
 from .document import FbxDocument, FbxNode
-from .scene import FbxScene, as_integer, object_kind, object_name
+from .scene import FbxScene, as_integer, node_doubles as _doubles, node_ints as _ints, node_integer as _integer, node_text as _text, object_kind, object_name
 
 BONE_INFLUENCES_OVER_4 = "bone-influences-over-4"
 COLOUR_SETS_BEYOND_FIRST = "colour-sets-beyond-first"
@@ -20,8 +20,6 @@ LINE_POLYGONS = "line-polygons"
 LOSS_NAMES = (BONE_INFLUENCES_OVER_4, COLOUR_SETS_BEYOND_FIRST, LINE_POLYGONS)
 
 _MAXIMUM_UV_SETS = 8
-_INT32_MIN = -0x80000000
-_INT32_MAX = 0x7FFFFFFF
 _ONE = np.float32(1)
 _HUNDRED = 100.0
 
@@ -97,34 +95,6 @@ def _unique_name(name: str, taken: set[str]) -> str:
         name += "_"
     taken.add(name)
     return name
-
-
-def _text(node: FbxNode | None) -> str | None:
-    return node.properties[0].value if node is not None and node.properties and isinstance(node.properties[0].value, str) else None
-
-
-def _integer(node: FbxNode | None) -> int | None:
-    return as_integer(node.properties[0].value) if node is not None and node.properties else None
-
-
-def _doubles(node: FbxNode | None, what: str) -> np.ndarray | None:
-    if node is None or not node.properties:
-        return None
-    values = node.properties[0].value
-    if not isinstance(values, np.ndarray) or values.dtype == np.bool_:
-        raise AssetFormatError(f"{what} is not a number array.")
-    return values.astype(np.float64)
-
-
-def _ints(node: FbxNode | None, what: str) -> np.ndarray | None:
-    if node is None or not node.properties:
-        return None
-    values = node.properties[0].value
-    if not isinstance(values, np.ndarray) or values.dtype.kind != "i":
-        raise AssetFormatError(f"{what} is not an integer array.")
-    if values.size and (values.min() < _INT32_MIN or values.max() > _INT32_MAX):
-        raise AssetFormatError(f"{what} is not an integer array.")
-    return values.astype(np.int64)
 
 
 _INDEX_NAMES = {"Colors": "ColorIndex", "Normals": "NormalsIndex", "Tangents": "TangentsIndex", "Binormals": "BinormalsIndex"}

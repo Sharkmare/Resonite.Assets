@@ -190,6 +190,7 @@
           "{root}/python/tests/test_metallic_map.py",
           "{root}/python/tests/test_fbx.py",
           "{root}/python/tests/test_fbx_to_mesh.py",
+          "{root}/python/tests/test_fbx_scene.py",
           "{root}/python/tests/test_import_checks.py",
           "{root}/python/tests/test_animations.py",
           "{root}/python/tests/test_datatrees.py",
