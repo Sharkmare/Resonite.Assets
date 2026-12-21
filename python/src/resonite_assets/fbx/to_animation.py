@@ -32,6 +32,7 @@ _BETWEEN_KEY_SAMPLES = 16
 _VALUE_NOISE = 1e-5
 _TRANSLATION_PROPERTY, _ROTATION_PROPERTY, _SCALING_PROPERTY = "Lcl Translation", "Lcl Rotation", "Lcl Scaling"
 _COMPONENT_NAMES = ("d|X", "d|Y", "d|Z")
+_DEFORM_COMPONENT = "d|DeformPercent"
 
 
 @dataclass
@@ -201,8 +202,9 @@ class FbxAnimationConverter:
         self._ledger.add(UNSUPPORTED_CURVE_NODES, unsupported)
         earliest = 0.0
         curves: dict[int, list[_Curve | None]] = {}
-        for _, identifier, _, _, _ in curve_nodes:
-            components = [self._component(identifier, name) for name in _COMPONENT_NAMES]
+        for _, identifier, _, property_name, _ in curve_nodes:
+            names = (_DEFORM_COMPONENT,) if property_name == "DeformPercent" else _COMPONENT_NAMES
+            components = [self._component(identifier, name) for name in names] + [None] * (3 - len(names))
             curves[identifier] = components
             for curve in components:
                 if curve is not None and curve.ticks:

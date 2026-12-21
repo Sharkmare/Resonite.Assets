@@ -140,8 +140,8 @@ def test_animation_conversion_matches_the_golden_file(entry):
 
 
 def test_the_golden_file_lists_every_scene_the_tests_read():
-    assert len(SCENE_NAMES) == 10
-    assert len(GOLDEN["animations"]) == 10
+    assert len(SCENE_NAMES) == 11
+    assert len(GOLDEN["animations"]) == 11
 
 
 def test_model_tree_keeps_its_parents_and_roots():
