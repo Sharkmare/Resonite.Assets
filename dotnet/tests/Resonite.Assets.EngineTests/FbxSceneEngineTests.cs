@@ -151,6 +151,63 @@ public class FbxSceneEngineTests
         return FbxTransforms.Multiply(FbxTransforms.Multiply(position, rotation), FbxTransforms.Scaling([scale.X, scale.Y, scale.Z]));
     }
 
+    // A pivot-chain model's channel keys replace the chain parts of the same names.
+    private static double[] ChainLocalAt(Scene scene, Assimp.Animation animation, string model, double seconds)
+    {
+        NodeAnimationChannel channel = animation.NodeAnimationChannels.Single(candidate => candidate.NodeName == model);
+        double[] matrix = FbxTransforms.Identity();
+        for (Node current = ChainStart(scene, model); ; current = current.Children.Single(child => child.Name == model || child.Name.StartsWith(model + PivotChainMarker, StringComparison.Ordinal)))
+        {
+            if (current.Name == model || current.Name.Contains("Geometric", StringComparison.Ordinal))
+                return matrix;
+            double[] part = Elements(current.Transform);
+            if (current.Name.EndsWith(PivotChainMarker + "Translation", StringComparison.Ordinal))
+                part = Translated(Sample([.. channel.PositionKeys.Select(key => (key.Time / animation.TicksPerSecond, key.Value))], seconds, Lerp));
+            else if (current.Name.EndsWith(PivotChainMarker + "Rotation", StringComparison.Ordinal))
+                part = Turned(Sample([.. channel.RotationKeys.Select(key => (key.Time / animation.TicksPerSecond, key.Value))], seconds, Slerp));
+            else if (current.Name.EndsWith(PivotChainMarker + "Scaling", StringComparison.Ordinal))
+            {
+                Vector3D scale = Sample([.. channel.ScalingKeys.Select(key => (key.Time / animation.TicksPerSecond, key.Value))], seconds, Lerp);
+                part = FbxTransforms.Scaling([scale.X, scale.Y, scale.Z]);
+            }
+            matrix = FbxTransforms.Multiply(matrix, part);
+        }
+    }
+
+    [Fact]
+    public void A_model_with_a_pivot_chain_keeps_the_pose_of_assimps_chain_with_its_animated_parts_replaced()
+    {
+        const string Name = "scene_animation.fbx";
+        Scene scene = ImportRaw(Name);
+        Assimp.Animation animation = scene.Animations.Single();
+        FbxAnimationConversion converted = FbxSceneFile.Read(Fixtures.PathOf($"fbx/{Name}")).ConvertAnimation(new FbxAnimationOptions { AllowedLosses = FbxSceneFile.AnimationLossNames });
+        int compared = 0;
+
+        foreach (FbxAnimationTarget target in converted.Targets.Where(target => target.Model.Name == "Arm"))
+        {
+            AnimationTrack track = converted.Animation.Tracks[target.TrackIndex];
+            for (int index = 0; index < track.FrameCount; index++)
+            {
+                float time = TimeOf(track, index);
+                FbxEngineTransform expected = FbxTransforms.Decompose(FbxTransforms.Mirror(ChainLocalAt(scene, animation, "Arm", time)), out _);
+                string label = $"Arm {target.Property} at {time}";
+                switch (track)
+                {
+                    case CurveTrack<Float3> vectors when target.Property == FbxAnimationProperty.Translation:
+                        AssertVector(label, expected.Position, vectors.Keyframes[index].Value);
+                        break;
+                    case CurveTrack<FloatQ> rotations:
+                        FloatQ mine = rotations.Keyframes[index].Value, theirs = expected.Rotation;
+                        Assert.True(Math.Abs(mine.X * theirs.X + mine.Y * theirs.Y + mine.Z * theirs.Z + mine.W * theirs.W) > 1 - 1e-5, $"{label}: {mine} vs {theirs}");
+                        break;
+                }
+                compared++;
+            }
+        }
+
+        Assert.True(compared >= 8, $"compared only {compared} keys");
+    }
+
     private static float TimeOf(AnimationTrack track, int index) => track switch
     {
         CurveTrack<Float3> vectors => vectors.Keyframes[index].Time,
