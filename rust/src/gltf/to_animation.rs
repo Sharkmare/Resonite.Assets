@@ -25,7 +25,7 @@ pub const SCALE_PROPERTY: &str = "Scale";
 pub const BLEND_SHAPE_PROPERTY_PREFIX: &str = "BlendShape/";
 
 /// Radians below which one segment's nlerp and slerp read the same in float32.
-const NLERP_NOISE_RADIANS: f64 = 1e-6;
+pub(crate) const NLERP_NOISE_RADIANS: f64 = 1e-6;
 const NLERP_SAMPLES: u32 = 512;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

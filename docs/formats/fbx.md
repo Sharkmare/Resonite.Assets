@@ -131,7 +131,9 @@ A geometry without `Vertices` or `PolygonVertexIndex`, a corner that names a mis
 
 ## Reading the scene
 
-`FbxSceneFile.Read` in .NET and `FbxSceneFile.read_file` in Python (`resonite_assets.fbx`) give the scene of a file, and the Rust read is still to do. It holds the Model tree, each model's local transform, the mesh bound to each model, the materials and their texture links, the skins with their bind poses, and the animation stacks. `ConvertMesh` (`convert_mesh` in Python) runs the mesh conversion above for one model, and `ConvertAnimation` (`convert_animation`) converts one animation stack. Both languages give the values of `fixtures/fbx/scene_reading.json`: doubles within 1e-9 and floats within 1e-6, the same refusals by name and the same losses with their counts.
+`FbxSceneFile.Read` in .NET, `FbxSceneFile.read_file` in Python (`resonite_assets.fbx`) and `FbxSceneFile::read_file` in Rust (`resonite_assets::fbx::scene_file`) give the scene of a file. It holds the Model tree, each model's local transform, the mesh bound to each model, the materials and their texture links, the skins with their bind poses, and the animation stacks. `ConvertMesh` (`convert_mesh` in Python and Rust) runs the mesh conversion above for one model, and `ConvertAnimation` (`convert_animation`) converts one animation stack. All three languages give the values of `fixtures/fbx/scene_reading.json`: doubles within 1e-9 and floats within 1e-6, the same refusals by name and the same losses with their counts.
+
+In Rust a model's parent, children, materials, a skin's mesh and joints, and an animation target's model are indices into the file's `models` and `materials` lists.
 
 ```csharp
 FbxSceneFile scene = FbxSceneFile.Read("model.fbx");

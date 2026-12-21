@@ -157,7 +157,7 @@ fn select_model<'document>(
     }
 }
 
-fn text_of(property: &FbxProperty) -> Option<&str> {
+pub(crate) fn text_of(property: &FbxProperty) -> Option<&str> {
     match property {
         FbxProperty::String(text) => Some(text),
         _ => None,
@@ -188,7 +188,7 @@ pub(crate) fn kind(node: &FbxNode) -> &str {
     node.properties.get(2).and_then(text_of).unwrap_or("")
 }
 
-fn as_integer(property: &FbxProperty) -> Option<i64> {
+pub(crate) fn as_integer(property: &FbxProperty) -> Option<i64> {
     match property {
         FbxProperty::Long(value) => Some(*value),
         FbxProperty::Int(value) => Some(i64::from(*value)),
@@ -197,7 +197,7 @@ fn as_integer(property: &FbxProperty) -> Option<i64> {
     }
 }
 
-fn as_number(property: &FbxProperty) -> Option<f64> {
+pub(crate) fn as_number(property: &FbxProperty) -> Option<f64> {
     match property {
         FbxProperty::Double(value) => Some(*value),
         FbxProperty::Float(value) => Some(f64::from(*value)),
@@ -231,17 +231,17 @@ pub(crate) fn vector3_property(node: &FbxNode, name: &str) -> Result<Option<[f64
     }
 }
 
-fn text(node: Option<&FbxNode>) -> Option<&str> {
+pub(crate) fn text(node: Option<&FbxNode>) -> Option<&str> {
     node.and_then(|node| node.properties.first())
         .and_then(text_of)
 }
 
-fn integer(node: Option<&FbxNode>) -> Option<i64> {
+pub(crate) fn integer(node: Option<&FbxNode>) -> Option<i64> {
     node.and_then(|node| node.properties.first())
         .and_then(as_integer)
 }
 
-fn doubles(node: Option<&FbxNode>, what: &str) -> Result<Option<Vec<f64>>> {
+pub(crate) fn doubles(node: Option<&FbxNode>, what: &str) -> Result<Option<Vec<f64>>> {
     let Some(property) = node.and_then(|node| node.properties.first()) else {
         return Ok(None);
     };
@@ -254,7 +254,7 @@ fn doubles(node: Option<&FbxNode>, what: &str) -> Result<Option<Vec<f64>>> {
     }))
 }
 
-fn integers(node: Option<&FbxNode>, what: &str) -> Result<Option<Vec<i32>>> {
+pub(crate) fn integers(node: Option<&FbxNode>, what: &str) -> Result<Option<Vec<i32>>> {
     let Some(property) = node.and_then(|node| node.properties.first()) else {
         return Ok(None);
     };
@@ -309,6 +309,10 @@ impl<'document> Scene<'document> {
             by_id,
             children_of,
         }
+    }
+
+    pub(crate) fn find(&self, id: i64) -> Option<&'document FbxNode> {
+        self.by_id.get(&id).copied()
     }
 
     /// The objects connected to the scene root, id 0.

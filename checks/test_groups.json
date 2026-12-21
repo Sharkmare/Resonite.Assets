@@ -254,6 +254,8 @@
           "--test",
           "fbx_to_mesh",
           "--test",
+          "fbx_scene",
+          "--test",
           "import_checks",
           "--test",
           "unity",

@@ -11,9 +11,7 @@ The library converts a glTF mesh to MeshX, a glTF animation to AnimX and a MeshX
 
 ## FBX files
 
-The library reads the node tree of a binary or ASCII FBX file as Assimp's tokenizers do, and converts a mesh with its skin and blend shapes to MeshX, checked against the engine's Assimp import, in .NET, Python and Rust; [docs/formats/fbx.md](docs/formats/fbx.md) describes it. The scene read (model tree with node transforms, materials, skins, bind poses and animation stacks as AnimX) is in .NET and Python and checked against Assimp, with a golden file both give. Left to do:
-
-- Port the scene read to Rust.
+The library reads the node tree of a binary or ASCII FBX file as Assimp's tokenizers do, and converts a mesh with its skin and blend shapes to MeshX, checked against the engine's Assimp import, in .NET, Python and Rust; [docs/formats/fbx.md](docs/formats/fbx.md) describes it. The scene read (model tree with node transforms, materials, skins, bind poses and animation stacks as AnimX) is in .NET, Python and Rust and checked against Assimp, with a golden file both give. Left to do:
 - Check FBX files for import findings as glTF files are checked: the library counts the blendshape findings; the rest of what the import does (materials, node transforms, skins) and `.fbx` in the `check` command are left.
 
 ## Import checks
