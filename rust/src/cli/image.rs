@@ -7,14 +7,16 @@ use super::write_whole;
 use resonite_assets::json::Json;
 use resonite_assets::textures::animated_image::{AnimatedImage, AnimationFrame, FrameDelay};
 use resonite_assets::textures::animation_atlas::{AnimationAtlas, ENGINE_MAX_SIDE};
+use resonite_assets::textures::dds::{self, DdsStorage};
 use resonite_assets::textures::image_file::ImageFileFormat;
+use resonite_assets::textures::mip_chain::{self, ChainSettings, ColourSpace, EdgeMode, MipFilter};
 use resonite_assets::textures::pixel_image::{PixelImage, PixelLayout};
 use resonite_assets::textures::png::{self, PngWriteOptions};
 use resonite_assets::textures::{gif, jpeg, webp};
 use resonite_assets::{error, Error};
 use sha2::{Digest, Sha256};
 
-const USAGE: &str = "image takes: decode <file> | to-png <input> <output.png> | atlas <file>";
+const USAGE: &str = "image takes: decode <file> | to-png <input> <output.png> | to-dds <input> <output.dds> [--storage S] [--filter F] [--edge E] [--colour-space C] [--normal-map] [--alpha-cutoff N] | atlas <file>";
 
 struct DecodedFrames {
     format: &'static str,
@@ -26,9 +28,24 @@ struct DecodedFrames {
 pub fn run(arguments: &[&str], output: &mut dyn Write) -> Result<(), CliError> {
     match arguments {
         ["decode", file] => {
-            let decoded = decode(&std::fs::read(file)?)?;
-            writeln!(output, "{}", describe_frames(&decoded).to_text(false))?;
+            let content = std::fs::read(file)?;
+            let description = if dds::is_dds(&content) {
+                describe_dds(&content)?
+            } else {
+                describe_frames(&decode(&content)?)
+            };
+            writeln!(output, "{}", description.to_text(false))?;
             Ok(())
+        }
+        ["to-dds", input, target, options @ ..] => {
+            let (storage, settings) = parse_to_dds(options)?;
+            let decoded = decode(&std::fs::read(input)?)?;
+            let level_zero = decoded.frames[0].canvas.to_rgba_image()?;
+            let image = mip_chain::build_dds(&level_zero, &settings, storage)?;
+            write_whole(target, |staged| {
+                dds::write_file(staged, image.storage, &image.levels)?;
+                Ok(())
+            })
         }
         ["to-png", input, target] => {
             let decoded = decode(&std::fs::read(input)?)?;
@@ -44,6 +61,106 @@ pub fn run(arguments: &[&str], output: &mut dyn Write) -> Result<(), CliError> {
         }
         _ => Err(CliError::Usage(USAGE.into())),
     }
+}
+
+fn parse_to_dds(options: &[&str]) -> Result<(Option<DdsStorage>, ChainSettings), CliError> {
+    let mut storage = None;
+    let mut settings = ChainSettings::default();
+    let mut position = 0;
+    while position < options.len() {
+        let option = options[position];
+        if option == "--normal-map" {
+            settings.normal_map = true;
+            position += 1;
+            continue;
+        }
+        let Some(&text) = options.get(position + 1) else {
+            return Err(unknown_options(&options[position..]));
+        };
+        match option {
+            "--storage" => storage = Some(choose(text, option, &STORAGES)?),
+            "--filter" => settings.filter = choose(text, option, &FILTERS)?,
+            "--edge" => settings.edge = choose(text, option, &EDGES)?,
+            "--colour-space" => settings.colour_space = choose(text, option, &COLOUR_SPACES)?,
+            "--alpha-cutoff" => settings.alpha_cutoff = Some(alpha_cutoff(text)?),
+            _ => return Err(unknown_options(&options[position..])),
+        }
+        position += 2;
+    }
+    Ok((storage, settings))
+}
+
+const STORAGES: [(&str, DdsStorage); 3] = [
+    ("bgra8", DdsStorage::Bgra8),
+    ("rgba16f", DdsStorage::Rgba16F),
+    ("rgba32f", DdsStorage::Rgba32F),
+];
+const FILTERS: [(&str, MipFilter); 9] = [
+    ("box", MipFilter::Box),
+    ("linear", MipFilter::Linear),
+    ("catmull-rom", MipFilter::CatmullRom),
+    ("mitchell", MipFilter::Mitchell),
+    ("b-spline", MipFilter::BSpline),
+    ("gaussian", MipFilter::Gaussian),
+    ("kaiser", MipFilter::Kaiser),
+    ("lanczos", MipFilter::Lanczos),
+    ("nearest", MipFilter::Nearest),
+];
+const EDGES: [(&str, EdgeMode); 2] = [("wrap", EdgeMode::Wrap), ("clamp", EdgeMode::Clamp)];
+const COLOUR_SPACES: [(&str, ColourSpace); 2] =
+    [("srgb", ColourSpace::Srgb), ("linear", ColourSpace::Linear)];
+
+fn choose<T: Copy>(text: &str, option: &str, choices: &[(&str, T)]) -> Result<T, CliError> {
+    choices
+        .iter()
+        .find(|(name, _)| *name == text)
+        .map(|(_, value)| *value)
+        .ok_or_else(|| {
+            let names: Vec<&str> = choices.iter().map(|(name, _)| *name).collect();
+            CliError::Usage(format!(
+                "{option} takes one of {}, not '{text}'.",
+                names.join(", ")
+            ))
+        })
+}
+
+fn alpha_cutoff(text: &str) -> Result<f32, CliError> {
+    match text.parse::<f32>() {
+        Ok(cutoff) if cutoff > 0.0 && cutoff <= 1.0 => Ok(cutoff),
+        _ => Err(CliError::Usage(format!(
+            "--alpha-cutoff takes a number above 0 and at most 1, not '{text}'."
+        ))),
+    }
+}
+
+fn unknown_options(rest: &[&str]) -> CliError {
+    CliError::Usage(format!("Unknown options: {}", rest.join(" ")))
+}
+
+fn describe_dds(file: &[u8]) -> Result<Json, Error> {
+    let payloads = dds::level_payloads(file)?;
+    let levels = payloads
+        .levels
+        .iter()
+        .map(|level| {
+            Json::Object(vec![
+                entry("width", Json::integer(level.width as i64)),
+                entry("height", Json::integer(level.height as i64)),
+                entry("sha256", Json::string(hash(level.bytes))),
+            ])
+        })
+        .collect();
+    Ok(Json::Object(vec![
+        entry("format", Json::string("dds")),
+        entry("width", Json::integer(payloads.levels[0].width as i64)),
+        entry("height", Json::integer(payloads.levels[0].height as i64)),
+        entry("storage", Json::string(payloads.storage.name())),
+        entry(
+            "engine_format",
+            Json::string(payloads.storage.engine_format()),
+        ),
+        entry("levels", Json::Array(levels)),
+    ]))
 }
 
 fn still(format: &'static str, pixels: PixelImage) -> DecodedFrames {

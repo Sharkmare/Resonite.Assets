@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import shutil
@@ -34,6 +35,7 @@ GLB_HEADER = struct.Struct("<4sII")
 GLB_CHUNK = struct.Struct("<I4s")
 BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 IMAGE_GOLDEN = "image_decode/golden.json"
+TO_DDS_GOLDEN = "image_decode/to_dds.json"
 JSON_INPUT_MANIFEST = "json_input/cases.json"
 UNITY = "unity"
 UNITY_MANIFEST = "cases.json"
@@ -486,6 +488,34 @@ def check_images(language: Language, fixtures: Path, scratch: Path) -> Report:
     return report
 
 
+def check_to_dds(language: Language, fixtures: Path, scratch: Path) -> Report:
+    """Every `image to-dds` case writes the golden file and decodes as listed, or exits as the golden says."""
+    report = Report()
+    check = f"to-dds {language.name}"
+    for case in _json(fixtures / TO_DDS_GOLDEN):
+        target = scratch / "to_dds.dds"
+        target.unlink(missing_ok=True)
+        completed = run_cli(language, ["image", "to-dds", str(fixtures / case["input"]), str(target), *case["options"]])
+        report.record(check, _to_dds_failure(language, case, completed, target))
+    return report
+
+
+def _to_dds_failure(language: Language, case: dict, completed: subprocess.CompletedProcess, target: Path) -> str | None:
+    name = case["name"]
+    if completed.returncode != case["exit"]:
+        return f"{name}: exit {completed.returncode}, expected {case['exit']}: {completed.stderr.strip()[:200]}"
+    if case["exit"] != SUCCEEDED:
+        return None if not target.exists() else f"{name}: a failed command left an output file"
+    if not target.exists():
+        return f"{name}: the command succeeded and wrote no file"
+    if hashlib.sha256(target.read_bytes()).hexdigest() != case["sha256"]:
+        return f"{name}: the file written differs from the golden file"
+    decoded = run_cli(language, ["image", "decode", str(target)])
+    if decoded.returncode != SUCCEEDED or json.loads(decoded.stdout) != case["decode"]:
+        return f"{name}: the file written decodes differently from the golden description"
+    return None
+
+
 def _image_failure(name: str, command: str, completed: subprocess.CompletedProcess, entry: dict, key: str) -> str | None:
     if entry.get("refused"):
         return None if completed.returncode == FAILED else f"{name}: exit {completed.returncode}, expected the refusal"
@@ -830,6 +860,7 @@ def run_all(languages: list[Language], fixtures: Path, keep_folder: Path | None)
             report.merge(check_packages(language, languages, fixtures, written, scratch))
             report.merge(check_import_checks(language, fixtures))
             report.merge(check_images(language, fixtures, scratch))
+            report.merge(check_to_dds(language, fixtures, scratch))
             report.merge(check_json_input(language, fixtures, scratch))
             report.merge(check_unity(language, fixtures, scratch))
             report.merge(check_unity_materials(language, fixtures, scratch))

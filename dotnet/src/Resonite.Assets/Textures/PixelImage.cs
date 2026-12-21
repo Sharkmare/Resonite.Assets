@@ -51,12 +51,12 @@ public sealed class PixelImage
         Width == other.Width && Height == other.Height && Layout == other.Layout && BitDepth == other.BitDepth &&
         Samples.AsSpan().SequenceEqual(other.Samples);
 
-    /// <summary>A float holds every 16-bit sample exactly, so this loses nothing.</summary>
+    /// <summary>Divides each sample by the maximum, so an 8-bit sample is exactly what Bgra8 reads back.</summary>
     public RgbaImage ToRgbaImage()
     {
         var image = new RgbaImage(Width, Height);
         float[] target = image.Pixels;
-        float scale = 1f / MaxSample;
+        float maximum = MaxSample;
         int channels = Channels;
         int pixelCount = Width * Height;
         for (int pixel = 0; pixel < pixelCount; pixel++)
@@ -67,22 +67,22 @@ public sealed class PixelImage
             switch (Layout)
             {
                 case PixelLayout.Gray:
-                    red = green = blue = At(source) * scale;
+                    red = green = blue = At(source) / maximum;
                     break;
                 case PixelLayout.GrayAlpha:
-                    red = green = blue = At(source) * scale;
-                    alpha = At(source + 1) * scale;
+                    red = green = blue = At(source) / maximum;
+                    alpha = At(source + 1) / maximum;
                     break;
                 case PixelLayout.Rgb:
-                    red = At(source) * scale;
-                    green = At(source + 1) * scale;
-                    blue = At(source + 2) * scale;
+                    red = At(source) / maximum;
+                    green = At(source + 1) / maximum;
+                    blue = At(source + 2) / maximum;
                     break;
                 default:
-                    red = At(source) * scale;
-                    green = At(source + 1) * scale;
-                    blue = At(source + 2) * scale;
-                    alpha = At(source + 3) * scale;
+                    red = At(source) / maximum;
+                    green = At(source + 1) / maximum;
+                    blue = At(source + 2) / maximum;
+                    alpha = At(source + 3) / maximum;
                     break;
             }
             target[texel] = red;

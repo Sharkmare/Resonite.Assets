@@ -137,9 +137,8 @@ class PixelImage:
         return PixelImage(width, height, layout, bit_depth, values.astype(dtype).tobytes())
 
     def to_rgba_image(self) -> RgbaImage:
-        """A float holds every 16-bit sample exactly, so this loses nothing."""
-        scale = np.float32(1) / np.float32(self.max_sample)
-        values = self.sample_array().astype(np.float32) * scale
+        """Divides each sample by the maximum, so an 8-bit sample is exactly what Bgra8 reads back."""
+        values = self.sample_array().astype(np.float32) / np.float32(self.max_sample)
         count = self.width * self.height
         texels = np.ones((count, RGBA_CHANNELS), dtype=np.float32)
         if self.layout in (PixelLayout.GRAY, PixelLayout.GRAY_ALPHA):

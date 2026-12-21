@@ -30,12 +30,6 @@ Read and write large files without holding them whole in memory. Today an asset 
 - Large meshes and buffers can be visited without building the whole object model, for tools that only report or check a file.
 - A benchmark records peak memory against file size before and after, and the output stays byte for byte the same as the fixtures.
 
-## DDS textures
-
-The library reads and writes the uncompressed DDS layouts the engine decodes without loss and builds their mip chains, in .NET, Python and Rust; [docs/formats/dds.md](docs/formats/dds.md) describes it. Left to do:
-
-- Add `.dds` to the command line in all three languages and let conformance check it.
-
 ## Image codecs
 
 The library reads PNG, APNG, GIF, WebP and JPEG and writes PNG in .NET, Python and Rust, with no imaging library, for glTF and package textures; [docs/formats/png.md](docs/formats/png.md) and [docs/formats/jpeg.md](docs/formats/jpeg.md) and [docs/formats/gif.md](docs/formats/gif.md) and [docs/formats/webp.md](docs/formats/webp.md) describe them. Animated images pack into one atlas texture with an exact timing table ([docs/animation-atlas.md](docs/animation-atlas.md)). Left to do:

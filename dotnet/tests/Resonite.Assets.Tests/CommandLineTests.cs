@@ -1,4 +1,6 @@
+using System.Text.Json.Nodes;
 using Resonite.Assets.Cli;
+using Resonite.Assets.Textures;
 using Resonite.Assets.Tests.Fixtures;
 
 namespace Resonite.Assets.Tests;
@@ -116,6 +118,50 @@ public sealed class CommandLineTests : IDisposable
     [InlineData("check", "a.fbx", "--expect-materials", "materials.json")]
     public void Check_misuse_exits_with_the_usage_code_before_the_model_is_opened(params string[] args) =>
         Assert.Equal(CommandLine.Misused, Run(args));
+
+    [Fact]
+    public void Image_to_dds_writes_the_chain_the_library_builds_and_decode_reads_it_back()
+    {
+        string target = Path.Combine(_folder, "out.dds");
+        string source = Fixture("pngsuite/basn6a08.png");
+
+        Assert.Equal(CommandLine.Succeeded, Run("image", "to-dds", source, target, "--filter", "kaiser", "--alpha-cutoff", "0.5"));
+
+        RgbaImage levelZero = PngFormat.Read(File.ReadAllBytes(source)).Pixels.ToRgbaImage();
+        DdsImage expected = MipChain.BuildDds(levelZero, new ChainSettings { Filter = MipFilter.Kaiser, AlphaCutoff = 0.5f });
+        Assert.Equal(DdsStorage.Bgra8, expected.Storage);
+        Assert.Equal(DdsFormat.Encode(expected.Storage, expected.Levels), File.ReadAllBytes(target));
+
+        var output = new StringWriter();
+        Assert.Equal(CommandLine.Succeeded, CommandLine.Run(["image", "decode", target], output, TextWriter.Null));
+        JsonNode description = JsonNode.Parse(output.ToString())!;
+        Assert.Equal("dds", description["format"]!.GetValue<string>());
+        Assert.Equal("bgra8", description["storage"]!.GetValue<string>());
+        Assert.Equal(DdsFormat.MipSizes(32, 32).Count, description["levels"]!.AsArray().Count);
+    }
+
+    [Theory]
+    [InlineData("--filter", "sinc")]
+    [InlineData("--alpha-cutoff", "0")]
+    [InlineData("--alpha-cutoff", "1.5")]
+    [InlineData("--edge")]
+    [InlineData("--sharpen", "2")]
+    public void Image_to_dds_with_a_bad_option_is_misused_and_writes_nothing(params string[] options)
+    {
+        string target = Path.Combine(_folder, "out.dds");
+
+        Assert.Equal(CommandLine.Misused, Run(["image", "to-dds", Fixture("pngsuite/basn6a08.png"), target, .. options]));
+        Assert.False(File.Exists(target));
+    }
+
+    [Fact]
+    public void Image_to_dds_refuses_a_storage_too_small_for_the_image_and_writes_nothing()
+    {
+        string target = Path.Combine(_folder, "out.dds");
+
+        Assert.Equal(CommandLine.Failed, Run("image", "to-dds", Fixture("pngsuite/basn6a16.png"), target, "--storage", "bgra8"));
+        Assert.False(File.Exists(target));
+    }
 
     private static int Run(params string[] args) => CommandLine.Run(args, TextWriter.Null, TextWriter.Null);
 

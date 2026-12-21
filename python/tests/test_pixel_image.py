@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from resonite_assets.textures import metallic_map, png
+from resonite_assets.textures import dds, metallic_map, png
 from resonite_assets.textures.pixel_image import PixelImage, PixelLayout, RgbaImage
 
 
@@ -36,6 +36,11 @@ def test_every_sample_comes_back_from_floats_unchanged(bit_depth):
     original = every_sample(bit_depth)
     back = PixelImage.from_rgba_image(original.to_rgba_image(), bit_depth)
     assert back.same_samples(original)
+
+
+def test_eight_bit_samples_become_floats_that_bgra8_holds_exactly():
+    floats = every_sample(8).to_rgba_image()
+    assert dds.holds_exactly(floats.pixels.reshape(floats.height, floats.width, 4), dds.DdsStorage.BGRA8)
 
 
 @pytest.mark.parametrize("value, bit_depth, expected", [(0.0, 8, 0), (1.0, 8, 255), (0.5, 8, 128), (0.5, 16, 32768), (1.0, 16, 65535)])

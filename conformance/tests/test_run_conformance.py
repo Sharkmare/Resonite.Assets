@@ -51,13 +51,25 @@ def test_copying_language_fails_every_engine_lz4_write(tmp_path):
 def test_image_golden_names_files_that_exist_and_covers_every_image_folder():
     golden = conformance._json(FIXTURES / conformance.IMAGE_GOLDEN)
     assert all((FIXTURES / name).is_file() for name in golden)
-    assert {name.split("/")[0] for name in golden} == {"apng", "gif", "jpeg", "pngsuite", "webp"}
+    assert {name.split("/")[0] for name in golden} == {"apng", "dds", "gif", "jpeg", "pngsuite", "webp"}
 
 
 def test_copying_language_fails_every_image_case(tmp_path):
     golden = conformance._json(FIXTURES / conformance.IMAGE_GOLDEN)
     report = conformance.check_images(COPYING_LANGUAGE, FIXTURES, tmp_path)
     assert len(report.failures) == len(golden) + sum("atlas" in entry for entry in golden.values())
+
+
+def test_to_dds_golden_names_inputs_that_exist_and_covers_success_and_refusal():
+    cases = conformance._json(FIXTURES / conformance.TO_DDS_GOLDEN)
+    assert all((FIXTURES / case["input"]).is_file() for case in cases)
+    assert {case["exit"] for case in cases} == {0, 1, 2}
+
+
+def test_copying_language_fails_every_to_dds_case(tmp_path):
+    cases = conformance._json(FIXTURES / conformance.TO_DDS_GOLDEN)
+    report = conformance.check_to_dds(COPYING_LANGUAGE, FIXTURES, tmp_path)
+    assert len(report.failures) == len(cases)
 
 
 def test_base64_cases_cover_each_whitespace_and_trailing_bits():

@@ -107,6 +107,8 @@ public static class DdsFormat
     private const uint FourCCRgba16F = 113, FourCCRgba32F = 116;
     private const int Bgra8BitCount = 32;
 
+    public static bool IsDds(ReadOnlySpan<byte> file) => file.Length >= Magic.Length && file[..Magic.Length].SequenceEqual(Magic);
+
     // The engine's chain (Bitmap2DBase.MipmapLevels): halve with floor, clamp each axis at 1, stop at 1x1.
     public static IReadOnlyList<MipSize> MipSizes(int width, int height)
     {

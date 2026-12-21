@@ -623,6 +623,346 @@
    "width": 16
   }
  },
+ "dds/box_srgb.dds": {
+  "decode": {
+   "engine_format": "BGRA32",
+   "format": "dds",
+   "height": 6,
+   "levels": [
+    {
+     "height": 6,
+     "sha256": "fc7721cd4adfb2cfff06ae9ed209775d272bfaf0f0b8805a515ad1c89012d0be",
+     "width": 13
+    },
+    {
+     "height": 3,
+     "sha256": "ddf9d5dd97eda0f7bd88bd3c3de6e9919619fabc04bdf4d5864e03dcab607d4e",
+     "width": 6
+    },
+    {
+     "height": 1,
+     "sha256": "a23fce7940b71eb3aa703ae3829a7aff28c97fccc6af5b866545954966d1e361",
+     "width": 3
+    },
+    {
+     "height": 1,
+     "sha256": "df1bf4cabee15ff1128d6bdb5d54c4c3d28d0f92b1eec8d01d8b3f40037aaa63",
+     "width": 1
+    }
+   ],
+   "storage": "bgra8",
+   "width": 13
+  }
+ },
+ "dds/every_filter_float_kernels.dds": {
+  "decode": {
+   "engine_format": "RGBAFloat",
+   "format": "dds",
+   "height": 48,
+   "levels": [
+    {
+     "height": 48,
+     "sha256": "667bdcb1cf53eb27090eca685a68c3d2f53b06e63641f1a45c89577e11087832",
+     "width": 64
+    },
+    {
+     "height": 24,
+     "sha256": "083372913c0dffe2381eae9ee992327c24258d4cc887e436e8f1528a08c698ab",
+     "width": 32
+    },
+    {
+     "height": 12,
+     "sha256": "d72a74575b2f33ce6b790f0bd7fbd1d81a478ed519e65da90c5bc16c8287c256",
+     "width": 16
+    },
+    {
+     "height": 6,
+     "sha256": "98ef8b6f627ebf10cb9768d5fc3e583da1ed6026342af30296721a1f282ec7aa",
+     "width": 8
+    },
+    {
+     "height": 3,
+     "sha256": "638bdb1526fc4ae3f0cdfbde68b04a0a1690f07700888da0c31c80f1a59bde4a",
+     "width": 4
+    },
+    {
+     "height": 1,
+     "sha256": "7e1da9eac8ba565d474f00bfa7116d6a076e974540e6f2c19051d6a2c000b5e4",
+     "width": 2
+    },
+    {
+     "height": 1,
+     "sha256": "e699a3b5fedeccb3fb11f9e40a7a613d4d42b1016114076d86a691f2f9ab6739",
+     "width": 1
+    }
+   ],
+   "storage": "rgba32f",
+   "width": 64
+  }
+ },
+ "dds/every_filter_float_srgb_coverage.dds": {
+  "decode": {
+   "engine_format": "RGBAFloat",
+   "format": "dds",
+   "height": 40,
+   "levels": [
+    {
+     "height": 40,
+     "sha256": "0690fd4687c8017df71eedbd7bae8204a0c614377aa07f59e7161da39f7b2d7b",
+     "width": 48
+    },
+    {
+     "height": 20,
+     "sha256": "19ec435b62c3ebc06763ee73e71b798c021e925597826f1030c2ba901bc22ddc",
+     "width": 24
+    },
+    {
+     "height": 10,
+     "sha256": "e4c89f945c83b177a23c4f20554934cd8b31e77c43f4cca5c24985d2b03d0c52",
+     "width": 12
+    },
+    {
+     "height": 5,
+     "sha256": "1796aad234af1e973d23231da9b140796db500fe716ce3593b3a57bebc9830c2",
+     "width": 6
+    },
+    {
+     "height": 2,
+     "sha256": "05779cf3b2f61d0a24c6d48604e2bb31c299659b136b936ab8a8053ab5413709",
+     "width": 3
+    },
+    {
+     "height": 1,
+     "sha256": "b55abd05980ea1cadc56094cb61519e329b10b5334376b8cca0106cd5853136d",
+     "width": 1
+    }
+   ],
+   "storage": "rgba32f",
+   "width": 48
+  }
+ },
+ "dds/gaussian_wide_float.dds": {
+  "decode": {
+   "engine_format": "RGBAFloat",
+   "format": "dds",
+   "height": 5,
+   "levels": [
+    {
+     "height": 5,
+     "sha256": "79f53aa761017a586d4efc02c6aad258b4b9388d2564bafc048df03c3b3079ea",
+     "width": 9
+    },
+    {
+     "height": 2,
+     "sha256": "863bf75511052d123966776454af6e95add97237581cacf56adb055422ed8320",
+     "width": 4
+    },
+    {
+     "height": 1,
+     "sha256": "fa2e4aa512ab28889b170148c0da364694cfbf5f1b68aa6a3d2485ed29c3c2b1",
+     "width": 2
+    },
+    {
+     "height": 1,
+     "sha256": "e9733a54c6620cdda0255942a49a8f544701cbc08c3554131e159124578d0d8a",
+     "width": 1
+    }
+   ],
+   "storage": "rgba32f",
+   "width": 9
+  }
+ },
+ "dds/kaiser_alpha_coverage.dds": {
+  "decode": {
+   "engine_format": "BGRA32",
+   "format": "dds",
+   "height": 16,
+   "levels": [
+    {
+     "height": 16,
+     "sha256": "8a1cb6f6f55547220a7d331a090dcca7eccdab06c72719a44732216aedfb17ec",
+     "width": 16
+    },
+    {
+     "height": 8,
+     "sha256": "d34cabc99ffc64da43a6981949efaf2ad7093a896bd0142b93f63a73d4178c13",
+     "width": 8
+    },
+    {
+     "height": 4,
+     "sha256": "11bf1942059f97ef00ccb985a22db4b95d8e8d73e95435ee4d81a66403bb3ec9",
+     "width": 4
+    },
+    {
+     "height": 2,
+     "sha256": "3ff578cd7ed66a308c6a953acf7a28a20a60c85d75b2fb3e75d461447aa67d6c",
+     "width": 2
+    },
+    {
+     "height": 1,
+     "sha256": "f7f352035bb45b99f22f5326081830e1a44a53a648985a397621e90d54adc805",
+     "width": 1
+    }
+   ],
+   "storage": "bgra8",
+   "width": 16
+  }
+ },
+ "dds/lanczos_linear_half.dds": {
+  "decode": {
+   "engine_format": "RGBAHalf",
+   "format": "dds",
+   "height": 9,
+   "levels": [
+    {
+     "height": 9,
+     "sha256": "56a175576ac68d3df541526ba7c66a0cc33ba48f2acff023ebc8db3dad09d9e9",
+     "width": 12
+    },
+    {
+     "height": 4,
+     "sha256": "6bed780a492ebda3ed2abfdebd76fa09bf3ce06c59022572ba361bd3c18a63ba",
+     "width": 6
+    },
+    {
+     "height": 2,
+     "sha256": "a0fb164441cf52f1e3bbba26d95d4f00b442e55198c58153df548727159b98b4",
+     "width": 3
+    },
+    {
+     "height": 1,
+     "sha256": "0d8608c031c9d3e1efb160e2db9176b1326e524133f3b62a6bfbffa082278e8f",
+     "width": 1
+    }
+   ],
+   "storage": "rgba16f",
+   "width": 12
+  }
+ },
+ "dds/mitchell_normal_map.dds": {
+  "decode": {
+   "engine_format": "BGRA32",
+   "format": "dds",
+   "height": 8,
+   "levels": [
+    {
+     "height": 8,
+     "sha256": "50734157490d92c6a6f34cc8e36d6e0241d88165f723639ed317e83c145f8df0",
+     "width": 16
+    },
+    {
+     "height": 4,
+     "sha256": "b200ac1087b27a0384eba5d95276360700927ed524421206ceefc0844db071e6",
+     "width": 8
+    },
+    {
+     "height": 2,
+     "sha256": "87452b711825a8afbbf67bc88844031948760fad20d8f6dd54a09577b85b2f13",
+     "width": 4
+    },
+    {
+     "height": 1,
+     "sha256": "8ce18fb82279228e55dc2fd14559ba1581eecc68ff3551836d3c7a61b905c1e1",
+     "width": 2
+    },
+    {
+     "height": 1,
+     "sha256": "852e6486f50673825abf1385e6069ca46cd3b0bc6610ce975b5bb21cd3931d0d",
+     "width": 1
+    }
+   ],
+   "storage": "bgra8",
+   "width": 16
+  }
+ },
+ "dds/mixed_levels.dds": {
+  "decode": {
+   "engine_format": "BGRA32",
+   "format": "dds",
+   "height": 16,
+   "levels": [
+    {
+     "height": 16,
+     "sha256": "3578f199c65b3e6bf3e7e6de2b9719a576f049e993cbd2fdea0355261e5fef47",
+     "width": 16
+    },
+    {
+     "height": 8,
+     "sha256": "39b68c2260115f2c996aee5480112595b85c62733aa6b14f880e59e04ac6929e",
+     "width": 8
+    },
+    {
+     "height": 4,
+     "sha256": "04d22703fd591f3a5db252b4fb84c7c38636bffc2de99c298cdb45b8373d3306",
+     "width": 4
+    },
+    {
+     "height": 2,
+     "sha256": "6ee0b3364cb5f6adb90a736db35f353ffdff4ba28d28f1e8c451da87d139dc78",
+     "width": 2
+    },
+    {
+     "height": 1,
+     "sha256": "9a3388df5cf1e2afb06d84caa53cabfb2dcafb6b11f5e4d6a12d632cc635c423",
+     "width": 1
+    }
+   ],
+   "storage": "bgra8",
+   "width": 16
+  }
+ },
+ "dds/normal_map_half.dds": {
+  "decode": {
+   "engine_format": "RGBAHalf",
+   "format": "dds",
+   "height": 16,
+   "levels": [
+    {
+     "height": 16,
+     "sha256": "3f997d2f6b565c890417e8d6bf6aacd3cb1e429a296b5eaea34bf3731447831f",
+     "width": 24
+    },
+    {
+     "height": 8,
+     "sha256": "5a2ec2bac3a00272bf5f299d7069768514451e12ee61b756703744be74f2008a",
+     "width": 12
+    },
+    {
+     "height": 4,
+     "sha256": "34afaca043481126418a27c43a24f3c78ae820f9b43a33974b23dd486dc38e20",
+     "width": 6
+    },
+    {
+     "height": 2,
+     "sha256": "669ce34bf29a2213c2f36220b58ceb82614bd78f314bd2d16bc6cf61e20c0eba",
+     "width": 3
+    },
+    {
+     "height": 1,
+     "sha256": "3765f16bfeb7dd4018dd11a7a3aace3fcaf41a7702e2c864f999d9422c31b7be",
+     "width": 1
+    }
+   ],
+   "storage": "rgba16f",
+   "width": 24
+  }
+ },
+ "dds/single_texel.dds": {
+  "decode": {
+   "engine_format": "BGRA32",
+   "format": "dds",
+   "height": 1,
+   "levels": [
+    {
+     "height": 1,
+     "sha256": "6a7a73a97bf10e5333fc85b01ef0f378cf2e4f9e34a2fab1e61d32bec89e6feb",
+     "width": 1
+    }
+   ],
+   "storage": "bgra8",
+   "width": 1
+  }
+ },
  "gif/all_dispose_and_transparency.gif": {
   "atlas": {
    "columns": 2,

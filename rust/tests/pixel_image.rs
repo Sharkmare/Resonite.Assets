@@ -1,6 +1,7 @@
 use resonite_assets::textures::metallic_map::{
     from_gltf_metallic_roughness, GltfMetallicMapOptions,
 };
+use resonite_assets::textures::dds::DdsStorage;
 use resonite_assets::textures::pixel_image::{PixelImage, PixelLayout};
 use resonite_assets::textures::{png, RgbaImage};
 
@@ -50,6 +51,12 @@ fn every_sample_comes_back_from_floats_unchanged() {
             PixelImage::from_rgba_image(&original.to_rgba_image().unwrap(), bit_depth).unwrap();
         assert!(back.same_samples(&original), "{bit_depth} bits");
     }
+}
+
+#[test]
+fn eight_bit_samples_become_floats_that_bgra8_holds_exactly() {
+    let floats = every_sample(8).to_rgba_image().unwrap();
+    assert!(DdsStorage::Bgra8.holds_exactly(&floats));
 }
 
 #[test]

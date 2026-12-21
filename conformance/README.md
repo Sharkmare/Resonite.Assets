@@ -12,6 +12,7 @@ resonite-assets package extract <package> <folder>
 resonite-assets package pack <folder> <package>
 resonite-assets unity package <file.unitypackage>
 resonite-assets unity documents <file> | unity meta <file.meta> | unity documents-each <list file>
+resonite-assets image decode <file> | image to-png <input> <output.png> | image to-dds <input> <output.dds> [options] | image atlas <file>
 resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--fail-on ID[,ID]] [--expect-materials <file.json>] [--accept-strip NAME] [--accept-strips-below UNITS] [--blender <blender.exe>]
 ```
 
@@ -39,6 +40,8 @@ The file extension sets the format of both input and output:
 - JSON files use `\n` line endings on every platform.
 - Output is written to a temporary file and renamed when complete, so a failed command leaves no output file.
 - `info` prints a summary for people to read. The driver does not compare it.
+
+The `image` commands print the image readers' JSON forms, and `image to-dds` writes a DDS file with a mip chain ([docs/formats/dds.md](../docs/formats/dds.md#command-line)). The driver compares `decode` and `atlas` with `fixtures/image_decode/golden.json` for every image and DDS fixture, and each `to-dds` case with `fixtures/image_decode/to_dds.json`: the same exit code, the same file bytes and the same decode of that file in every language.
 
 The `unity` commands print the Unity readers' JSON forms, described in [docs/formats/unity.md](../docs/formats/unity.md#command-line). The driver compares them with the fixture outlines in `fixtures/unity/` for every language, and checks that every malformed fixture exits 1.
 

@@ -99,29 +99,29 @@ impl PixelImage {
         self == other
     }
 
-    // A float holds every 16-bit sample exactly, so this loses nothing.
+    // Divides each sample by the maximum, so an 8-bit sample is exactly what Bgra8 reads back.
     pub fn to_rgba_image(&self) -> Result<RgbaImage> {
-        let scale = 1.0_f32 / self.max_sample() as f32;
+        let maximum = self.max_sample() as f32;
         let channels = self.channels();
         let mut pixels = vec![0.0_f32; self.width * self.height * CHANNELS];
         for (pixel, texel) in pixels.as_chunks_mut::<CHANNELS>().0.iter_mut().enumerate() {
             let source = pixel * channels;
-            let first = self.at(source) as f32 * scale;
+            let first = self.at(source) as f32 / maximum;
             let mut alpha = 1.0_f32;
             let (red, green, blue) = match self.layout {
                 PixelLayout::Gray => (first, first, first),
                 PixelLayout::GrayAlpha => {
-                    alpha = self.at(source + 1) as f32 * scale;
+                    alpha = self.at(source + 1) as f32 / maximum;
                     (first, first, first)
                 }
                 PixelLayout::Rgb | PixelLayout::Rgba => {
                     if self.layout == PixelLayout::Rgba {
-                        alpha = self.at(source + 3) as f32 * scale;
+                        alpha = self.at(source + 3) as f32 / maximum;
                     }
                     (
                         first,
-                        self.at(source + 1) as f32 * scale,
-                        self.at(source + 2) as f32 * scale,
+                        self.at(source + 1) as f32 / maximum,
+                        self.at(source + 2) as f32 / maximum,
                     )
                 }
             };

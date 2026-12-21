@@ -50,6 +50,18 @@ Each generated level is resampled from level 0, never from the level above, so a
 - Kernels with negative lobes are clamped to level 0's range per channel. A renormalised normal is not clamped.
 - `nearest` copies source texels, so it averages nothing and skips the colour space conversion.
 
+## Command line
+
+```
+resonite-assets image decode <file.dds>
+resonite-assets image to-dds <input> <output.dds> [--storage bgra8|rgba16f|rgba32f] [--filter NAME] [--edge wrap|clamp] [--colour-space srgb|linear] [--normal-map] [--alpha-cutoff N]
+```
+
+- `image decode` prints the file's storage, engine format, size and, for every level, its size and the SHA-256 of its bytes. A block-compressed or DX10 file exits 1.
+- `image to-dds` reads a PNG, JPEG, GIF or WebP (the first frame of an animation) and writes its level 0 and a built chain. The options are the settings above; `--filter` takes the filter names in the table. Without `--storage` the smallest holding level 0 exactly is used, so an 8-bit image gives `bgra8` and a 16-bit image `rgba32f`.
+- A storage too small for the image, or an input that is no image, exits 1 and writes no file. An unknown option or option value exits 2.
+- Conformance runs both commands in every language on `fixtures/image_decode/`, and each must write the same bytes.
+
 ## Tests
 
 - `DdsTests` (.NET), `test_dds.py` (Python) and `tests/dds.rs` (Rust) rebuild every fixture from its level 0 and supplied levels and compare the bytes, and check the storage choice, the refusals and the filters.

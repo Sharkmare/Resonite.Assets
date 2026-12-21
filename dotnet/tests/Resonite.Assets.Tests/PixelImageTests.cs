@@ -46,6 +46,14 @@ public class PixelImageTests
         Assert.True(back.SameSamples(original));
     }
 
+    [Fact]
+    public void Eight_bit_samples_become_floats_that_bgra8_holds_exactly()
+    {
+        RgbaImage floats = EverySample(8).ToRgbaImage();
+
+        Assert.True(DdsStorages.HoldsExactly(floats, DdsStorage.Bgra8));
+    }
+
     [Theory]
     [InlineData(0f, 8, 0)]
     [InlineData(1f, 8, 255)]

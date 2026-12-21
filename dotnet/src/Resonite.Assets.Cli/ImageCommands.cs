@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Resonite.Assets.Textures;
@@ -7,6 +8,10 @@ namespace Resonite.Assets.Cli;
 /// <summary>The `image` subcommands: the image readers as JSON on stdout, with pixels as SHA-256 hashes.</summary>
 internal static class ImageCommands
 {
+    private const string Usage = "image takes: decode <file> | to-png <input> <output.png> | to-dds <input> <output.dds> [--storage S] [--filter F] [--edge E] [--colour-space C] [--normal-map] [--alpha-cutoff N] | atlas <file>";
+
+    private sealed record ToDdsOptions(ChainSettings Chain, DdsStorage? Storage);
+
     private sealed record DecodedFrames(string Format, IReadOnlyList<AnimationFrame> Frames, bool Animated, int LoopCount);
 
     public static int Run(string[] arguments, TextWriter output)
@@ -14,16 +19,25 @@ internal static class ImageCommands
         switch (arguments)
         {
             case ["decode", var file]:
-                output.WriteLine(DescribeFrames(Decode(File.ReadAllBytes(file))).ToJsonString());
+                byte[] bytes = File.ReadAllBytes(file);
+                output.WriteLine((DdsFormat.IsDds(bytes) ? DescribeDds(bytes) : DescribeFrames(Decode(bytes))).ToJsonString());
                 return CommandLine.Succeeded;
             case ["to-png", var input, var target]:
                 CommandLine.WriteWhole(target, staged => PngFormat.Write(staged, Decode(File.ReadAllBytes(input)).Frames[0].Canvas));
+                return CommandLine.Succeeded;
+            case ["to-dds", var input, var target, .. var options]:
+                ToDdsOptions dds = ParseToDds(options);
+                CommandLine.WriteWhole(target, staged =>
+                {
+                    DdsImage image = MipChain.BuildDds(FirstImage(input), dds.Chain, dds.Storage);
+                    DdsFormat.Write(staged, image.Storage, image.Levels);
+                });
                 return CommandLine.Succeeded;
             case ["atlas", var file]:
                 output.WriteLine(DescribeAtlas(file).ToJsonString());
                 return CommandLine.Succeeded;
             default:
-                throw new UsageException("image takes: decode <file> | to-png <input> <output.png> | atlas <file>");
+                throw new UsageException(Usage);
         }
     }
 
@@ -48,6 +62,86 @@ internal static class ImageCommands
             return Still("webp", webp.Still!);
         }
         throw new InvalidDataException("The file is not a PNG, JPEG, GIF or WebP image.");
+    }
+
+    private static RgbaImage FirstImage(string input) => Decode(File.ReadAllBytes(input)).Frames[0].Canvas.ToRgbaImage();
+
+    private static ToDdsOptions ParseToDds(string[] options)
+    {
+        ChainSettings chain = new();
+        DdsStorage? storage = null;
+        for (int index = 0; index < options.Length; index++)
+        {
+            switch (options[index])
+            {
+                case "--storage" when index + 1 < options.Length:
+                    storage = DdsStorages.Parse(options[++index]);
+                    break;
+                case "--filter" when index + 1 < options.Length:
+                    chain = chain with { Filter = Choose(options[++index], "--filter", FilterNames) };
+                    break;
+                case "--edge" when index + 1 < options.Length:
+                    chain = chain with { Edge = Choose(options[++index], "--edge", EdgeNames) };
+                    break;
+                case "--colour-space" when index + 1 < options.Length:
+                    chain = chain with { ColourSpace = Choose(options[++index], "--colour-space", ColourSpaceNames) };
+                    break;
+                case "--normal-map":
+                    chain = chain with { NormalMap = true };
+                    break;
+                case "--alpha-cutoff" when index + 1 < options.Length:
+                    chain = chain with { AlphaCutoff = ParseAlphaCutoff(options[++index]) };
+                    break;
+                default:
+                    throw new UsageException($"Unknown options: {string.Join(' ', options[index..])}");
+            }
+        }
+        return new ToDdsOptions(chain, storage);
+    }
+
+    private static readonly (string Name, MipFilter Value)[] FilterNames =
+        [.. Enum.GetValues<MipFilter>().Select(filter => (Kebab(filter.ToString()), filter))];
+
+    private static readonly (string Name, EdgeMode Value)[] EdgeNames = [("wrap", EdgeMode.Wrap), ("clamp", EdgeMode.Clamp)];
+
+    private static readonly (string Name, ColourSpace Value)[] ColourSpaceNames = [("srgb", ColourSpace.Srgb), ("linear", ColourSpace.Linear)];
+
+    private static string Kebab(string name) => string.Concat(name.Select((letter, position) => position > 0 && char.IsUpper(letter) ? "-" + char.ToLowerInvariant(letter) : char.ToLowerInvariant(letter).ToString()));
+
+    private static T Choose<T>(string text, string option, (string Name, T Value)[] choices)
+    {
+        foreach ((string name, T value) in choices)
+            if (name == text) return value;
+        throw new UsageException($"{option} takes one of {string.Join(", ", choices.Select(choice => choice.Name))}, not '{text}'.");
+    }
+
+    private static float ParseAlphaCutoff(string text) =>
+        float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float cutoff) && cutoff > 0 && cutoff <= 1
+            ? cutoff
+            : throw new UsageException($"--alpha-cutoff takes a number above 0 and at most 1, not '{text}'.");
+
+    private static JsonObject DescribeDds(byte[] file)
+    {
+        DdsPayloads payloads = DdsFormat.LevelPayloads(file);
+        var levels = new JsonArray();
+        foreach (DdsLevelPayload level in payloads.Levels)
+        {
+            levels.Add((JsonNode)new JsonObject
+            {
+                ["width"] = level.Width,
+                ["height"] = level.Height,
+                ["sha256"] = Convert.ToHexStringLower(SHA256.HashData(level.Bytes.Span)),
+            });
+        }
+        return new JsonObject
+        {
+            ["format"] = "dds",
+            ["width"] = payloads.Levels[0].Width,
+            ["height"] = payloads.Levels[0].Height,
+            ["storage"] = payloads.Storage.Name(),
+            ["engine_format"] = payloads.Storage.EngineFormat(),
+            ["levels"] = levels,
+        };
     }
 
     private static DecodedFrames Still(string format, PixelImage pixels) =>

@@ -23,7 +23,7 @@ def run(*args) -> tuple[int, str, str]:
 
 def test_the_golden_file_covers_every_kind_of_image():
     formats = {GOLDEN[name]["decode"]["format"] for name in ACCEPTED}
-    assert formats == {"png", "jpeg", "gif", "webp"}
+    assert formats == {"png", "jpeg", "gif", "webp", "dds"}
     assert len(ACCEPTED) > 150 and len(REFUSED) >= 10 and len(ATLASES) >= 10
 
 
@@ -32,7 +32,8 @@ def test_decode_prints_what_the_dotnet_command_prints(name):
     code, output, errors = run("image", "decode", fixture_path(name))
     assert code == cli.SUCCEEDED, errors
     assert json.loads(output) == GOLDEN[name]["decode"]
-    assert output.endswith("\n") and list(json.loads(output)) == ["format", "width", "height", "layout", "bit_depth", "animated", "loop_count", "frames"]
+    keys = ["format", "width", "height", "storage", "engine_format", "levels"] if name.startswith("dds/") else ["format", "width", "height", "layout", "bit_depth", "animated", "loop_count", "frames"]
+    assert output.endswith("\n") and list(json.loads(output)) == keys
 
 
 @pytest.mark.parametrize("name", REFUSED)

@@ -198,6 +198,10 @@ pub struct DdsImage {
 }
 
 // The engine's chain (Bitmap2DBase.MipmapLevels): halve with floor, clamp each axis at 1, stop at 1x1.
+pub fn is_dds(file: &[u8]) -> bool {
+    file.starts_with(MAGIC)
+}
+
 pub fn mip_sizes(width: usize, height: usize) -> Result<Vec<(usize, usize)>> {
     if width == 0 || height == 0 {
         return Err(invalid_argument(format!(

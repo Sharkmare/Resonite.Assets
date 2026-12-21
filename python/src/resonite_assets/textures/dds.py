@@ -130,6 +130,10 @@ def choose_storage(images, requested: DdsStorage | None = None) -> DdsStorage:
 
 
 # The engine's chain (Bitmap2DBase.MipmapLevels): halve with floor, clamp each axis at 1, stop at 1x1.
+def is_dds(data: bytes) -> bool:
+    return data[:len(MAGIC)] == MAGIC
+
+
 def mip_sizes(width: int, height: int) -> list[tuple[int, int]]:
     if width < 1 or height < 1:
         raise ValueError(f"Size must be positive, got {width}x{height}.")
