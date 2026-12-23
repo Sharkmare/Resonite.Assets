@@ -17,6 +17,63 @@
       "exit": 3,
       "findings": {
         "negative-texcoord": 1
+      },
+      "names": {
+        "negative-texcoord": [
+          "Textured/baseColor"
+        ]
+      }
+    },
+    {
+      "name": "texcoord_not_uint",
+      "input": "texcoord_not_uint.glb",
+      "options": {},
+      "imports": false,
+      "exit": 3,
+      "findings": {
+        "material-extension-ignored": 1,
+        "negative-texcoord": 1,
+        "occlusion-texture-ignored": 1,
+        "texcoord-not-uint": 5,
+        "texture-uv-set-ignored": 1
+      },
+      "names": {
+        "negative-texcoord": [
+          "Spelled/emissive"
+        ],
+        "texcoord-not-uint": [
+          "Spelled/baseColor",
+          "Spelled/normal",
+          "Spelled/occlusion",
+          "Spelled/KHR_materials_sheen.sheenColorTexture",
+          "Spelled/KHR_materials_sheen.sheenRoughnessTexture"
+        ]
+      }
+    },
+    {
+      "name": "texcoord_unread",
+      "input": "texcoord_unread.glb",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "material-extension-ignored": 1,
+        "texture-transform-ignored": 1
+      }
+    },
+    {
+      "name": "texcoord_on_an_animated_node",
+      "input": "texcoord_on_an_animated_node.glb",
+      "options": {},
+      "imports": false,
+      "exit": 3,
+      "findings": {
+        "texcoord-not-uint": 1
+      },
+      "names": {
+        "texcoord-not-uint": [
+          "Textured/baseColor"
+        ]
       }
     },
     {

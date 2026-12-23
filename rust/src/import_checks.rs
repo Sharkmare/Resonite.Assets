@@ -19,6 +19,7 @@ use crate::meshes::{BlendShape, Mesh};
 use crate::values::Float3;
 
 pub const NEGATIVE_TEXCOORD: &str = "negative-texcoord";
+pub const TEXCOORD_NOT_UINT: &str = "texcoord-not-uint";
 pub const SKIN_WITHOUT_INVERSE_BIND_MATRICES: &str = "skin-without-inverse-bind-matrices";
 pub const BONE_INFLUENCES_OVER_4: &str = "bone-influences-over-4";
 pub const EMPTY_BLENDSHAPE_STRIPPED: &str = "empty-blendshape-stripped";
@@ -46,8 +47,34 @@ pub const NEGATIVE_SCALE_NODE: &str = "negative-scale-node";
 pub const EXPECTED_MATERIAL_MISSING: &str = "expected-material-missing";
 pub const EXPECTED_TEXTURE_MISSING: &str = "expected-texture-missing";
 
-pub const FINDING_IDS: [&str; 27] = [
+const EXTENSION_TEXTURE_SLOTS: [(&str, &[&str]); 6] = [
+    (
+        "KHR_materials_pbrSpecularGlossiness",
+        &["diffuseTexture", "specularGlossinessTexture"],
+    ),
+    (
+        "KHR_materials_specular",
+        &["specularTexture", "specularColorTexture"],
+    ),
+    (
+        "KHR_materials_clearcoat",
+        &[
+            "clearcoatTexture",
+            "clearcoatRoughnessTexture",
+            "clearcoatNormalTexture",
+        ],
+    ),
+    (
+        "KHR_materials_sheen",
+        &["sheenColorTexture", "sheenRoughnessTexture"],
+    ),
+    ("KHR_materials_transmission", &["transmissionTexture"]),
+    ("KHR_materials_volume", &["thicknessTexture"]),
+];
+
+pub const FINDING_IDS: [&str; 28] = [
     NEGATIVE_TEXCOORD,
+    TEXCOORD_NOT_UINT,
     SKIN_WITHOUT_INVERSE_BIND_MATRICES,
     BONE_INFLUENCES_OVER_4,
     EMPTY_BLENDSHAPE_STRIPPED,
@@ -86,8 +113,9 @@ pub const TEXTURE_SLOTS: [&str; 5] = [
 ];
 const PBR_SLOTS: [&str; 2] = ["baseColor", "metallicRoughness"];
 
-pub const BLOCKING: [&str; 3] = [
+pub const BLOCKING: [&str; 4] = [
     NEGATIVE_TEXCOORD,
+    TEXCOORD_NOT_UINT,
     SKIN_WITHOUT_INVERSE_BIND_MATRICES,
     ACCESSOR_WITHOUT_BUFFER_VIEW,
 ];
@@ -194,9 +222,7 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
     let mut counts: BTreeMap<&str, usize> = FINDING_IDS.iter().map(|id| (*id, 0)).collect();
     let mut names: BTreeMap<&str, Vec<String>> =
         FINDING_IDS.iter().map(|id| (*id, Vec::new())).collect();
-    for material in file.items("materials") {
-        *counts.get_mut(NEGATIVE_TEXCOORD).unwrap() += negative_texcoords(material);
-    }
+    check_texcoords(file, &mut counts, &mut names)?;
     *counts.get_mut(SKIN_WITHOUT_INVERSE_BIND_MATRICES).unwrap() = file
         .items("skins")
         .iter()
@@ -335,22 +361,101 @@ fn primitive_accessors(file: &GltfFile) -> Result<BTreeSet<usize>> {
     Ok(accessors)
 }
 
-// A negative texCoord in any texture reference, extensions included, makes Assimp refuse the file.
-fn negative_texcoords(element: &Json) -> usize {
-    match element {
-        Json::Object(properties) => properties
-            .iter()
-            .map(|(name, value)| {
-                if name == "texCoord" && number(value).is_some_and(|coordinate| coordinate < 0.0) {
-                    1
-                } else {
-                    negative_texcoords(value)
-                }
-            })
-            .sum(),
-        Json::Array(values) => values.iter().map(negative_texcoords).sum(),
-        _ => 0,
+// Assimp reads texCoord only in these places, and refuses the file for anything but a uint there.
+fn check_texcoords<'a>(
+    file: &GltfFile,
+    counts: &mut BTreeMap<&'a str, usize>,
+    names: &mut BTreeMap<&'a str, Vec<String>>,
+) -> Result<()> {
+    for material_index in materials_assimp_reads(file)? {
+        let material = file.item("materials", material_index)?;
+        for (slot, info) in read_texture_infos(file, material) {
+            let Some(coordinate) = info.get("texCoord") else {
+                continue;
+            };
+            if is_uint(coordinate) {
+                continue;
+            }
+            let finding = if number(coordinate).is_some_and(|value| value < 0.0) {
+                NEGATIVE_TEXCOORD
+            } else {
+                TEXCOORD_NOT_UINT
+            };
+            let label = format!("{}/{slot}", label(material, material_index));
+            name(counts, names, finding, label);
+        }
     }
+    Ok(())
+}
+
+// Spelling counts: 0 and -0 are uints to the reader, 0.0 and 1e0 are not.
+fn is_uint(value: &Json) -> bool {
+    matches!(value, Json::Number(text) if text == "-0" || text.parse::<u32>().is_ok())
+}
+
+fn read_texture_infos<'a>(file: &GltfFile, material: &'a Json) -> Vec<(String, &'a Json)> {
+    let mut infos: Vec<(String, &Json)> = TEXTURE_SLOTS
+        .iter()
+        .filter_map(|slot| texture_of(material, slot).map(|info| (slot.to_string(), info)))
+        .collect();
+    let used = |extension: &str| {
+        matches!(file.root().get("extensionsUsed"), Some(Json::Array(names))
+            if names.iter().any(|name| matches!(name, Json::String(text) if text == extension)))
+    };
+    for (extension, slots) in EXTENSION_TEXTURE_SLOTS {
+        let owner = material
+            .get("extensions")
+            .and_then(|extensions| extensions.get(extension));
+        let Some(owner) = owner.filter(|_| used(extension)) else {
+            continue;
+        };
+        for slot in slots {
+            if let Some(info @ Json::Object(_)) = owner.get(slot) {
+                infos.push((format!("{extension}.{slot}"), info));
+            }
+        }
+    }
+    infos
+}
+
+// Assimp reads the default scene, every skin's joints and every animated node, with their children.
+fn materials_assimp_reads(file: &GltfFile) -> Result<BTreeSet<usize>> {
+    let mut pending: Vec<usize> = imported_nodes(file)?.into_iter().collect();
+    for skin in file.items("skins") {
+        pending.extend(indices(skin.get("joints"), "joints")?);
+    }
+    for animation in file.items("animations") {
+        let Some(Json::Array(channels)) = animation.get("channels") else {
+            continue;
+        };
+        for channel in channels {
+            let target = channel.get("target").and_then(|target| target.get("node"));
+            if let Some(target) = target {
+                pending.push(index_of(target, "node")?);
+            }
+        }
+    }
+    let mut reached = BTreeSet::new();
+    let mut materials = BTreeSet::new();
+    while let Some(node_index) = pending.pop() {
+        if !reached.insert(node_index) {
+            continue;
+        }
+        let node = file.item("nodes", node_index)?;
+        pending.extend(indices(node.get("children"), "children")?);
+        let Some(mesh) = node.get("mesh") else {
+            continue;
+        };
+        let mesh = file.item("meshes", index_of(mesh, "mesh")?)?;
+        if let Some(Json::Array(primitives)) = mesh.get("primitives") {
+            for primitive in primitives {
+                if let Some(material) = primitive.get("material") {
+                    materials.insert(index_of(material, "material")?);
+                }
+            }
+        }
+    }
+    Ok(materials)
 }
 
 fn validate(options: &ImportCheckOptions) -> Result<()> {

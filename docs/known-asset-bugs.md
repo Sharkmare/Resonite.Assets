@@ -8,7 +8,7 @@ A bug: the responsible party handles valid input wrongly, or writes invalid outp
 
 ### `negative-texcoord`
 
-A material texture names texCoord below 0. glTF requires a set index of 0 or more, and the engine's Assimp refuses the whole file, so no model arrives and only the log says why.
+A material texture names texCoord below 0, in a place the engine's Assimp reads. glTF requires a set index of 0 or more, and Assimp refuses the whole file, so no model arrives and only the log says why. Assimp reads the texture infos of a material that a node of the default scene, a skin joint or an animated node draws, extension textures only when extensionsUsed names the extension, and never the texCoord of KHR_texture_transform.
 
 - Effect: refused. Nothing is imported.
 - Formats: gltf. Counted in texture references.
@@ -18,6 +18,19 @@ A material texture names texCoord below 0. glTF requires a set index of 0 or mor
 - Proof: Imported through the Assimp Resonite ships, with the importer's flags.
 - Workaround: Give the mesh a UV map and make it active for rendering before export, or remove the texture from the material.
 - As a package (avoids): The mesh converts and loads; the material's texture set is a field the package sets, so no reader refuses the file. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `AMeshWhoseMaterialNamesANegativeTexCoordLoads` (`Elements.Assets.MeshX(string): the asset load runs no importer`).
+
+### `texcoord-not-uint`
+
+A material texture writes texCoord as something other than a whole number from 0 to 4294967295 written without a fraction or an exponent: 0.0, 1.5, 1e0, "0", true, null, 4294967296, an array or an object. The engine's Assimp refuses the whole file, so no model arrives and only the log says why, naming the first such material. -0 loads. It reads texCoord in the same places as for negative-texcoord, where -1.0 counts.
+
+- Effect: refused. Nothing is imported.
+- Formats: gltf. Counted in texture references.
+- Responsible: Assimp. Reads texCoord only as an unsigned integer and fails the import for any other JSON value. glTF types the member as an integer, so a string, a boolean, null or a fraction is invalid, while 0.0 is the same number as 0.
+- Upstream: No issue filed yet. [File one](https://github.com/assimp/assimp/issues/new) on the [Assimp tracker](https://github.com/assimp/assimp/issues).
+- Engine source: `Assimp glTF2 reader: Member "texCoord" was not of type "uint"`.
+- Proof: Imported through the Assimp Resonite ships, with the importer's flags.
+- Workaround: Write texCoord as a plain whole number (0, not 0.0, 1e0 or "0"), or delete the member, which means set 0. Fix the tool or script that wrote it, then export again.
+- As a package (avoids): The mesh converts and loads; the converter does not read the member, and the material's texture set is a field the package sets. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `AMeshWhoseMaterialNamesANonIntegerTexCoordLoads` (`Elements.Assets.MeshX(string): the asset load runs no importer`).
 
 ### `skin-without-inverse-bind-matrices`
 

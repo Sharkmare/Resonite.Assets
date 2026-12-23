@@ -91,7 +91,7 @@ public sealed class CommandLineTests : IDisposable
 
     [Theory]
     [InlineData("clean_triangle.glb", CommandLine.Succeeded, "{\n  \"imports\": true,\n  \"findings\": {}\n}\n")]
-    [InlineData("negative_texcoord.glb", ModelCheck.Refused, "{\n  \"imports\": false,\n  \"findings\": {\n    \"negative-texcoord\": 1\n  }\n}\n")]
+    [InlineData("negative_texcoord.glb", ModelCheck.Refused, "{\n  \"imports\": false,\n  \"findings\": {\n    \"negative-texcoord\": 1\n  },\n  \"names\": {\n    \"negative-texcoord\": [\n      \"Textured/baseColor\"\n    ]\n  }\n}\n")]
     public void Check_prints_the_report_and_exits_3_when_the_file_would_not_import(string model, int exitCode, string report)
     {
         var output = new StringWriter();

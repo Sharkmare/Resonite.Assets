@@ -27,7 +27,26 @@ public static class ImportCheckFixtureCatalog
     public static IReadOnlyList<ImportCheckCase> Cases { get; } =
     [
         new("clean_triangle", CleanTriangle, new Dictionary<string, int>()),
-        new("negative_texcoord", NegativeTexcoord, new Dictionary<string, int> { ["negative-texcoord"] = 1 }),
+        new("negative_texcoord", NegativeTexcoord, new Dictionary<string, int> { ["negative-texcoord"] = 1 })
+        {
+            Names = new Dictionary<string, string[]> { ["negative-texcoord"] = ["Textured/baseColor"] },
+        },
+        new("texcoord_not_uint", TexcoordNotUint, new Dictionary<string, int>
+        {
+            ["negative-texcoord"] = 1, ["texcoord-not-uint"] = 5, ["material-extension-ignored"] = 1, ["occlusion-texture-ignored"] = 1, ["texture-uv-set-ignored"] = 1,
+        })
+        {
+            Names = new Dictionary<string, string[]>
+            {
+                ["negative-texcoord"] = ["Spelled/emissive"],
+                ["texcoord-not-uint"] = ["Spelled/baseColor", "Spelled/normal", "Spelled/occlusion", "Spelled/KHR_materials_sheen.sheenColorTexture", "Spelled/KHR_materials_sheen.sheenRoughnessTexture"],
+            },
+        },
+        new("texcoord_unread", TexcoordUnread, new Dictionary<string, int> { ["material-extension-ignored"] = 1, ["texture-transform-ignored"] = 1 }),
+        new("texcoord_on_an_animated_node", TexcoordOnAnAnimatedNode, new Dictionary<string, int> { ["texcoord-not-uint"] = 1 })
+        {
+            Names = new Dictionary<string, string[]> { ["texcoord-not-uint"] = ["Textured/baseColor"] },
+        },
         new("skin_without_inverse_bind_matrices", () => GltfFixtureCatalog.SixInfluences(withMatrices: false),
             new Dictionary<string, int> { ["skin-without-inverse-bind-matrices"] = 1, ["bone-influences-over-4"] = 1 }),
         new("influences_over_four", () => GltfFixtureCatalog.SixInfluences(withMatrices: true), new Dictionary<string, int> { ["bone-influences-over-4"] = 1 }),
@@ -124,6 +143,86 @@ public static class ImportCheckFixtureCatalog
         GltfFixtureCatalog.AddMesh(gltf, "Triangle", new JsonObject
         {
             ["attributes"] = new JsonObject { ["POSITION"] = position, ["NORMAL"] = normal, ["TEXCOORD_0"] = texcoord },
+        });
+        return gltf;
+    }
+
+    // A textured triangle whose one material takes the texture infos the caller writes, neutral otherwise.
+    private static TestGltf TexturedTriangle(string name, Func<int, JsonObject> material)
+    {
+        var gltf = new TestGltf();
+        int position = gltf.Floats(TrianglePositions, "VEC3", withBounds: true);
+        int normal = gltf.Floats(TriangleNormals, "VEC3");
+        int image = gltf.Image(WhitePixelPng, "image/png");
+        int texture = gltf.Add("textures", new JsonObject { ["source"] = image });
+        JsonObject written = material(texture);
+        written["name"] = name;
+        int index = gltf.Add("materials", written);
+        GltfFixtureCatalog.AddMesh(gltf, "Triangle", new JsonObject
+        {
+            ["attributes"] = new JsonObject { ["POSITION"] = position, ["NORMAL"] = normal },
+            ["material"] = index,
+        });
+        return gltf;
+    }
+
+    // The spelling is parsed rather than built, so 0.0 and 1e0 reach the file as written.
+    private static JsonObject Info(int texture, string spelling) => new() { ["index"] = texture, ["texCoord"] = JsonNode.Parse(spelling) };
+
+    private static JsonObject Matte(int? texture = null, string? spelling = null)
+    {
+        var matte = new JsonObject { ["metallicFactor"] = 0.0, ["roughnessFactor"] = 0.75 };
+        if (texture is int index)
+            matte["baseColorTexture"] = Info(index, spelling!);
+        return matte;
+    }
+
+    private static TestGltf TexcoordNotUint()
+    {
+        TestGltf gltf = TexturedTriangle("Spelled", texture => new JsonObject
+        {
+            ["pbrMetallicRoughness"] = Matte(texture, "0.0"),
+            ["normalTexture"] = Info(texture, "\"0\""),
+            ["occlusionTexture"] = Info(texture, "1e0"),
+            ["emissiveTexture"] = Info(texture, "-1"),
+            ["extensions"] = new JsonObject
+            {
+                ["KHR_materials_sheen"] = new JsonObject { ["sheenColorTexture"] = Info(texture, "true"), ["sheenRoughnessTexture"] = Info(texture, "4294967296") },
+            },
+        });
+        gltf.Root["extensionsUsed"] = new JsonArray("KHR_materials_sheen");
+        return gltf;
+    }
+
+    // Only places Assimp passes over, so a finding here would be a false refusal.
+    private static TestGltf TexcoordUnread()
+    {
+        TestGltf gltf = TexturedTriangle("Drawn", texture =>
+        {
+            JsonObject matte = Matte(texture, "0");
+            matte["baseColorTexture"]!["extensions"] = new JsonObject { ["KHR_texture_transform"] = new JsonObject { ["texCoord"] = -1 } };
+            return new JsonObject
+            {
+                ["pbrMetallicRoughness"] = matte,
+                ["extras"] = new JsonObject { ["texCoord"] = -1 },
+                ["extensions"] = new JsonObject { ["KHR_materials_sheen"] = new JsonObject { ["sheenColorTexture"] = Info(texture, "0.0") } },
+            };
+        });
+        gltf.Add("materials", new JsonObject { ["name"] = "Unused", ["normalTexture"] = Info(0, "-1") });
+        gltf.Root["extensionsUsed"] = new JsonArray("KHR_texture_transform");
+        return gltf;
+    }
+
+    private static TestGltf TexcoordOnAnAnimatedNode()
+    {
+        TestGltf gltf = TexturedTriangle("Textured", texture => new JsonObject { ["pbrMetallicRoughness"] = Matte(texture, "0.0") });
+        int times = gltf.Floats([0f], "SCALAR", withBounds: true);
+        int values = gltf.Floats([0f, 0f, 0f], "VEC3");
+        gltf.Root["scenes"]![0]!["nodes"] = new JsonArray(gltf.Add("nodes", new JsonObject { ["name"] = "Root" }));
+        gltf.Add("animations", new JsonObject
+        {
+            ["samplers"] = new JsonArray(new JsonObject { ["input"] = times, ["output"] = values }),
+            ["channels"] = new JsonArray(new JsonObject { ["sampler"] = 0, ["target"] = new JsonObject { ["node"] = 0, ["path"] = "translation" } }),
         });
         return gltf;
     }

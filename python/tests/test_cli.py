@@ -180,14 +180,14 @@ def test_an_unexpected_error_after_checking_is_exit_1_not_a_crash(scratch):
     assert code == cli.FAILED and errors.strip()
 
 
-@pytest.mark.parametrize("model, exit_code, findings", [
-    ("clean_triangle.glb", cli.SUCCEEDED, {}),
-    ("negative_texcoord.glb", 3, {"negative-texcoord": 1}),
+@pytest.mark.parametrize("model, exit_code, findings, names", [
+    ("clean_triangle.glb", cli.SUCCEEDED, {}, {}),
+    ("negative_texcoord.glb", 3, {"negative-texcoord": 1}, {"negative-texcoord": ["Textured/baseColor"]}),
 ])
-def test_check_prints_the_report_and_exits_3_when_the_file_would_not_import(model, exit_code, findings):
+def test_check_prints_the_report_and_exits_3_when_the_file_would_not_import(model, exit_code, findings, names):
     code, output, _ = run("check", fixture_path(f"import_checks/{model}"))
     assert code == exit_code
-    assert json.loads(output) == {"imports": exit_code == cli.SUCCEEDED, "findings": findings}
+    assert json.loads(output) == {"imports": exit_code == cli.SUCCEEDED, "findings": findings, **({"names": names} if names else {})}
     assert output.startswith('{\n  "imports": ') and output.endswith("}\n")
 
 

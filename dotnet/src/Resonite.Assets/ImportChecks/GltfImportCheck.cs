@@ -57,6 +57,7 @@ public sealed record ImportCheckReport(IReadOnlyList<ImportFinding> Findings)
 public static class GltfImportCheck
 {
     public const string NegativeTexcoord = "negative-texcoord";
+    public const string TexcoordNotUint = "texcoord-not-uint";
     public const string SkinWithoutInverseBindMatrices = "skin-without-inverse-bind-matrices";
     public const string BoneInfluencesOver4 = "bone-influences-over-4";
     public const string EmptyBlendshapeStripped = "empty-blendshape-stripped";
@@ -86,7 +87,7 @@ public static class GltfImportCheck
 
     public static IReadOnlyList<string> FindingIds { get; } =
     [
-        NegativeTexcoord, SkinWithoutInverseBindMatrices, BoneInfluencesOver4, EmptyBlendshapeStripped, DuplicateBlendshapeName,
+        NegativeTexcoord, TexcoordNotUint, SkinWithoutInverseBindMatrices, BoneInfluencesOver4, EmptyBlendshapeStripped, DuplicateBlendshapeName,
         MorphTargetWeightsIgnored, VertexColoursLinearisedTwice, NeutralBoneVertices,
         AccessorWithoutBufferView, MetallicRoughnessFactorsIgnored, MetallicRoughnessTextureMisread, OcclusionTextureIgnored,
         AlphaModeIgnored, DoubleSidedIgnored, UnlitIgnored, NormalScaleIgnored, TextureTransformIgnored, TextureUvSetIgnored,
@@ -97,7 +98,7 @@ public static class GltfImportCheck
     // The material textures the engine maps, by the name of their texture info in glTF without "Texture".
     public static IReadOnlyList<string> TextureSlots { get; } = ["baseColor", "metallicRoughness", "normal", "occlusion", "emissive"];
 
-    public static IReadOnlySet<string> Blocking { get; } = new HashSet<string> { NegativeTexcoord, SkinWithoutInverseBindMatrices, AccessorWithoutBufferView };
+    public static IReadOnlySet<string> Blocking { get; } = new HashSet<string> { NegativeTexcoord, TexcoordNotUint, SkinWithoutInverseBindMatrices, AccessorWithoutBufferView };
 
     // MeshX.IsValidBlendshapeValue keeps a blendshape when a delta component reaches this, in mesh units.
     internal const float BlendshapeKeepThreshold = 0.001f;
@@ -106,6 +107,16 @@ public static class GltfImportCheck
     private const string NeutralBoneName = "neutral_bone";
 
     private const int SlotCount = 4;
+
+    private static readonly (string Extension, string[] Slots)[] ExtensionTextureSlots =
+    [
+        ("KHR_materials_pbrSpecularGlossiness", ["diffuseTexture", "specularGlossinessTexture"]),
+        ("KHR_materials_specular", ["specularTexture", "specularColorTexture"]),
+        ("KHR_materials_clearcoat", ["clearcoatTexture", "clearcoatRoughnessTexture", "clearcoatNormalTexture"]),
+        ("KHR_materials_sheen", ["sheenColorTexture", "sheenRoughnessTexture"]),
+        ("KHR_materials_transmission", ["transmissionTexture"]),
+        ("KHR_materials_volume", ["thicknessTexture"]),
+    ];
 
     // PBS_Metallic.OnAwake sets Metallic 0 and Smoothness 0.25, which the PBS mapper never changes.
     private const float EngineMetallic = 0f;
@@ -132,7 +143,7 @@ public static class GltfImportCheck
 
         var counts = FindingIds.ToDictionary(id => id, _ => 0);
         var names = FindingIds.ToDictionary(id => id, _ => new List<string>());
-        counts[NegativeTexcoord] = Enumerable.Range(0, file.Count("materials")).Sum(index => NegativeTexcoords(file.Item("materials", index)));
+        CheckTexcoords(file, counts, names);
         counts[SkinWithoutInverseBindMatrices] = Enumerable.Range(0, file.Count("skins"))
             .Count(index => !file.Item("skins", index).TryGetProperty("inverseBindMatrices", out _));
         counts[AccessorWithoutBufferView] = PrimitiveAccessors(file)
@@ -255,16 +266,73 @@ public static class GltfImportCheck
         return accessors;
     }
 
-    // A texture reference with a negative texCoord, extensions included, makes Assimp refuse the file.
-    private static int NegativeTexcoords(JsonElement element) => element.ValueKind switch
+    // Assimp reads texCoord only in these places, and refuses the file for anything but a uint there.
+    private static void CheckTexcoords(GltfFile file, Dictionary<string, int> counts, Dictionary<string, List<string>> names)
     {
-        JsonValueKind.Object => element.EnumerateObject().Sum(property =>
-            property.Name == "texCoord" && property.Value.ValueKind == JsonValueKind.Number && property.Value.GetDouble() < 0
-                ? 1
-                : NegativeTexcoords(property.Value)),
-        JsonValueKind.Array => element.EnumerateArray().Sum(NegativeTexcoords),
-        _ => 0,
-    };
+        foreach (int index in MaterialsAssimpReads(file))
+        {
+            JsonElement material = file.Item("materials", index);
+            foreach ((string slot, JsonElement info) in ReadTextureInfos(file, material))
+            {
+                if (Child(info, "texCoord") is not { } coordinate || IsUint(coordinate))
+                    continue;
+                bool negative = coordinate.ValueKind == JsonValueKind.Number && coordinate.GetDouble() < 0;
+                Name(counts, names, negative ? NegativeTexcoord : TexcoordNotUint, $"{Label(material, index)}/{slot}");
+            }
+        }
+    }
+
+    // Spelling counts: 0 and -0 are uints to the reader, 0.0 and 1e0 are not.
+    private static bool IsUint(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Number && (value.GetRawText() == "-0" || uint.TryParse(value.GetRawText(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _));
+
+    private static IEnumerable<(string Slot, JsonElement Info)> ReadTextureInfos(GltfFile file, JsonElement material)
+    {
+        foreach (string slot in TextureSlots)
+            if (TextureOf(material, slot) is JsonElement info)
+                yield return (slot, info);
+        string[] used = Child(file.Root, "extensionsUsed") is { ValueKind: JsonValueKind.Array } list
+            ? [.. list.EnumerateArray().Where(name => name.ValueKind == JsonValueKind.String).Select(name => name.GetString()!)]
+            : [];
+        foreach ((string extension, string[] slots) in ExtensionTextureSlots)
+        {
+            if (!used.Contains(extension) || Child(Child(material, "extensions"), extension) is not { } owner)
+                continue;
+            foreach (string slot in slots)
+                if (Child(owner, slot) is { ValueKind: JsonValueKind.Object } info)
+                    yield return ($"{extension}.{slot}", info);
+        }
+    }
+
+    // Assimp reads the default scene, every skin's joints and every animated node, with their children.
+    private static SortedSet<int> MaterialsAssimpReads(GltfFile file)
+    {
+        var pending = new Stack<int>(ImportedNodes(file));
+        for (int skin = 0; skin < file.Count("skins"); skin++)
+            foreach (int joint in Indices(Child(file.Item("skins", skin), "joints")))
+                pending.Push(joint);
+        for (int animation = 0; animation < file.Count("animations"); animation++)
+            if (Child(file.Item("animations", animation), "channels") is { ValueKind: JsonValueKind.Array } channels)
+                foreach (JsonElement channel in channels.EnumerateArray())
+                    if (Child(Child(channel, "target"), "node") is { ValueKind: JsonValueKind.Number } target)
+                        pending.Push(target.GetInt32());
+        var reached = new HashSet<int>();
+        var materials = new SortedSet<int>();
+        while (pending.TryPop(out int index))
+        {
+            if (!reached.Add(index))
+                continue;
+            JsonElement node = file.Item("nodes", index);
+            foreach (int child in Indices(Child(node, "children")))
+                pending.Push(child);
+            if (Child(node, "mesh") is not { } mesh)
+                continue;
+            foreach (JsonElement primitive in file.Item("meshes", mesh.GetInt32()).GetProperty("primitives").EnumerateArray())
+                if (primitive.TryGetProperty("material", out JsonElement material))
+                    materials.Add(material.GetInt32());
+        }
+        return materials;
+    }
 
     // The engine imports a material only when a mesh uses it (ModelImporter.ImportMaterial per mesh).
     private static SortedSet<int> UsedMaterials(GltfFile file)

@@ -34,7 +34,7 @@
       "effect": "refused",
       "kind": "defect",
       "counted_in": "texture references",
-      "summary": "A material texture names texCoord below 0. glTF requires a set index of 0 or more, and the engine's Assimp refuses the whole file, so no model arrives and only the log says why.",
+      "summary": "A material texture names texCoord below 0, in a place the engine's Assimp reads. glTF requires a set index of 0 or more, and Assimp refuses the whole file, so no model arrives and only the log says why. Assimp reads the texture infos of a material that a node of the default scene, a skin joint or an animated node draws, extension textures only when extensionsUsed names the extension, and never the texCoord of KHR_texture_transform.",
       "responsible": [
         {"party": "blender-gltf", "role": "Writes texCoord -1 when a textured material sits on a mesh with no render-active UV map. The issue was closed as completed on 2026-12-12; files written by earlier add-on versions still carry the value.",
          "issues": [{"url": "https://github.com/KhronosGroup/glTF-Blender-IO/issues/2816", "state": "closed", "checked": "2026-12-15"}]}
@@ -43,6 +43,21 @@
       "proof": "assimp-oracle",
       "workaround": "Give the mesh a UV map and make it active for rendering before export, or remove the texture from the material.",
       "package": {"route": "avoids", "how": "The mesh converts and loads; the material's texture set is a field the package sets, so no reader refuses the file.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX(string): the asset load runs no importer"], "test": "AMeshWhoseMaterialNamesANegativeTexCoordLoads"}
+    },
+    {
+      "id": "texcoord-not-uint",
+      "formats": ["gltf"],
+      "effect": "refused",
+      "kind": "defect",
+      "counted_in": "texture references",
+      "summary": "A material texture writes texCoord as something other than a whole number from 0 to 4294967295 written without a fraction or an exponent: 0.0, 1.5, 1e0, \"0\", true, null, 4294967296, an array or an object. The engine's Assimp refuses the whole file, so no model arrives and only the log says why, naming the first such material. -0 loads. It reads texCoord in the same places as for negative-texcoord, where -1.0 counts.",
+      "responsible": [
+        {"party": "assimp", "role": "Reads texCoord only as an unsigned integer and fails the import for any other JSON value. glTF types the member as an integer, so a string, a boolean, null or a fraction is invalid, while 0.0 is the same number as 0.", "issues": []}
+      ],
+      "engine": ["Assimp glTF2 reader: Member \"texCoord\" was not of type \"uint\""],
+      "proof": "assimp-oracle",
+      "workaround": "Write texCoord as a plain whole number (0, not 0.0, 1e0 or \"0\"), or delete the member, which means set 0. Fix the tool or script that wrote it, then export again.",
+      "package": {"route": "avoids", "how": "The mesh converts and loads; the converter does not read the member, and the material's texture set is a field the package sets.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX(string): the asset load runs no importer"], "test": "AMeshWhoseMaterialNamesANonIntegerTexCoordLoads"}
     },
     {
       "id": "skin-without-inverse-bind-matrices",

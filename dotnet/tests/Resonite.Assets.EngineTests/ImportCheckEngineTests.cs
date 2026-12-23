@@ -13,10 +13,12 @@ public class ImportCheckEngineTests
 
     private static string PathOf(string name) => Fixtures.PathOf($"import_checks/{name}.glb");
 
-    private static Scene Import(string name)
+    private static Scene Import(string name) => ImportFile(PathOf(name));
+
+    private static Scene ImportFile(string path)
     {
         using var context = new AssimpContext { Scale = 1f };
-        return context.ImportFile(PathOf(name), GltfEngineTests.ImporterFlags);
+        return context.ImportFile(path, GltfEngineTests.ImporterFlags);
     }
 
     private static EngineMeshX EngineMesh(Scene scene)
@@ -38,6 +40,74 @@ public class ImportCheckEngineTests
         AssimpException refusal = Assert.Throws<AssimpException>(() => Import("negative_texcoord"));
         Assert.Contains("texCoord", refusal.Message);
         Assert.False(GltfImportCheck.Check(PathOf("negative_texcoord")).ImportsAtAll);
+    }
+
+    [Fact]
+    public void ATexcoordThatIsNotAUintRefusesTheFile()
+    {
+        AssimpException refusal = Assert.Throws<AssimpException>(() => Import("texcoord_not_uint"));
+        Assert.Contains("uint", refusal.Message);
+    }
+
+    // Each spelling alone, so one refusal cannot stand in for another.
+    [Theory]
+    [InlineData("0", false)]
+    [InlineData("-0", false)]
+    [InlineData("4294967295", false)]
+    [InlineData("0.0", true)]
+    [InlineData("1.5", true)]
+    [InlineData("-1", true)]
+    [InlineData("1e0", true)]
+    [InlineData("\"0\"", true)]
+    [InlineData("true", true)]
+    [InlineData("null", true)]
+    [InlineData("4294967296", true)]
+    public void TheCheckRefusesExactlyTheSpellingsAssimpRefuses(string spelling, bool refused)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"texcoord-{Guid.NewGuid():N}.gltf");
+        try
+        {
+            File.WriteAllText(path, TexturedTriangle(spelling));
+            Assert.Equal(refused, Record.Exception(() => ImportFile(path)) is AssimpException);
+            Assert.Equal(refused, !GltfImportCheck.Check(path).ImportsAtAll);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    // Text, because a parsed number would lose the spelling under test.
+    private static string TexturedTriangle(string spelling)
+    {
+        byte[] positions = new byte[36];
+        System.Buffer.BlockCopy(new float[] { 0, 0, 0, 1, 0, 0, 0, 1, 0 }, 0, positions, 0, positions.Length);
+        const string Template = """
+            {"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],
+             "buffers":[{"byteLength":36,"uri":"data:application/octet-stream;base64,POSITIONS"}],
+             "bufferViews":[{"buffer":0,"byteLength":36}],
+             "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],
+             "images":[{"uri":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="}],
+             "textures":[{"source":0}],
+             "meshes":[{"primitives":[{"attributes":{"POSITION":0},"material":0}]}],
+             "materials":[{"name":"Textured","pbrMetallicRoughness":{"baseColorTexture":{"index":0,"texCoord":SPELLING}}}]}
+            """;
+        return Template.Replace("POSITIONS", Convert.ToBase64String(positions)).Replace("SPELLING", spelling);
+    }
+
+    // Places Assimp never reads, which must neither refuse the file nor be reported.
+    [Fact]
+    public void ATexcoordAssimpNeverReadsDoesNotRefuseTheFile()
+    {
+        Assert.Equal(1, Import("texcoord_unread").MeshCount);
+        Assert.True(GltfImportCheck.Check(PathOf("texcoord_unread")).ImportsAtAll);
+    }
+
+    [Fact]
+    public void ATexcoordOnAMaterialOnlyAnAnimatedNodeDrawsRefusesTheFile()
+    {
+        Assert.Throws<AssimpException>(() => Import("texcoord_on_an_animated_node"));
+        Assert.False(GltfImportCheck.Check(PathOf("texcoord_on_an_animated_node")).ImportsAtAll);
     }
 
     [Fact]

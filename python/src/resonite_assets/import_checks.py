@@ -22,6 +22,7 @@ from .meshes import BlendShape, Mesh
 
 
 NEGATIVE_TEXCOORD = "negative-texcoord"
+TEXCOORD_NOT_UINT = "texcoord-not-uint"
 SKIN_WITHOUT_INVERSE_BIND_MATRICES = "skin-without-inverse-bind-matrices"
 BONE_INFLUENCES_OVER_4 = "bone-influences-over-4"
 EMPTY_BLENDSHAPE_STRIPPED = "empty-blendshape-stripped"
@@ -50,7 +51,7 @@ EXPECTED_MATERIAL_MISSING = "expected-material-missing"
 EXPECTED_TEXTURE_MISSING = "expected-texture-missing"
 
 FINDING_IDS = (
-    NEGATIVE_TEXCOORD, SKIN_WITHOUT_INVERSE_BIND_MATRICES, BONE_INFLUENCES_OVER_4, EMPTY_BLENDSHAPE_STRIPPED, DUPLICATE_BLENDSHAPE_NAME,
+    NEGATIVE_TEXCOORD, TEXCOORD_NOT_UINT, SKIN_WITHOUT_INVERSE_BIND_MATRICES, BONE_INFLUENCES_OVER_4, EMPTY_BLENDSHAPE_STRIPPED, DUPLICATE_BLENDSHAPE_NAME,
     MORPH_TARGET_WEIGHTS_IGNORED, VERTEX_COLOURS_LINEARISED_TWICE, NEUTRAL_BONE_VERTICES,
     ACCESSOR_WITHOUT_BUFFER_VIEW, METALLIC_ROUGHNESS_FACTORS_IGNORED, METALLIC_ROUGHNESS_TEXTURE_MISREAD, OCCLUSION_TEXTURE_IGNORED,
     ALPHA_MODE_IGNORED, DOUBLE_SIDED_IGNORED, UNLIT_IGNORED, NORMAL_SCALE_IGNORED, TEXTURE_TRANSFORM_IGNORED, TEXTURE_UV_SET_IGNORED,
@@ -61,7 +62,17 @@ FINDING_IDS = (
 # The material textures the engine maps, by the name of their texture info in glTF without "Texture".
 TEXTURE_SLOTS = ("baseColor", "metallicRoughness", "normal", "occlusion", "emissive")
 PBR_SLOTS = ("baseColor", "metallicRoughness")
-BLOCKING = frozenset({NEGATIVE_TEXCOORD, SKIN_WITHOUT_INVERSE_BIND_MATRICES, ACCESSOR_WITHOUT_BUFFER_VIEW})
+_LARGEST_UINT = 0xFFFFFFFF
+_EXTENSION_TEXTURE_SLOTS = (
+    ("KHR_materials_pbrSpecularGlossiness", ("diffuseTexture", "specularGlossinessTexture")),
+    ("KHR_materials_specular", ("specularTexture", "specularColorTexture")),
+    ("KHR_materials_clearcoat", ("clearcoatTexture", "clearcoatRoughnessTexture", "clearcoatNormalTexture")),
+    ("KHR_materials_sheen", ("sheenColorTexture", "sheenRoughnessTexture")),
+    ("KHR_materials_transmission", ("transmissionTexture",)),
+    ("KHR_materials_volume", ("thicknessTexture",)),
+)
+
+BLOCKING = frozenset({NEGATIVE_TEXCOORD, TEXCOORD_NOT_UINT, SKIN_WITHOUT_INVERSE_BIND_MATRICES, ACCESSOR_WITHOUT_BUFFER_VIEW})
 
 BLEND_WITHOUT_BLENDER = "blend-without-blender"
 BLEND_EXPORT_FAILED = "blend-export-failed"
@@ -147,7 +158,7 @@ def check(file: GltfFile, options: ImportCheckOptions | None = None) -> ImportCh
 
     counts = dict.fromkeys(FINDING_IDS, 0)
     names: dict[str, list[str]] = {finding_id: [] for finding_id in FINDING_IDS}
-    counts[NEGATIVE_TEXCOORD] = sum(_negative_texcoords(file.item("materials", index)) for index in range(file.count("materials")))
+    _check_texcoords(file, counts, names)
     counts[SKIN_WITHOUT_INVERSE_BIND_MATRICES] = sum(
         "inverseBindMatrices" not in file.item("skins", index) for index in range(file.count("skins")))
     counts[ACCESSOR_WITHOUT_BUFFER_VIEW] = sum(
@@ -252,14 +263,63 @@ def _primitive_accessors(file: GltfFile) -> set[int]:
     return accessors
 
 
-# Assimp refuses the file when any texture reference, extensions included, has a negative texCoord.
-def _negative_texcoords(element) -> int:
-    if isinstance(element, dict):
-        return sum(1 if name == "texCoord" and _is_number(value) and value < 0 else _negative_texcoords(value)
-                   for name, value in element.items())
-    if isinstance(element, list):
-        return sum(_negative_texcoords(value) for value in element)
-    return 0
+# Assimp reads texCoord only in these places, and refuses the file for anything but a uint there.
+def _check_texcoords(file: GltfFile, counts: dict[str, int], names: dict[str, list[str]]) -> None:
+    for material_index in _materials_assimp_reads(file):
+        material = file.item("materials", material_index)
+        for slot, info in _read_texture_infos(file, material):
+            if "texCoord" not in info or _is_uint(info["texCoord"]):
+                continue
+            negative = _is_number(info["texCoord"]) and info["texCoord"] < 0
+            finding_id = NEGATIVE_TEXCOORD if negative else TEXCOORD_NOT_UINT
+            _name(counts, names, finding_id, f"{_label(material, material_index)}/{slot}")
+
+
+# The parser gives int only for a number without fraction or exponent, the reader's own rule.
+def _is_uint(value) -> bool:
+    return type(value) is int and 0 <= value <= _LARGEST_UINT
+
+
+def _read_texture_infos(file: GltfFile, material: dict):
+    for slot in TEXTURE_SLOTS:
+        info = _texture_of(material, slot)
+        if info is not None:
+            yield slot, info
+    used = file.root.get("extensionsUsed")
+    used = used if isinstance(used, list) else []
+    for extension, slots in _EXTENSION_TEXTURE_SLOTS:
+        owner = _child(_child(material, "extensions"), extension)
+        if extension not in used or owner is None:
+            continue
+        for slot in slots:
+            info = _child(owner, slot)
+            if isinstance(info, dict):
+                yield f"{extension}.{slot}", info
+
+
+# Assimp reads the default scene, every skin's joints and every animated node, with their children.
+def _materials_assimp_reads(file: GltfFile) -> list[int]:
+    pending = list(_imported_nodes(file))
+    for skin_index in range(file.count("skins")):
+        pending.extend(_child(file.item("skins", skin_index), "joints") or [])
+    for animation_index in range(file.count("animations")):
+        for channel in _child(file.item("animations", animation_index), "channels") or []:
+            target = _child(_child(channel, "target"), "node")
+            if target is not None:
+                pending.append(target)
+    reached: set[int] = set()
+    materials: set[int] = set()
+    while pending:
+        node_index = pending.pop()
+        if node_index in reached:
+            continue
+        reached.add(node_index)
+        node = file.item("nodes", node_index)
+        pending.extend(_child(node, "children") or [])
+        mesh_index = _child(node, "mesh")
+        if mesh_index is not None:
+            materials.update(primitive["material"] for primitive in file.item("meshes", mesh_index)["primitives"] if "material" in primitive)
+    return sorted(materials)
 
 
 def _is_number(value) -> bool:

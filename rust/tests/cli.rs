@@ -375,7 +375,7 @@ fn check_prints_the_report_and_exits_3_when_the_file_would_not_import() {
         (
             "negative_texcoord.glb",
             REFUSED,
-            "{\n  \"imports\": false,\n  \"findings\": {\n    \"negative-texcoord\": 1\n  }\n}\n",
+            "{\n  \"imports\": false,\n  \"findings\": {\n    \"negative-texcoord\": 1\n  },\n  \"names\": {\n    \"negative-texcoord\": [\n      \"Textured/baseColor\"\n    ]\n  }\n}\n",
         ),
     ];
     for (model, exit_code, report) in cases {
