@@ -46,13 +46,14 @@ List anything your language cannot match, and why, in its README.
 
 ## Code style
 
-- Search for an existing function before writing one. Don't copy code within a language: if two formats need the same thing, move it into a lower layer.
+- Keep the layers of [ARCHITECTURE.md](ARCHITECTURE.md): don't copy code within a language; if two formats need the same thing, move it into a lower layer.
 - Keep all data by default. Anything that drops precision, bone influences, channels or other data needs an option that names it.
-- Name things for what they hold or do, so the code needs no comment.
-- No docstrings. Command line help goes in the argument parser.
-- Add a comment only for a reason or trap the code cannot show, such as the engine type a rule comes from, on one short line.
-- In C#, write `///` only on a public member whose name and signature cannot carry its meaning.
-- Don't wrap lines by hand: one line for each comment, list item or paragraph.
+- Name things for what they hold or do, so the code explains itself. The default is no comment.
+- Write no docstrings: nothing at the top of a file and nothing at the start of a function or class. Command line help goes in the argument parser.
+- Add a comment only when it is necessary, for a reason or trap the code cannot show, such as the engine type a rule comes from, on one short line. In C#, use `///` only on a public member whose name and signature cannot carry the meaning.
+- Do not wrap by hand: a comment, sentence, paragraph or list item is one line.
+- When you change code, remove the docstrings and unnecessary comments of that code in the same change.
+- Before you add a generic function, look for it in the repository. Use or extend what exists.
 - After writing a test, break the code it covers and check that the test fails.
 
 ## Running all tests
@@ -68,9 +69,9 @@ python conformance/run_conformance.py --build
 
 ## Changelog
 
-[CHANGELOG.md](CHANGELOG.md) is written from the commit history by `python checks/changelog.py --write`, never by hand. Each commit on `main` is one line, its subject and short hash, under the newest version tag that contains it, or under Unreleased. So write the subject as the line a reader of the changelog should see.
+[CHANGELOG.md](CHANGELOG.md) is written from the commit history by `python checks/changelog.py --write`, never by hand. Each commit on `main` is one line, its subject and short hash, under the newest version tag that contains it, or under Unreleased. So write the subject as the line a reader of the changelog should see: the feature, fix or change itself, at most 60 characters, without a full stop.
 
-A subject is a type and the thing that changed, such as `feat: Login` or `fix: Step keys in glTF import`, at most 60 characters and without a full stop. The types are `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore` and `revert`, and a scope is allowed: `feat(fbx): Camera import`. Most commits have no body. Numbers and proof belong in the issue or pull request.
+A subject starts with its type, `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `build`, `ci`, `chore` or `revert`, with an optional scope: `feat: Login`, `feat(fbx): Camera import`. It does not name the files edited or how the change was checked, and most commits have no body.
 
 Authors do not touch CHANGELOG.md. Whoever merges into `main` regenerates it after the merge and commits it with the trailer `Changelog: skip`. The Changelog workflow fails on `main` when the file is missing any commit before HEAD.
 
