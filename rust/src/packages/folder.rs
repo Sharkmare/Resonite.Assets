@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::datatrees::{typed_json, DataTreeNode};
 use crate::error::{invalid_data, Result};
@@ -17,8 +18,46 @@ pub fn extract<R: Read + Seek>(
     package: &mut ResonitePackage<R>,
     folder: impl AsRef<Path>,
 ) -> Result<()> {
-    let folder = folder.as_ref();
-    fs::create_dir_all(folder)?;
+    let target = std::path::absolute(folder.as_ref())?;
+    let existed = target.is_dir();
+    // Inside an existing target, so the staged files are on its volume.
+    let staging_parent = match target.parent() {
+        Some(parent) if !existed => parent.to_path_buf(),
+        _ => target.clone(),
+    };
+    fs::create_dir_all(&staging_parent)?;
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos())
+        .unwrap_or_default();
+    let staging = staging_parent.join(format!(".extract-{}-{stamp}", std::process::id()));
+    let outcome = extract_into(package, &staging).and_then(|()| {
+        if existed {
+            move_files(&staging, &target)
+        } else {
+            Ok(fs::rename(&staging, &target)?)
+        }
+    });
+    let _ = fs::remove_dir_all(&staging);
+    outcome
+}
+
+fn move_files(source: &Path, target: &Path) -> Result<()> {
+    fs::create_dir_all(target)?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let moved = target.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            move_files(&entry.path(), &moved)?;
+        } else {
+            fs::rename(entry.path(), moved)?;
+        }
+    }
+    Ok(())
+}
+
+fn extract_into<R: Read + Seek>(package: &mut ResonitePackage<R>, folder: &Path) -> Result<()> {
+    fs::create_dir(folder)?;
     for record_id in package.record_ids() {
         let record = package.read_record(&record_id)?;
         write_json(

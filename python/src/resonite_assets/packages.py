@@ -3,6 +3,9 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import io
+import os
+import shutil
+import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -265,8 +268,27 @@ def create_object_record(name: str, timestamp: dt.datetime) -> dict:
 
 
 def extract(package: ResonitePackage, folder: str | Path) -> None:
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
+    target = Path(folder).resolve()
+    existed = target.is_dir()
+    # Inside an existing target, so the staged files are on its volume.
+    staging_parent = target if existed else target.parent
+    staging_parent.mkdir(parents=True, exist_ok=True)
+    staging = staging_parent / f".extract-{uuid.uuid4().hex}"
+    try:
+        _extract_into(package, staging)
+        if existed:
+            for file in [path for path in staging.rglob("*") if path.is_file()]:
+                moved = target / file.relative_to(staging)
+                moved.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(file, moved)
+        else:
+            os.rename(staging, target)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def _extract_into(package: ResonitePackage, folder: Path) -> None:
+    folder.mkdir()
     for record_id in package.record_ids:
         _write_json(folder / (record_id + RECORD_EXTENSION), package.read_record(record_id))
     for asset_signature in package.asset_signatures:

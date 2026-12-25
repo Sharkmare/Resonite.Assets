@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Resonite.Assets.Compression;
 using Resonite.Assets.DataTrees;
 using Resonite.Assets.Meshes;
@@ -11,6 +12,39 @@ public sealed class PackageFolderTests : IDisposable
     private readonly string _folder = Directory.CreateTempSubdirectory("resonite-assets-").FullName;
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_extract_that_fails_part_way_leaves_the_target_as_it_was(bool targetExists)
+    {
+        var bytes = new MemoryStream();
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            WriteEntry(zip, "R-Main.record", "{}");
+            WriteEntry(zip, "R-Zlast.record", "not json");
+        }
+        string extracted = Path.Combine(_folder, "extracted");
+        if (targetExists)
+        {
+            Directory.CreateDirectory(extracted);
+            File.WriteAllText(Path.Combine(extracted, "R-Main.record"), "old");
+        }
+
+        using ResonitePackage package = ResonitePackage.Open(new MemoryStream(bytes.ToArray()));
+        Assert.ThrowsAny<Exception>(() => PackageFolder.Extract(package, extracted));
+
+        string[] left = [.. Directory.GetFileSystemEntries(_folder, "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(_folder, path))];
+        Assert.Equal(targetExists ? ["extracted", Path.Combine("extracted", "R-Main.record")] : [], left);
+        if (targetExists)
+            Assert.Equal("old", File.ReadAllText(Path.Combine(extracted, "R-Main.record")));
+    }
+
+    private static void WriteEntry(ZipArchive zip, string name, string text)
+    {
+        using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+        writer.Write(text);
+    }
 
     [Fact]
     public void Edited_tree_is_packed_with_the_assets_records_and_manifest_kept()

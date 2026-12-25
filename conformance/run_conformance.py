@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -72,6 +73,7 @@ class MisuseCase:
     label: str
     arguments: tuple[str, ...]
     expected_exit: int
+    absent: str | None = None
 
 
 @dataclass(frozen=True)
@@ -184,6 +186,10 @@ def misuse_cases(fixtures: Path, scratch: Path) -> list[MisuseCase]:
     listed_asset = tampered / "Assets" / manifest[0]["hash"]
     listed_asset.write_bytes(listed_asset.read_bytes() + b"\0")
     out = scratch.as_posix()
+    half_readable = scratch / "half_readable.resonitepackage"
+    with zipfile.ZipFile(half_readable, "w") as archive:
+        archive.writestr("R-Main.record", "{}")
+        archive.writestr("R-Zlast.record", "not json")
     return [
         MisuseCase("unknown command", ("frobnicate",), MISUSED),
         MisuseCase("two kinds in one convert", ("convert", mesh, f"{out}/x.animx"), MISUSED),
@@ -214,6 +220,7 @@ def misuse_cases(fixtures: Path, scratch: Path) -> list[MisuseCase]:
         MisuseCase("unreadable input", ("info", garbage.as_posix()), FAILED),
         MisuseCase("missing input", ("convert", f"{out}/missing.meshx", f"{out}/x.meshx"), FAILED),
         MisuseCase("changed package asset", ("package", "pack", tampered.as_posix(), f"{out}/x.resonitepackage"), FAILED),
+        MisuseCase("package extract failing part way", ("package", "extract", half_readable.as_posix(), f"{out}/half_extracted"), FAILED, absent=f"{out}/half_extracted"),
     ]
 
 
@@ -813,6 +820,8 @@ def check_misuse(language: Language, fixtures: Path, scratch: Path) -> Report:
     for case in misuse_cases(fixtures, scratch):
         completed = run_cli(language, case.arguments)
         failure = None if completed.returncode == case.expected_exit else f"{case.label}: exit {completed.returncode}, expected {case.expected_exit}"
+        if failure is None and case.absent and Path(case.absent).exists():
+            failure = f"{case.label}: left {case.absent} behind"
         report.record(f"misuse {language.name}", failure)
     return report
 

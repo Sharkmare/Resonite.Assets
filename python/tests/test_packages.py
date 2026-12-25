@@ -1,6 +1,7 @@
 import datetime as dt
 import io
 import shutil
+import zipfile
 
 import pytest
 from conftest import fixture_bytes, fixture_path
@@ -142,3 +143,22 @@ def test_a_url_of_another_scheme_is_refused():
 def test_mesh_asset_in_the_fixture_is_the_lz4_triangle():
     assert packages.signature(fixture_bytes("meshx/triangle.lz4.meshx")) == MESH_SIGNATURE
     assert AssetEncoding.LZ4 == 1
+
+
+@pytest.mark.parametrize("target_exists", [False, True])
+def test_an_extract_that_fails_part_way_leaves_the_target_as_it_was(scratch, target_exists):
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w") as archive:
+        archive.writestr("R-Main.record", "{}")
+        archive.writestr("R-Zlast.record", "not json")
+    extracted = scratch / "extracted"
+    if target_exists:
+        extracted.mkdir()
+        (extracted / "R-Main.record").write_text("old")
+
+    with packages.ResonitePackage(packed.getvalue()) as package, pytest.raises(AssetFormatError):
+        packages.extract(package, extracted)
+
+    assert sorted(path.relative_to(scratch).as_posix() for path in scratch.rglob("*")) == (["extracted", "extracted/R-Main.record"] if target_exists else [])
+    if target_exists:
+        assert (extracted / "R-Main.record").read_text() == "old"

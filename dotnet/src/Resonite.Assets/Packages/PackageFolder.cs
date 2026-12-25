@@ -12,6 +12,39 @@ public static class PackageFolder
 
     public static void Extract(ResonitePackage package, string folder)
     {
+        string target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        bool existed = Directory.Exists(target);
+        // Inside an existing target, so the staged files are on its volume.
+        string stagingParent = existed ? target : Path.GetDirectoryName(target)!;
+        Directory.CreateDirectory(stagingParent);
+        string staging = Path.Combine(stagingParent, $".extract-{Guid.NewGuid():N}");
+        try
+        {
+            ExtractInto(package, staging);
+            if (existed)
+                MoveFiles(staging, target);
+            else
+                Directory.Move(staging, target);
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+                Directory.Delete(staging, recursive: true);
+        }
+    }
+
+    private static void MoveFiles(string source, string target)
+    {
+        foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+        {
+            string moved = Path.Combine(target, Path.GetRelativePath(source, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(moved)!);
+            File.Move(file, moved, overwrite: true);
+        }
+    }
+
+    private static void ExtractInto(ResonitePackage package, string folder)
+    {
         Directory.CreateDirectory(folder);
         foreach (string recordId in package.RecordIds)
             WriteJson(Path.Combine(folder, recordId + PackageLayout.RecordExtension), package.ReadRecord(recordId));
