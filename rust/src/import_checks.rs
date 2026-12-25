@@ -233,14 +233,7 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
         .iter()
         .filter(|skin| skin.get("inverseBindMatrices").is_none())
         .count();
-    let mut without_data = 0;
-    for accessor in primitive_accessors(file)? {
-        let accessor = file.item("accessors", accessor)?;
-        if accessor.get("bufferView").is_none() && accessor.get("sparse").is_none() {
-            without_data += 1;
-        }
-    }
-    *counts.get_mut(ACCESSOR_WITHOUT_BUFFER_VIEW).unwrap() = without_data;
+    check_accessor_data(file, &mut counts, &mut names)?;
     for mesh_index in 0..file.count("meshes") {
         check_mesh(file, mesh_index, options, &mut counts, &mut names)?;
     }
@@ -345,34 +338,75 @@ fn number(value: &Json) -> Option<f64> {
     }
 }
 
-// Each accessor a mesh primitive reads: its attributes, its indices and its morph targets.
-fn primitive_accessors(file: &GltfFile) -> Result<BTreeSet<usize>> {
-    let mut accessors = BTreeSet::new();
-    for mesh in file.items("meshes") {
+fn check_accessor_data(
+    file: &GltfFile,
+    counts: &mut BTreeMap<&str, usize>,
+    names: &mut BTreeMap<&str, Vec<String>>,
+) -> Result<()> {
+    let mut empty = BTreeSet::new();
+    let mut seen = HashSet::new();
+    for (accessor, reading) in accessor_uses(file)? {
+        let found = file.item("accessors", accessor)?;
+        if found.get("bufferView").is_some() || found.get("sparse").is_some() {
+            continue;
+        }
+        empty.insert(accessor);
+        if seen.insert(reading.clone()) {
+            names
+                .get_mut(ACCESSOR_WITHOUT_BUFFER_VIEW)
+                .unwrap()
+                .push(reading);
+        }
+    }
+    *counts.get_mut(ACCESSOR_WITHOUT_BUFFER_VIEW).unwrap() = empty.len();
+    Ok(())
+}
+
+fn accessor_uses(file: &GltfFile) -> Result<Vec<(usize, String)>> {
+    let mut uses = Vec::new();
+    for (mesh_index, mesh) in file.items("meshes").iter().enumerate() {
         let Some(Json::Array(primitives)) = mesh.get("primitives") else {
             continue;
         };
+        let shape_names = to_mesh::target_names(mesh);
         for primitive in primitives {
+            let material = match primitive.get("material") {
+                Some(value) => {
+                    let index = index_of(value, "material")?;
+                    label(file.item("materials", index)?, index)
+                }
+                None => "no material".to_owned(),
+            };
+            let owner = format!("{}/{material}", label(mesh, mesh_index));
             if let Some(Json::Object(attributes)) = primitive.get("attributes") {
                 for (name, value) in attributes {
-                    accessors.insert(index_of(value, name)?);
+                    uses.push((index_of(value, name)?, format!("{owner}/{name}")));
                 }
             }
             if let Some(indices) = primitive.get("indices") {
-                accessors.insert(index_of(indices, "indices")?);
+                uses.push((index_of(indices, "indices")?, format!("{owner}/indices")));
             }
-            if let Some(Json::Array(targets)) = primitive.get("targets") {
-                for target in targets {
-                    if let Json::Object(attributes) = target {
-                        for (name, value) in attributes {
-                            accessors.insert(index_of(value, name)?);
-                        }
+            let Some(Json::Array(targets)) = primitive.get("targets") else {
+                continue;
+            };
+            for (shape, target) in targets.iter().enumerate() {
+                let shape_name = shape_names
+                    .get(shape)
+                    .filter(|name| !name.is_empty())
+                    .cloned()
+                    .unwrap_or_else(|| shape.to_string());
+                if let Json::Object(attributes) = target {
+                    for (name, value) in attributes {
+                        uses.push((
+                            index_of(value, name)?,
+                            format!("{owner}/{shape_name}/{name}"),
+                        ));
                     }
                 }
             }
         }
     }
-    Ok(accessors)
+    Ok(uses)
 }
 
 // Assimp reads texCoord only in these places, and refuses the file for anything but a uint there.

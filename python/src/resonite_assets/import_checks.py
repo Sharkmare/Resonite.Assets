@@ -171,9 +171,7 @@ def check(file: GltfFile, options: ImportCheckOptions | None = None) -> ImportCh
     _check_texcoords(file, counts, names)
     counts[SKIN_WITHOUT_INVERSE_BIND_MATRICES] = sum(
         "inverseBindMatrices" not in file.item("skins", index) for index in range(file.count("skins")))
-    counts[ACCESSOR_WITHOUT_BUFFER_VIEW] = sum(
-        "bufferView" not in file.item("accessors", index) and "sparse" not in file.item("accessors", index)
-        for index in _primitive_accessors(file))
+    _check_accessor_data(file, counts, names)
     for mesh_index in range(file.count("meshes")):
         _check_mesh(file, mesh_index, options, counts, names)
     for material_index in _drawn_materials(file):
@@ -271,18 +269,35 @@ def _label(element: dict, index: int) -> str:
     return name if isinstance(name, str) and name else str(index)
 
 
-# Each accessor a mesh primitive reads: its attributes, its indices and its morph targets.
-def _primitive_accessors(file: GltfFile) -> set[int]:
-    accessors: set[int] = set()
-    for mesh_index in range(file.count("meshes")):
-        for primitive in file.item("meshes", mesh_index)["primitives"]:
-            accessors.update(primitive["attributes"].values())
-            if "indices" in primitive:
-                accessors.add(primitive["indices"])
-            for target in primitive.get("targets", []):
-                accessors.update(target.values())
-    return accessors
+def _check_accessor_data(file: GltfFile, counts: dict[str, int], names: dict[str, list[str]]) -> None:
+    empty = set()
+    seen = set()
+    for accessor, use in _accessor_uses(file):
+        found = file.item("accessors", accessor)
+        if "bufferView" in found or "sparse" in found:
+            continue
+        empty.add(accessor)
+        if use not in seen:
+            seen.add(use)
+            names[ACCESSOR_WITHOUT_BUFFER_VIEW].append(use)
+    counts[ACCESSOR_WITHOUT_BUFFER_VIEW] = len(empty)
 
+
+def _accessor_uses(file: GltfFile):
+    for index in range(file.count("meshes")):
+        mesh = file.item("meshes", index)
+        shape_names = to_mesh.target_names(mesh)
+        for primitive in mesh["primitives"]:
+            material = _label(file.item("materials", primitive["material"]), primitive["material"]) if "material" in primitive else "no material"
+            owner = f"{_label(mesh, index)}/{material}"
+            for attribute, accessor in primitive["attributes"].items():
+                yield accessor, f"{owner}/{attribute}"
+            if "indices" in primitive:
+                yield primitive["indices"], f"{owner}/indices"
+            for shape, target in enumerate(primitive.get("targets", [])):
+                shape_name = shape_names[shape] if shape < len(shape_names) and shape_names[shape] else str(shape)
+                for attribute, accessor in target.items():
+                    yield accessor, f"{owner}/{shape_name}/{attribute}"
 
 # Assimp reads texCoord only in these places, and refuses the file for anything but a uint there.
 def _check_texcoords(file: GltfFile, counts: dict[str, int], names: dict[str, list[str]]) -> None:

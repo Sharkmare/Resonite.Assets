@@ -231,6 +231,47 @@
       "exit": 3,
       "findings": {
         "accessor-without-buffer-view": 1
+      },
+      "names": {
+        "accessor-without-buffer-view": [
+          "Face/no material/Raise/NORMAL"
+        ]
+      }
+    },
+    {
+      "name": "shape_key_on_a_loose_vertex",
+      "input": "shape_key_on_a_loose_vertex.glb",
+      "options": {},
+      "imports": false,
+      "exit": 3,
+      "findings": {
+        "accessor-without-buffer-view": 2,
+        "empty-blendshape-stripped": 1
+      },
+      "names": {
+        "accessor-without-buffer-view": [
+          "Face/Skin/Raise/POSITION",
+          "Face/Skin/Raise/NORMAL"
+        ],
+        "empty-blendshape-stripped": [
+          "Face/Raise"
+        ]
+      }
+    },
+    {
+      "name": "shape_key_missing_a_small_material",
+      "input": "shape_key_missing_a_small_material.glb",
+      "options": {},
+      "imports": false,
+      "exit": 3,
+      "findings": {
+        "accessor-without-buffer-view": 2
+      },
+      "names": {
+        "accessor-without-buffer-view": [
+          "Face/Eyes/Raise/POSITION",
+          "Face/Eyes/Raise/NORMAL"
+        ]
       }
     },
     {

@@ -149,8 +149,7 @@ public static class GltfImportCheck
         CheckTexcoords(file, counts, names);
         counts[SkinWithoutInverseBindMatrices] = Enumerable.Range(0, file.Count("skins"))
             .Count(index => !file.Item("skins", index).TryGetProperty("inverseBindMatrices", out _));
-        counts[AccessorWithoutBufferView] = PrimitiveAccessors(file)
-            .Count(index => file.Item("accessors", index) is var accessor && !accessor.TryGetProperty("bufferView", out _) && !accessor.TryGetProperty("sparse", out _));
+        CheckAccessorData(file, counts, names);
         for (int mesh = 0; mesh < file.Count("meshes"); mesh++)
             CheckMesh(file, mesh, options, counts, names);
         foreach (int material in DrawnMaterials(file))
@@ -262,23 +261,47 @@ public static class GltfImportCheck
     private static string Label(JsonElement element, int index) =>
         element.TryGetProperty("name", out JsonElement name) && name.GetString() is { Length: > 0 } text ? text : index.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    // Each accessor a mesh primitive reads: its attributes, its indices and its morph targets.
-    private static SortedSet<int> PrimitiveAccessors(GltfFile file)
+    private static void CheckAccessorData(GltfFile file, Dictionary<string, int> counts, Dictionary<string, List<string>> names)
     {
-        var accessors = new SortedSet<int>();
-        for (int mesh = 0; mesh < file.Count("meshes"); mesh++)
+        var empty = new HashSet<int>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach ((int accessor, string use) in AccessorUses(file))
         {
-            foreach (JsonElement primitive in file.Item("meshes", mesh).GetProperty("primitives").EnumerateArray())
+            if (file.Item("accessors", accessor) is var found && (found.TryGetProperty("bufferView", out _) || found.TryGetProperty("sparse", out _)))
+                continue;
+            empty.Add(accessor);
+            if (seen.Add(use))
+                names[AccessorWithoutBufferView].Add(use);
+        }
+        counts[AccessorWithoutBufferView] = empty.Count;
+    }
+
+    private static IEnumerable<(int Accessor, string Use)> AccessorUses(GltfFile file)
+    {
+        for (int index = 0; index < file.Count("meshes"); index++)
+        {
+            JsonElement mesh = file.Item("meshes", index);
+            string[] shapeNames = GltfToMesh.TargetNames(mesh);
+            foreach (JsonElement primitive in mesh.GetProperty("primitives").EnumerateArray())
             {
-                accessors.UnionWith(primitive.GetProperty("attributes").EnumerateObject().Select(attribute => attribute.Value.GetInt32()));
+                string material = primitive.TryGetProperty("material", out JsonElement named) ? MaterialLabel(file, named.GetInt32()) : "no material";
+                string owner = $"{Label(mesh, index)}/{material}";
+                foreach (JsonProperty attribute in primitive.GetProperty("attributes").EnumerateObject())
+                    yield return (attribute.Value.GetInt32(), $"{owner}/{attribute.Name}");
                 if (primitive.TryGetProperty("indices", out JsonElement indices))
-                    accessors.Add(indices.GetInt32());
-                if (primitive.TryGetProperty("targets", out JsonElement targets))
-                    foreach (JsonElement target in targets.EnumerateArray())
-                        accessors.UnionWith(target.EnumerateObject().Select(attribute => attribute.Value.GetInt32()));
+                    yield return (indices.GetInt32(), $"{owner}/indices");
+                if (!primitive.TryGetProperty("targets", out JsonElement targets))
+                    continue;
+                int shape = 0;
+                foreach (JsonElement target in targets.EnumerateArray())
+                {
+                    string shapeName = shape < shapeNames.Length && shapeNames[shape].Length > 0 ? shapeNames[shape] : shape.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    foreach (JsonProperty attribute in target.EnumerateObject())
+                        yield return (attribute.Value.GetInt32(), $"{owner}/{shapeName}/{attribute.Name}");
+                    shape++;
+                }
             }
         }
-        return accessors;
     }
 
     // Assimp reads texCoord only in these places, and refuses the file for anything but a uint there.

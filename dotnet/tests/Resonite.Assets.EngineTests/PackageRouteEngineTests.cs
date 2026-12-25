@@ -63,6 +63,11 @@ public class PackageRouteEngineTests
     [Fact]
     public void AMorphTargetWithoutABufferViewLoads() => Assert.Equal(["Raise"], BlendshapeNames(Loaded("morph_normals_without_buffer_view")));
 
+    [Theory]
+    [InlineData("shape_key_on_a_loose_vertex")]
+    [InlineData("shape_key_missing_a_small_material")]
+    public void AShapeKeyWrittenWithoutDataLoads(string name) => Assert.Equal(["Raise"], BlendshapeNames(Loaded(name)));
+
     [Fact]
     public void ASkinWithoutInverseBindMatricesLoadsWithIdentityBindPoses()
     {

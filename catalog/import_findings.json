@@ -365,18 +365,40 @@
     },
     {
       "id": "accessor-without-buffer-view",
-      "formats": ["gltf"],
+      "formats": [
+        "gltf"
+      ],
       "effect": "refused",
       "kind": "defect",
       "counted_in": "accessors",
-      "summary": "A mesh reads an accessor with neither bufferView nor sparse. glTF says every element is then zero, and the engine's Assimp refuses the whole file instead. Blender's exporter writes one for each shape key whose normals do not change, such as a key that slides vertices within a flat surface.",
+      "summary": "A mesh reads an accessor with neither bufferView nor sparse. glTF says every element is then zero, and the engine's Assimp refuses the whole file instead. Blender's exporter writes one where a shape key changes nothing in a primitive (one mesh with one material) of 20 exported vertices or fewer: the key moves only a loose vertex, which is not exported, such as a duplicate that was never merged; it does nothing in a small material of the mesh; or it slides vertices within a flat surface, which leaves only the normals without data. Each is named by mesh, material, shape key and attribute.",
       "responsible": [
-        {"party": "assimp", "role": "Refuses a valid accessor that holds no data, with GLTF2: data is null when extracting data from accessors.", "issues": []}
+        {
+          "party": "assimp",
+          "role": "Refuses a valid accessor that holds no data, with GLTF2: data is null when extracting data from accessors.",
+          "issues": []
+        },
+        {
+          "party": "blender-gltf",
+          "role": "Leaves a shape key's data out when it is all zero and at most 20 vertices long, although Omitting Sparse Accessor if Data is Empty is off by default. No issue was found in its tracker on 2026-12-25.",
+          "issues": []
+        }
       ],
-      "engine": ["Assimp glTF2 reader: data is null when extracting data from accessors", "FrooxEngine.ModelImporter.ImportModel: a null scene destroys the target slot"],
+      "engine": [
+        "Assimp glTF2 reader: data is null when extracting data from accessors",
+        "FrooxEngine.ModelImporter.ImportModel: a null scene destroys the target slot"
+      ],
       "proof": "assimp-oracle",
-      "workaround": "Export with Shape Key Normals off in Blender's glTF exporter, or move the key's vertices off the surface by a little; a .blend imported through Resonite's own export cannot be told to do either.",
-      "package": {"route": "avoids", "how": "The converter reads the accessor as zeros, as glTF says, and the engine loads the shape.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX(string): the asset load runs no importer"], "test": "AMorphTargetWithoutABufferViewLoads"}
+      "workaround": "In Blender's glTF export settings turn off Data, Shape Keys, Optimize Shape Keys, Use Sparse Accessor if Better. Or change the mesh: merge it by distance when the key moves an unmerged duplicate and check that the key still moves something, or remove a key that does nothing. Turning off Shape Key Normals helps only when the positions are not named. A .blend imported through Resonite's own export cannot be told to change export settings, so change the mesh.",
+      "package": {
+        "route": "avoids",
+        "how": "The converter reads the accessor as zeros, as glTF says, and the engine loads the shape.",
+        "proof": "engine-oracle",
+        "engine": [
+          "Elements.Assets.MeshX(string): the asset load runs no importer"
+        ],
+        "test": "AMorphTargetWithoutABufferViewLoads"
+      }
     },
     {
       "id": "blend-without-blender",

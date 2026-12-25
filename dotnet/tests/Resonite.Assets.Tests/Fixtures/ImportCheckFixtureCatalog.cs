@@ -66,7 +66,22 @@ public static class ImportCheckFixtureCatalog
             new Dictionary<string, int> { ["unnamed-blendshape"] = 1 }),
         new("duplicate_blendshape_names", DuplicateBlendshapeNames, new Dictionary<string, int> { ["duplicate-blendshape-name"] = 1 }),
         new("morph_target_weights", MorphTargetWeights, new Dictionary<string, int> { ["morph-target-weights-ignored"] = 1 }),
-        new("morph_normals_without_buffer_view", MorphNormalsWithoutBufferView, new Dictionary<string, int> { ["accessor-without-buffer-view"] = 1 }),
+        new("morph_normals_without_buffer_view", MorphNormalsWithoutBufferView, new Dictionary<string, int> { ["accessor-without-buffer-view"] = 1 })
+        {
+            Names = new Dictionary<string, string[]> { ["accessor-without-buffer-view"] = ["Face/no material/Raise/NORMAL"] },
+        },
+        new("shape_key_on_a_loose_vertex", ShapeKeyOnALooseVertex, new Dictionary<string, int> { ["accessor-without-buffer-view"] = 2, ["empty-blendshape-stripped"] = 1 })
+        {
+            Names = new Dictionary<string, string[]>
+            {
+                ["accessor-without-buffer-view"] = ["Face/Skin/Raise/POSITION", "Face/Skin/Raise/NORMAL"],
+                ["empty-blendshape-stripped"] = ["Face/Raise"],
+            },
+        },
+        new("shape_key_missing_a_small_material", ShapeKeyMissingASmallMaterial, new Dictionary<string, int> { ["accessor-without-buffer-view"] = 2 })
+        {
+            Names = new Dictionary<string, string[]> { ["accessor-without-buffer-view"] = ["Face/Eyes/Raise/POSITION", "Face/Eyes/Raise/NORMAL"] },
+        },
         new("joint_without_weights", JointWithoutWeights, new Dictionary<string, int>()),
         new("neutral_bone_vertices", NeutralBoneVertices, new Dictionary<string, int> { ["neutral-bone-vertices"] = 2 }),
         new("neutral_bone_on_unskinned_mesh", NeutralBoneOnUnskinnedMesh, new Dictionary<string, int>()),
@@ -352,6 +367,41 @@ public static class ImportCheckFixtureCatalog
         });
         ((JsonObject)gltf.Array("meshes")[mesh]!)["extras"] = new JsonObject { ["targetNames"] = new JsonArray("Raise") };
         return gltf;
+    }
+
+    private static TestGltf ShapeKeyOnALooseVertex()
+    {
+        var gltf = new TestGltf();
+        ShapedMesh(gltf, ShapedTriangle(gltf, "Skin", null));
+        return gltf;
+    }
+
+    private static TestGltf ShapeKeyMissingASmallMaterial()
+    {
+        var gltf = new TestGltf();
+        ShapedMesh(gltf, ShapedTriangle(gltf, "Skin", [0, 0, 0, 0, 0.25f, 0, 0, 0, 0]), ShapedTriangle(gltf, "Eyes", null));
+        return gltf;
+    }
+
+    private static JsonObject ShapedTriangle(TestGltf gltf, string material, float[]? deltas)
+    {
+        int position = gltf.Floats(TrianglePositions, "VEC3", withBounds: true);
+        int normal = gltf.Floats(TriangleNormals, "VEC3");
+        var target = deltas is null
+            ? new JsonObject { ["POSITION"] = gltf.Zeros(3, "VEC3"), ["NORMAL"] = gltf.Zeros(3, "VEC3") }
+            : new JsonObject { ["POSITION"] = gltf.Floats(deltas, "VEC3", withBounds: true), ["NORMAL"] = gltf.Floats(new float[9], "VEC3") };
+        return new JsonObject
+        {
+            ["attributes"] = new JsonObject { ["POSITION"] = position, ["NORMAL"] = normal },
+            ["material"] = gltf.Add("materials", Neutral(new JsonObject { ["name"] = material })),
+            ["targets"] = new JsonArray(target),
+        };
+    }
+
+    private static void ShapedMesh(TestGltf gltf, params JsonObject[] primitives)
+    {
+        int mesh = GltfFixtureCatalog.AddMesh(gltf, "Face", primitives);
+        ((JsonObject)gltf.Array("meshes")[mesh]!)["extras"] = new JsonObject { ["targetNames"] = new JsonArray("Raise") };
     }
 
     private static TestGltf SkinnedTriangle(string[] jointNames, long[] joints, float[] weights)

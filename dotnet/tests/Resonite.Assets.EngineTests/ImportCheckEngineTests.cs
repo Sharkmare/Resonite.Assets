@@ -151,10 +151,13 @@ public class ImportCheckEngineTests
 
     private static IEnumerable<Node> Tree(Node node) => node.Children.SelectMany(Tree).Prepend(node);
 
-    [Fact]
-    public void AnAccessorWithoutDataRefusesTheFile()
+    [Theory]
+    [InlineData("morph_normals_without_buffer_view")]
+    [InlineData("shape_key_on_a_loose_vertex")]
+    [InlineData("shape_key_missing_a_small_material")]
+    public void AnAccessorWithoutDataRefusesTheFile(string name)
     {
-        AssimpException refusal = Assert.Throws<AssimpException>(() => Import("morph_normals_without_buffer_view"));
+        AssimpException refusal = Assert.Throws<AssimpException>(() => Import(name));
         Assert.Contains("data is null", refusal.Message);
     }
 

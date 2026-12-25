@@ -171,15 +171,17 @@ glTF COLOR_0 is linear, and the importer reads it as sRGB and converts it to lin
 
 ### `accessor-without-buffer-view`
 
-A mesh reads an accessor with neither bufferView nor sparse. glTF says every element is then zero, and the engine's Assimp refuses the whole file instead. Blender's exporter writes one for each shape key whose normals do not change, such as a key that slides vertices within a flat surface.
+A mesh reads an accessor with neither bufferView nor sparse. glTF says every element is then zero, and the engine's Assimp refuses the whole file instead. Blender's exporter writes one where a shape key changes nothing in a primitive (one mesh with one material) of 20 exported vertices or fewer: the key moves only a loose vertex, which is not exported, such as a duplicate that was never merged; it does nothing in a small material of the mesh; or it slides vertices within a flat surface, which leaves only the normals without data. Each is named by mesh, material, shape key and attribute.
 
 - Effect: refused. Nothing is imported.
 - Formats: gltf. Counted in accessors.
 - Responsible: Assimp. Refuses a valid accessor that holds no data, with GLTF2: data is null when extracting data from accessors.
 - Upstream: No issue filed yet. [File one](https://github.com/assimp/assimp/issues/new) on the [Assimp tracker](https://github.com/assimp/assimp/issues).
+- Responsible: Blender glTF add-on. Leaves a shape key's data out when it is all zero and at most 20 vertices long, although Omitting Sparse Accessor if Data is Empty is off by default. No issue was found in its tracker on 2026-12-25.
+- Upstream: No issue filed yet. [File one](https://github.com/KhronosGroup/glTF-Blender-IO/issues/new/choose) on the [Blender glTF add-on tracker](https://github.com/KhronosGroup/glTF-Blender-IO/issues).
 - Engine source: `Assimp glTF2 reader: data is null when extracting data from accessors`; `FrooxEngine.ModelImporter.ImportModel: a null scene destroys the target slot`.
 - Proof: Imported through the Assimp Resonite ships, with the importer's flags.
-- Workaround: Export with Shape Key Normals off in Blender's glTF exporter, or move the key's vertices off the surface by a little; a .blend imported through Resonite's own export cannot be told to do either.
+- Workaround: In Blender's glTF export settings turn off Data, Shape Keys, Optimize Shape Keys, Use Sparse Accessor if Better. Or change the mesh: merge it by distance when the key moves an unmerged duplicate and check that the key still moves something, or remove a key that does nothing. Turning off Shape Key Normals helps only when the positions are not named. A .blend imported through Resonite's own export cannot be told to change export settings, so change the mesh.
 - As a package (avoids): The converter reads the accessor as zeros, as glTF says, and the engine loads the shape. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `AMorphTargetWithoutABufferViewLoads` (`Elements.Assets.MeshX(string): the asset load runs no importer`).
 
 ### `blend-without-blender`
