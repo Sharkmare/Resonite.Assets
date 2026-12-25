@@ -16,6 +16,26 @@ public class GltfTests
     public static TheoryData<string> MalformedInputs() =>
         [.. Manifest()["malformed"]!.AsArray().Select(entry => entry!["input"]!.GetValue<string>())];
 
+    [Fact]
+    public void Reading_every_accessor_of_a_large_file_is_linear_and_finds_each_one()
+    {
+        const int accessors = 200_000;
+        var json = new System.Text.StringBuilder("{\"asset\":{\"version\":\"2.0\"},\"accessors\":[");
+        for (int index = 0; index < accessors; index++)
+            json.Append(index == 0 ? "" : ",").Append("{\"componentType\":5126,\"count\":").Append(index % 3 + 1).Append(",\"type\":\"SCALAR\"}");
+        json.Append("]}");
+        using GltfFile file = GltfFile.Read(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json.ToString())), null);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (int index = 0; index < accessors; index++)
+            Assert.Equal(index % 3 + 1, file.ReadFloats(index).Length);
+        clock.Stop();
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"reading {accessors} accessors took {clock.Elapsed}");
+        Assert.Throws<InvalidDataException>(() => file.Item("accessors", accessors));
+        Assert.Throws<InvalidDataException>(() => file.Item("meshes", 0));
+    }
+
     // Cut by hand: header, JSON chunk header and JSON, then BIN's own 8-byte header.
     [Fact]
     public void A_buffer_is_the_glb_binary_chunk()

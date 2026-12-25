@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
 
@@ -20,6 +21,9 @@ public sealed class GltfFile : IDisposable
 
     private readonly JsonDocument document;
     private readonly byte[][] buffers;
+
+    // JsonElement indexes an array of objects by walking it, so each collection is listed once.
+    private readonly ConcurrentDictionary<string, JsonElement[]> collections = new(StringComparer.Ordinal);
 
     private GltfFile(JsonDocument document, byte[][] buffers)
     {
@@ -68,7 +72,9 @@ public sealed class GltfFile : IDisposable
 
     public JsonElement Item(string collection, int index)
     {
-        if (!Root.TryGetProperty(collection, out JsonElement items) || index < 0 || index >= items.GetArrayLength())
+        JsonElement[] items = collections.GetOrAdd(collection, name =>
+            Root.TryGetProperty(name, out JsonElement array) && array.ValueKind == JsonValueKind.Array ? [.. array.EnumerateArray()] : []);
+        if (index < 0 || index >= items.Length)
             throw new InvalidDataException($"{collection}[{index}] does not exist.");
         return items[index];
     }
