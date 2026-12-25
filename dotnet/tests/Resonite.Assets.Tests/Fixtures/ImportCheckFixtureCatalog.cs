@@ -27,6 +27,8 @@ public static class ImportCheckFixtureCatalog
     public static IReadOnlyList<ImportCheckCase> Cases { get; } =
     [
         new("clean_triangle", CleanTriangle, new Dictionary<string, int>()),
+        new("no_scene", NoScene, new Dictionary<string, int> { ["no-scene"] = 1 }),
+        new("scene_index_past_the_scenes", SceneIndexPastTheScenes, new Dictionary<string, int> { ["no-scene"] = 1 }),
         new("negative_texcoord", NegativeTexcoord, new Dictionary<string, int> { ["negative-texcoord"] = 1 })
         {
             Names = new Dictionary<string, string[]> { ["negative-texcoord"] = ["Textured/baseColor"] },
@@ -195,6 +197,21 @@ public static class ImportCheckFixtureCatalog
     }
 
     // Only places Assimp passes over, so a finding here would be a false refusal.
+    private static TestGltf NoScene()
+    {
+        TestGltf gltf = CleanTriangle();
+        gltf.Root.Remove("scene");
+        gltf.Root.Remove("scenes");
+        return gltf;
+    }
+
+    private static TestGltf SceneIndexPastTheScenes()
+    {
+        TestGltf gltf = CleanTriangle();
+        gltf.Root["scene"] = 1;
+        return gltf;
+    }
+
     private static TestGltf TexcoordUnread()
     {
         TestGltf gltf = TexturedTriangle("Drawn", texture =>

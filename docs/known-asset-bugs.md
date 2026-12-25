@@ -359,6 +359,18 @@ Vertices of a skinned mesh are weighted to a joint named neutral_bone, which Ble
 
 The engine does this on purpose, or because of an import setting.
 
+### `no-scene`
+
+The file has no scene for the engine to import: no scenes array or an empty one, a scene index past the last scene, or a scene member that is not a whole number written without a fraction or an exponent. The engine's Assimp refuses the whole file, so no model arrives and only the log says why.
+
+- Effect: refused. Nothing is imported.
+- Formats: gltf. Counted in files.
+- Responsible: Assimp. Imports the one scene the file names, scene 0 when it names none, and refuses a file without it. glTF allows a file with no scenes.
+- Engine source: `Assimp glTF2 importer: GLTF: No scene`.
+- Proof: Imported through the Assimp Resonite ships, with the importer's flags.
+- Workaround: Add a scene that lists the root nodes and point scene at it, or export the model from a tool that writes one.
+- As a package (avoids): The converter reads the mesh list, so a file without a scene converts and loads. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `AMeshOfAFileWithoutASceneLoads` (`Elements.Assets.MeshX(string): the asset load runs no importer`).
+
 ### `bone-influences-over-4`
 
 A vertex has more than four non-zero joint influences. The four strongest are kept and rescaled to sum to one; a joint whose every weight was trimmed is removed from the skin.

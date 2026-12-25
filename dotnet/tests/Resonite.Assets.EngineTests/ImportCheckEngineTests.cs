@@ -110,6 +110,37 @@ public class ImportCheckEngineTests
         Assert.False(GltfImportCheck.Check(PathOf("texcoord_on_an_animated_node")).ImportsAtAll);
     }
 
+    [Theory]
+    [InlineData("\"scene\":0,\"scenes\":[{\"nodes\":[0]}],", false)]
+    [InlineData("\"scenes\":[{\"nodes\":[0]}],", false)]
+    [InlineData("\"scene\":-0,\"scenes\":[{}],", false)]
+    [InlineData("\"scene\":0,\"scenes\":[{\"nodes\":[]}],", false)]
+    [InlineData("", true)]
+    [InlineData("\"scene\":0,", true)]
+    [InlineData("\"scenes\":[],", true)]
+    [InlineData("\"scenes\":null,", true)]
+    [InlineData("\"scenes\":{},", true)]
+    [InlineData("\"scene\":1,\"scenes\":[{}],", true)]
+    [InlineData("\"scene\":-1,\"scenes\":[{}],", true)]
+    [InlineData("\"scene\":0.0,\"scenes\":[{}],", true)]
+    [InlineData("\"scene\":1e0,\"scenes\":[{},{}],", true)]
+    [InlineData("\"scene\":\"0\",\"scenes\":[{}],", true)]
+    [InlineData("\"scene\":null,\"scenes\":[{}],", true)]
+    public void TheCheckRefusesExactlyTheScenesAssimpRefuses(string members, bool refused)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"scene-{Guid.NewGuid():N}.gltf");
+        try
+        {
+            File.WriteAllText(path, TexturedTriangle("0").Replace("\"scene\":0,\"scenes\":[{\"nodes\":[0]}],", members));
+            Assert.Equal(refused, Record.Exception(() => ImportFile(path)) is AssimpException);
+            Assert.Equal(refused, !GltfImportCheck.Check(path).ImportsAtAll);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     [Fact]
     public void AnAccessorWithoutDataRefusesTheFile()
     {

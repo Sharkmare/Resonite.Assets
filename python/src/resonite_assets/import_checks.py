@@ -21,6 +21,7 @@ from .gltf import GltfFile, GltfMeshOptions, to_mesh
 from .meshes import BlendShape, Mesh
 
 
+NO_SCENE = "no-scene"
 NEGATIVE_TEXCOORD = "negative-texcoord"
 TEXCOORD_NOT_UINT = "texcoord-not-uint"
 SKIN_WITHOUT_INVERSE_BIND_MATRICES = "skin-without-inverse-bind-matrices"
@@ -51,7 +52,7 @@ EXPECTED_MATERIAL_MISSING = "expected-material-missing"
 EXPECTED_TEXTURE_MISSING = "expected-texture-missing"
 
 FINDING_IDS = (
-    NEGATIVE_TEXCOORD, TEXCOORD_NOT_UINT, SKIN_WITHOUT_INVERSE_BIND_MATRICES, BONE_INFLUENCES_OVER_4, EMPTY_BLENDSHAPE_STRIPPED, DUPLICATE_BLENDSHAPE_NAME,
+    NO_SCENE, NEGATIVE_TEXCOORD, TEXCOORD_NOT_UINT, SKIN_WITHOUT_INVERSE_BIND_MATRICES, BONE_INFLUENCES_OVER_4, EMPTY_BLENDSHAPE_STRIPPED, DUPLICATE_BLENDSHAPE_NAME,
     MORPH_TARGET_WEIGHTS_IGNORED, VERTEX_COLOURS_LINEARISED_TWICE, NEUTRAL_BONE_VERTICES,
     ACCESSOR_WITHOUT_BUFFER_VIEW, METALLIC_ROUGHNESS_FACTORS_IGNORED, METALLIC_ROUGHNESS_TEXTURE_MISREAD, OCCLUSION_TEXTURE_IGNORED,
     ALPHA_MODE_IGNORED, DOUBLE_SIDED_IGNORED, UNLIT_IGNORED, NORMAL_SCALE_IGNORED, TEXTURE_TRANSFORM_IGNORED, TEXTURE_UV_SET_IGNORED,
@@ -72,7 +73,7 @@ _EXTENSION_TEXTURE_SLOTS = (
     ("KHR_materials_volume", ("thicknessTexture",)),
 )
 
-BLOCKING = frozenset({NEGATIVE_TEXCOORD, TEXCOORD_NOT_UINT, SKIN_WITHOUT_INVERSE_BIND_MATRICES, ACCESSOR_WITHOUT_BUFFER_VIEW})
+BLOCKING = frozenset({NO_SCENE, NEGATIVE_TEXCOORD, TEXCOORD_NOT_UINT, SKIN_WITHOUT_INVERSE_BIND_MATRICES, ACCESSOR_WITHOUT_BUFFER_VIEW})
 
 BLEND_WITHOUT_BLENDER = "blend-without-blender"
 BLEND_EXPORT_FAILED = "blend-export-failed"
@@ -158,6 +159,7 @@ def check(file: GltfFile, options: ImportCheckOptions | None = None) -> ImportCh
 
     counts = dict.fromkeys(FINDING_IDS, 0)
     names: dict[str, list[str]] = {finding_id: [] for finding_id in FINDING_IDS}
+    counts[NO_SCENE] = int(_default_scene(file) is None)
     _check_texcoords(file, counts, names)
     counts[SKIN_WITHOUT_INVERSE_BIND_MATRICES] = sum(
         "inverseBindMatrices" not in file.item("skins", index) for index in range(file.count("skins")))
@@ -210,12 +212,19 @@ def _check_expected_materials(file: GltfFile, options: ImportCheckOptions, count
                 _name(counts, names, EXPECTED_TEXTURE_MISSING, f"{expected}/{slot}")
 
 
-# Assimp imports the tree of the scene the file names, scene 0 when it names none, in node order here.
+# Assimp imports the scene the file names, scene 0 when it names none, and refuses a file without it.
+def _default_scene(file: GltfFile) -> int | None:
+    scenes = file.root.get("scenes")
+    scene = file.root.get("scene", 0)
+    return scene if isinstance(scenes, list) and _is_uint(scene) and scene < len(scenes) else None
+
+
 def _imported_nodes(file: GltfFile) -> list[int]:
-    if file.count("scenes") == 0:
+    scene = _default_scene(file)
+    if scene is None:
         return []
     found: set[int] = set()
-    pending = list(_child(file.item("scenes", file.root.get("scene", 0)), "nodes") or [])
+    pending = list(_child(file.item("scenes", scene), "nodes") or [])
     while pending:
         node_index = pending.pop()
         if node_index not in found:

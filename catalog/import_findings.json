@@ -29,6 +29,37 @@
   },
   "findings": [
     {
+      "id": "no-scene",
+      "formats": [
+        "gltf"
+      ],
+      "effect": "refused",
+      "kind": "by-design",
+      "counted_in": "files",
+      "summary": "The file has no scene for the engine to import: no scenes array or an empty one, a scene index past the last scene, or a scene member that is not a whole number written without a fraction or an exponent. The engine's Assimp refuses the whole file, so no model arrives and only the log says why.",
+      "responsible": [
+        {
+          "party": "assimp",
+          "role": "Imports the one scene the file names, scene 0 when it names none, and refuses a file without it. glTF allows a file with no scenes.",
+          "issues": []
+        }
+      ],
+      "engine": [
+        "Assimp glTF2 importer: GLTF: No scene"
+      ],
+      "proof": "assimp-oracle",
+      "workaround": "Add a scene that lists the root nodes and point scene at it, or export the model from a tool that writes one.",
+      "package": {
+        "route": "avoids",
+        "how": "The converter reads the mesh list, so a file without a scene converts and loads.",
+        "proof": "engine-oracle",
+        "engine": [
+          "Elements.Assets.MeshX(string): the asset load runs no importer"
+        ],
+        "test": "AMeshOfAFileWithoutASceneLoads"
+      }
+    },
+    {
       "id": "negative-texcoord",
       "formats": ["gltf"],
       "effect": "refused",

@@ -16,7 +16,7 @@ ACCEPTED, REFUSED = 0, 1
 FORMATS = {
     "datatree": ("json", '{{"Text": "{text}"}}', ["convert", "{file}", "{scratch}/out.bson"]),
     "animj": ("animj", '{{"name": "{text}", "globalDuration": 1, "tracks": []}}', ["convert", "{file}", "{scratch}/out.animx"]),
-    "gltf": ("gltf", '{{"asset": {{"version": "2.0", "generator": "{text}"}}}}', ["check", "{file}"]),
+    "gltf": ("gltf", '{{"asset": {{"version": "2.0", "generator": "{text}"}}, "scenes": [{{}}]}}', ["check", "{file}"]),
 }
 
 # name: (bytes inside the string, whether to put a byte order mark first, expected exit code)

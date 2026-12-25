@@ -10,6 +10,26 @@
       "findings": {}
     },
     {
+      "name": "no_scene",
+      "input": "no_scene.glb",
+      "options": {},
+      "imports": false,
+      "exit": 3,
+      "findings": {
+        "no-scene": 1
+      }
+    },
+    {
+      "name": "scene_index_past_the_scenes",
+      "input": "scene_index_past_the_scenes.glb",
+      "options": {},
+      "imports": false,
+      "exit": 3,
+      "findings": {
+        "no-scene": 1
+      }
+    },
+    {
       "name": "negative_texcoord",
       "input": "negative_texcoord.glb",
       "options": {},

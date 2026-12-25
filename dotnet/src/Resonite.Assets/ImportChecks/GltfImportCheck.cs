@@ -57,6 +57,7 @@ public sealed record ImportCheckReport(IReadOnlyList<ImportFinding> Findings)
 // What Resonite's model import does to a glTF or glb file, findings in catalog/import_findings.json.
 public static class GltfImportCheck
 {
+    public const string NoScene = "no-scene";
     public const string NegativeTexcoord = "negative-texcoord";
     public const string TexcoordNotUint = "texcoord-not-uint";
     public const string SkinWithoutInverseBindMatrices = "skin-without-inverse-bind-matrices";
@@ -88,7 +89,7 @@ public static class GltfImportCheck
 
     public static IReadOnlyList<string> FindingIds { get; } =
     [
-        NegativeTexcoord, TexcoordNotUint, SkinWithoutInverseBindMatrices, BoneInfluencesOver4, EmptyBlendshapeStripped, DuplicateBlendshapeName,
+        NoScene, NegativeTexcoord, TexcoordNotUint, SkinWithoutInverseBindMatrices, BoneInfluencesOver4, EmptyBlendshapeStripped, DuplicateBlendshapeName,
         MorphTargetWeightsIgnored, VertexColoursLinearisedTwice, NeutralBoneVertices,
         AccessorWithoutBufferView, MetallicRoughnessFactorsIgnored, MetallicRoughnessTextureMisread, OcclusionTextureIgnored,
         AlphaModeIgnored, DoubleSidedIgnored, UnlitIgnored, NormalScaleIgnored, TextureTransformIgnored, TextureUvSetIgnored,
@@ -99,7 +100,7 @@ public static class GltfImportCheck
     // The material textures the engine maps, by the name of their texture info in glTF without "Texture".
     public static IReadOnlyList<string> TextureSlots { get; } = ["baseColor", "metallicRoughness", "normal", "occlusion", "emissive"];
 
-    public static IReadOnlySet<string> Blocking { get; } = new HashSet<string> { NegativeTexcoord, TexcoordNotUint, SkinWithoutInverseBindMatrices, AccessorWithoutBufferView };
+    public static IReadOnlySet<string> Blocking { get; } = new HashSet<string> { NoScene, NegativeTexcoord, TexcoordNotUint, SkinWithoutInverseBindMatrices, AccessorWithoutBufferView };
 
     // MeshX.IsValidBlendshapeValue keeps a blendshape when a delta component reaches this, in mesh units.
     internal const float BlendshapeKeepThreshold = 0.001f;
@@ -144,6 +145,7 @@ public static class GltfImportCheck
 
         var counts = FindingIds.ToDictionary(id => id, _ => 0);
         var names = FindingIds.ToDictionary(id => id, _ => new List<string>());
+        counts[NoScene] = DefaultScene(file) is null ? 1 : 0;
         CheckTexcoords(file, counts, names);
         counts[SkinWithoutInverseBindMatrices] = Enumerable.Range(0, file.Count("skins"))
             .Count(index => !file.Item("skins", index).TryGetProperty("inverseBindMatrices", out _));
@@ -196,13 +198,26 @@ public static class GltfImportCheck
         }
     }
 
-    // Assimp imports the tree of the scene the file names, scene 0 when it names none, in node order here.
+    // Assimp imports the scene the file names, scene 0 when it names none, and refuses a file without it.
+    private static int? DefaultScene(GltfFile file)
+    {
+        if (Child(file.Root, "scenes") is not { ValueKind: JsonValueKind.Array } scenes)
+            return null;
+        double scene = 0;
+        if (file.Root.TryGetProperty("scene", out JsonElement named))
+        {
+            if (!IsUint(named))
+                return null;
+            scene = named.GetDouble();
+        }
+        return scene < scenes.GetArrayLength() ? (int)scene : null;
+    }
+
     private static SortedSet<int> ImportedNodes(GltfFile file)
     {
         var found = new SortedSet<int>();
-        if (file.Count("scenes") == 0)
+        if (DefaultScene(file) is not int scene)
             return found;
-        int scene = file.Root.TryGetProperty("scene", out JsonElement named) ? named.GetInt32() : 0;
         var pending = new Stack<int>(Indices(Child(file.Item("scenes", scene), "nodes")));
         while (pending.TryPop(out int node))
             if (found.Add(node))

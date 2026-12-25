@@ -20,6 +20,7 @@ use crate::values::Float3;
 
 pub const NEGATIVE_TEXCOORD: &str = "negative-texcoord";
 pub const TEXCOORD_NOT_UINT: &str = "texcoord-not-uint";
+pub const NO_SCENE: &str = "no-scene";
 pub const SKIN_WITHOUT_INVERSE_BIND_MATRICES: &str = "skin-without-inverse-bind-matrices";
 pub const BONE_INFLUENCES_OVER_4: &str = "bone-influences-over-4";
 pub const EMPTY_BLENDSHAPE_STRIPPED: &str = "empty-blendshape-stripped";
@@ -72,7 +73,8 @@ const EXTENSION_TEXTURE_SLOTS: [(&str, &[&str]); 6] = [
     ("KHR_materials_volume", &["thicknessTexture"]),
 ];
 
-pub const FINDING_IDS: [&str; 28] = [
+pub const FINDING_IDS: [&str; 29] = [
+    NO_SCENE,
     NEGATIVE_TEXCOORD,
     TEXCOORD_NOT_UINT,
     SKIN_WITHOUT_INVERSE_BIND_MATRICES,
@@ -113,7 +115,8 @@ pub const TEXTURE_SLOTS: [&str; 5] = [
 ];
 const PBR_SLOTS: [&str; 2] = ["baseColor", "metallicRoughness"];
 
-pub const BLOCKING: [&str; 4] = [
+pub const BLOCKING: [&str; 5] = [
+    NO_SCENE,
     NEGATIVE_TEXCOORD,
     TEXCOORD_NOT_UINT,
     SKIN_WITHOUT_INVERSE_BIND_MATRICES,
@@ -222,6 +225,7 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
     let mut counts: BTreeMap<&str, usize> = FINDING_IDS.iter().map(|id| (*id, 0)).collect();
     let mut names: BTreeMap<&str, Vec<String>> =
         FINDING_IDS.iter().map(|id| (*id, Vec::new())).collect();
+    *counts.get_mut(NO_SCENE).unwrap() = usize::from(default_scene(file).is_none());
     check_texcoords(file, &mut counts, &mut names)?;
     *counts.get_mut(SKIN_WITHOUT_INVERSE_BIND_MATRICES).unwrap() = file
         .items("skins")
@@ -278,15 +282,24 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
     })
 }
 
-// Assimp imports the tree of the scene the file names, scene 0 when it names none, in node order here.
+// Assimp imports the scene the file names, scene 0 when it names none, and refuses a file without it.
+fn default_scene(file: &GltfFile) -> Option<usize> {
+    let Some(Json::Array(scenes)) = file.root().get("scenes") else {
+        return None;
+    };
+    let scene = match file.root().get("scene") {
+        None => 0,
+        Some(Json::Number(text)) if text == "-0" => 0,
+        Some(Json::Number(text)) => text.parse::<u32>().ok()? as usize,
+        Some(_) => return None,
+    };
+    (scene < scenes.len()).then_some(scene)
+}
+
 fn imported_nodes(file: &GltfFile) -> Result<BTreeSet<usize>> {
     let mut found = BTreeSet::new();
-    if file.count("scenes") == 0 {
+    let Some(scene) = default_scene(file) else {
         return Ok(found);
-    }
-    let scene = match file.root().get("scene") {
-        Some(index) => index_of(index, "scene")?,
-        None => 0,
     };
     let mut pending = indices(file.item("scenes", scene)?.get("nodes"), "nodes")?;
     while let Some(node_index) = pending.pop() {

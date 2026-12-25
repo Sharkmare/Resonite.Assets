@@ -106,6 +106,9 @@ public class PackageRouteEngineTests
     [Fact]
     public void AMeshWhoseMaterialNamesANonIntegerTexCoordLoads() => Assert.True(Loaded("texcoord_not_uint").VertexCount > 0);
 
+    [Fact]
+    public void AMeshOfAFileWithoutASceneLoads() => Assert.True(Loaded("no_scene").VertexCount > 0);
+
     private static IEnumerable<MethodBase> DeclaredMethods(Type type)
     {
         const BindingFlags Declared = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
