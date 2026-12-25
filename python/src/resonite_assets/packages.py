@@ -300,7 +300,7 @@ def _extract_into(package: ResonitePackage, folder: Path) -> None:
         for identifier in package.variants_of(asset_signature):
             _write_file(folder / VARIANTS_FOLDER / asset_signature / identifier, package.read_variant(asset_signature, identifier))
     if MAIN_RECORD_ID in package.record_ids:
-        (folder / MAIN_TREE_FILE).write_text(datatrees.json_dumps(package.read_main_tree()), encoding="utf-8", newline="")
+        datatrees.json_write_file(folder / MAIN_TREE_FILE, package.read_main_tree())
 
 
 def pack(folder: str | Path, target: str | Path | io.IOBase) -> None:

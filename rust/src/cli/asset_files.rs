@@ -3,7 +3,7 @@ use std::path::Path;
 use resonite_assets::animations::{animj, animx, Animation};
 use resonite_assets::compression::AssetEncoding;
 use resonite_assets::datatrees::file::{self as data_tree_file, DataTreeCompression};
-use resonite_assets::datatrees::{bson, typed_json, DataTreeDictionary, DataTreeNode};
+use resonite_assets::datatrees::{bson, typed_json, DataTreeDictionary};
 use resonite_assets::meshes::{meshx, Mesh};
 
 pub enum CliError {
@@ -146,10 +146,9 @@ pub fn write_data_tree(
 ) -> Result<(), CliError> {
     match format_of(path)? {
         FileFormat::Bson => std::fs::write(path, bson::write(tree)?)?,
-        FileFormat::DataTreeJson => std::fs::write(
-            path,
-            typed_json::to_text(&DataTreeNode::Dictionary(tree.clone()), true),
-        )?,
+        FileFormat::DataTreeJson => {
+            typed_json::write_dictionary(std::fs::File::create(path)?, tree, true)?
+        }
         FileFormat::DataTreeFile => {
             let compression = match encoding {
                 Some(chosen) => to_data_tree_compression(chosen)?,

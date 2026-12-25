@@ -334,18 +334,23 @@ def escape_string(text: str, escaping: Escaping = Escaping.RELAXED) -> str:
 
 def dumps(value, indented: bool = True, escaping: Escaping = Escaping.RELAXED) -> str:
     parts: list[str] = []
-    _write(_WriteState(parts.append, indented, escaping), value, 0)
+    dump(value, parts.append, indented, escaping)
     return "".join(parts)
+
+
+def dump(value, append, indented: bool = True, escaping: Escaping = Escaping.RELAXED, convert=None) -> None:
+    _write(_WriteState(append, indented, escaping, convert), value, 0)
 
 
 _WRITER_KINDS_IN_ORDER = (JsonRaw, JsonNumber, JsonDecimal, str, int, float, dict, JsonObject, list, tuple)
 
 
 class _WriteState:
-    __slots__ = ("append", "indented", "escaping", "separators")
+    __slots__ = ("append", "indented", "escaping", "separators", "convert")
 
-    def __init__(self, append, indented: bool, escaping: Escaping) -> None:
+    def __init__(self, append, indented: bool, escaping: Escaping, convert=None) -> None:
         self.append = append
+        self.convert = convert
         self.indented = indented
         self.escaping = escaping
         self.separators = [NEWLINE + INDENT * depth for depth in range(8)]
@@ -359,6 +364,8 @@ class _WriteState:
 
 # Plain functions with one call per level keep deep nesting within the C stack.
 def _write(state: _WriteState, value, depth: int) -> None:
+    if state.convert is not None:
+        value = state.convert(value, depth)
     writer = _WRITERS.get(type(value))
     if writer is None:
         writer = _writer_for_subclass(value)

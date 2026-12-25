@@ -1,6 +1,9 @@
+use std::fmt;
+use std::io::{self, Write as _};
+
 use crate::datatrees::{DataTreeDictionary, DataTreeNode, UtcDateTime};
 use crate::error::{invalid_data, Result};
-use crate::json::Json;
+use crate::json::{write_container, write_name, write_string, Json};
 
 const INT32_TAG: &str = "$int32";
 const DATE_TAG: &str = "$date";
@@ -40,7 +43,119 @@ pub fn dictionary_to_json(dictionary: &DataTreeDictionary) -> Json {
 }
 
 pub fn to_text(node: &DataTreeNode, indented: bool) -> String {
-    to_json(node).to_text(indented)
+    let mut output = String::new();
+    write_node(&mut output, node, indented, 0).expect("writing to a String does not fail");
+    output
+}
+
+// The text to_text gives, written as it is made.
+pub fn write<W: io::Write>(output: W, node: &DataTreeNode, indented: bool) -> Result<()> {
+    write_through(output, |text| write_node(text, node, indented, 0))
+}
+
+pub fn write_dictionary<W: io::Write>(
+    output: W,
+    dictionary: &DataTreeDictionary,
+    indented: bool,
+) -> Result<()> {
+    write_through(output, |text| write_members(text, dictionary, indented, 0))
+}
+
+struct TextSink<W> {
+    output: W,
+    failure: Option<io::Error>,
+}
+
+impl<W: io::Write> fmt::Write for TextSink<W> {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        self.output.write_all(text.as_bytes()).map_err(|error| {
+            self.failure = Some(error);
+            fmt::Error
+        })
+    }
+}
+
+fn write_through<W: io::Write>(
+    output: W,
+    write_text: impl FnOnce(&mut TextSink<io::BufWriter<W>>) -> fmt::Result,
+) -> Result<()> {
+    let mut sink = TextSink {
+        output: io::BufWriter::new(output),
+        failure: None,
+    };
+    if write_text(&mut sink).is_err() {
+        return Err(sink.failure.expect("only the output can fail").into());
+    }
+    sink.output.flush()?;
+    Ok(())
+}
+
+fn write_members<W: fmt::Write>(
+    output: &mut W,
+    dictionary: &DataTreeDictionary,
+    indented: bool,
+    depth: usize,
+) -> fmt::Result {
+    write_container(
+        output,
+        ('{', '}'),
+        dictionary.children.iter(),
+        indented,
+        depth,
+        |output, (key, child)| {
+            write_name(output, key, indented)?;
+            write_node(output, child, indented, depth + 1)
+        },
+    )
+}
+
+fn write_node<W: fmt::Write>(
+    output: &mut W,
+    node: &DataTreeNode,
+    indented: bool,
+    depth: usize,
+) -> fmt::Result {
+    let tag = |output: &mut W, name: &str, value: &dyn Fn(&mut W) -> fmt::Result| {
+        write_container(
+            output,
+            ('{', '}'),
+            std::iter::once(()),
+            indented,
+            depth,
+            |output, ()| {
+                write_name(output, name, indented)?;
+                value(output)
+            },
+        )
+    };
+    match node {
+        DataTreeNode::Dictionary(dictionary) => write_members(output, dictionary, indented, depth),
+        DataTreeNode::List(list) => write_container(
+            output,
+            ('[', ']'),
+            list.iter(),
+            indented,
+            depth,
+            |output, child| write_node(output, child, indented, depth + 1),
+        ),
+        DataTreeNode::Null => output.write_str("null"),
+        DataTreeNode::Bool(flag) => write!(output, "{flag}"),
+        DataTreeNode::Int32(integer) => {
+            tag(output, INT32_TAG, &|output| write!(output, "{integer}"))
+        }
+        DataTreeNode::Int64(integer) => write!(output, "{integer}"),
+        DataTreeNode::Double(number) if number.is_finite() => write!(output, "{number:?}"),
+        DataTreeNode::Double(number) => tag(output, DOUBLE_TAG, &|output| {
+            write_string(output, non_finite_name(*number))
+        }),
+        DataTreeNode::String(text) => write_string(output, text),
+        DataTreeNode::DateTime(time) => tag(output, DATE_TAG, &|output| {
+            write_string(output, &time.to_string())
+        }),
+        DataTreeNode::Binary(bytes) => tag(output, BINARY_TAG, &|output| {
+            write_string(output, &crate::base64::encode(bytes))
+        }),
+    }
 }
 
 // double.ToString for the three values JSON has no number for.
@@ -188,6 +303,42 @@ mod tests {
         assert_eq!(root.get("Large"), parsed.get("Large"));
         assert_eq!(root.get("Whole"), parsed.get("Whole"));
         assert_eq!(root.get("Bytes"), parsed.get("Bytes"));
+    }
+
+    struct Pieces {
+        text: Vec<u8>,
+        largest: usize,
+    }
+
+    impl std::io::Write for Pieces {
+        fn write(&mut self, piece: &[u8]) -> std::io::Result<usize> {
+            self.largest = self.largest.max(piece.len());
+            self.text.extend_from_slice(piece);
+            Ok(piece.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_large_tree_is_written_in_pieces_with_the_same_text() {
+        let mut root = DataTreeDictionary::new();
+        let entries = (0..40_000).map(DataTreeNode::Int32).collect();
+        root.set("List", DataTreeNode::List(entries));
+        let mut pieces = Pieces {
+            text: Vec::new(),
+            largest: 0,
+        };
+        write_dictionary(&mut pieces, &root, true).unwrap();
+        let expected = to_text(&DataTreeNode::Dictionary(root.clone()), true);
+        assert_eq!(expected.as_bytes(), pieces.text);
+        assert!(pieces.largest <= 1 << 16, "{}", pieces.largest);
+
+        let mut full = [0u8; 16];
+        let refused = write_dictionary(&mut full[..], &root, true);
+        assert!(matches!(refused, Err(crate::error::Error::Io(_))));
     }
 
     // The minimum depth in `conformance/README.md`, on the default test-thread stack.

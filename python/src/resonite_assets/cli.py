@@ -188,7 +188,7 @@ def write_data_tree(path: str | Path, tree: dict, encoding: Encoding | None) -> 
     if file_format == FileFormat.BSON:
         Path(path).write_bytes(datatrees.bson_write(tree))
     elif file_format == FileFormat.DATA_TREE_JSON:
-        Path(path).write_text(datatrees.json_dumps(tree), encoding="utf-8", newline="")
+        datatrees.json_write_file(path, tree)
     else:
         compression = _data_tree_compression(encoding) if encoding is not None else datatrees.headerless_compression_for(path) or datatrees.DataTreeCompression.BROTLI
         datatrees.write_file(path, tree, compression)
@@ -242,7 +242,8 @@ def run(args: list[str], output: TextIO, errors: TextIO) -> int:
                 write_whole(target, lambda staged: convert(source, staged, encoding))
             case ["package", "tree", package_path]:
                 with packages.ResonitePackage(package_path) as package:
-                    output.write(datatrees.json_dumps(package.read_main_tree()) + "\n")
+                    datatrees.json_write(package.read_main_tree(), output.write)
+                    output.write("\n")
             case ["package", "tree", package_path, target]:
                 check_data_tree_target(target)
                 with packages.ResonitePackage(package_path) as package:

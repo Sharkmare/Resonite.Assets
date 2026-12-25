@@ -12,11 +12,18 @@ public static class DataTreeJson
 
     // DataTreeConverter has no depth limit, but System.Text.Json stops at 64 (docs/formats/datatree.md).
     public const int MaxDepth = 1024;
+    private const int FlushBytes = 1 << 16;
 
     public static void Write(Stream output, DataTreeNode node, bool indented = true)
     {
         using var json = new Utf8JsonWriter(output, new JsonWriterOptions { MaxDepth = MaxDepth, Indented = indented, NewLine = "\n", Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         WriteNode(json, node);
+    }
+
+    public static void Write(TextWriter output, DataTreeNode node, bool indented = true)
+    {
+        using var decoded = new DecodingStream(output);
+        Write(decoded, node, indented);
     }
 
     public static string ToJson(DataTreeNode node, bool indented = true)
@@ -36,6 +43,14 @@ public static class DataTreeJson
 
     public static DataTreeNode Parse(string json) => Parse(System.Text.Encoding.UTF8.GetBytes(json));
 
+    public static DataTreeNode Read(string path)
+    {
+        long length = new FileInfo(path).Length;
+        if (length > Array.MaxLength)
+            throw new InvalidDataException($"{Path.GetFileName(path)} is {length} bytes of typed JSON; reading more than {Array.MaxLength} bytes is not supported.");
+        return Parse(File.ReadAllBytes(path));
+    }
+
     private static void WriteNode(Utf8JsonWriter json, DataTreeNode node)
     {
         switch (node)
@@ -46,13 +61,17 @@ public static class DataTreeJson
                 {
                     json.WritePropertyName(key);
                     WriteNode(json, child);
+                    FlushWhenFull(json);
                 }
                 json.WriteEndObject();
                 return;
             case DataTreeList list:
                 json.WriteStartArray();
                 foreach (DataTreeNode child in list.Children)
+                {
                     WriteNode(json, child);
+                    FlushWhenFull(json);
+                }
                 json.WriteEndArray();
                 return;
         }
@@ -87,6 +106,13 @@ public static class DataTreeJson
                 WriteTagged(json, BinaryTag, () => json.WriteBase64StringValue(bytes));
                 break;
         }
+    }
+
+    // Utf8JsonWriter holds everything written to a Stream until it is flushed.
+    private static void FlushWhenFull(Utf8JsonWriter json)
+    {
+        if (json.BytesPending >= FlushBytes)
+            json.Flush();
     }
 
     private static void WriteTagged(Utf8JsonWriter json, string tag, Action writeValue)
@@ -148,5 +174,31 @@ public static class DataTreeJson
             _ => null,
         };
         return value is not null;
+    }
+
+    private sealed class DecodingStream(TextWriter output) : Stream
+    {
+        private readonly System.Text.Decoder _decoder = System.Text.Encoding.UTF8.GetDecoder();
+        private char[] _characters = [];
+
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override void Write(byte[] buffer, int offset, int count) => Write(buffer.AsSpan(offset, count));
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            if (_characters.Length < buffer.Length + 1)
+                _characters = new char[Math.Max(buffer.Length + 1, FlushBytes * 2)];
+            output.Write(_characters, 0, _decoder.GetChars(buffer, _characters, flush: false));
+        }
+
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
     }
 }

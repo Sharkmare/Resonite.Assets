@@ -50,7 +50,10 @@ public static class CommandLine
                     return Succeeded;
                 case ["package", "tree", var package]:
                     using (ResonitePackage opened = ResonitePackage.Open(package))
-                        output.WriteLine(DataTrees.DataTreeJson.ToJson(opened.ReadMainTree()));
+                    {
+                        DataTrees.DataTreeJson.Write(output, opened.ReadMainTree());
+                        output.WriteLine();
+                    }
                     return Succeeded;
                 case ["package", "tree", var package, var target]:
                     if (AssetFiles.KindOf(AssetFiles.FormatOf(target)) != AssetKind.DataTree)

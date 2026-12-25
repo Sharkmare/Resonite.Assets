@@ -4,7 +4,7 @@ use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::datatrees::{typed_json, DataTreeNode};
+use crate::datatrees::typed_json;
 use crate::error::{invalid_data, Result};
 use crate::json::Json;
 use crate::packages::{
@@ -94,11 +94,8 @@ fn extract_into<R: Read + Seek>(package: &mut ResonitePackage<R>, folder: &Path)
         }
     }
     if package.has_record(MAIN_RECORD_ID) {
-        let tree = DataTreeNode::Dictionary(package.read_main_tree()?);
-        fs::write(
-            folder.join(MAIN_TREE_FILE),
-            typed_json::to_text(&tree, true),
-        )?;
+        let tree = package.read_main_tree()?;
+        typed_json::write_dictionary(fs::File::create(folder.join(MAIN_TREE_FILE))?, &tree, true)?;
     }
     Ok(())
 }

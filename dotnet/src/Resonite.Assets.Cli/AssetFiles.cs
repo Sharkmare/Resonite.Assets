@@ -78,7 +78,7 @@ internal static class AssetFiles
     public static DataTreeDictionary ReadDataTree(string path) => FormatOf(path) switch
     {
         FileFormat.Bson => AsDictionary(Bson.Read(File.ReadAllBytes(path))),
-        FileFormat.DataTreeJson => AsDictionary(DataTreeJson.Parse(File.ReadAllBytes(path))),
+        FileFormat.DataTreeJson => AsDictionary(DataTreeJson.Read(path)),
         _ => DataTreeFile.Read(path),
     };
 
@@ -90,7 +90,8 @@ internal static class AssetFiles
                 File.WriteAllBytes(path, Bson.Write(tree));
                 break;
             case FileFormat.DataTreeJson:
-                File.WriteAllText(path, DataTreeJson.ToJson(tree));
+                using (FileStream json = File.Create(path))
+                    DataTreeJson.Write(json, tree);
                 break;
             default:
                 DataTreeCompression compression = encoding is { } chosen

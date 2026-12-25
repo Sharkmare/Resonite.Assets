@@ -1,4 +1,4 @@
-use std::fmt::Write as _;
+use std::fmt::{self, Write};
 
 use crate::error::{invalid_data, not_supported, Result};
 
@@ -101,94 +101,98 @@ impl Json {
 
     pub fn to_text(&self, indented: bool) -> String {
         let mut output = String::new();
-        self.write(&mut output, indented, 0);
+        self.write(&mut output, indented, 0)
+            .expect("writing to a String does not fail");
         output
     }
 
-    fn write(&self, output: &mut String, indented: bool, depth: usize) {
+    fn write<W: Write>(&self, output: &mut W, indented: bool, depth: usize) -> fmt::Result {
         match self {
-            Json::Null => output.push_str("null"),
-            Json::Bool(flag) => output.push_str(if *flag { "true" } else { "false" }),
-            Json::Number(text) => output.push_str(text),
+            Json::Null => output.write_str("null"),
+            Json::Bool(flag) => output.write_str(if *flag { "true" } else { "false" }),
+            Json::Number(text) => output.write_str(text),
             Json::String(text) => write_string(output, text),
             Json::Array(items) => write_container(
                 output,
-                '[',
-                ']',
-                items.len(),
+                ('[', ']'),
+                items.iter(),
                 indented,
                 depth,
-                |output, index| items[index].write(output, indented, depth + 1),
+                |output, item| item.write(output, indented, depth + 1),
             ),
             Json::Object(properties) => write_container(
                 output,
-                '{',
-                '}',
-                properties.len(),
+                ('{', '}'),
+                properties.iter(),
                 indented,
                 depth,
-                |output, index| {
-                    let (name, value) = &properties[index];
-                    write_string(output, name);
-                    output.push_str(if indented { ": " } else { ":" });
-                    value.write(output, indented, depth + 1);
+                |output, (name, value)| {
+                    write_name(output, name, indented)?;
+                    value.write(output, indented, depth + 1)
                 },
             ),
         }
     }
 }
 
-fn write_container(
-    output: &mut String,
-    open: char,
-    close: char,
-    count: usize,
+pub(crate) fn write_name<W: Write>(output: &mut W, name: &str, indented: bool) -> fmt::Result {
+    write_string(output, name)?;
+    output.write_str(if indented { ": " } else { ":" })
+}
+
+pub(crate) fn write_container<W: Write, T>(
+    output: &mut W,
+    (open, close): (char, char),
+    items: impl Iterator<Item = T>,
     indented: bool,
     depth: usize,
-    mut write_item: impl FnMut(&mut String, usize),
-) {
-    output.push(open);
-    for index in 0..count {
-        if index > 0 {
-            output.push(',');
+    mut write_item: impl FnMut(&mut W, T) -> fmt::Result,
+) -> fmt::Result {
+    output.write_char(open)?;
+    let mut empty = true;
+    for item in items {
+        if !empty {
+            output.write_char(',')?;
         }
+        empty = false;
         if indented {
-            output.push('\n');
-            push_indent(output, depth + 1);
+            output.write_char('\n')?;
+            push_indent(output, depth + 1)?;
         }
-        write_item(output, index);
+        write_item(output, item)?;
     }
-    if indented && count > 0 {
-        output.push('\n');
-        push_indent(output, depth);
+    if indented && !empty {
+        output.write_char('\n')?;
+        push_indent(output, depth)?;
     }
-    output.push(close);
+    output.write_char(close)
 }
 
-fn push_indent(output: &mut String, depth: usize) {
+fn push_indent<W: Write>(output: &mut W, depth: usize) -> fmt::Result {
     for _ in 0..depth {
-        output.push_str("  ");
+        output.write_str("  ")?;
     }
+    Ok(())
 }
 
-fn write_string(output: &mut String, text: &str) {
-    output.push('"');
+pub(crate) fn write_string<W: Write>(output: &mut W, text: &str) -> fmt::Result {
+    output.write_char('"')?;
     for character in text.chars() {
         match character {
-            '"' => output.push_str("\\\""),
-            '\\' => output.push_str("\\\\"),
-            '\n' => output.push_str("\\n"),
-            '\r' => output.push_str("\\r"),
-            '\t' => output.push_str("\\t"),
-            '\u{8}' => output.push_str("\\b"),
-            '\u{c}' => output.push_str("\\f"),
+            '"' => output.write_str("\\\""),
+            '\\' => output.write_str("\\\\"),
+            '\n' => output.write_str("\\n"),
+            '\r' => output.write_str("\\r"),
+            '\t' => output.write_str("\\t"),
+            '\u{8}' => output.write_str("\\b"),
+            '\u{c}' => output.write_str("\\f"),
             control if (control as u32) < 0x20 => {
-                let _ = write!(output, "\\u{:04X}", control as u32);
+                write!(output, "\\u{:04X}", control as u32)
             }
-            other => output.push(other),
-        }
+            other => output.write_char(other),
+        }?;
     }
-    output.push('"');
+    output.write_char('"')
 }
 
 // DataTreeJson.MaxDepth, and deeper input is refused so it cannot exhaust the stack.

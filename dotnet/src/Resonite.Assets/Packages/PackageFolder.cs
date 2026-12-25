@@ -61,7 +61,10 @@ public static class PackageFolder
                 WriteFile(Path.Combine(folder, PackageLayout.VariantsFolder, signature, identifier), package.ReadVariant(signature, identifier));
         }
         if (package.RecordIds.Contains(PackageLayout.MainRecordId))
-            File.WriteAllText(Path.Combine(folder, MainTreeFile), DataTreeJson.ToJson(package.ReadMainTree()));
+        {
+            using FileStream json = File.Create(Path.Combine(folder, MainTreeFile));
+            DataTreeJson.Write(json, package.ReadMainTree());
+        }
     }
 
     public static void Pack(string folder, Stream output)
@@ -95,7 +98,7 @@ public static class PackageFolder
         }
 
         if (File.Exists(treePath))
-            writer.WriteMainObject((DataTreeDictionary)DataTreeJson.Parse(File.ReadAllBytes(treePath)), mainRecord);
+            writer.WriteMainObject((DataTreeDictionary)DataTreeJson.Read(treePath), mainRecord);
         else if (oldMainSignature is not null)
             writer.WriteMainAsset(File.ReadAllBytes(Path.Combine(folder, PackageLayout.AssetsFolder, oldMainSignature)), mainRecord);
         else

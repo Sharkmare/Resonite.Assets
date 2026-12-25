@@ -357,8 +357,19 @@ _NON_FINITE = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf}
 
 
 def json_dumps(node, indented: bool = True) -> str:
+    parts: list[str] = []
+    json_write(node, parts.append, indented)
+    return "".join(parts)
+
+
+def json_write(node, append, indented: bool = True) -> None:
     with jsontext.recursion_allowance(JSON_MAX_DEPTH):
-        return jsontext.dumps(_to_json(node, 0), indented)
+        jsontext.dump(node, append, indented, convert=_to_json)
+
+
+def json_write_file(path: str | Path, node) -> None:
+    with open(path, "w", encoding="utf-8", newline="") as output:
+        json_write(node, output.write)
 
 
 def _require_json_depth(depth: int) -> None:
@@ -373,12 +384,9 @@ def _to_json(node, depth: int):
         return node
     if kind is int:
         return node
-    if kind is dict:
+    if kind is dict or kind is list:
         _require_json_depth(depth + 1)
-        return {key: _to_json(child, depth + 1) for key, child in node.items()}
-    if kind is list:
-        _require_json_depth(depth + 1)
-        return [_to_json(child, depth + 1) for child in node]
+        return node
     if kind is float and math.isfinite(node):
         digits = jsontext.double_text(node)
         return jsontext.JsonRaw(digits if "." in digits or "E" in digits else digits + ".0")
@@ -388,10 +396,7 @@ def _to_json(node, depth: int):
 def _to_json_other(node, depth: int):
     if isinstance(node, (dict, list)):
         _require_json_depth(depth + 1)
-    if isinstance(node, dict):
-        return {key: _to_json(child, depth + 1) for key, child in node.items()}
-    if isinstance(node, list):
-        return [_to_json(child, depth + 1) for child in node]
+        return node
     if isinstance(node, (Int32, Timestamp, bytes, bytearray)) or (isinstance(node, float) and not math.isfinite(node)):
         _require_json_depth(depth + 1)
     if node is None or isinstance(node, (bool, str)):

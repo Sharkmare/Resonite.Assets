@@ -11,7 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use asset_files::{
     check_encoding_fits, format_of, kind_of, parse_encoding, AssetKind, CliError, Encoding,
 };
-use resonite_assets::datatrees::{typed_json, DataTreeNode};
+use resonite_assets::datatrees::typed_json;
 use resonite_assets::meshes::meshx;
 use resonite_assets::packages::{folder, ResonitePackage};
 
@@ -78,12 +78,8 @@ pub fn run(arguments: &[String], output: &mut dyn Write, errors: &mut dyn Write)
 
 fn print_main_tree(package: &str, output: &mut dyn Write) -> Result<(), CliError> {
     let tree = ResonitePackage::open(package)?.read_main_tree()?;
-    writeln!(
-        output,
-        "{}",
-        typed_json::to_text(&DataTreeNode::Dictionary(tree), true)
-    )
-    .map_err(resonite_assets::Error::from)?;
+    typed_json::write_dictionary(&mut *output, &tree, true)?;
+    writeln!(output).map_err(resonite_assets::Error::from)?;
     Ok(())
 }
 

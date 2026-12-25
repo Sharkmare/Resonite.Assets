@@ -171,3 +171,11 @@ def test_typed_json_deeper_than_its_limit_is_refused():
         datatrees.json_loads('{"A": ' + too_deep + "}")
     deepest = "[" * (datatrees.JSON_MAX_DEPTH - 1) + "]" * (datatrees.JSON_MAX_DEPTH - 1)
     assert tree_depth(datatrees.json_loads('{"A": ' + deepest + "}")) == datatrees.JSON_MAX_DEPTH
+
+
+def test_typed_json_is_written_in_pieces_with_the_same_text():
+    tree = {"List": [datatrees.Int32(index) for index in range(40000)]}
+    pieces = []
+    datatrees.json_write(tree, pieces.append)
+    assert "".join(pieces) == datatrees.json_dumps(tree)
+    assert max(map(len, pieces)) < 200

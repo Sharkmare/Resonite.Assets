@@ -112,4 +112,58 @@ public class DataTreeTests
                 break;
         }
     }
+
+    [Fact]
+    public void A_large_tree_leaves_the_JSON_writer_in_pieces_with_the_same_text()
+    {
+        var list = new DataTreeList();
+        for (int index = 0; index < 40_000; index++)
+            list.Add(new DataTreeValue($"Schl\u00fcssel \U0001F511 {index}"));
+        var tree = new DataTreeDictionary();
+        tree.Add("List", list);
+        string expected = DataTreeJson.ToJson(tree);
+
+        var bytes = new LargestWrite();
+        DataTreeJson.Write(bytes, tree);
+        var characters = new StringWriter();
+        DataTreeJson.Write(characters, tree);
+
+        Assert.Equal(expected, System.Text.Encoding.UTF8.GetString(bytes.ToArray()));
+        Assert.Equal(expected, characters.ToString());
+        Assert.InRange(bytes.Largest, 1, 1 << 17);
+    }
+
+    [Fact]
+    public void Typed_JSON_too_large_to_read_is_refused_by_name()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.json");
+        try
+        {
+            using (FileStream file = File.Create(path))
+                file.SetLength(Array.MaxLength + 1L);
+            InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => DataTreeJson.Read(path));
+            Assert.Contains("not supported", refusal.Message);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    private sealed class LargestWrite : MemoryStream
+    {
+        public int Largest { get; private set; }
+
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            Largest = Math.Max(Largest, count);
+            base.Write(buffer, offset, count);
+        }
+
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            Largest = Math.Max(Largest, buffer.Length);
+            base.Write(buffer);
+        }
+    }
 }
