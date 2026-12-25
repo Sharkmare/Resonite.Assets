@@ -1,3 +1,4 @@
+using Resonite.Assets.Binary;
 using Resonite.Assets.Meshes;
 using Resonite.Assets.Packages;
 
@@ -45,7 +46,7 @@ public static class CommandLine
                 case ["convert", var input, var target, .. var options]:
                     Encoding? encoding = EncodingOption(options);
                     CheckConvertible(input, target, encoding);
-                    WriteWhole(target, staged => Convert(input, staged, encoding));
+                    StagedFile.Write(target, staged => Convert(input, staged, encoding));
                     return Succeeded;
                 case ["package", "tree", var package]:
                     using (ResonitePackage opened = ResonitePackage.Open(package))
@@ -55,14 +56,14 @@ public static class CommandLine
                     if (AssetFiles.KindOf(AssetFiles.FormatOf(target)) != AssetKind.DataTree)
                         throw new UsageException($"{Path.GetFileName(target)} is not a data tree format.");
                     using (ResonitePackage opened = ResonitePackage.Open(package))
-                        WriteWhole(target, staged => AssetFiles.WriteDataTree(staged, opened.ReadMainTree(), encoding: null));
+                        StagedFile.Write(target, staged => AssetFiles.WriteDataTree(staged, opened.ReadMainTree(), encoding: null));
                     return Succeeded;
                 case ["package", "extract", var package, var folder]:
                     using (ResonitePackage opened = ResonitePackage.Open(package))
                         PackageFolder.Extract(opened, folder);
                     return Succeeded;
                 case ["package", "pack", var folder, var package]:
-                    WriteWhole(package, staged =>
+                    StagedFile.Write(package, staged =>
                     {
                         using FileStream file = File.Create(staged);
                         PackageFolder.Pack(folder, file);
@@ -95,21 +96,6 @@ public static class CommandLine
         if (kind == AssetKind.Package)
             throw new UsageException("Packages are rebuilt with 'package extract' and 'package pack'.");
         AssetFiles.CheckEncodingFits(target, encoding);
-    }
-
-    // A failed write leaves no file behind.
-    internal static void WriteWhole(string target, Action<string> write)
-    {
-        string staged = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(target))!, $".{Guid.NewGuid():N}{Path.GetExtension(target)}");
-        try
-        {
-            write(staged);
-            File.Move(staged, target, overwrite: true);
-        }
-        finally
-        {
-            File.Delete(staged);
-        }
     }
 
     private static void Convert(string input, string target, Encoding? encoding)

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
+using Resonite.Assets.Binary;
 using Resonite.Assets.Textures;
 
 namespace Resonite.Assets.Cli;
@@ -23,11 +24,11 @@ internal static class ImageCommands
                 output.WriteLine((DdsFormat.IsDds(bytes) ? DescribeDds(bytes) : DescribeFrames(Decode(bytes))).ToJsonString());
                 return CommandLine.Succeeded;
             case ["to-png", var input, var target]:
-                CommandLine.WriteWhole(target, staged => PngFormat.Write(staged, Decode(File.ReadAllBytes(input)).Frames[0].Canvas));
+                StagedFile.Write(target, staged => PngFormat.Write(staged, Decode(File.ReadAllBytes(input)).Frames[0].Canvas));
                 return CommandLine.Succeeded;
             case ["to-dds", var input, var target, .. var options]:
                 ToDdsOptions dds = ParseToDds(options);
-                CommandLine.WriteWhole(target, staged =>
+                StagedFile.Write(target, staged =>
                 {
                     DdsImage image = MipChain.BuildDds(FirstImage(input), dds.Chain, dds.Storage);
                     DdsFormat.Write(staged, image.Storage, image.Levels);
