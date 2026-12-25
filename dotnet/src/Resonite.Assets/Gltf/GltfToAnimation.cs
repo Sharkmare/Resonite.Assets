@@ -125,15 +125,16 @@ public static class GltfToAnimation
                 throw new InvalidDataException("The animation has no channels.");
             if (!animation.TryGetProperty("samplers", out JsonElement samplers) || samplers.ValueKind != JsonValueKind.Array)
                 throw new InvalidDataException("The animation has no samplers.");
+            JsonElement[] samplerList = [.. samplers.EnumerateArray()];
             int channelIndex = 0;
             foreach (JsonElement channel in channels.EnumerateArray())
             {
-                AddChannel(channel, samplers, channelIndex);
+                AddChannel(channel, samplerList, channelIndex);
                 channelIndex++;
             }
         }
 
-        private void AddChannel(JsonElement channel, JsonElement samplers, int channelIndex)
+        private void AddChannel(JsonElement channel, JsonElement[] samplers, int channelIndex)
         {
             JsonElement target = channel.GetProperty("target");
             string path = target.GetProperty("path").GetString() ?? "";
@@ -148,8 +149,8 @@ public static class GltfToAnimation
                 return;
             }
             int sampler = channel.GetProperty("sampler").GetInt32();
-            if (sampler < 0 || sampler >= samplers.GetArrayLength())
-                throw new InvalidDataException($"Channel {channelIndex} names sampler {sampler}; the animation has {samplers.GetArrayLength()}.");
+            if (sampler < 0 || sampler >= samplers.Length)
+                throw new InvalidDataException($"Channel {channelIndex} names sampler {sampler}; the animation has {samplers.Length}.");
             int node = nodeElement.GetInt32();
             JsonElement nodeDescription = file.Item("nodes", node);
             string nodeName = NodeName(node, nodeDescription);
