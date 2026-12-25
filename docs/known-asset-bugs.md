@@ -73,6 +73,19 @@ A blendshape's Shape geometry has no Normals array. The import drops the shape; 
 - Workaround: Write a Normals array, even of zeros, for every shape.
 - As a package (avoids): The converter keeps the shape with position deltas only, and the engine's MeshX loads it as a blendshape without normals. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `A_shape_without_normals_reaches_the_engine_mesh` (`Elements.Assets.BlendShape.HasNormals`).
 
+### `fbx-unnamed-blendshape`
+
+A blendshape channel or shape with an empty name arrives named after its FBX class, so the blendshape is called "SubDeformer::.Geometry::" or one half of that, and "AnimMesh" stands for a name the file does not write at all.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: fbx. Counted in blendshapes.
+- Responsible: Assimp. Strips the class prefix from a name only when something follows it.
+- Upstream: No issue filed yet. [File one](https://github.com/assimp/assimp/issues/new) on the [Assimp tracker](https://github.com/assimp/assimp/issues).
+- Engine source: `Assimp FBX converter: the channel and shape names become the mesh animation name`.
+- Proof: Imported through the Assimp Resonite ships, with the importer's flags.
+- Workaround: Name the blendshape channel and its shape before exporting.
+- As a package (avoids): The converter writes the channel's own name, so no class prefix reaches the mesh. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `The_converted_mesh_of_an_unnamed_channel_has_no_class_prefix` (`Elements.Assets.MeshX(string): the asset load runs no importer`).
+
 ### `fbx-animation-time-scaled`
 
 An animation stack holds keys on a transform curve (Lcl Translation, Lcl Rotation or Lcl Scaling); a stack with only blendshape keys is not counted, and a live client imports no clip from it. The import reads Assimp's animation times as milliseconds, though Assimp gives seconds for FBX, so every clip plays 1000 times too fast. Measured on engine 2.57.5: a stack 2.0 seconds long arrives as a clip of 0.002 seconds, a key at 1.5 seconds lands at 0.0015 and a key at 1.0 at 0.001, and the track values are unchanged.

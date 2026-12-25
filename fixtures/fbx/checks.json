@@ -87,6 +87,30 @@
       }
     },
     {
+      "name": "synthetic_unnamed_blendshape",
+      "input": "synthetic_unnamed_blendshape.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "fbx-blendshape-renamed": 4,
+        "fbx-unnamed-blendshape": 3
+      },
+      "names": {
+        "fbx-blendshape-renamed": [
+          "Face/",
+          "Face/",
+          "Face/Frown",
+          "Face/Smile"
+        ],
+        "fbx-unnamed-blendshape": [
+          "Face/SubDeformer::.Geometry::",
+          "Face/SubDeformer::.Smile",
+          "Face/Frown.Geometry::"
+        ]
+      }
+    },
+    {
       "name": "synthetic_blendshape_findings",
       "input": "synthetic_blendshape_findings.fbx",
       "options": {},

@@ -56,6 +56,13 @@
       "warnings": 0
     },
     {
+      "input": "synthetic_unnamed_blendshape.fbx",
+      "output": "synthetic_unnamed_blendshape.converted.plain.meshx",
+      "allow": [],
+      "losses": {},
+      "warnings": 0
+    },
+    {
       "input": "synthetic_five_influences.fbx",
       "output": "synthetic_five_influences.converted.plain.meshx",
       "allow": [

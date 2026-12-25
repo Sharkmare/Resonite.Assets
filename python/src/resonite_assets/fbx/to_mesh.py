@@ -12,7 +12,7 @@ from ..engine_import import engine_bindings, mirrored_column_major, unique_name
 from ..gltf.to_mesh import BoneInfluenceTrim
 from ..meshes import BlendShape, BlendShapeFrame, Bone, ColorProfile, Mesh, Submesh, SubmeshTopology, UvChannel
 from .document import FbxDocument, FbxNode
-from .scene import FbxScene, as_integer, node_doubles as _doubles, node_ints as _ints, node_integer as _integer, node_text as _text, object_kind, object_name
+from .scene import FbxScene, as_integer, node_doubles as _doubles, node_ints as _ints, node_integer as _integer, node_text as _text, imported_shape_name, object_kind, object_name
 
 BONE_INFLUENCES_OVER_4 = "bone-influences-over-4"
 COLOUR_SETS_BEYOND_FIRST = "colour-sets-beyond-first"
@@ -372,7 +372,7 @@ class _MeshBuilder:
                 if self._blend_shape_layout == FbxBlendShapeLayout.PER_SHAPE_AS_IMPORTED:
                     for shape in shapes:
                         frame = self._frame(shape, 1.0, vertex_control_points, mesh)
-                        name = unique_name(f"{object_name(channel)}.{object_name(shape)}", taken)
+                        name = unique_name(f"{imported_shape_name(channel)}.{imported_shape_name(shape)}", taken)
                         mesh.blend_shapes.append(BlendShape(name, has_normals=frame.normal_deltas is not None, frames=[frame]))
                     continue
                 full_weights = _doubles(channel.child("FullWeights"), "FullWeights")

@@ -53,6 +53,18 @@ internal sealed class FbxScene
         return ascii >= 0 ? full[(ascii + 2)..] : full;
     }
 
+    // Assimp keeps the class prefix of an empty name and calls a nameless channel or shape AnimMesh.
+    public static string ImportedShapeName(FbxNode node)
+    {
+        string full = node.Properties.Count > 1 ? Text(node.Properties[1]) ?? "" : "";
+        int binary = full.IndexOf("\0\u0001", StringComparison.Ordinal);
+        if (binary >= 0)
+            full = $"{full[(binary + 2)..]}::{full[..binary]}";
+        if (full.Length == 0)
+            return "AnimMesh";
+        return ObjectName(node) is { Length: > 0 } name ? name : full;
+    }
+
     public static string Kind(FbxNode node) => node.Properties.Count > 2 ? Text(node.Properties[2]) ?? "" : "";
 
     public static long? AsLong(FbxProperty property) => property.Value switch

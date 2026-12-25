@@ -177,6 +177,24 @@ pub fn object_name(node: &FbxNode) -> String {
     }
 }
 
+// Assimp keeps the class prefix of an empty name and calls a nameless channel or shape AnimMesh.
+pub(crate) fn imported_shape_name(node: &FbxNode) -> String {
+    let stored = node.properties.get(1).and_then(text_of).unwrap_or("");
+    let full = match stored.split_once("\0\u{1}") {
+        Some((name, class_name)) => format!("{class_name}::{name}"),
+        None => stored.to_owned(),
+    };
+    if full.is_empty() {
+        return "AnimMesh".to_owned();
+    }
+    let name = object_name(node);
+    if name.is_empty() {
+        full
+    } else {
+        name
+    }
+}
+
 pub(crate) fn kind(node: &FbxNode) -> &str {
     node.properties.get(2).and_then(text_of).unwrap_or("")
 }
@@ -929,7 +947,11 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
                         let frame =
                             self.frame(shape, 1.0, vertex_control_points, mesh.normals.is_some())?;
                         let name = unique_name(
-                            format!("{}.{}", object_name(channel), object_name(shape)),
+                            format!(
+                                "{}.{}",
+                                imported_shape_name(channel),
+                                imported_shape_name(shape)
+                            ),
                             &mut taken,
                         );
                         mesh.blend_shapes.push(BlendShape {

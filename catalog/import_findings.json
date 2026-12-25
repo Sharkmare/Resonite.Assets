@@ -186,6 +186,37 @@
       "package": {"route": "avoids", "how": "The converter's PerChannel blendshape layout names each blendshape after its channel, and the engine's MeshX loads the name as written.", "proof": "engine-oracle", "engine": ["Elements.Assets.MeshX(string): the asset load runs no importer"], "test": "The_converted_mesh_keeps_the_channel_names_the_import_renames"}
     },
     {
+      "id": "fbx-unnamed-blendshape",
+      "formats": [
+        "fbx"
+      ],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "blendshapes",
+      "summary": "A blendshape channel or shape with an empty name arrives named after its FBX class, so the blendshape is called \"SubDeformer::.Geometry::\" or one half of that, and \"AnimMesh\" stands for a name the file does not write at all.",
+      "responsible": [
+        {
+          "party": "assimp",
+          "role": "Strips the class prefix from a name only when something follows it.",
+          "issues": []
+        }
+      ],
+      "engine": [
+        "Assimp FBX converter: the channel and shape names become the mesh animation name"
+      ],
+      "proof": "assimp-oracle",
+      "workaround": "Name the blendshape channel and its shape before exporting.",
+      "package": {
+        "route": "avoids",
+        "how": "The converter writes the channel's own name, so no class prefix reaches the mesh.",
+        "proof": "engine-oracle",
+        "engine": [
+          "Elements.Assets.MeshX(string): the asset load runs no importer"
+        ],
+        "test": "The_converted_mesh_of_an_unnamed_channel_has_no_class_prefix"
+      }
+    },
+    {
       "id": "fbx-animation-time-scaled",
       "formats": ["fbx"],
       "effect": "changes",

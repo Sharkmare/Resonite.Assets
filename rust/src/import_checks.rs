@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use crate::error::{invalid_argument, invalid_data, invalid_operation, Result};
 use crate::fbx::to_mesh::{
-    self as fbx_to_mesh, as_integer, kind, object_name, text_of, vector3_property, Scene,
+    self as fbx_to_mesh, as_integer, imported_shape_name, kind, object_name, text_of,
+    vector3_property, Scene,
 };
 use crate::fbx::FbxDocument;
 use crate::fbx::{FbxBlendShapeLayout, FbxMeshOptions, FbxNode, FbxProperty};
@@ -1168,21 +1169,24 @@ fn scratch_folder() -> Result<PathBuf> {
 pub const FBX_IN_BETWEEN_SHAPES_SPLIT: &str = "fbx-in-between-shapes-split";
 pub const FBX_SHAPE_WITHOUT_NORMALS_DROPPED: &str = "fbx-shape-without-normals-dropped";
 pub const FBX_BLENDSHAPE_RENAMED: &str = "fbx-blendshape-renamed";
+pub const FBX_UNNAMED_BLENDSHAPE: &str = "fbx-unnamed-blendshape";
 pub const FBX_ANIMATION_TIME_SCALED: &str = "fbx-animation-time-scaled";
-pub const FBX_FINDING_IDS: [&str; 4] = [
+pub const FBX_FINDING_IDS: [&str; 5] = [
     FBX_IN_BETWEEN_SHAPES_SPLIT,
     FBX_SHAPE_WITHOUT_NORMALS_DROPPED,
     FBX_BLENDSHAPE_RENAMED,
+    FBX_UNNAMED_BLENDSHAPE,
     FBX_ANIMATION_TIME_SCALED,
 ];
 /// Every finding the FBX check reports, the glTF ones it shares included, in the catalog's order.
-pub const FBX_CHECK_FINDING_IDS: [&str; 8] = [
+pub const FBX_CHECK_FINDING_IDS: [&str; 9] = [
     BONE_INFLUENCES_OVER_4,
     EMPTY_BLENDSHAPE_STRIPPED,
     DUPLICATE_BLENDSHAPE_NAME,
     FBX_IN_BETWEEN_SHAPES_SPLIT,
     FBX_SHAPE_WITHOUT_NORMALS_DROPPED,
     FBX_BLENDSHAPE_RENAMED,
+    FBX_UNNAMED_BLENDSHAPE,
     FBX_ANIMATION_TIME_SCALED,
     NEGATIVE_SCALE_NODE,
 ];
@@ -1359,8 +1363,8 @@ fn check_fbx_geometry(
         }
         let written = format!(
             "{}.{}",
-            object_name(imported.channel),
-            object_name(imported.shape)
+            imported_shape_name(imported.channel),
+            imported_shape_name(imported.shape)
         );
         let mut imported_name = written.clone();
         while !taken.insert(imported_name.clone()) {
@@ -1368,6 +1372,14 @@ fn check_fbx_geometry(
         }
         if imported_name != written {
             *counts.get_mut(DUPLICATE_BLENDSHAPE_NAME).unwrap() += 1;
+        }
+        if object_name(imported.channel).is_empty() || object_name(imported.shape).is_empty() {
+            name(
+                counts,
+                names,
+                FBX_UNNAMED_BLENDSHAPE,
+                format!("{geometry_label}/{imported_name}"),
+            );
         }
         if imported.shapes_in_channel == 1 {
             name(

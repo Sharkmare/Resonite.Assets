@@ -15,7 +15,7 @@ from . import jsontext
 
 from .fbx.document import FbxDocument
 from .fbx import to_mesh as fbx_to_mesh
-from .fbx.scene import FbxScene, as_integer, as_text, object_kind, object_name, vector3_property
+from .fbx.scene import FbxScene, as_integer, as_text, object_kind, imported_shape_name, object_name, vector3_property
 from .fbx.to_mesh import FbxBlendShapeLayout, FbxMeshOptions
 from .gltf import GltfFile, GltfMeshOptions, to_mesh
 from .meshes import BlendShape, Mesh
@@ -81,8 +81,9 @@ BLEND_FINDING_IDS = (BLEND_WITHOUT_BLENDER, BLEND_EXPORT_FAILED)
 FBX_IN_BETWEEN_SHAPES_SPLIT = "fbx-in-between-shapes-split"
 FBX_SHAPE_WITHOUT_NORMALS_DROPPED = "fbx-shape-without-normals-dropped"
 FBX_BLENDSHAPE_RENAMED = "fbx-blendshape-renamed"
+FBX_UNNAMED_BLENDSHAPE = "fbx-unnamed-blendshape"
 FBX_ANIMATION_TIME_SCALED = "fbx-animation-time-scaled"
-FBX_FINDING_IDS = (FBX_IN_BETWEEN_SHAPES_SPLIT, FBX_SHAPE_WITHOUT_NORMALS_DROPPED, FBX_BLENDSHAPE_RENAMED, FBX_ANIMATION_TIME_SCALED)
+FBX_FINDING_IDS = (FBX_IN_BETWEEN_SHAPES_SPLIT, FBX_SHAPE_WITHOUT_NORMALS_DROPPED, FBX_BLENDSHAPE_RENAMED, FBX_UNNAMED_BLENDSHAPE, FBX_ANIMATION_TIME_SCALED)
 ALL_FINDING_IDS = BLEND_FINDING_IDS + FINDING_IDS + FBX_FINDING_IDS
 # Every finding the FBX check reports, including the glTF findings it shares, in catalog order.
 FBX_CHECK_FINDING_IDS = (BONE_INFLUENCES_OVER_4, EMPTY_BLENDSHAPE_STRIPPED, DUPLICATE_BLENDSHAPE_NAME, *FBX_FINDING_IDS, NEGATIVE_SCALE_NODE)
@@ -622,13 +623,15 @@ def _check_fbx_geometry(scene: FbxScene, model, geometry, options: ImportCheckOp
     for index, (channel, shape, shapes_in_channel) in enumerate(shapes):
         if not _fbx_shape_arrives(shape):
             continue
-        written = f"{object_name(channel)}.{object_name(shape)}"
+        written = f"{imported_shape_name(channel)}.{imported_shape_name(shape)}"
         imported = written
         while imported in taken:
             imported += "_"
         taken.add(imported)
         if imported != written:
             counts[DUPLICATE_BLENDSHAPE_NAME] += 1
+        if not object_name(channel) or not object_name(shape):
+            _name(counts, names, FBX_UNNAMED_BLENDSHAPE, f"{geometry_label}/{imported}")
         if shapes_in_channel == 1:
             _name(counts, names, FBX_BLENDSHAPE_RENAMED, f"{geometry_label}/{object_name(channel)}")
         largest = _largest_delta(conversion.mesh, conversion.mesh.blend_shapes[index])

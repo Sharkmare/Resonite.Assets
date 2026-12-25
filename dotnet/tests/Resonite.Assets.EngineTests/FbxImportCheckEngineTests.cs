@@ -45,6 +45,27 @@ public class FbxImportCheckEngineTests
     }
 
     [Fact]
+    public void An_unnamed_channel_or_shape_arrives_under_the_name_the_check_gives()
+    {
+        const string Name = "synthetic_unnamed_blendshape";
+        string[] imported = ShapeNames(EngineMesh(Import(Name)));
+        ImportFinding finding = Finding(Name, FbxImportCheck.UnnamedBlendshape)!;
+        string[] converted = [.. FbxToMesh.Convert(PathOf(Name), new FbxMeshOptions { BlendShapeLayout = FbxBlendShapeLayout.PerShapeAsImported }).Mesh.BlendShapes.Select(shape => shape.Name)];
+
+        Assert.Equal(["SubDeformer::.Geometry::", "SubDeformer::.Smile", "Frown.Geometry::", "Smile.Smile"], imported);
+        Assert.Equal(imported, converted);
+        Assert.Equal(imported.Where(shape => shape.Contains("::")).Select(shape => $"Face/{shape}"), finding.Names);
+    }
+
+    [Fact]
+    public void The_converted_mesh_of_an_unnamed_channel_has_no_class_prefix()
+    {
+        var converted = new EngineMeshX(Fixtures.PathOf("fbx/synthetic_unnamed_blendshape.converted.plain.meshx"));
+
+        Assert.DoesNotContain(ShapeNames(converted), shape => shape.Contains("::"));
+    }
+
+    [Fact]
     public void The_import_renames_a_duplicate_and_strips_a_shape_that_moves_nothing()
     {
         const string Name = "synthetic_blendshape_findings";

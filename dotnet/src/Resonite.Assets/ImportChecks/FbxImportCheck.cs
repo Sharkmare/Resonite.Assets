@@ -10,9 +10,10 @@ public static class FbxImportCheck
     public const string InBetweenShapesSplit = "fbx-in-between-shapes-split";
     public const string ShapeWithoutNormalsDropped = "fbx-shape-without-normals-dropped";
     public const string BlendshapeRenamed = "fbx-blendshape-renamed";
+    public const string UnnamedBlendshape = "fbx-unnamed-blendshape";
     public const string AnimationTimeScaled = "fbx-animation-time-scaled";
 
-    public static IReadOnlyList<string> FindingIds { get; } = [InBetweenShapesSplit, ShapeWithoutNormalsDropped, BlendshapeRenamed, AnimationTimeScaled];
+    public static IReadOnlyList<string> FindingIds { get; } = [InBetweenShapesSplit, ShapeWithoutNormalsDropped, BlendshapeRenamed, UnnamedBlendshape, AnimationTimeScaled];
 
     /// <summary>Every finding the FBX check reports, its own and the shared glTF ones, in the catalog's order.</summary>
     public static IReadOnlyList<string> CheckFindingIds { get; } =
@@ -85,12 +86,14 @@ public static class FbxImportCheck
             ImportedShape shape = shapes[index];
             if (!Arrives(shape))
                 continue;
-            string written = $"{FbxScene.ObjectName(shape.Channel)}.{FbxScene.ObjectName(shape.Shape)}";
+            string written = $"{FbxScene.ImportedShapeName(shape.Channel)}.{FbxScene.ImportedShapeName(shape.Shape)}";
             string imported = written;
             while (!taken.Add(imported))
                 imported += "_";
             if (imported != written)
                 counts[GltfImportCheck.DuplicateBlendshapeName]++;
+            if (FbxScene.ObjectName(shape.Channel).Length == 0 || FbxScene.ObjectName(shape.Shape).Length == 0)
+                Name(counts, names, UnnamedBlendshape, $"{geometryLabel}/{imported}");
             if (shape.ShapesInChannel == 1)
                 Name(counts, names, BlendshapeRenamed, $"{geometryLabel}/{FbxScene.ObjectName(shape.Channel)}");
             float largest = GltfImportCheck.LargestDelta(conversion.Mesh, conversion.Mesh.BlendShapes[index]);

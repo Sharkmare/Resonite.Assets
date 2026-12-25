@@ -15,6 +15,17 @@ def object_name(node: FbxNode) -> str:
     return full
 
 
+# Assimp keeps the class prefix of an empty name and calls a nameless channel or shape AnimMesh.
+def imported_shape_name(node: FbxNode) -> str:
+    full = node.properties[1].value if len(node.properties) > 1 and isinstance(node.properties[1].value, str) else ""
+    if "\x00\x01" in full:
+        name, _, class_name = full.partition("\x00\x01")
+        full = f"{class_name}::{name}"
+    if not full:
+        return "AnimMesh"
+    return object_name(node) or full
+
+
 def object_kind(node: FbxNode) -> str:
     return node.properties[2].value if len(node.properties) > 2 and isinstance(node.properties[2].value, str) else ""
 

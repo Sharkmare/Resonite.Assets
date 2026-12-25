@@ -343,7 +343,7 @@ public static class FbxToMesh
                     if (blendShapeLayout == FbxBlendShapeLayout.PerShapeAsImported)
                     {
                         foreach (FbxNode shape in shapes)
-                            mesh.BlendShapes.Add(SingleFrameShape(UniqueName($"{FbxScene.ObjectName(channel)}.{FbxScene.ObjectName(shape)}", taken), Frame(shape, 1f, vertexControlPoints, mesh)));
+                            mesh.BlendShapes.Add(SingleFrameShape(UniqueName($"{FbxScene.ImportedShapeName(channel)}.{FbxScene.ImportedShapeName(shape)}", taken), Frame(shape, 1f, vertexControlPoints, mesh)));
                         continue;
                     }
                     double[] fullWeights = FbxScene.Doubles(channel.Child("FullWeights"), "FullWeights") ?? [];
