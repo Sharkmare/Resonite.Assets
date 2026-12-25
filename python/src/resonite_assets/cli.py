@@ -1,15 +1,13 @@
 from __future__ import annotations
 
 import enum
-import os
 import sys
-import uuid
 from pathlib import Path
 from typing import TextIO
 
 from . import animj, animx, datatrees, describe, image_cli, meshes, model_check, packages, unity_cli
 from .animations import Animation
-from .binary import AssetFormatError
+from .binary import AssetFormatError, write_whole
 from .compression import AssetEncoding
 from .datatrees import DataTreeCompression
 
@@ -140,16 +138,6 @@ def check_data_tree_target(target: str) -> None:
 
 
 # A failed write leaves no file behind.
-def write_whole(target: str | Path, write) -> None:
-    target = Path(target)
-    staged = target.resolve().parent / f".{uuid.uuid4().hex}{target.suffix}"
-    try:
-        write(staged)
-        os.replace(staged, target)
-    finally:
-        staged.unlink(missing_ok=True)
-
-
 def read_animation(path: str | Path) -> Animation:
     return animj.read_file(path) if format_of(path) == FileFormat.ANIMJ else animx.read_file(path)
 

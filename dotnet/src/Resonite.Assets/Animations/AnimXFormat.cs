@@ -44,8 +44,11 @@ public static class AnimXFormat
 
     public static void Write(string path, Animation animation, AssetEncoding encoding = AssetEncoding.Lzma)
     {
-        using FileStream file = File.Create(path);
-        Write(file, animation, encoding);
+        StagedFile.Write(path, staged =>
+        {
+            using FileStream file = File.Create(staged);
+            Write(file, animation, encoding);
+        });
     }
 
     public static byte[] ToArray(Animation animation, AssetEncoding encoding = AssetEncoding.Lzma)

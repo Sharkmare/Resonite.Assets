@@ -42,8 +42,11 @@ public static class MeshXFormat
 
     public static void Write(string path, Mesh mesh, AssetEncoding encoding = AssetEncoding.Lz4)
     {
-        using FileStream file = File.Create(path);
-        Write(file, mesh, encoding);
+        StagedFile.Write(path, staged =>
+        {
+            using FileStream file = File.Create(staged);
+            Write(file, mesh, encoding);
+        });
     }
 
     public static byte[] ToArray(Mesh mesh, AssetEncoding encoding = AssetEncoding.Lz4)

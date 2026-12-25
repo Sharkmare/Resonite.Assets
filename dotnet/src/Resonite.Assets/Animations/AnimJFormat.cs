@@ -1,3 +1,4 @@
+using Resonite.Assets.Binary;
 using System.Text.Json;
 using Resonite.Assets.Values;
 
@@ -38,8 +39,11 @@ public static class AnimJFormat
 
     public static void Write(string path, Animation animation)
     {
-        using FileStream file = File.Create(path);
-        Write(file, animation);
+        StagedFile.Write(path, staged =>
+        {
+            using FileStream file = File.Create(staged);
+            Write(file, animation);
+        });
     }
 
     public static void Write(Stream output, Animation animation, bool indented = true)

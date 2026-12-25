@@ -53,8 +53,11 @@ public static class DataTreeFile
 
     public static void Write(string path, DataTreeDictionary root, DataTreeCompression compression = DataTreeCompression.Brotli)
     {
-        using FileStream file = File.Create(path);
-        Write(file, root, compression);
+        StagedFile.Write(path, staged =>
+        {
+            using FileStream file = File.Create(staged);
+            Write(file, root, compression);
+        });
     }
 
     public static byte[] ToArray(DataTreeDictionary root, DataTreeCompression compression = DataTreeCompression.Brotli)

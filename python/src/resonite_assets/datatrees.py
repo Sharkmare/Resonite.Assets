@@ -12,7 +12,7 @@ from pathlib import Path
 import brotli
 
 from . import base64_text, jsontext
-from .binary import AssetFormatError, Reader, Writer
+from .binary import AssetFormatError, Reader, Writer, write_whole
 from .compression import lz4_compress, lz4_decompress, lzma_compress, lzma_decompress
 from .jsontext import JsonNumber, JsonObject
 
@@ -400,8 +400,11 @@ def json_write(node, append, indented: bool = True) -> None:
 
 
 def json_write_file(path: str | Path, node) -> None:
-    with open(path, "w", encoding="utf-8", newline="") as output:
-        json_write(node, output.write)
+    def write(staged: Path) -> None:
+        with open(staged, "w", encoding="utf-8", newline="") as output:
+            json_write(node, output.write)
+
+    write_whole(path, write)
 
 
 def _require_json_depth(depth: int) -> None:

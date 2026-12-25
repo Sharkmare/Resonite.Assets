@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import os
 import struct
+import uuid
+from pathlib import Path
 
 import numpy as np
 
@@ -185,3 +188,13 @@ INT32 = struct.Struct("<i")
 UINT32 = struct.Struct("<I")
 INT64 = struct.Struct("<q")
 FLOAT32 = struct.Struct("<f")
+
+
+def write_whole(target: str | Path, write) -> None:
+    target = Path(target)
+    staged = target.resolve().parent / f".{uuid.uuid4().hex}{target.suffix}"
+    try:
+        write(staged)
+        os.replace(staged, target)
+    finally:
+        staged.unlink(missing_ok=True)

@@ -1,4 +1,8 @@
+using Resonite.Assets.Animations;
 using Resonite.Assets.Binary;
+using Resonite.Assets.DataTrees;
+using Resonite.Assets.Meshes;
+using Resonite.Assets.Values;
 
 namespace Resonite.Assets.Tests;
 
@@ -19,6 +23,34 @@ public sealed class StagedFileTests : IDisposable
         });
 
         Assert.Equal("new", File.ReadAllText(target));
+        Assert.Equal([target], Directory.GetFileSystemEntries(folder));
+    }
+
+    public static TheoryData<string> FailingPathWrites => ["animation.animj", "animation.animx", "tree.brson", "mesh.meshx"];
+
+    [Theory]
+    [MemberData(nameof(FailingPathWrites))]
+    public void A_path_write_that_fails_keeps_the_old_file(string name)
+    {
+        string target = Path.Combine(folder, name);
+        File.WriteAllText(target, "old");
+        var animation = new Animation { GlobalDuration = -1 };
+        animation.Tracks.Add(null!);
+        var tree = new DataTreeDictionary();
+        tree.Add("Null\0Character", DataTreeValue.Null);
+
+        Assert.ThrowsAny<Exception>(() =>
+        {
+            switch (Path.GetExtension(name))
+            {
+                case ".animj": AnimJFormat.Write(target, animation); break;
+                case ".animx": AnimXFormat.Write(target, animation); break;
+                case ".brson": DataTreeFile.Write(target, tree); break;
+                default: MeshXFormat.Write(target, new Mesh { Positions = new Float3[1], Normals = new Float3[2] }); break;
+            }
+        });
+
+        Assert.Equal("old", File.ReadAllText(target));
         Assert.Equal([target], Directory.GetFileSystemEntries(folder));
     }
 

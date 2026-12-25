@@ -194,3 +194,19 @@ def test_equal_leaves_of_one_read_are_one_object_and_different_bits_stay_apart(t
     assert all(leaves[index] is leaves[len(values) + index] for index in range(8))
     assert [type(leaf) for leaf in leaves[:4]] == [Int32, int, float, bool]
     assert not hasattr(leaves[0], "__dict__")
+
+
+@pytest.mark.parametrize("value", [object(), "too deep"])
+def test_a_json_file_write_that_fails_keeps_the_old_file(tmp_path, value):
+    if value == "too deep":
+        value = []
+        for _ in range(2000):
+            value = [value]
+    target = tmp_path / "tree.json"
+    target.write_bytes(b"old")
+
+    with pytest.raises(Exception):
+        datatrees.json_write_file(target, {"List": [0] * 100000, "Value": value})
+
+    assert target.read_bytes() == b"old"
+    assert list(tmp_path.iterdir()) == [target]
