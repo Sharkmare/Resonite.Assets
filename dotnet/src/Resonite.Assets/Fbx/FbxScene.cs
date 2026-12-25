@@ -5,6 +5,7 @@ internal sealed class FbxScene
 {
     private readonly Dictionary<long, FbxNode> byId = [];
     private readonly Dictionary<long, List<long>> childrenOf = [];
+    private readonly Dictionary<long, List<(long Child, string Property)>> propertiesOf = [];
     private readonly Dictionary<FbxNode, long> idOf = new(ReferenceEqualityComparer.Instance);
 
     public IReadOnlyList<FbxNode> Objects { get; }
@@ -28,6 +29,12 @@ internal sealed class FbxScene
             if (!childrenOf.TryGetValue(parent, out List<long>? children))
                 childrenOf[parent] = children = [];
             children.Add(child);
+            if (Text(connection.Properties[0]) == "OP" && connection.Properties.Count >= 4 && Text(connection.Properties[3]) is string property)
+            {
+                if (!propertiesOf.TryGetValue(parent, out List<(long, string)>? connected))
+                    propertiesOf[parent] = connected = [];
+                connected.Add((child, property));
+            }
         }
     }
 
@@ -41,6 +48,16 @@ internal sealed class FbxScene
         idOf.TryGetValue(node, out long id) && childrenOf.TryGetValue(id, out List<long>? children)
             ? children.Where(byId.ContainsKey).Select(child => byId[child])
             : [];
+
+    public IEnumerable<(FbxNode Child, string Property)> PropertyChildren(FbxNode node) =>
+        idOf.TryGetValue(node, out long id) && propertiesOf.TryGetValue(id, out List<(long Child, string Property)>? connected)
+            ? connected.Where(entry => byId.ContainsKey(entry.Child)).Select(entry => (byId[entry.Child], entry.Property))
+            : [];
+
+    public static double? NumberProperty(FbxNode node, string name) =>
+        node.Child("Properties70")?.Children.FirstOrDefault(entry => entry.Name == "P" && entry.Properties.Count >= 5 && Text(entry.Properties[0]) == name) is { } property
+            ? AsDouble(property.Properties[4])
+            : null;
 
     // Binary files write "Name\0\x01Class", ASCII "Class::Name", and the import uses the Name part.
     public static string ObjectName(FbxNode node)

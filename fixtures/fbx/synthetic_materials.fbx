@@ -1,0 +1,127 @@
+; FBX 7.4.0 project file
+; Written by hand: a quad with one material it draws and one no polygon uses, each with textures on several properties.
+FBXHeaderExtension:  {
+	FBXHeaderVersion: 1003
+	FBXVersion: 7400
+}
+GlobalSettings:  {
+	Version: 1000
+}
+Objects:  {
+	Geometry: 100, "Geometry::Face", "Mesh" {
+		Vertices: *12 {
+			a: 0,0,0,1,0,0,1,1,0,0,1,0
+		}
+		PolygonVertexIndex: *4 {
+			a: 0,1,2,-4
+		}
+		GeometryVersion: 124
+		LayerElementNormal: 0 {
+			Version: 101
+			Name: ""
+			MappingInformationType: "ByVertice"
+			ReferenceInformationType: "Direct"
+			Normals: *12 {
+				a: 0,0,1,0,0,1,0,0,1,0,0,1
+			}
+		}
+		LayerElementMaterial: 0 {
+			Version: 101
+			Name: ""
+			MappingInformationType: "AllSame"
+			ReferenceInformationType: "IndexToDirect"
+			Materials: *1 {
+				a: 0
+			}
+		}
+		Layer: 0 {
+			Version: 100
+			LayerElement:  {
+				Type: "LayerElementNormal"
+				TypedIndex: 0
+			}
+			LayerElement:  {
+				Type: "LayerElementMaterial"
+				TypedIndex: 0
+			}
+		}
+	}
+	Model: 200, "Model::Face", "Mesh" {
+		Version: 232
+	}
+	Material: 300, "Material::Skin", "" {
+		Version: 102
+		ShadingModel: "phong"
+		Properties70:  {
+			P: "Opacity", "double", "Number", "",0.5
+		}
+	}
+	Texture: 400, "Texture::400", "" {
+		FileName: "DiffuseColor.png"
+		RelativeFilename: "DiffuseColor.png"
+	}
+	Texture: 401, "Texture::401", "" {
+		FileName: "NormalMap.png"
+		RelativeFilename: "NormalMap.png"
+	}
+	Texture: 402, "Texture::402", "" {
+		FileName: "EmissiveColor.png"
+		RelativeFilename: "EmissiveColor.png"
+	}
+	Texture: 403, "Texture::403", "" {
+		FileName: "ShininessExponent.png"
+		RelativeFilename: "ShininessExponent.png"
+	}
+	Texture: 404, "Texture::404", "" {
+		FileName: "TransparencyFactor.png"
+		RelativeFilename: "TransparencyFactor.png"
+	}
+	Texture: 405, "Texture::405", "" {
+		FileName: "ReflectionFactor.png"
+		RelativeFilename: "ReflectionFactor.png"
+	}
+	Texture: 406, "Texture::406", "" {
+		FileName: "Maya_baseColor.png"
+		RelativeFilename: "Maya_baseColor.png"
+	}
+	Texture: 407, "Texture::407", "" {
+		FileName: "SpecularColor.png"
+		RelativeFilename: "SpecularColor.png"
+	}
+	Texture: 408, "Texture::408", "" {
+		FileName: "Shininess.png"
+		RelativeFilename: "Shininess.png"
+	}
+	Material: 310, "Material::Spare", "" {
+		Version: 102
+		ShadingModel: "phong"
+		Properties70:  {
+			P: "Opacity", "double", "Number", "",0.25
+		}
+	}
+	Texture: 409, "Texture::409", "" {
+		FileName: "ShininessExponent.png"
+		RelativeFilename: "ShininessExponent.png"
+	}
+	Texture: 410, "Texture::410", "" {
+		FileName: "ReflectionFactor.png"
+		RelativeFilename: "ReflectionFactor.png"
+	}
+}
+Connections:  {
+	C: "OO",200,0
+	C: "OO",100,200
+	C: "OO",300,200
+	C: "OP",400,300,"DiffuseColor"
+	C: "OP",401,300,"NormalMap"
+	C: "OP",402,300,"EmissiveColor"
+	C: "OP",403,300,"ShininessExponent"
+	C: "OP",404,300,"TransparencyFactor"
+	C: "OP",405,300,"ReflectionFactor"
+	C: "OP",406,300,"Maya|baseColor"
+	C: "OP",407,300,"SpecularColor"
+	C: "OP",408,300,"Shininess"
+	C: "OO",310,200
+	C: "OP",409,310,"ShininessExponent"
+	C: "OP",410,310,"ReflectionFactor"
+}

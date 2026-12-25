@@ -520,10 +520,12 @@ fn an_fbx_file_reports_each_animation_stack_that_holds_transform_keys_by_its_nam
 }
 
 #[test]
-fn the_fbx_check_refuses_expected_materials_and_unknown_ids() {
+fn the_fbx_check_refuses_unknown_texture_slots_and_ids() {
     let path = fixture("fbx/blender_shape_keys.fbx");
     let materials = ImportCheckOptions {
-        expected_materials: [("Body".to_owned(), Vec::new())].into_iter().collect(),
+        expected_materials: [("Body".to_owned(), vec!["no-such-slot".to_owned()])]
+            .into_iter()
+            .collect(),
         ..ImportCheckOptions::default()
     };
     let unknown = ImportCheckOptions {

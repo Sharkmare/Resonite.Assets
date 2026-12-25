@@ -1,0 +1,8 @@
+{
+ "Skin": [
+  "baseColor",
+  "metallicRoughness",
+  "occlusion"
+ ],
+ "Gone": []
+}

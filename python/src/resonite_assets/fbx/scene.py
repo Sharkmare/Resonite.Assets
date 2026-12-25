@@ -54,6 +54,14 @@ def vector3_property(node: FbxNode, name: str) -> tuple[float, float, float] | N
     return None
 
 
+def number_property(node: FbxNode, name: str) -> float | None:
+    properties = node.child("Properties70")
+    for entry in properties.children if properties is not None else []:
+        if entry.name == "P" and len(entry.properties) >= 5 and entry.properties[0].value == name:
+            return as_number(entry.properties[4].value)
+    return None
+
+
 INT32_MIN = -0x80000000
 INT32_MAX = 0x7FFFFFFF
 
@@ -100,6 +108,7 @@ class FbxScene:
             self._by_id.setdefault(identifier, node)
             self._id_of.setdefault(id(node), identifier)
         self._children_of: dict[int, list[int]] = {}
+        self._properties_of: dict[int, list[tuple[int, str]]] = {}
         connections = document.node("Connections")
         for connection in connections.children if connections is not None else []:
             if connection.name != "C" or len(connection.properties) < 3:
@@ -108,6 +117,8 @@ class FbxScene:
             if child is None or parent is None:
                 continue
             self._children_of.setdefault(parent, []).append(child)
+            if connection.properties[0].value == "OP" and len(connection.properties) >= 4 and isinstance(connection.properties[3].value, str):
+                self._properties_of.setdefault(parent, []).append((child, connection.properties[3].value))
 
     def find(self, identifier: int) -> FbxNode | None:
         return self._by_id.get(identifier)
@@ -115,6 +126,10 @@ class FbxScene:
     def root_children(self) -> list[FbxNode]:
         """The objects connected to the scene root, id 0."""
         return [self._by_id[child] for child in self._children_of.get(0, []) if child in self._by_id]
+
+    def property_children(self, node: FbxNode) -> list[tuple[FbxNode, str]]:
+        identifier = self._id_of.get(id(node))
+        return [(self._by_id[child], name) for child, name in self._properties_of.get(identifier, []) if child in self._by_id]
 
     def children(self, node: FbxNode) -> list[FbxNode]:
         identifier = self._id_of.get(id(node))

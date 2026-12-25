@@ -214,9 +214,9 @@ def test_an_fbx_file_reports_each_animation_stack_that_holds_transform_keys_by_i
 
 
 @pytest.mark.parametrize("options", [
-    import_checks.ImportCheckOptions(expected_materials={"Body": []}),
+    import_checks.ImportCheckOptions(expected_materials={"Body": ["no-such-slot"]}),
     import_checks.ImportCheckOptions(fixed_findings=["no-such-finding"]),
 ])
-def test_the_fbx_check_refuses_expected_materials_and_unknown_ids(options):
+def test_the_fbx_check_refuses_unknown_texture_slots_and_ids(options):
     with pytest.raises(ValueError):
         import_checks.check_fbx_file(fixture_path("fbx/blender_shape_keys.fbx"), options)

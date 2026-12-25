@@ -117,8 +117,6 @@ internal static class ModelCheck
                     acceptStripsBelow = Distance(arguments[++index]);
                     break;
                 case "--expect-materials" when index + 1 < arguments.Length:
-                    if (kind == ModelKind.Fbx)
-                        throw new UsageException("--expect-materials is for glTF and .blend files; the FBX check reads no materials.");
                     expectedMaterials = ExpectedMaterials(arguments[++index]);
                     break;
                 case "--blender" when index + 1 < arguments.Length:

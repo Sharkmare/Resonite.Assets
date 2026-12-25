@@ -155,10 +155,10 @@ public class ImportCheckTests
     }
 
     [Fact]
-    public void The_fbx_check_refuses_expected_materials_and_unknown_ids()
+    public void The_fbx_check_refuses_unknown_texture_slots_and_ids()
     {
         string path = FixtureFiles.PathOf("fbx/blender_shape_keys.fbx");
-        Assert.Throws<ArgumentException>(() => FbxImportCheck.Check(path, new ImportCheckOptions { ExpectedMaterials = new Dictionary<string, IReadOnlyCollection<string>> { ["Body"] = [] } }));
+        Assert.Throws<ArgumentException>(() => FbxImportCheck.Check(path, new ImportCheckOptions { ExpectedMaterials = new Dictionary<string, IReadOnlyCollection<string>> { ["Body"] = ["no-such-slot"] } }));
         Assert.Throws<ArgumentException>(() => FbxImportCheck.Check(path, new ImportCheckOptions { FixedFindings = ["no-such-finding"] }));
     }
 

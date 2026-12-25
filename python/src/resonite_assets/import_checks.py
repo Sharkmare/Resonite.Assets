@@ -15,7 +15,7 @@ from . import jsontext
 
 from .fbx.document import FbxDocument
 from .fbx import to_mesh as fbx_to_mesh
-from .fbx.scene import FbxScene, as_integer, as_text, object_kind, imported_shape_name, object_name, vector3_property
+from .fbx.scene import FbxScene, as_integer, as_text, object_kind, imported_shape_name, node_ints, node_text, number_property, object_name, vector3_property
 from .fbx.to_mesh import FbxBlendShapeLayout, FbxMeshOptions
 from .gltf import GltfFile, GltfMeshOptions, to_mesh
 from .meshes import BlendShape, Mesh
@@ -83,10 +83,17 @@ FBX_SHAPE_WITHOUT_NORMALS_DROPPED = "fbx-shape-without-normals-dropped"
 FBX_BLENDSHAPE_RENAMED = "fbx-blendshape-renamed"
 FBX_UNNAMED_BLENDSHAPE = "fbx-unnamed-blendshape"
 FBX_ANIMATION_TIME_SCALED = "fbx-animation-time-scaled"
-FBX_FINDING_IDS = (FBX_IN_BETWEEN_SHAPES_SPLIT, FBX_SHAPE_WITHOUT_NORMALS_DROPPED, FBX_BLENDSHAPE_RENAMED, FBX_UNNAMED_BLENDSHAPE, FBX_ANIMATION_TIME_SCALED)
+FBX_TEXTURE_IGNORED = "fbx-texture-ignored"
+FBX_METALLIC_TEXTURE_IGNORED = "fbx-metallic-texture-ignored"
+FBX_OPACITY_IGNORED = "fbx-opacity-ignored"
+# Texture connections the import carries to a material map, by slot.
+_FBX_SLOT_OF_PROPERTY = {"DiffuseColor": "baseColor", "Maya|TEX_color_map": "baseColor", "Maya|baseColor": "baseColor", "3dsMax|Parameters|base_color_map": "baseColor", "Maya|TEX_roughness_map": "metallicRoughness", "Maya|diffuseRoughness": "metallicRoughness", "3dsMax|Parameters|roughness_map": "metallicRoughness", "NormalMap": "normal", "Bump": "normal", "Maya|TEX_normal_map": "normal", "Maya|normalCamera": "normal", "3dsMax|Parameters|bump_map": "normal", "AmbientColor": "occlusion", "Maya|TEX_ao_map": "occlusion", "EmissiveColor": "emissive", "EmissiveFactor": "emissive", "Maya|TEX_emissive_map": "emissive", "Maya|emissionColor": "emissive", "ReflectionFactor": "metallicRoughness", "Maya|TEX_metallic_map": "metallicRoughness", "Maya|metalness": "metallicRoughness", "3dsMax|Parameters|metalness_map": "metallicRoughness"}
+_FBX_METALLIC_PROPERTIES = frozenset(("ReflectionFactor", "Maya|TEX_metallic_map", "Maya|metalness", "3dsMax|Parameters|metalness_map"))
+FBX_FINDING_IDS = (FBX_IN_BETWEEN_SHAPES_SPLIT, FBX_SHAPE_WITHOUT_NORMALS_DROPPED, FBX_BLENDSHAPE_RENAMED, FBX_UNNAMED_BLENDSHAPE, FBX_TEXTURE_IGNORED, FBX_METALLIC_TEXTURE_IGNORED, FBX_OPACITY_IGNORED,
+                   FBX_ANIMATION_TIME_SCALED)
 ALL_FINDING_IDS = BLEND_FINDING_IDS + FINDING_IDS + FBX_FINDING_IDS
 # Every finding the FBX check reports, including the glTF findings it shares, in catalog order.
-FBX_CHECK_FINDING_IDS = (BONE_INFLUENCES_OVER_4, EMPTY_BLENDSHAPE_STRIPPED, DUPLICATE_BLENDSHAPE_NAME, *FBX_FINDING_IDS, NEGATIVE_SCALE_NODE)
+FBX_CHECK_FINDING_IDS = (BONE_INFLUENCES_OVER_4, EMPTY_BLENDSHAPE_STRIPPED, DUPLICATE_BLENDSHAPE_NAME, *FBX_FINDING_IDS, NEGATIVE_SCALE_NODE, EXPECTED_MATERIAL_MISSING, EXPECTED_TEXTURE_MISSING)
 
 # MeshX.IsValidBlendshapeValue keeps a shape when some delta component reaches this, in mesh units.
 BLENDSHAPE_KEEP_THRESHOLD = np.float32(0.001)
@@ -189,9 +196,7 @@ def _validate(options: ImportCheckOptions) -> None:
     unknown = sorted(set(options.fixed_findings) - set(FINDING_IDS))
     if unknown:
         raise ValueError(f"Unknown finding ids: {', '.join(unknown)}.")
-    unknown_slots = sorted({slot for slots in options.expected_materials.values() for slot in slots} - set(TEXTURE_SLOTS))
-    if unknown_slots:
-        raise ValueError(f"Unknown texture slots: {', '.join(unknown_slots)}; known are {', '.join(TEXTURE_SLOTS)}.")
+    _refuse_unknown_slots(options)
     if not math.isfinite(options.accept_strips_below) or options.accept_strips_below < 0:
         raise ValueError("accept_strips_below is a distance in mesh units, zero or more.")
 
@@ -199,6 +204,12 @@ def _validate(options: ImportCheckOptions) -> None:
 def _name(counts: dict[str, int], names: dict[str, list[str]], finding_id: str, name: str) -> None:
     counts[finding_id] += 1
     names[finding_id].append(name)
+
+
+def _refuse_unknown_slots(options: ImportCheckOptions) -> None:
+    unknown_slots = sorted({slot for slots in options.expected_materials.values() for slot in slots} - set(TEXTURE_SLOTS))
+    if unknown_slots:
+        raise ValueError(f"Unknown texture slots: {', '.join(unknown_slots)}; known are {', '.join(TEXTURE_SLOTS)}.")
 
 
 def _check_expected_materials(file: GltfFile, options: ImportCheckOptions, counts: dict[str, int], names: dict[str, list[str]]) -> None:
@@ -588,6 +599,9 @@ def check_fbx(document: FbxDocument, options: ImportCheckOptions | None = None) 
     for model in _imported_models(scene):
         if _fbx_mirrors(model):
             _name(counts, names, NEGATIVE_SCALE_NODE, object_name(model))
+    for material in _fbx_drawn_materials(scene):
+        _check_fbx_material(scene, material, counts, names)
+    _check_fbx_expected_materials(scene, options, counts, names)
     return ImportCheckReport([ImportFinding(finding_id, counts[finding_id], tuple(names[finding_id])) for finding_id in FBX_CHECK_FINDING_IDS
                               if counts[finding_id] > 0 and finding_id not in options.fixed_findings])
 
@@ -596,10 +610,56 @@ def _validate_fbx(options: ImportCheckOptions) -> None:
     unknown = sorted(set(options.fixed_findings) - set(ALL_FINDING_IDS))
     if unknown:
         raise ValueError(f"Unknown finding ids: {', '.join(unknown)}.")
-    if options.expected_materials:
-        raise ValueError("The FBX check reads no materials, so it cannot check expected ones.")
+    _refuse_unknown_slots(options)
     if not math.isfinite(options.accept_strips_below) or options.accept_strips_below < 0:
         raise ValueError("accept_strips_below is a distance in mesh units, zero or more.")
+
+
+# The import makes a material only for a mesh part, so one that no polygon uses never arrives.
+def _fbx_drawn_materials(scene: FbxScene) -> list:
+    drawn = {}
+    for model in _imported_models(scene):
+        geometry = next((child for child in scene.children(model) if child.name == "Geometry" and object_kind(child) == "Mesh"), None)
+        layer = geometry.child("LayerElementMaterial") if geometry is not None else None
+        if layer is None:
+            continue
+        indices = node_ints(layer.child("Materials"), "Materials")
+        if indices is None or len(indices) == 0:
+            continue
+        materials = [child for child in scene.children(model) if child.name == "Material"]
+        used = indices[:1] if node_text(layer.child("MappingInformationType")) == "AllSame" else np.unique(indices)
+        for index in used:
+            if 0 <= index < len(materials):
+                drawn.setdefault(id(materials[index]), materials[index])
+    return list(drawn.values())
+
+
+def _fbx_texture_properties(scene: FbxScene, material) -> list[str]:
+    return [name for child, name in scene.property_children(material) if child.name == "Texture"]
+
+
+def _check_fbx_material(scene: FbxScene, material, counts: dict[str, int], names: dict[str, list[str]]) -> None:
+    label = object_name(material)
+    for connected in _fbx_texture_properties(scene, material):
+        if connected in _FBX_METALLIC_PROPERTIES:
+            _name(counts, names, FBX_METALLIC_TEXTURE_IGNORED, f"{label}/{connected}")
+        elif connected not in _FBX_SLOT_OF_PROPERTY:
+            _name(counts, names, FBX_TEXTURE_IGNORED, f"{label}/{connected}")
+    opacity = number_property(material, "Opacity")
+    if opacity is not None and opacity < 1:
+        _name(counts, names, FBX_OPACITY_IGNORED, label)
+
+
+def _check_fbx_expected_materials(scene: FbxScene, options: ImportCheckOptions, counts: dict[str, int], names: dict[str, list[str]]) -> None:
+    for expected in sorted(options.expected_materials):
+        found = next((node for node in scene.objects if node.name == "Material" and object_name(node) == expected), None)
+        if found is None:
+            _name(counts, names, EXPECTED_MATERIAL_MISSING, expected)
+            continue
+        filled = {_FBX_SLOT_OF_PROPERTY.get(connected) for connected in _fbx_texture_properties(scene, found)}
+        for slot in TEXTURE_SLOTS:
+            if slot in options.expected_materials[expected] and slot not in filled:
+                _name(counts, names, EXPECTED_TEXTURE_MISSING, f"{expected}/{slot}")
 
 
 def _check_fbx_geometry(scene: FbxScene, model, geometry, options: ImportCheckOptions, counts: dict[str, int], names: dict[str, list[str]]) -> None:

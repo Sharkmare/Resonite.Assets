@@ -66,6 +66,28 @@ public class FbxImportCheckEngineTests
     }
 
     [Fact]
+    public void The_textures_the_check_names_arrive_in_slots_the_material_mapper_does_not_place()
+    {
+        const string Name = "synthetic_materials";
+        Assimp.Material material = Assert.Single(Import(Name).Materials);
+        Dictionary<string, Assimp.TextureType> arrived = material.GetAllMaterialTextures().ToDictionary(slot => Path.GetFileNameWithoutExtension(slot.FilePath).Replace('_', '|'), slot => slot.TextureType);
+        string[] ignored = [.. Finding(Name, FbxImportCheck.TextureIgnored)!.Names.Select(item => item["Skin/".Length..])];
+        string metallic = Assert.Single(Finding(Name, FbxImportCheck.MetallicTextureIgnored)!.Names)["Skin/".Length..];
+
+        Assert.Equal(["ShininessExponent", "TransparencyFactor", "SpecularColor", "Shininess"], ignored);
+        Assert.Equal(Assimp.TextureType.Metalness, arrived[metallic]);
+        Assert.Equal(Assimp.TextureType.Shininess, arrived["ShininessExponent"]);
+        Assert.Equal(Assimp.TextureType.Opacity, arrived["TransparencyFactor"]);
+        Assert.Equal(Assimp.TextureType.Specular, arrived["SpecularColor"]);
+        Assert.False(arrived.ContainsKey("Shininess"));
+        Assert.Equal(Assimp.TextureType.Diffuse, arrived["DiffuseColor"]);
+        Assert.Equal(Assimp.TextureType.Normals, arrived["NormalMap"]);
+        Assert.Equal(Assimp.TextureType.Emissive, arrived["EmissiveColor"]);
+        Assert.Equal(Assimp.TextureType.BaseColor, arrived["Maya|baseColor"]);
+        Assert.Equal(0.5f, material.Opacity);
+    }
+
+    [Fact]
     public void The_import_renames_a_duplicate_and_strips_a_shape_that_moves_nothing()
     {
         const string Name = "synthetic_blendshape_findings";

@@ -217,6 +217,95 @@
       }
     },
     {
+      "id": "fbx-texture-ignored",
+      "formats": [
+        "fbx"
+      ],
+      "effect": "loses",
+      "kind": "defect",
+      "counted_in": "texture connections",
+      "summary": "A texture connected to a material property that fills no map never reaches the material: specular (the import builds metallic materials), ShininessExponent (where Blender puts roughness), TransparencyFactor and TransparentColor (where alpha goes), reflection colour, displacement, and names Assimp does not read such as Shininess or BumpFactor.",
+      "responsible": [
+        {
+          "party": "resonite",
+          "role": "The PBS material mapper places only base colour, normal, height, emissive, occlusion, roughness and metallic textures.",
+          "issues": []
+        },
+        {
+          "party": "assimp",
+          "role": "Reads a fixed list of property names.",
+          "issues": []
+        }
+      ],
+      "engine": [
+        "FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: switch (current.assimp.TextureType)"
+      ],
+      "proof": "decompile",
+      "workaround": "Assign the texture to the material by hand after the import.",
+      "package": {
+        "route": "no",
+        "how": "The converter writes the mesh only and builds no material from an FBX file.",
+        "proof": "decompile",
+        "engine": []
+      }
+    },
+    {
+      "id": "fbx-metallic-texture-ignored",
+      "formats": [
+        "fbx"
+      ],
+      "effect": "loses",
+      "kind": "defect",
+      "counted_in": "texture connections",
+      "summary": "A metallic texture, which Blender connects to ReflectionFactor, never reaches the material: the engine combines it with a roughness texture but never loads the metallic image, because it tests a variable it has just set to null.",
+      "responsible": [
+        {
+          "party": "resonite",
+          "role": "The PBS material mapper skips the metallic image.",
+          "issues": []
+        }
+      ],
+      "engine": [
+        "FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: the StartTask that combines the roughness and metallic textures, if (metallicTex != null)"
+      ],
+      "proof": "decompile",
+      "workaround": "Put the metallic value in the red channel of a Metallic Map by hand.",
+      "package": {
+        "route": "no",
+        "how": "The converter writes the mesh only and builds no material from an FBX file.",
+        "proof": "decompile",
+        "engine": []
+      }
+    },
+    {
+      "id": "fbx-opacity-ignored",
+      "formats": [
+        "fbx"
+      ],
+      "effect": "changes",
+      "kind": "defect",
+      "counted_in": "materials",
+      "summary": "A material with an Opacity below 1, which is where Blender writes a material's alpha, comes in opaque: the material mapper never reads the opacity.",
+      "responsible": [
+        {
+          "party": "resonite",
+          "role": "The PBS material mapper reads only the diffuse and emissive colours of a material.",
+          "issues": []
+        }
+      ],
+      "engine": [
+        "FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material"
+      ],
+      "proof": "decompile",
+      "workaround": "Set Blend Mode and the albedo alpha on the material by hand.",
+      "package": {
+        "route": "no",
+        "how": "The converter writes the mesh only and builds no material from an FBX file.",
+        "proof": "decompile",
+        "engine": []
+      }
+    },
+    {
       "id": "fbx-animation-time-scaled",
       "formats": ["fbx"],
       "effect": "changes",
@@ -561,7 +650,7 @@
     },
     {
       "id": "expected-material-missing",
-      "formats": ["gltf"],
+      "formats": ["gltf", "fbx"],
       "effect": "absent",
       "kind": "expectation",
       "counted_in": "expected materials",
@@ -574,7 +663,7 @@
     },
     {
       "id": "expected-texture-missing",
-      "formats": ["gltf"],
+      "formats": ["gltf", "fbx"],
       "effect": "absent",
       "kind": "expectation",
       "counted_in": "expected texture slots",

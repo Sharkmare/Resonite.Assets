@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 
 use crate::error::{invalid_argument, invalid_data, invalid_operation, Result};
 use crate::fbx::to_mesh::{
-    self as fbx_to_mesh, as_integer, imported_shape_name, kind, object_name, text_of,
-    vector3_property, Scene,
+    self as fbx_to_mesh, as_integer, imported_shape_name, integers, kind, number_property,
+    object_name, text_of, vector3_property, Scene,
 };
 use crate::fbx::FbxDocument;
 use crate::fbx::{FbxBlendShapeLayout, FbxMeshOptions, FbxNode, FbxProperty};
@@ -485,20 +485,7 @@ fn validate(options: &ImportCheckOptions) -> Result<()> {
             unknown.join(", ")
         )));
     }
-    let unknown_slots: BTreeSet<&str> = options
-        .expected_materials
-        .values()
-        .flatten()
-        .map(String::as_str)
-        .filter(|slot| !TEXTURE_SLOTS.contains(slot))
-        .collect();
-    if !unknown_slots.is_empty() {
-        return Err(invalid_argument(format!(
-            "Unknown texture slots: {}; known are {}.",
-            unknown_slots.into_iter().collect::<Vec<_>>().join(", "),
-            TEXTURE_SLOTS.join(", ")
-        )));
-    }
+    refuse_unknown_slots(options)?;
     if !options.accept_strips_below.is_finite() || options.accept_strips_below < 0.0 {
         return Err(invalid_argument(
             "accept_strips_below is a distance in mesh units, zero or more.",
@@ -515,6 +502,161 @@ fn name(
 ) {
     *counts.get_mut(id).unwrap() += 1;
     names.get_mut(id).unwrap().push(item);
+}
+
+fn refuse_unknown_slots(options: &ImportCheckOptions) -> Result<()> {
+    let unknown_slots: BTreeSet<&str> = options
+        .expected_materials
+        .values()
+        .flatten()
+        .map(String::as_str)
+        .filter(|slot| !TEXTURE_SLOTS.contains(slot))
+        .collect();
+    if !unknown_slots.is_empty() {
+        return Err(invalid_argument(format!(
+            "Unknown texture slots: {}; known are {}.",
+            unknown_slots.into_iter().collect::<Vec<_>>().join(", "),
+            TEXTURE_SLOTS.join(", ")
+        )));
+    }
+    Ok(())
+}
+
+// Texture connections the import carries to a material map, by slot.
+const FBX_SLOT_OF_PROPERTY: [(&str, &str); 22] = [
+    ("DiffuseColor", "baseColor"),
+    ("Maya|TEX_color_map", "baseColor"),
+    ("Maya|baseColor", "baseColor"),
+    ("3dsMax|Parameters|base_color_map", "baseColor"),
+    ("Maya|TEX_roughness_map", "metallicRoughness"),
+    ("Maya|diffuseRoughness", "metallicRoughness"),
+    ("3dsMax|Parameters|roughness_map", "metallicRoughness"),
+    ("NormalMap", "normal"),
+    ("Bump", "normal"),
+    ("Maya|TEX_normal_map", "normal"),
+    ("Maya|normalCamera", "normal"),
+    ("3dsMax|Parameters|bump_map", "normal"),
+    ("AmbientColor", "occlusion"),
+    ("Maya|TEX_ao_map", "occlusion"),
+    ("EmissiveColor", "emissive"),
+    ("EmissiveFactor", "emissive"),
+    ("Maya|TEX_emissive_map", "emissive"),
+    ("Maya|emissionColor", "emissive"),
+    ("ReflectionFactor", "metallicRoughness"),
+    ("Maya|TEX_metallic_map", "metallicRoughness"),
+    ("Maya|metalness", "metallicRoughness"),
+    ("3dsMax|Parameters|metalness_map", "metallicRoughness"),
+];
+const FBX_METALLIC_PROPERTIES: [&str; 4] = [
+    "ReflectionFactor",
+    "Maya|TEX_metallic_map",
+    "Maya|metalness",
+    "3dsMax|Parameters|metalness_map",
+];
+
+// The import makes a material only for a mesh part, so one that no polygon uses never arrives.
+fn fbx_drawn_materials<'document>(scene: &Scene<'document>) -> Result<Vec<&'document FbxNode>> {
+    let mut drawn: Vec<&FbxNode> = Vec::new();
+    for model in imported_models(scene) {
+        let geometry = scene
+            .children(model)
+            .into_iter()
+            .find(|child| child.name == "Geometry" && kind(child) == "Mesh");
+        let Some(layer) = geometry.and_then(|geometry| geometry.child("LayerElementMaterial"))
+        else {
+            continue;
+        };
+        let mut indices = integers(layer.child("Materials"), "Materials")?.unwrap_or_default();
+        if fbx_to_mesh::text(layer.child("MappingInformationType")) == Some("AllSame") {
+            indices.truncate(1);
+        } else {
+            indices.sort_unstable();
+            indices.dedup();
+        }
+        let materials: Vec<&FbxNode> = scene
+            .children(model)
+            .into_iter()
+            .filter(|child| child.name == "Material")
+            .collect();
+        for index in indices {
+            let found = usize::try_from(index)
+                .ok()
+                .and_then(|index| materials.get(index));
+            if let Some(material) = found {
+                if !drawn.iter().any(|seen| std::ptr::eq(*seen, *material)) {
+                    drawn.push(material);
+                }
+            }
+        }
+    }
+    Ok(drawn)
+}
+
+fn fbx_texture_properties<'document>(
+    scene: &Scene<'document>,
+    material: &FbxNode,
+) -> Vec<&'document str> {
+    scene
+        .property_children(material)
+        .into_iter()
+        .filter(|(child, _)| child.name == "Texture")
+        .map(|(_, property)| property)
+        .collect()
+}
+
+fn check_fbx_material(
+    scene: &Scene,
+    material: &FbxNode,
+    counts: &mut BTreeMap<&str, usize>,
+    names: &mut BTreeMap<&str, Vec<String>>,
+) {
+    let label = object_name(material);
+    for property in fbx_texture_properties(scene, material) {
+        let item = format!("{label}/{property}");
+        if FBX_METALLIC_PROPERTIES.contains(&property) {
+            name(counts, names, FBX_METALLIC_TEXTURE_IGNORED, item);
+        } else if !FBX_SLOT_OF_PROPERTY
+            .iter()
+            .any(|(known, _)| *known == property)
+        {
+            name(counts, names, FBX_TEXTURE_IGNORED, item);
+        }
+    }
+    if number_property(material, "Opacity").is_some_and(|opacity| opacity < 1.0) {
+        name(counts, names, FBX_OPACITY_IGNORED, label);
+    }
+}
+
+fn check_fbx_expected_materials(
+    scene: &Scene,
+    options: &ImportCheckOptions,
+    counts: &mut BTreeMap<&str, usize>,
+    names: &mut BTreeMap<&str, Vec<String>>,
+) {
+    for (expected, slots) in &options.expected_materials {
+        let found = scene
+            .objects
+            .iter()
+            .find(|node| node.name == "Material" && object_name(node) == *expected);
+        let Some(material) = found else {
+            name(counts, names, EXPECTED_MATERIAL_MISSING, expected.clone());
+            continue;
+        };
+        let connected = fbx_texture_properties(scene, material);
+        for slot in TEXTURE_SLOTS {
+            let filled = FBX_SLOT_OF_PROPERTY
+                .iter()
+                .any(|(property, filled)| *filled == slot && connected.contains(property));
+            if slots.iter().any(|wanted| wanted == slot) && !filled {
+                name(
+                    counts,
+                    names,
+                    EXPECTED_TEXTURE_MISSING,
+                    format!("{expected}/{slot}"),
+                );
+            }
+        }
+    }
 }
 
 fn check_expected_materials(
@@ -1171,15 +1313,21 @@ pub const FBX_SHAPE_WITHOUT_NORMALS_DROPPED: &str = "fbx-shape-without-normals-d
 pub const FBX_BLENDSHAPE_RENAMED: &str = "fbx-blendshape-renamed";
 pub const FBX_UNNAMED_BLENDSHAPE: &str = "fbx-unnamed-blendshape";
 pub const FBX_ANIMATION_TIME_SCALED: &str = "fbx-animation-time-scaled";
-pub const FBX_FINDING_IDS: [&str; 5] = [
+pub const FBX_TEXTURE_IGNORED: &str = "fbx-texture-ignored";
+pub const FBX_METALLIC_TEXTURE_IGNORED: &str = "fbx-metallic-texture-ignored";
+pub const FBX_OPACITY_IGNORED: &str = "fbx-opacity-ignored";
+pub const FBX_FINDING_IDS: [&str; 8] = [
     FBX_IN_BETWEEN_SHAPES_SPLIT,
     FBX_SHAPE_WITHOUT_NORMALS_DROPPED,
     FBX_BLENDSHAPE_RENAMED,
     FBX_UNNAMED_BLENDSHAPE,
+    FBX_TEXTURE_IGNORED,
+    FBX_METALLIC_TEXTURE_IGNORED,
+    FBX_OPACITY_IGNORED,
     FBX_ANIMATION_TIME_SCALED,
 ];
 /// Every finding the FBX check reports, the glTF ones it shares included, in the catalog's order.
-pub const FBX_CHECK_FINDING_IDS: [&str; 9] = [
+pub const FBX_CHECK_FINDING_IDS: [&str; 14] = [
     BONE_INFLUENCES_OVER_4,
     EMPTY_BLENDSHAPE_STRIPPED,
     DUPLICATE_BLENDSHAPE_NAME,
@@ -1187,8 +1335,13 @@ pub const FBX_CHECK_FINDING_IDS: [&str; 9] = [
     FBX_SHAPE_WITHOUT_NORMALS_DROPPED,
     FBX_BLENDSHAPE_RENAMED,
     FBX_UNNAMED_BLENDSHAPE,
+    FBX_TEXTURE_IGNORED,
+    FBX_METALLIC_TEXTURE_IGNORED,
+    FBX_OPACITY_IGNORED,
     FBX_ANIMATION_TIME_SCALED,
     NEGATIVE_SCALE_NODE,
+    EXPECTED_MATERIAL_MISSING,
+    EXPECTED_TEXTURE_MISSING,
 ];
 
 // What the model import does to the blendshapes, skins and node transforms of an FBX file.
@@ -1244,6 +1397,10 @@ pub fn check_fbx(
             );
         }
     }
+    for material in fbx_drawn_materials(&scene)? {
+        check_fbx_material(&scene, material, &mut counts, &mut names);
+    }
+    check_fbx_expected_materials(&scene, options, &mut counts, &mut names);
     Ok(ImportCheckReport {
         findings: FBX_CHECK_FINDING_IDS
             .iter()
@@ -1273,11 +1430,7 @@ fn validate_fbx(options: &ImportCheckOptions) -> Result<()> {
             unknown.into_iter().collect::<Vec<_>>().join(", ")
         )));
     }
-    if !options.expected_materials.is_empty() {
-        return Err(invalid_argument(
-            "The FBX check reads no materials, so it cannot check expected ones.",
-        ));
-    }
+    refuse_unknown_slots(options)?;
     if !options.accept_strips_below.is_finite() || options.accept_strips_below < 0.0 {
         return Err(invalid_argument(
             "accept_strips_below is a distance in mesh units, zero or more.",

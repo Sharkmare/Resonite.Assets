@@ -88,8 +88,6 @@ def parse_arguments(arguments: list[str], kind: str) -> CheckArguments:
             index += 1
             parsed.accept_strips_below = _distance(arguments[index])
         elif option == "--expect-materials" and has_value:
-            if kind == FBX:
-                raise UsageError("--expect-materials is for glTF and .blend files; the FBX check reads no materials.")
             index += 1
             parsed.expected_materials = _expected_materials(arguments[index])
         elif option == "--blender" and has_value:

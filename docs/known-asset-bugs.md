@@ -86,6 +86,47 @@ A blendshape channel or shape with an empty name arrives named after its FBX cla
 - Workaround: Name the blendshape channel and its shape before exporting.
 - As a package (avoids): The converter writes the channel's own name, so no class prefix reaches the mesh. A package built today gives the right result when the engine loads it, with no Assimp and no model import; its proof names the engine test that shows it. Proof: engine test `The_converted_mesh_of_an_unnamed_channel_has_no_class_prefix` (`Elements.Assets.MeshX(string): the asset load runs no importer`).
 
+### `fbx-texture-ignored`
+
+A texture connected to a material property that fills no map never reaches the material: specular (the import builds metallic materials), ShininessExponent (where Blender puts roughness), TransparencyFactor and TransparentColor (where alpha goes), reflection colour, displacement, and names Assimp does not read such as Shininess or BumpFactor.
+
+- Effect: loses. The import succeeds and drops data.
+- Formats: fbx. Counted in texture connections.
+- Responsible: Resonite. The PBS material mapper places only base colour, normal, height, emissive, occlusion, roughness and metallic textures.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Responsible: Assimp. Reads a fixed list of property names.
+- Upstream: No issue filed yet. [File one](https://github.com/assimp/assimp/issues/new) on the [Assimp tracker](https://github.com/assimp/assimp/issues).
+- Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: switch (current.assimp.TextureType)`.
+- Proof: Read in the decompiled engine.
+- Workaround: Assign the texture to the material by hand after the import.
+- As a package (no): The converter writes the mesh only and builds no material from an FBX file. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: read in the decompiled engine.
+
+### `fbx-metallic-texture-ignored`
+
+A metallic texture, which Blender connects to ReflectionFactor, never reaches the material: the engine combines it with a roughness texture but never loads the metallic image, because it tests a variable it has just set to null.
+
+- Effect: loses. The import succeeds and drops data.
+- Formats: fbx. Counted in texture connections.
+- Responsible: Resonite. The PBS material mapper skips the metallic image.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate: the StartTask that combines the roughness and metallic textures, if (metallicTex != null)`.
+- Proof: Read in the decompiled engine.
+- Workaround: Put the metallic value in the red channel of a Metallic Map by hand.
+- As a package (no): The converter writes the mesh only and builds no material from an FBX file. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: read in the decompiled engine.
+
+### `fbx-opacity-ignored`
+
+A material with an Opacity below 1, which is where Blender writes a material's alpha, comes in opaque: the material mapper never reads the opacity.
+
+- Effect: changes. The import succeeds and the data arrives altered.
+- Formats: fbx. Counted in materials.
+- Responsible: Resonite. The PBS material mapper reads only the diffuse and emissive colours of a material.
+- Upstream: No issue filed yet. [File one](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues/new/choose) on the [Resonite tracker](https://github.com/Yellow-Dog-Man/Resonite-Issues/issues).
+- Engine source: `FrooxEngine.ModelImportSettings.PBS: the MaterialMapper delegate reads only HasColorDiffuse, ColorDiffuse, HasColorEmissive and ColorEmissive of the Assimp material`.
+- Proof: Read in the decompiled engine.
+- Workaround: Set Blend Mode and the albedo alpha on the material by hand.
+- As a package (no): The converter writes the mesh only and builds no material from an FBX file. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: read in the decompiled engine.
+
 ### `fbx-animation-time-scaled`
 
 An animation stack holds keys on a transform curve (Lcl Translation, Lcl Rotation or Lcl Scaling); a stack with only blendshape keys is not counted, and a live client imports no clip from it. The import reads Assimp's animation times as milliseconds, though Assimp gives seconds for FBX, so every clip plays 1000 times too fast. Measured on engine 2.57.5: a stack 2.0 seconds long arrives as a clip of 0.002 seconds, a key at 1.5 seconds lands at 0.0015 and a key at 1.0 at 0.001, and the track values are unchanged.
@@ -467,7 +508,7 @@ Reported only when the caller asks: the file lacks what the caller's options say
 A material the caller expects, by name, is not in the file. Named only when the check is given expected materials.
 
 - Effect: absent. The data is not in the file, so nothing of it arrives.
-- Formats: gltf. Counted in expected materials.
+- Formats: gltf, fbx. Counted in expected materials.
 - Proof: Read in the decompiled engine.
 - Workaround: Export the material, or correct the name the caller expects.
 - As a package (no): The file lacks what the caller expects; no route adds it. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: read in the decompiled engine.
@@ -477,7 +518,7 @@ A material the caller expects, by name, is not in the file. Named only when the 
 A material the caller expects is in the file without a texture in a slot the caller expects (baseColor, metallicRoughness, normal, occlusion or emissive), such as a map whose link was pruned before export. Named only when the check is given expected materials.
 
 - Effect: absent. The data is not in the file, so nothing of it arrives.
-- Formats: gltf. Counted in expected texture slots.
+- Formats: gltf, fbx. Counted in expected texture slots.
 - Proof: Read in the decompiled engine.
 - Workaround: Connect the map in the source material and export again.
 - As a package (no): The file lacks what the caller expects; no route adds it. A package arrives with the same problem: the format cannot hold it, or the source data is what is wrong. Proof: read in the decompiled engine.

@@ -196,11 +196,6 @@ fn parse_arguments(arguments: &[&str], kind: ModelKind) -> Result<CheckArguments
                 parsed.accept_strips_below = distance(arguments[index])?;
             }
             "--expect-materials" if has_value => {
-                if kind == ModelKind::Fbx {
-                    return Err(CliError::Usage(
-                        "--expect-materials is for glTF and .blend files; the FBX check reads no materials.".into(),
-                    ));
-                }
                 index += 1;
                 parsed.expected_materials = expected_materials(arguments[index])?;
             }

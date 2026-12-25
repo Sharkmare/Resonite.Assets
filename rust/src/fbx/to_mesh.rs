@@ -220,6 +220,18 @@ pub(crate) fn as_number(property: &FbxProperty) -> Option<f64> {
 }
 
 /// A three-number Properties70 property such as "Lcl Scaling", or None when the object lacks it.
+pub(crate) fn number_property(node: &FbxNode, name: &str) -> Option<f64> {
+    node.child("Properties70")?
+        .children
+        .iter()
+        .find(|entry| {
+            entry.name == "P"
+                && entry.properties.len() >= 5
+                && text_of(&entry.properties[0]) == Some(name)
+        })
+        .and_then(|entry| as_number(&entry.properties[4]))
+}
+
 pub(crate) fn vector3_property(node: &FbxNode, name: &str) -> Result<Option<[f64; 3]>> {
     let Some(property) = node.child("Properties70").and_then(|properties| {
         properties.children.iter().find(|entry| {
@@ -285,6 +297,7 @@ pub(crate) struct Scene<'document> {
     pub(crate) objects: &'document [FbxNode],
     by_id: HashMap<i64, &'document FbxNode>,
     children_of: HashMap<i64, Vec<i64>>,
+    properties_of: HashMap<i64, Vec<(i64, &'document str)>>,
 }
 
 impl<'document> Scene<'document> {
@@ -300,6 +313,7 @@ impl<'document> Scene<'document> {
             }
         }
         let mut children_of: HashMap<i64, Vec<i64>> = HashMap::new();
+        let mut properties_of: HashMap<i64, Vec<(i64, &str)>> = HashMap::new();
         for connection in document
             .node("Connections")
             .map(|node| node.children.as_slice())
@@ -313,12 +327,21 @@ impl<'document> Scene<'document> {
                 as_integer(&connection.properties[2]),
             ) {
                 children_of.entry(parent).or_default().push(child);
+                if text_of(&connection.properties[0]) == Some("OP") {
+                    if let Some(property) = connection.properties.get(3).and_then(text_of) {
+                        properties_of
+                            .entry(parent)
+                            .or_default()
+                            .push((child, property));
+                    }
+                }
             }
         }
         Scene {
             objects,
             by_id,
             children_of,
+            properties_of,
         }
     }
 
@@ -334,6 +357,28 @@ impl<'document> Scene<'document> {
                 children
                     .iter()
                     .filter_map(|child| self.by_id.get(child).copied())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn property_children(
+        &self,
+        node: &FbxNode,
+    ) -> Vec<(&'document FbxNode, &'document str)> {
+        node.properties
+            .first()
+            .and_then(as_integer)
+            .filter(|id| {
+                self.by_id
+                    .get(id)
+                    .is_some_and(|found| std::ptr::eq(*found, node))
+            })
+            .and_then(|id| self.properties_of.get(&id))
+            .map(|connected| {
+                connected
+                    .iter()
+                    .filter_map(|(child, property)| Some((*self.by_id.get(child)?, *property)))
                     .collect()
             })
             .unwrap_or_default()

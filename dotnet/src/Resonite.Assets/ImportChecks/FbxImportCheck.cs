@@ -11,16 +11,24 @@ public static class FbxImportCheck
     public const string ShapeWithoutNormalsDropped = "fbx-shape-without-normals-dropped";
     public const string BlendshapeRenamed = "fbx-blendshape-renamed";
     public const string UnnamedBlendshape = "fbx-unnamed-blendshape";
+    public const string TextureIgnored = "fbx-texture-ignored";
+    public const string MetallicTextureIgnored = "fbx-metallic-texture-ignored";
+    public const string OpacityIgnored = "fbx-opacity-ignored";
     public const string AnimationTimeScaled = "fbx-animation-time-scaled";
 
-    public static IReadOnlyList<string> FindingIds { get; } = [InBetweenShapesSplit, ShapeWithoutNormalsDropped, BlendshapeRenamed, UnnamedBlendshape, AnimationTimeScaled];
+    public static IReadOnlyList<string> FindingIds { get; } = [InBetweenShapesSplit, ShapeWithoutNormalsDropped, BlendshapeRenamed, UnnamedBlendshape, TextureIgnored, MetallicTextureIgnored, OpacityIgnored, AnimationTimeScaled];
 
     /// <summary>Every finding the FBX check reports, its own and the shared glTF ones, in the catalog's order.</summary>
     public static IReadOnlyList<string> CheckFindingIds { get; } =
     [
         GltfImportCheck.BoneInfluencesOver4, GltfImportCheck.EmptyBlendshapeStripped, GltfImportCheck.DuplicateBlendshapeName,
-        .. FindingIds, GltfImportCheck.NegativeScaleNode,
+        .. FindingIds, GltfImportCheck.NegativeScaleNode, GltfImportCheck.ExpectedMaterialMissing, GltfImportCheck.ExpectedTextureMissing,
     ];
+
+    // Texture connections the import carries to a material map, by slot.
+    private static readonly Dictionary<string, string> SlotOfProperty = new(StringComparer.Ordinal) { ["DiffuseColor"] = "baseColor", ["Maya|TEX_color_map"] = "baseColor", ["Maya|baseColor"] = "baseColor", ["3dsMax|Parameters|base_color_map"] = "baseColor", ["Maya|TEX_roughness_map"] = "metallicRoughness", ["Maya|diffuseRoughness"] = "metallicRoughness", ["3dsMax|Parameters|roughness_map"] = "metallicRoughness", ["NormalMap"] = "normal", ["Bump"] = "normal", ["Maya|TEX_normal_map"] = "normal", ["Maya|normalCamera"] = "normal", ["3dsMax|Parameters|bump_map"] = "normal", ["AmbientColor"] = "occlusion", ["Maya|TEX_ao_map"] = "occlusion", ["EmissiveColor"] = "emissive", ["EmissiveFactor"] = "emissive", ["Maya|TEX_emissive_map"] = "emissive", ["Maya|emissionColor"] = "emissive", ["ReflectionFactor"] = "metallicRoughness", ["Maya|TEX_metallic_map"] = "metallicRoughness", ["Maya|metalness"] = "metallicRoughness", ["3dsMax|Parameters|metalness_map"] = "metallicRoughness" };
+
+    private static readonly HashSet<string> MetallicProperties = new(StringComparer.Ordinal) { "ReflectionFactor", "Maya|TEX_metallic_map", "Maya|metalness", "3dsMax|Parameters|metalness_map" };
 
     private sealed record ImportedShape(FbxNode Channel, FbxNode Shape, int ShapesInChannel);
 
@@ -43,6 +51,9 @@ public static class FbxImportCheck
             Name(counts, names, AnimationTimeScaled, FbxScene.ObjectName(stack));
         foreach (FbxNode model in ImportedModels(scene).Where(Mirrors))
             Name(counts, names, GltfImportCheck.NegativeScaleNode, FbxScene.ObjectName(model));
+        foreach (FbxNode material in DrawnMaterials(scene))
+            CheckMaterial(scene, material, counts, names);
+        CheckExpectedMaterials(scene, options, counts, names);
         return new ImportCheckReport([.. CheckFindingIds
             .Where(id => counts[id] > 0 && !options.FixedFindings.Contains(id))
             .Select(id => new ImportFinding(id, counts[id]) { Names = names[id] })]);
@@ -53,10 +64,56 @@ public static class FbxImportCheck
         string[] unknown = [.. options.FixedFindings.Where(id => !BlendImportCheck.AllFindingIds.Contains(id))];
         if (unknown.Length > 0)
             throw new ArgumentException($"Unknown finding ids: {string.Join(", ", unknown.Order(StringComparer.Ordinal))}.", nameof(options));
-        if (options.ExpectedMaterials.Count > 0)
-            throw new ArgumentException("The FBX check reads no materials, so it cannot check expected ones.", nameof(options));
+        GltfImportCheck.RefuseUnknownSlots(options);
         if (!float.IsFinite(options.AcceptStripsBelow) || options.AcceptStripsBelow < 0f)
             throw new ArgumentException("AcceptStripsBelow is a distance in mesh units, zero or more.", nameof(options));
+    }
+
+    // The import makes a material only for a mesh part, so one that no polygon uses never arrives.
+    private static IEnumerable<FbxNode> DrawnMaterials(FbxScene scene)
+    {
+        var drawn = new HashSet<FbxNode>(ReferenceEqualityComparer.Instance);
+        foreach (FbxNode model in ImportedModels(scene))
+        {
+            FbxNode? geometry = scene.Children(model).FirstOrDefault(child => child.Name == "Geometry" && FbxScene.Kind(child) == "Mesh");
+            if (geometry?.Child("LayerElementMaterial") is not { } layer || FbxScene.Ints(layer.Child("Materials"), "Materials") is not { Length: > 0 } indices)
+                continue;
+            FbxNode[] materials = [.. scene.Children(model).Where(child => child.Name == "Material")];
+            IEnumerable<int> used = FbxScene.Text(layer.Child("MappingInformationType")) == "AllSame" ? indices.Take(1) : indices.Distinct().Order();
+            foreach (int index in used.Where(index => index >= 0 && index < materials.Length))
+                if (drawn.Add(materials[index]))
+                    yield return materials[index];
+        }
+    }
+
+    private static IEnumerable<string> TextureProperties(FbxScene scene, FbxNode material) =>
+        scene.PropertyChildren(material).Where(entry => entry.Child.Name == "Texture").Select(entry => entry.Property);
+
+    private static void CheckMaterial(FbxScene scene, FbxNode material, Dictionary<string, int> counts, Dictionary<string, List<string>> names)
+    {
+        string label = FbxScene.ObjectName(material);
+        foreach (string property in TextureProperties(scene, material))
+            if (MetallicProperties.Contains(property))
+                Name(counts, names, MetallicTextureIgnored, $"{label}/{property}");
+            else if (!SlotOfProperty.ContainsKey(property))
+                Name(counts, names, TextureIgnored, $"{label}/{property}");
+        if (FbxScene.NumberProperty(material, "Opacity") < 1)
+            Name(counts, names, OpacityIgnored, label);
+    }
+
+    private static void CheckExpectedMaterials(FbxScene scene, ImportCheckOptions options, Dictionary<string, int> counts, Dictionary<string, List<string>> names)
+    {
+        foreach ((string material, IReadOnlyCollection<string> slots) in options.ExpectedMaterials.OrderBy(expected => expected.Key, StringComparer.Ordinal))
+        {
+            if (scene.Objects.FirstOrDefault(node => node.Name == "Material" && FbxScene.ObjectName(node) == material) is not { } found)
+            {
+                Name(counts, names, GltfImportCheck.ExpectedMaterialMissing, material);
+                continue;
+            }
+            HashSet<string> filled = [.. TextureProperties(scene, found).Where(SlotOfProperty.ContainsKey).Select(property => SlotOfProperty[property])];
+            foreach (string slot in GltfImportCheck.TextureSlots.Where(slots.Contains).Where(slot => !filled.Contains(slot)))
+                Name(counts, names, GltfImportCheck.ExpectedTextureMissing, $"{material}/{slot}");
+        }
     }
 
     private static void CheckGeometry(FbxScene scene, FbxNode model, FbxNode geometry, ImportCheckOptions options, Dictionary<string, int> counts, Dictionary<string, List<string>> names)

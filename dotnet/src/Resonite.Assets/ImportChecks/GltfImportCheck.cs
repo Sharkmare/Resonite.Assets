@@ -174,11 +174,16 @@ public static class GltfImportCheck
         string[] unknown = [.. options.FixedFindings.Where(id => !FindingIds.Contains(id))];
         if (unknown.Length > 0)
             throw new ArgumentException($"Unknown finding ids: {string.Join(", ", unknown)}.", nameof(options));
+        RefuseUnknownSlots(options);
+        if (!float.IsFinite(options.AcceptStripsBelow) || options.AcceptStripsBelow < 0f)
+            throw new ArgumentException("AcceptStripsBelow is a distance in mesh units, zero or more.", nameof(options));
+    }
+
+    internal static void RefuseUnknownSlots(ImportCheckOptions options)
+    {
         string[] unknownSlots = [.. options.ExpectedMaterials.Values.SelectMany(slots => slots).Where(slot => !TextureSlots.Contains(slot)).Distinct()];
         if (unknownSlots.Length > 0)
             throw new ArgumentException($"Unknown texture slots: {string.Join(", ", unknownSlots)}; known are {string.Join(", ", TextureSlots)}.", nameof(options));
-        if (!float.IsFinite(options.AcceptStripsBelow) || options.AcceptStripsBelow < 0f)
-            throw new ArgumentException("AcceptStripsBelow is a distance in mesh units, zero or more.", nameof(options));
     }
 
     private static void CheckExpectedMaterials(GltfFile file, ImportCheckOptions options, Dictionary<string, int> counts, Dictionary<string, List<string>> names)

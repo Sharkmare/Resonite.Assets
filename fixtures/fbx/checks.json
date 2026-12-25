@@ -111,6 +111,68 @@
       }
     },
     {
+      "name": "synthetic_materials",
+      "input": "synthetic_materials.fbx",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "fbx-texture-ignored": 4,
+        "fbx-metallic-texture-ignored": 1,
+        "fbx-opacity-ignored": 1
+      },
+      "names": {
+        "fbx-texture-ignored": [
+          "Skin/ShininessExponent",
+          "Skin/TransparencyFactor",
+          "Skin/SpecularColor",
+          "Skin/Shininess"
+        ],
+        "fbx-metallic-texture-ignored": [
+          "Skin/ReflectionFactor"
+        ],
+        "fbx-opacity-ignored": [
+          "Skin"
+        ]
+      }
+    },
+    {
+      "name": "synthetic_materials with expected materials",
+      "input": "synthetic_materials.fbx",
+      "options": {
+        "expect_materials": "synthetic_materials.expected.json"
+      },
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "fbx-texture-ignored": 4,
+        "fbx-metallic-texture-ignored": 1,
+        "fbx-opacity-ignored": 1,
+        "expected-material-missing": 1,
+        "expected-texture-missing": 1
+      },
+      "names": {
+        "fbx-texture-ignored": [
+          "Skin/ShininessExponent",
+          "Skin/TransparencyFactor",
+          "Skin/SpecularColor",
+          "Skin/Shininess"
+        ],
+        "fbx-metallic-texture-ignored": [
+          "Skin/ReflectionFactor"
+        ],
+        "fbx-opacity-ignored": [
+          "Skin"
+        ],
+        "expected-material-missing": [
+          "Gone"
+        ],
+        "expected-texture-missing": [
+          "Skin/occlusion"
+        ]
+      }
+    },
+    {
       "name": "synthetic_blendshape_findings",
       "input": "synthetic_blendshape_findings.fbx",
       "options": {},
