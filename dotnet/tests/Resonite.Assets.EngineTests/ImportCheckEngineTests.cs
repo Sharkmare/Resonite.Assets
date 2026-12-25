@@ -142,6 +142,16 @@ public class ImportCheckEngineTests
     }
 
     [Fact]
+    public void AMaterialOfAMeshOutsideTheSceneReachesNoImportedNode()
+    {
+        Scene scene = Import("material_of_an_undrawn_mesh");
+        IEnumerable<string> drawn = Tree(scene.RootNode).SelectMany(node => node.MeshIndices).Select(mesh => scene.Materials[scene.Meshes[mesh].MaterialIndex].Name);
+        Assert.DoesNotContain("Undrawn", drawn);
+    }
+
+    private static IEnumerable<Node> Tree(Node node) => node.Children.SelectMany(Tree).Prepend(node);
+
+    [Fact]
     public void AnAccessorWithoutDataRefusesTheFile()
     {
         AssimpException refusal = Assert.Throws<AssimpException>(() => Import("morph_normals_without_buffer_view"));

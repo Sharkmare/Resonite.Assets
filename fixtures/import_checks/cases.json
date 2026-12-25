@@ -30,6 +30,14 @@
       }
     },
     {
+      "name": "material_of_an_undrawn_mesh",
+      "input": "material_of_an_undrawn_mesh.glb",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {}
+    },
+    {
       "name": "negative_texcoord",
       "input": "negative_texcoord.glb",
       "options": {},

@@ -29,6 +29,7 @@ public static class ImportCheckFixtureCatalog
         new("clean_triangle", CleanTriangle, new Dictionary<string, int>()),
         new("no_scene", NoScene, new Dictionary<string, int> { ["no-scene"] = 1 }),
         new("scene_index_past_the_scenes", SceneIndexPastTheScenes, new Dictionary<string, int> { ["no-scene"] = 1 }),
+        new("material_of_an_undrawn_mesh", MaterialOfAnUndrawnMesh, new Dictionary<string, int>()),
         new("negative_texcoord", NegativeTexcoord, new Dictionary<string, int> { ["negative-texcoord"] = 1 })
         {
             Names = new Dictionary<string, string[]> { ["negative-texcoord"] = ["Textured/baseColor"] },
@@ -209,6 +210,21 @@ public static class ImportCheckFixtureCatalog
     {
         TestGltf gltf = CleanTriangle();
         gltf.Root["scene"] = 1;
+        return gltf;
+    }
+
+    private static TestGltf MaterialOfAnUndrawnMesh()
+    {
+        TestGltf gltf = CleanTriangle();
+        int material = gltf.Add("materials", new JsonObject { ["name"] = "Undrawn", ["doubleSided"] = true, ["alphaMode"] = "BLEND" });
+        int position = gltf.Floats(TrianglePositions, "VEC3", withBounds: true);
+        int mesh = gltf.Add("meshes", new JsonObject
+        {
+            ["name"] = "Spare",
+            ["primitives"] = new JsonArray(new JsonObject { ["attributes"] = new JsonObject { ["POSITION"] = position }, ["material"] = material }),
+        });
+        int node = gltf.Add("nodes", new JsonObject { ["name"] = "Spare", ["mesh"] = mesh });
+        gltf.Root["scenes"]!.AsArray().Add(new JsonObject { ["nodes"] = new JsonArray(node) });
         return gltf;
     }
 

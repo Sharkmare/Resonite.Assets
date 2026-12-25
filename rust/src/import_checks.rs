@@ -243,7 +243,7 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
     for mesh_index in 0..file.count("meshes") {
         check_mesh(file, mesh_index, options, &mut counts, &mut names)?;
     }
-    for material_index in used_materials(file)? {
+    for material_index in drawn_materials(file)? {
         let material = file.item("materials", material_index)?;
         check_material(file, material, &mut counts)?;
         for slot in TEXTURE_SLOTS {
@@ -572,10 +572,14 @@ fn label(element: &Json, index: usize) -> String {
     }
 }
 
-// ModelImporter.ImportMaterial runs per mesh MaterialIndex, so an unused material is never imported.
-fn used_materials(file: &GltfFile) -> Result<BTreeSet<usize>> {
+// The engine imports a material per mesh of the imported tree (ModelImporter.ImportNode).
+fn drawn_materials(file: &GltfFile) -> Result<BTreeSet<usize>> {
     let mut materials = BTreeSet::new();
-    for mesh in file.items("meshes") {
+    for node_index in imported_nodes(file)? {
+        let Some(mesh) = file.item("nodes", node_index)?.get("mesh") else {
+            continue;
+        };
+        let mesh = file.item("meshes", index_of(mesh, "mesh")?)?;
         if let Some(Json::Array(primitives)) = mesh.get("primitives") {
             for primitive in primitives {
                 if let Some(material) = primitive.get("material") {

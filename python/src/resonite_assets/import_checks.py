@@ -168,7 +168,7 @@ def check(file: GltfFile, options: ImportCheckOptions | None = None) -> ImportCh
         for index in _primitive_accessors(file))
     for mesh_index in range(file.count("meshes")):
         _check_mesh(file, mesh_index, options, counts, names)
-    for material_index in _used_materials(file):
+    for material_index in _drawn_materials(file):
         material = file.item("materials", material_index)
         _check_material(file, material, counts)
         for slot in TEXTURE_SLOTS:
@@ -335,9 +335,10 @@ def _is_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-# ModelImporter.ImportMaterial runs per mesh MaterialIndex, so an unused material is not imported.
-def _used_materials(file: GltfFile) -> list[int]:
-    return sorted({primitive["material"] for mesh_index in range(file.count("meshes"))
+# The engine imports a material per mesh of the imported tree (ModelImporter.ImportNode).
+def _drawn_materials(file: GltfFile) -> list[int]:
+    meshes = [_child(file.item("nodes", node_index), "mesh") for node_index in _imported_nodes(file)]
+    return sorted({primitive["material"] for mesh_index in meshes if mesh_index is not None
                    for primitive in file.item("meshes", mesh_index)["primitives"] if "material" in primitive})
 
 

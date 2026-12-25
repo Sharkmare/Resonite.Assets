@@ -153,7 +153,7 @@ public static class GltfImportCheck
             .Count(index => file.Item("accessors", index) is var accessor && !accessor.TryGetProperty("bufferView", out _) && !accessor.TryGetProperty("sparse", out _));
         for (int mesh = 0; mesh < file.Count("meshes"); mesh++)
             CheckMesh(file, mesh, options, counts, names);
-        foreach (int material in UsedMaterials(file))
+        foreach (int material in DrawnMaterials(file))
         {
             CheckMaterial(file, file.Item("materials", material), counts);
             foreach (string slot in TextureSlots.Where(slot => TextureOf(file.Item("materials", material), slot) is JsonElement info && !HasImage(file, info)))
@@ -344,14 +344,15 @@ public static class GltfImportCheck
         return materials;
     }
 
-    // The engine imports a material only when a mesh uses it (ModelImporter.ImportMaterial per mesh).
-    private static SortedSet<int> UsedMaterials(GltfFile file)
+    // The engine imports a material per mesh of the imported tree (ModelImporter.ImportNode).
+    private static SortedSet<int> DrawnMaterials(GltfFile file)
     {
         var materials = new SortedSet<int>();
-        for (int mesh = 0; mesh < file.Count("meshes"); mesh++)
-            foreach (JsonElement primitive in file.Item("meshes", mesh).GetProperty("primitives").EnumerateArray())
-                if (primitive.TryGetProperty("material", out JsonElement material))
-                    materials.Add(material.GetInt32());
+        foreach (int node in ImportedNodes(file))
+            if (Child(file.Item("nodes", node), "mesh") is { } mesh)
+                foreach (JsonElement primitive in file.Item("meshes", mesh.GetInt32()).GetProperty("primitives").EnumerateArray())
+                    if (primitive.TryGetProperty("material", out JsonElement material))
+                        materials.Add(material.GetInt32());
         return materials;
     }
 
