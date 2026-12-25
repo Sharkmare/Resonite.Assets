@@ -19,6 +19,9 @@ public sealed class GltfMeshOptions
 {
     public int? MeshIndex { get; init; }
     public string? MeshName { get; init; }
+    public const int NoSkin = -1;
+    /// <summary>The skin to bind or NoSkin, unset for the first skin among the nodes that place the mesh.</summary>
+    public int? SkinIndex { get; init; }
     public IReadOnlyCollection<string> AllowedLosses { get; init; } = [];
     public BoneInfluenceTrim InfluenceTrim { get; init; } = BoneInfluenceTrim.Renormalize;
     /// <summary>sRGB gives the import's result (vertex-colours-linearised-twice), Linear the colours as authored.</summary>
@@ -61,7 +64,8 @@ public static class GltfToMesh
         var ledger = new LossLedger(LossNames, options.AllowedLosses);
         int meshIndex = SelectMesh(file, options);
         JsonElement meshElement = file.Item("meshes", meshIndex);
-        int? skin = FindSkin(file, meshIndex, out bool skinsDisagree);
+        bool skinsDisagree = false;
+        int? skin = options.SkinIndex is int chosen ? ChosenSkin(file, chosen) : FindSkin(file, meshIndex, out skinsDisagree);
 
         var builder = new MeshBuilder(file, skin, ledger, options.InfluenceTrim);
         foreach (JsonElement primitive in meshElement.GetProperty("primitives").EnumerateArray())
@@ -91,6 +95,14 @@ public static class GltfToMesh
             0 => throw new InvalidDataException("The file has no meshes."),
             _ => throw new ArgumentException($"The file has {count} meshes ({string.Join(", ", Enumerable.Range(0, count).Select(candidate => $"{candidate}: '{NameOf(file.Item("meshes", candidate))}'"))}); choose one by index or name."),
         };
+    }
+
+    private static int? ChosenSkin(GltfFile file, int chosen)
+    {
+        if (chosen == GltfMeshOptions.NoSkin)
+            return null;
+        int count = file.Count("skins");
+        return chosen >= 0 && chosen < count ? chosen : throw new ArgumentException($"Skin {chosen} does not exist; the file has {count}.");
     }
 
     private static int? FindSkin(GltfFile file, int meshIndex, out bool skinsDisagree)

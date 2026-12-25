@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Resonite.Assets.Compression;
 using Resonite.Assets.Conversion;
 using Resonite.Assets.Gltf;
@@ -235,6 +236,31 @@ public class GltfTests
         string warning = Assert.Single(conversion.Warnings);
         Assert.Contains("2 materials", warning);
         Assert.Contains("ResonitePackage", warning);
+    }
+
+    [Fact]
+    public void A_chosen_skin_replaces_the_first_one_that_places_the_mesh()
+    {
+        TestGltf gltf = GltfFixtureCatalog.Skinned();
+        gltf.Add("skins", new JsonObject { ["joints"] = new JsonArray(2, 1, 0) });
+        gltf.Add("nodes", new JsonObject { ["name"] = "Second Body", ["mesh"] = 0, ["skin"] = 1 });
+        using GltfFile file = GltfFile.Read(new MemoryStream(gltf.Glb()), null);
+
+        GltfMeshConversion unset = GltfToMesh.Convert(file);
+        GltfMeshConversion first = GltfToMesh.Convert(file, new GltfMeshOptions { SkinIndex = 0 });
+        GltfMeshConversion second = GltfToMesh.Convert(file, new GltfMeshOptions { SkinIndex = 1 });
+        GltfMeshConversion none = GltfToMesh.Convert(file, new GltfMeshOptions { SkinIndex = GltfMeshOptions.NoSkin, AllowedLosses = [GltfToMesh.UnskinnedJoints] });
+
+        Assert.Contains(unset.Warnings, warning => warning.Contains("different skins"));
+        Assert.DoesNotContain(first.Warnings.Concat(second.Warnings).Concat(none.Warnings), warning => warning.Contains("different skins"));
+        Assert.Equal(unset.Mesh.Bones.Select(bone => bone.Name), first.Mesh.Bones.Select(bone => bone.Name));
+        Assert.Equal(first.Mesh.Bones.Select(bone => bone.Name).Reverse(), second.Mesh.Bones.Select(bone => bone.Name));
+        Assert.Empty(none.Mesh.Bones);
+        Assert.Null(none.Mesh.BoneBindings);
+        Assert.Equal(GltfToMesh.UnskinnedJoints, Assert.Single(none.Losses).Name);
+        Assert.Throws<LossRefusedException>(() => GltfToMesh.Convert(file, new GltfMeshOptions { SkinIndex = GltfMeshOptions.NoSkin }));
+        Assert.Throws<ArgumentException>(() => GltfToMesh.Convert(file, new GltfMeshOptions { SkinIndex = 2 }));
+        Assert.Throws<ArgumentException>(() => GltfToMesh.Convert(file, new GltfMeshOptions { SkinIndex = -2 }));
     }
 
     [Fact]
