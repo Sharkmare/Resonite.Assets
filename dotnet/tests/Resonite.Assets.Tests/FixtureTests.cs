@@ -45,7 +45,7 @@ public class FixtureTests
                 byte[] imported = File.ReadAllBytes(Path.ChangeExtension(path, ".imported.plain.animx"));
                 Assert.Equal(imported, AnimXFormat.ToArray(AnimJFormat.Read(path), AssetEncoding.Plain));
                 break;
-            case ".brson" or ".lz4bson" or ".7zbson":
+            case ".brson" or ".lz4bson" or ".7zbson" or ".frdt":
                 byte[] bson = File.ReadAllBytes(Path.ChangeExtension(path, ".bson"));
                 Assert.Equal(bson, Bson.Write(DataTreeFile.Read(path)));
                 break;

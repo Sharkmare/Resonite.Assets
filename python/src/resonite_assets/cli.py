@@ -27,7 +27,7 @@ USAGE = """usage:
   resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--fail-on ID[,ID]] [--expect-materials <file.json>] [--accept-strip NAME] [--accept-strips-below UNITS] [--blender <blender.exe>]
 
 The extension names the format: .meshx, .animx, .animj, .bson, .json (data tree as typed JSON),
-.brson, .lz4bson, .7zbson (data tree files) and .resonitepackage.
+.brson, .lz4bson, .7zbson, .frdt (data tree files) and .resonitepackage.
 convert stays within one kind: mesh to mesh, animation to animation, data tree to data tree.
 check reads .glb, .gltf, .fbx or .blend and prints what Resonite's model import does to it; exit 3 means it would not import.
 """
@@ -74,6 +74,7 @@ _EXTENSIONS = {
     ".bson": FileFormat.BSON,
     ".json": FileFormat.DATA_TREE_JSON,
     **{extension: FileFormat.DATA_TREE_FILE for extension in datatrees.HEADERLESS_COMPRESSION},
+    ".frdt": FileFormat.DATA_TREE_FILE,
     ".resonitepackage": FileFormat.PACKAGE,
 }
 
@@ -189,7 +190,7 @@ def write_data_tree(path: str | Path, tree: dict, encoding: Encoding | None) -> 
     elif file_format == FileFormat.DATA_TREE_JSON:
         Path(path).write_text(datatrees.json_dumps(tree), encoding="utf-8", newline="")
     else:
-        compression = _data_tree_compression(encoding) if encoding is not None else datatrees.headerless_compression_for(path)
+        compression = _data_tree_compression(encoding) if encoding is not None else datatrees.headerless_compression_for(path) or datatrees.DataTreeCompression.BROTLI
         datatrees.write_file(path, tree, compression)
 
 

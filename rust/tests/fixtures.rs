@@ -111,7 +111,7 @@ fn animj_written_from_a_golden_animx_imports_back_to_it() {
 #[test]
 fn every_data_tree_container_and_the_typed_json_decode_to_the_golden_bson() {
     let golden = read_fixture("datatree/every_value_kind.bson");
-    for extension in ["brson", "lz4bson", "7zbson"] {
+    for extension in ["brson", "lz4bson", "7zbson", "frdt"] {
         let tree =
             data_tree_file::read_file(fixture(&format!("datatree/every_value_kind.{extension}")))
                 .unwrap();

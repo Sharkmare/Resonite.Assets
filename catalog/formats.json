@@ -4,8 +4,7 @@
     {"id": "animx", "name": "AnimX", "kind": "animation", "origin": "resonite", "extensions": ["animx"], "engine_class": null, "status": "implemented", "doc": "docs/formats/animx.md", "fixtures": "fixtures/animx", "note": "The engine loads it as an asset URL; the importer takes no .animx file.", "wiki": "https://wiki.resonite.com/AnimX"},
     {"id": "animj", "name": "AnimJ", "kind": "animation", "origin": "resonite", "extensions": ["animj"], "engine_class": "Animation", "status": "implemented", "doc": "docs/formats/animj.md", "fixtures": "fixtures/animj", "wiki": "https://wiki.resonite.com/AnimJ"},
     {"id": "datatree-bson", "name": "Data tree BSON", "kind": "data-tree", "origin": "resonite", "extensions": ["bson"], "engine_class": "Object", "status": "implemented", "doc": "docs/formats/datatree.md", "fixtures": "fixtures/datatree", "wiki": "https://wiki.resonite.com/BRSON"},
-    {"id": "datatree-file", "name": "Compressed data tree", "kind": "data-tree", "origin": "resonite", "extensions": ["brson", "lz4bson", "7zbson"], "engine_class": "Object", "status": "implemented", "doc": "docs/formats/datatree.md", "fixtures": "fixtures/datatree", "wiki": "https://wiki.resonite.com/BRSON"},
-    {"id": "datatree-frdt", "name": "Compressed data tree, .frdt name", "kind": "data-tree", "origin": "resonite", "extensions": ["frdt"], "engine_class": "Object", "status": "planned", "roadmap": "frdt-data-tree-files", "note": "The same FrDT file as datatree-file under the extension the engine writes today.", "wiki": "https://wiki.resonite.com/BRSON"},
+    {"id": "datatree-file", "name": "Compressed data tree", "kind": "data-tree", "origin": "resonite", "extensions": ["brson", "lz4bson", "7zbson", "frdt"], "engine_class": "Object", "status": "implemented", "doc": "docs/formats/datatree.md", "fixtures": "fixtures/datatree", "wiki": "https://wiki.resonite.com/BRSON"},
     {"id": "resonitepackage", "name": "ResonitePackage", "kind": "package", "origin": "resonite", "extensions": ["resonitepackage"], "engine_class": "Package", "status": "implemented", "doc": "docs/formats/package.md", "fixtures": "fixtures/package", "wiki": "https://wiki.resonite.com/ResonitePackage"},
     {"id": "frsplt", "name": "FrSplt gaussian splat", "kind": "splat", "origin": "resonite", "extensions": ["frsplt"], "engine_class": "GaussianSplat", "status": "planned", "roadmap": "gaussian-splats", "wiki": "https://wiki.resonite.com/FRSPLT"},
     {"id": "3dtex", "name": "3D texture", "kind": "volume", "origin": "resonite", "extensions": ["3dtex"], "engine_class": "Volume", "status": "planned", "roadmap": "volumes-and-cubemaps", "note": "Bitmap3D, written by LocalDB.SaveAssetAsync.", "wiki": "https://wiki.resonite.com/3DTEX"},
@@ -47,7 +46,6 @@
     {"from": "gltf", "to": "meshx", "status": "planned", "roadmap": "gltf-and-meshx"},
     {"from": "unity-anim", "to": "animx", "status": "planned", "roadmap": "unity-animation-clips"},
     {"from": "animx", "to": "unity-anim", "status": "planned", "roadmap": "unity-animation-clips"},
-    {"from": "datatree-frdt", "to": "datatree-bson", "status": "planned", "roadmap": "frdt-data-tree-files"},
     {"from": "frsplt", "to": "ply", "status": "planned", "roadmap": "gaussian-splats"},
     {"from": "ply", "to": "frsplt", "status": "planned", "roadmap": "gaussian-splats"},
     {"from": "cube-lut", "to": "3dtex", "status": "planned", "roadmap": "volumes-and-cubemaps"}

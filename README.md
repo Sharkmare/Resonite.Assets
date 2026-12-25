@@ -16,7 +16,7 @@ This repository stays at the level of single files: a mesh, an animation, a text
 | [MeshX](docs/formats/meshx.md) | meshes with skinning, blendshapes and multiple UV channels | versions 0 to 8 | 8 |
 | [AnimX](docs/formats/animx.md) | binary animations, 40 element types | versions 0 and 1 | 1 |
 | [AnimJ](docs/formats/animj.md) | JSON animations for import | yes | yes |
-| [Data trees](docs/formats/datatree.md) | saved objects and worlds: BSON, `.brson`, `.lz4bson`, `.7zbson`, typed JSON | yes | yes |
+| [Data trees](docs/formats/datatree.md) | saved objects and worlds: BSON, `.brson`, `.lz4bson`, `.7zbson`, `.frdt`, typed JSON | yes | yes |
 | [ResonitePackage](docs/formats/package.md) | records, assets, metadata and variants | yes | yes |
 
 The formats are specified on the [Resonite wiki](https://wiki.resonite.com/Default_file_formats); each link above leads to this library's notes and from there to the wiki page.

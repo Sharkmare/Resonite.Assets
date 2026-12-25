@@ -30,8 +30,7 @@ To add a format, add its entry to `catalog/formats.json`, then run `python catal
 | [AnimX](animx.md) | .animx | animation | not imported | implemented | [AnimX](https://wiki.resonite.com/AnimX) |
 | [AnimJ](animj.md) | .animj | animation | Animation | implemented | [AnimJ](https://wiki.resonite.com/AnimJ) |
 | [Data tree BSON](datatree.md) | .bson | data-tree | Object | implemented | [BRSON](https://wiki.resonite.com/BRSON) |
-| [Compressed data tree](datatree.md) | .brson, .lz4bson, .7zbson | data-tree | Object | implemented | [BRSON](https://wiki.resonite.com/BRSON) |
-| Compressed data tree, .frdt name | .frdt | data-tree | Object | [planned](../../ROADMAP.md#frdt-data-tree-files) | [BRSON](https://wiki.resonite.com/BRSON) |
+| [Compressed data tree](datatree.md) | .brson, .lz4bson, .7zbson, .frdt | data-tree | Object | implemented | [BRSON](https://wiki.resonite.com/BRSON) |
 | [ResonitePackage](package.md) | .resonitepackage | package | Package | implemented | [ResonitePackage](https://wiki.resonite.com/ResonitePackage) |
 | FrSplt gaussian splat | .frsplt | splat | GaussianSplat | [planned](../../ROADMAP.md#gaussian-splats) | [FRSPLT](https://wiki.resonite.com/FRSPLT) |
 | 3D texture | .3dtex | volume | Volume | [planned](../../ROADMAP.md#volumes-and-cubemaps) | [3DTEX](https://wiki.resonite.com/3DTEX) |
@@ -83,7 +82,6 @@ To add a format, add its entry to `catalog/formats.json`, then run `python catal
 | gltf | meshx | [planned](../../ROADMAP.md#gltf-and-meshx) | not measured |
 | unity-anim | animx | [planned](../../ROADMAP.md#unity-animation-clips) | not measured |
 | animx | unity-anim | [planned](../../ROADMAP.md#unity-animation-clips) | not measured |
-| datatree-frdt | datatree-bson | [planned](../../ROADMAP.md#frdt-data-tree-files) | not measured |
 | frsplt | ply | [planned](../../ROADMAP.md#gaussian-splats) | not measured |
 | ply | frsplt | [planned](../../ROADMAP.md#gaussian-splats) | not measured |
 | cube-lut | 3dtex | [planned](../../ROADMAP.md#volumes-and-cubemaps) | not measured |

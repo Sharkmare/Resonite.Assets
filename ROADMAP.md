@@ -51,10 +51,6 @@ The library reads a `.unitypackage`, Unity's text-serialized YAML, `.meta` files
 
 Import and export MeshX from Blender, on top of the Python package, with skinning and shape keys.
 
-## .frdt data tree files
-
-Accept `.frdt` in `convert` and `info` in every language. It is the same FrDT file as `.brson`, `.lz4bson` and `.7zbson`, under the extension the engine writes today.
-
 ## Gaussian splats
 
 Read and write FrSplt (`.frsplt`) and convert it to and from PLY splats, held to the engine's `GaussianSplatHelper`.

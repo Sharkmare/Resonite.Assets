@@ -16,6 +16,7 @@ public static class FixtureFiles
     public static readonly (DataTreeCompression Compression, string Extension)[] DataTreeEncodings =
     [
         (DataTreeCompression.Brotli, "brson"),
+        (DataTreeCompression.Brotli, "frdt"),
         (DataTreeCompression.Lz4, "lz4bson"),
         (DataTreeCompression.Lzma, "7zbson"),
     ];

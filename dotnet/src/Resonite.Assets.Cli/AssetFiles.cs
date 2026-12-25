@@ -41,7 +41,7 @@ internal static class AssetFiles
         ".animj" => FileFormat.AnimJ,
         ".bson" => FileFormat.Bson,
         ".json" => FileFormat.DataTreeJson,
-        ".brson" or ".lz4bson" or ".7zbson" => FileFormat.DataTreeFile,
+        ".brson" or ".lz4bson" or ".7zbson" or ".frdt" => FileFormat.DataTreeFile,
         ".resonitepackage" => FileFormat.Package,
         var extension => throw new UsageException($"No asset format uses the extension '{extension}'."),
     };
@@ -95,7 +95,7 @@ internal static class AssetFiles
             default:
                 DataTreeCompression compression = encoding is { } chosen
                     ? ToDataTreeCompression(chosen)
-                    : DataTreeFile.HeaderlessCompressionFor(path)!.Value;
+                    : DataTreeFile.HeaderlessCompressionFor(path) ?? DataTreeCompression.Brotli;
                 DataTreeFile.Write(path, tree, compression);
                 break;
         }

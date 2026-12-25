@@ -31,7 +31,7 @@ const USAGE: &str = "usage:
   resonite-assets check <model> [--import-vertex-colours] [--fixed ID[,ID]] [--fail-on ID[,ID]] [--expect-materials <file.json>] [--accept-strip NAME] [--accept-strips-below UNITS] [--blender <blender.exe>]
 
 The extension names the format: .meshx, .animx, .animj, .bson, .json (data tree as typed JSON),
-.brson, .lz4bson, .7zbson (data tree files) and .resonitepackage.
+.brson, .lz4bson, .7zbson, .frdt (data tree files) and .resonitepackage.
 convert stays within one kind: mesh to mesh, animation to animation, data tree to data tree.
 check reads .glb, .gltf, .fbx or .blend and prints what Resonite's model import does to it; exit 3 means it would not import.
 ";

@@ -7,7 +7,7 @@ Golden files for the tests in every language. They are written by `dotnet/tests/
 | `meshx/` | `NAME.plain.meshx`, `NAME.lz4.meshx`, `NAME.lzma.meshx` | Each file, read and written as plain, gives `NAME.plain.meshx` exactly. |
 | `animx/` | `NAME.plain.animx`, `NAME.lz4.animx`, `NAME.lzma.animx` | Same, with `NAME.plain.animx`. |
 | `animj/` | `NAME.animj`, `NAME.imported.plain.animx` | The AnimJ file, imported and written as plain AnimX, gives the `.animx` beside it exactly. |
-| `datatree/` | `NAME.bson`, `NAME.json`, `NAME.brson`, `NAME.lz4bson`, `NAME.7zbson` | Each file, read and written as BSON, gives `NAME.bson` exactly. |
+| `datatree/` | `NAME.bson`, `NAME.json`, `NAME.brson`, `NAME.lz4bson`, `NAME.7zbson`, `NAME.frdt` | Each file, read and written as BSON, gives `NAME.bson` exactly. |
 | `package/` | an extracted package: `R-Main.record`, `R-Main.tree.json`, `Assets/`, `Metadata/`, `Variants/` | Packed, its main tree is `datatree/every_value_kind.bson` and its assets and variants are these bytes. |
 | `json_input/` | `NAME.json`, `NAME.animj`, `NAME.gltf`, `cases.json`, `build_json_input_fixtures.py` | One small document per JSON format with a lone surrogate escape, a bad UTF-8 byte or a byte order mark in it, and controls that read. Every language gives the exit code `cases.json` lists. The refused files hold those inputs on purpose, so a hidden character scan of them needs `--allow U+FEFF`. |
 | `dds/` | `NAME.dds`, `cases.json` | Level 0 of each file and the levels `cases.json` lists as supplied, built again with the case's filter and settings, give the file exactly. The engine tests load each file with the engine's `Bitmap2D` and compare every level's bytes. |

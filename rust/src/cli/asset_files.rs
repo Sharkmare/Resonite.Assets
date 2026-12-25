@@ -61,7 +61,7 @@ pub fn format_of(path: &str) -> Result<FileFormat, CliError> {
         ".animj" => FileFormat::AnimJ,
         ".bson" => FileFormat::Bson,
         ".json" => FileFormat::DataTreeJson,
-        ".brson" | ".lz4bson" | ".7zbson" => FileFormat::DataTreeFile,
+        ".brson" | ".lz4bson" | ".7zbson" | ".frdt" => FileFormat::DataTreeFile,
         ".resonitepackage" => FileFormat::Package,
         _ => {
             return Err(CliError::Usage(format!(
@@ -154,7 +154,7 @@ pub fn write_data_tree(
             let compression = match encoding {
                 Some(chosen) => to_data_tree_compression(chosen)?,
                 None => data_tree_file::headerless_compression_for(path)
-                    .expect("the format names a compression"),
+                    .unwrap_or(DataTreeCompression::Brotli),
             };
             data_tree_file::write_file(path, tree, compression)?;
         }

@@ -1,6 +1,6 @@
 # Data trees
 
-Saved objects, worlds and record assets are data trees: dictionaries, lists and leaf values (`Elements.Core/DataTreeNode.cs`, `DataTreeDictionary.cs`, `DataTreeList.cs`, `DataTreeValue.cs`), stored as BSON by `DataTreeConverter.cs`. The file container, `.brson`, `.lz4bson` and `.7zbson`, is specified on the Resonite wiki: [BRSON](https://wiki.resonite.com/BRSON).
+Saved objects, worlds and record assets are data trees: dictionaries, lists and leaf values (`Elements.Core/DataTreeNode.cs`, `DataTreeDictionary.cs`, `DataTreeList.cs`, `DataTreeValue.cs`), stored as BSON by `DataTreeConverter.cs`. The file container, `.brson`, `.lz4bson`, `.7zbson` and `.frdt`, is specified on the Resonite wiki: [BRSON](https://wiki.resonite.com/BRSON).
 
 ## Values
 

@@ -55,7 +55,7 @@ public class ForeignOutputTests(ITestOutputHelper output)
             ("animx", ".animx") => (() => EncodeAnimation(file), Golden(Fixtures.PlainSibling(relative))),
             ("animj", ".animj") => (() => Fixtures.Encode(EngineAnimJ.ImportFromFile(file), EngineAnimX.Encoding.Plain),
                 Golden(Path.ChangeExtension(relative, ".imported.plain.animx"))),
-            ("datatree", ".brson" or ".lz4bson" or ".7zbson") => (() => EngineBson(EngineDataTrees.Load(file)),
+            ("datatree", ".brson" or ".lz4bson" or ".7zbson" or ".frdt") => (() => EngineBson(EngineDataTrees.Load(file)),
                 EngineResaved(Path.ChangeExtension(relative, ".bson"))),
             ("package", ".resonitepackage") => (() => EngineBson(EngineDataTrees.LoadAuto(new MemoryStream(MainAsset(file)))),
                 EngineResaved("datatree/every_value_kind.bson")),

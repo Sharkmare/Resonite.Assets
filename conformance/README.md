@@ -33,7 +33,7 @@ The file extension sets the format of both input and output:
 | `.animj` | AnimJ | animation | indented JSON |
 | `.bson` | raw BSON | data tree | |
 | `.json` | typed JSON (see below) | data tree | indented with 2 spaces |
-| `.brson`, `.lz4bson`, `.7zbson` | FrDT data tree file | data tree | Brotli, LZ4 or LZMA by extension, with the FrDT header |
+| `.brson`, `.lz4bson`, `.7zbson`, `.frdt` | FrDT data tree file | data tree | Brotli, LZ4 or LZMA by extension, Brotli for `.frdt`, with the FrDT header |
 | `.resonitepackage` | package | package | |
 
 - `convert` works within one kind. MeshX and AnimX accept `plain`, `lz4` and `lzma`; data tree files accept `lz4`, `lzma` and `brotli`.

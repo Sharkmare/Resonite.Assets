@@ -22,7 +22,7 @@ DEFAULT_KEEP_FOLDER = Path(__file__).resolve().parent / "out"
 COMMAND_TIMEOUT_SECONDS = 120
 SUCCEEDED, FAILED, MISUSED, REFUSED = 0, 1, 2, 3
 
-DATA_TREE_CONTAINERS = (".brson", ".lz4bson", ".7zbson")
+DATA_TREE_CONTAINERS = (".brson", ".lz4bson", ".7zbson", ".frdt")
 BINARY_ENCODINGS = ("lz4", "lzma")
 MAIN_RECORD = "R-Main.record"
 MAIN_TREE_JSON = "R-Main.tree.json"

@@ -15,7 +15,7 @@ public class EngineOracleTests
     public static TheoryData<string> MeshFixtures() => Fixtures.Files("meshx", "*.meshx");
     public static TheoryData<string> AnimationFixtures() => Fixtures.Files("animx", "*.animx");
     public static TheoryData<string> AnimJFixtures() => Fixtures.Files("animj", "*.animj");
-    public static TheoryData<string> DataTreeFixtures() => Fixtures.Files("datatree", "*.brson", "*.lz4bson", "*.7zbson");
+    public static TheoryData<string> DataTreeFixtures() => Fixtures.Files("datatree", "*.brson", "*.lz4bson", "*.7zbson", "*.frdt");
 
     [Theory]
     [MemberData(nameof(MeshFixtures))]
