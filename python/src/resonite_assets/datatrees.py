@@ -27,6 +27,8 @@ BSON_MAX_DEPTH = 2 * JSON_MAX_DEPTH
 
 
 class Int32(int):
+    __slots__ = ()
+
     def __new__(cls, value: int):
         if not -(1 << 31) <= value < (1 << 31):
             raise ValueError(f"{value} does not fit a 32-bit integer.")
@@ -120,10 +122,32 @@ _I64 = struct.Struct("<q")
 _F64 = struct.Struct("<d")
 
 
+# Keyed per type so 1, 1.0 and True stay apart, doubles by their bytes.
+class _SharedLeaves:
+    __slots__ = ("int32", "int64", "doubles")
+
+    def __init__(self) -> None:
+        self.int32: dict = {}
+        self.int64: dict = {}
+        self.doubles: dict = {}
+
+
+_SHARE_LIMIT = 1 << 20
+
+
+def _shared(cache: dict, key, make):
+    value = cache.get(key)
+    if value is None:
+        value = make(key)
+        if len(cache) < _SHARE_LIMIT:
+            cache[key] = value
+    return value
+
+
 def bson_read(data: bytes) -> dict:
     try:
         with jsontext.recursion_allowance(BSON_MAX_DEPTH):
-            root, position = _read_document(data, 0, as_list=False)
+            root, position = _read_document(data, 0, False, _SharedLeaves())
     except (IndexError, struct.error) as error:
         raise AssetFormatError("Unable to read beyond the end of the BSON document.") from error
     if position != len(data):
@@ -138,7 +162,7 @@ def _strict_utf8(raw: bytes) -> str:
         raise AssetFormatError(f"BSON text is not valid UTF-8: {error}") from error
 
 
-def _read_document(data: bytes, start: int, as_list: bool):
+def _read_document(data: bytes, start: int, as_list: bool, leaves: _SharedLeaves):
     if start + 4 > len(data):
         raise AssetFormatError(f"BSON document at {start} is cut short.")
     length = _I32.unpack_from(data, start)[0]
@@ -156,7 +180,7 @@ def _read_document(data: bytes, start: int, as_list: bool):
         if terminator < 0:
             raise AssetFormatError("BSON key is not null terminated.")
         key = _strict_utf8(data[position:terminator])
-        value, position = _read_element(data, terminator + 1, kind)
+        value, position = _read_element(data, terminator + 1, kind, leaves)
         if as_list:
             container.append(value)
         elif key in container:
@@ -168,9 +192,15 @@ def _read_document(data: bytes, start: int, as_list: bool):
     return container, position
 
 
-def _read_element(data: bytes, position: int, kind: int):
+def _read_element(data: bytes, position: int, kind: int, leaves: _SharedLeaves):
+    if kind == _Kind.INT32:
+        value = _I32.unpack_from(data, position)[0]
+        shared = leaves.int32.get(value)
+        return (shared if shared is not None else _shared(leaves.int32, value, Int32)), position + 4
     if kind == _Kind.DOUBLE:
-        return _F64.unpack_from(data, position)[0], position + 8
+        raw = bytes(data[position:position + 8])
+        shared = leaves.doubles.get(raw)
+        return (shared if shared is not None else _shared(leaves.doubles, raw, _double_from_bytes)), position + 8
     if kind == _Kind.STRING:
         byte_length = _I32.unpack_from(data, position)[0]
         position += 4
@@ -178,9 +208,9 @@ def _read_element(data: bytes, position: int, kind: int):
             raise AssetFormatError("BSON string is not null terminated.")
         return _strict_utf8(data[position:position + byte_length - 1]), position + byte_length
     if kind == _Kind.DOCUMENT:
-        return _read_document(data, position, as_list=False)
+        return _read_document(data, position, False, leaves)
     if kind == _Kind.ARRAY:
-        return _read_document(data, position, as_list=True)
+        return _read_document(data, position, True, leaves)
     if kind == _Kind.BINARY:
         binary_length = _I32.unpack_from(data, position)[0]
         position += 5
@@ -197,11 +227,13 @@ def _read_element(data: bytes, position: int, kind: int):
             raise AssetFormatError(str(error)) from error
     if kind == _Kind.NULL:
         return None, position
-    if kind == _Kind.INT32:
-        return Int32(_I32.unpack_from(data, position)[0]), position + 4
     if kind == _Kind.INT64:
-        return _I64.unpack_from(data, position)[0], position + 8
+        return _shared(leaves.int64, _I64.unpack_from(data, position)[0], int), position + 8
     raise AssetFormatError(f"BSON element type 0x{kind:02X} does not occur in a data tree.")
+
+
+def _double_from_bytes(raw: bytes) -> float:
+    return _F64.unpack(raw)[0]
 
 
 def bson_write(root: dict | list) -> bytes:
@@ -419,40 +451,44 @@ def _to_json_other(node, depth: int):
 
 def json_loads(text: str | bytes):
     with jsontext.recursion_allowance(JSON_MAX_DEPTH):
-        return _from_json(jsontext.loads(text), 0)
+        return _from_json(jsontext.loads(text), 0, _SharedLeaves())
 
 
-def _from_json(value, depth: int):
+def _from_json(value, depth: int, leaves: _SharedLeaves):
     if isinstance(value, (JsonObject, list)):
         _require_json_depth(depth + 1)
     if isinstance(value, JsonObject):
-        tagged = _tagged(value)
+        tagged = _tagged(value, leaves)
         if tagged is not _NOT_TAGGED:
             return tagged
         dictionary = {}
         for key, child in value:
             if key in dictionary:
                 raise AssetFormatError(f"The key '{key}' appears twice in one dictionary.")
-            dictionary[key] = _from_json(child, depth + 1)
+            dictionary[key] = _from_json(child, depth + 1, leaves)
         return dictionary
     if isinstance(value, list):
-        return [_from_json(child, depth + 1) for child in value]
+        return [_from_json(child, depth + 1, leaves) for child in value]
     if isinstance(value, JsonNumber):
         if value.is_integer_literal:
-            return jsontext.integer(value, INT64_MIN, INT64_MAX)
-        return jsontext.double(value)
+            return _shared(leaves.int64, jsontext.integer(value, INT64_MIN, INT64_MAX), int)
+        return _shared_double(leaves, jsontext.double(value))
     return value
 
 
 _NOT_TAGGED = object()
 
 
-def _tagged(value: JsonObject):
+def _shared_double(leaves: _SharedLeaves, value: float) -> float:
+    return _shared(leaves.doubles, _F64.pack(value), _double_from_bytes)
+
+
+def _tagged(value: JsonObject, leaves: _SharedLeaves):
     if len(value) != 1:
         return _NOT_TAGGED
     tag, content = value[0]
     if tag == _INT32_TAG:
-        return Int32(jsontext.integer(content, -(1 << 31), (1 << 31) - 1))
+        return _shared(leaves.int32, jsontext.integer(content, -(1 << 31), (1 << 31) - 1), Int32)
     if tag == _DATE_TAG:
         return Timestamp.parse(jsontext.require_kind(content, str, "a date string"))
     if tag == _BINARY_TAG:

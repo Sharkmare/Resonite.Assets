@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using System.Text.Unicode;
 using static Resonite.Assets.Binary.TextEncodings;
 
 namespace Resonite.Assets.DataTrees;
@@ -22,11 +23,14 @@ public static class Bson
     }
 
 
+    // Past this a document is only counted and then written once, so no larger buffer is grown and copied.
+    private const int GrowLimit = 1 << 26;
+
     public static DataTreeNode Read(ReadOnlySpan<byte> bson)
     {
         int position = 0;
         DataTreeDictionary root = new();
-        ReadDocument(bson, ref position, (key, value) => root.Add(key, value));
+        ReadDocument(bson, ref position, new SharedLeaves(), root.Add, null);
         if (position != bson.Length)
             throw new InvalidDataException($"{bson.Length - position} bytes follow the BSON document.");
         return root;
@@ -36,12 +40,17 @@ public static class Bson
     {
         if (root is not (DataTreeDictionary or DataTreeList))
             throw new ArgumentException("A BSON document root must be a dictionary or a list.", nameof(root));
-        var output = new GrowableBuffer();
-        WriteDocument(output, root);
-        return output.ToArray();
+        var output = new Output(new byte[4096], GrowLimit);
+        WriteDocument(ref output, root);
+        if (output.Buffer is { } grown)
+            return grown.AsSpan(0, output.Position).ToArray();
+        var exact = new Output(new byte[output.Position], 0);
+        WriteDocument(ref exact, root);
+        return exact.Buffer!;
     }
 
-    private static void ReadDocument(ReadOnlySpan<byte> bson, ref int position, Action<string, DataTreeNode> add)
+    // A dictionary takes addMember and a list addItem, whose keys are checked and never made into strings.
+    private static void ReadDocument(ReadOnlySpan<byte> bson, ref int position, SharedLeaves leaves, Action<string, DataTreeNode>? addMember, Action<DataTreeNode>? addItem)
     {
         int start = position;
         int length = ReadInt32(bson, ref position);
@@ -53,21 +62,31 @@ public static class Bson
             var kind = (ElementKind)bson[position++];
             if (kind == 0)
                 break;
-            string key = ReadCString(bson, ref position);
-            add(key, ReadElement(bson, ref position, kind));
+            ReadOnlySpan<byte> name = ReadCString(bson, ref position);
+            if (addMember is null)
+            {
+                if (!Utf8.IsValid(name))
+                    StrictUtf8.GetString(name);
+                addItem!(ReadElement(bson, ref position, kind, leaves));
+            }
+            else
+            {
+                string key = StrictUtf8.GetString(name);
+                addMember(key, ReadElement(bson, ref position, kind, leaves));
+            }
         }
         if (position != end)
             throw new InvalidDataException($"BSON document at {start} ends at {position}, its length says {end}.");
     }
 
-    private static DataTreeNode ReadElement(ReadOnlySpan<byte> bson, ref int position, ElementKind kind)
+    private static DataTreeNode ReadElement(ReadOnlySpan<byte> bson, ref int position, ElementKind kind, SharedLeaves leaves)
     {
         switch (kind)
         {
             case ElementKind.Double:
                 double number = BinaryPrimitives.ReadDoubleLittleEndian(bson[position..]);
                 position += 8;
-                return new DataTreeValue(number);
+                return leaves.Of(number);
             case ElementKind.String:
                 int byteLength = ReadInt32(bson, ref position);
                 if (byteLength < 1 || bson[position + byteLength - 1] != 0)
@@ -77,11 +96,11 @@ public static class Bson
                 return new DataTreeValue(text);
             case ElementKind.Document:
                 var dictionary = new DataTreeDictionary();
-                ReadDocument(bson, ref position, dictionary.Add);
+                ReadDocument(bson, ref position, leaves, dictionary.Add, null);
                 return dictionary;
             case ElementKind.Array:
                 var list = new DataTreeList();
-                ReadDocument(bson, ref position, (_, value) => list.Add(value));
+                ReadDocument(bson, ref position, leaves, null, list.Add);
                 return list;
             case ElementKind.Binary:
                 int binaryLength = ReadInt32(bson, ref position);
@@ -90,7 +109,7 @@ public static class Bson
                 position += binaryLength;
                 return new DataTreeValue(bytes);
             case ElementKind.Boolean:
-                return new DataTreeValue(bson[position++] != 0);
+                return SharedLeaves.Of(bson[position++] != 0);
             case ElementKind.DateTime:
                 long milliseconds = BinaryPrimitives.ReadInt64LittleEndian(bson[position..]);
                 position += 8;
@@ -98,83 +117,86 @@ public static class Bson
             case ElementKind.Null:
                 return DataTreeValue.Null;
             case ElementKind.Int32:
-                return new DataTreeValue(ReadInt32(bson, ref position));
+                return leaves.Of(ReadInt32(bson, ref position));
             case ElementKind.Int64:
                 long integer = BinaryPrimitives.ReadInt64LittleEndian(bson[position..]);
                 position += 8;
-                return new DataTreeValue(integer);
+                return leaves.Of(integer);
             default:
                 throw new InvalidDataException($"BSON element type 0x{(byte)kind:X2} does not occur in a data tree.");
         }
     }
 
-    private static void WriteDocument(GrowableBuffer output, DataTreeNode node)
+    private static void WriteDocument(ref Output output, DataTreeNode node)
     {
         int start = output.Position;
         output.WriteInt32(0);
         if (node is DataTreeDictionary dictionary)
         {
             foreach ((string key, DataTreeNode value) in dictionary.Children)
-                WriteElement(output, key, value);
+                WriteElement(ref output, key, value);
         }
         else
         {
             List<DataTreeNode> children = ((DataTreeList)node).Children;
+            Span<char> digits = stackalloc char[11];
             for (int index = 0; index < children.Count; index++)
-                WriteElement(output, index.ToString(CultureInfo.InvariantCulture), children[index]);
+            {
+                index.TryFormat(digits, out int written, provider: CultureInfo.InvariantCulture);
+                WriteElement(ref output, digits[..written], children[index]);
+            }
         }
         output.WriteByte(0);
         output.PatchInt32(start, output.Position - start);
     }
 
-    private static void WriteElement(GrowableBuffer output, string key, DataTreeNode node)
+    private static void WriteElement(ref Output output, ReadOnlySpan<char> key, DataTreeNode node)
     {
         switch (node)
         {
             case DataTreeDictionary:
-                WriteHeader(output, ElementKind.Document, key);
-                WriteDocument(output, node);
+                WriteHeader(ref output, ElementKind.Document, key);
+                WriteDocument(ref output, node);
                 return;
             case DataTreeList:
-                WriteHeader(output, ElementKind.Array, key);
-                WriteDocument(output, node);
+                WriteHeader(ref output, ElementKind.Array, key);
+                WriteDocument(ref output, node);
                 return;
         }
         object? value = ((DataTreeValue)node).Value;
         switch (value)
         {
             case null:
-                WriteHeader(output, ElementKind.Null, key);
+                WriteHeader(ref output, ElementKind.Null, key);
                 break;
             case bool flag:
-                WriteHeader(output, ElementKind.Boolean, key);
+                WriteHeader(ref output, ElementKind.Boolean, key);
                 output.WriteByte(flag ? (byte)1 : (byte)0);
                 break;
             case int integer:
-                WriteHeader(output, ElementKind.Int32, key);
+                WriteHeader(ref output, ElementKind.Int32, key);
                 output.WriteInt32(integer);
                 break;
             case long integer:
-                WriteHeader(output, ElementKind.Int64, key);
+                WriteHeader(ref output, ElementKind.Int64, key);
                 output.WriteInt64(integer);
                 break;
             case double number:
-                WriteHeader(output, ElementKind.Double, key);
+                WriteHeader(ref output, ElementKind.Double, key);
                 output.WriteInt64(BitConverter.DoubleToInt64Bits(number));
                 break;
             case string text:
-                WriteHeader(output, ElementKind.String, key);
-                byte[] encoded = StrictUtf8.GetBytes(text);
-                output.WriteInt32(encoded.Length + 1);
-                output.Write(encoded);
+                WriteHeader(ref output, ElementKind.String, key);
+                output.WriteInt32(StrictUtf8.GetByteCount(text) + 1);
+                output.WriteUtf8(text);
                 output.WriteByte(0);
                 break;
             case DateTime time:
-                WriteHeader(output, ElementKind.DateTime, key);
+                WriteHeader(ref output, ElementKind.DateTime, key);
                 output.WriteInt64((long)(time.ToUniversalTime() - DateTime.UnixEpoch).TotalMilliseconds);
                 break;
             case byte[] bytes:
-                WriteHeader(output, ElementKind.Binary, key);
+                WriteHeader(ref output, ElementKind.Binary, key);
                 output.WriteInt32(bytes.Length);
                 output.WriteByte(0);
                 output.Write(bytes);
@@ -182,12 +204,12 @@ public static class Bson
         }
     }
 
-    private static void WriteHeader(GrowableBuffer output, ElementKind kind, string key)
+    private static void WriteHeader(ref Output output, ElementKind kind, ReadOnlySpan<char> key)
     {
         if (key.Contains('\0'))
             throw new InvalidDataException($"BSON keys cannot contain a null character: '{key}'.");
         output.WriteByte((byte)kind);
-        output.Write(StrictUtf8.GetBytes(key));
+        output.WriteUtf8(key);
         output.WriteByte(0);
     }
 
@@ -198,57 +220,81 @@ public static class Bson
         return value;
     }
 
-    private static string ReadCString(ReadOnlySpan<byte> bson, ref int position)
+    private static ReadOnlySpan<byte> ReadCString(ReadOnlySpan<byte> bson, ref int position)
     {
         int terminator = bson[position..].IndexOf((byte)0);
         if (terminator < 0)
             throw new InvalidDataException("BSON key is not null terminated.");
-        string key = StrictUtf8.GetString(bson.Slice(position, terminator));
+        ReadOnlySpan<byte> name = bson.Slice(position, terminator);
         position += terminator + 1;
-        return key;
+        return name;
     }
 
-    private sealed class GrowableBuffer
+    private struct Output(byte[] buffer, int growLimit)
     {
-        private byte[] _buffer = new byte[4096];
+        private byte[]? _buffer = buffer;
+
+        public readonly byte[]? Buffer => _buffer;
 
         public int Position { get; private set; }
 
         public void WriteByte(byte value)
         {
-            Ensure(1);
-            _buffer[Position++] = value;
+            if (Fits(1))
+                _buffer![Position] = value;
+            Advance(1);
         }
 
         public void Write(ReadOnlySpan<byte> bytes)
         {
-            Ensure(bytes.Length);
-            bytes.CopyTo(_buffer.AsSpan(Position));
-            Position += bytes.Length;
+            if (Fits(bytes.Length))
+                bytes.CopyTo(_buffer.AsSpan(Position));
+            Advance(bytes.Length);
+        }
+
+        public void WriteUtf8(ReadOnlySpan<char> text)
+        {
+            int length = StrictUtf8.GetByteCount(text);
+            if (Fits(length))
+                StrictUtf8.GetBytes(text, _buffer.AsSpan(Position));
+            Advance(length);
         }
 
         public void WriteInt32(int value)
         {
-            Ensure(4);
-            BinaryPrimitives.WriteInt32LittleEndian(_buffer.AsSpan(Position), value);
-            Position += 4;
+            if (Fits(4))
+                BinaryPrimitives.WriteInt32LittleEndian(_buffer.AsSpan(Position), value);
+            Advance(4);
         }
 
         public void WriteInt64(long value)
         {
-            Ensure(8);
-            BinaryPrimitives.WriteInt64LittleEndian(_buffer.AsSpan(Position), value);
-            Position += 8;
+            if (Fits(8))
+                BinaryPrimitives.WriteInt64LittleEndian(_buffer.AsSpan(Position), value);
+            Advance(8);
         }
 
-        public void PatchInt32(int at, int value) => BinaryPrimitives.WriteInt32LittleEndian(_buffer.AsSpan(at), value);
-
-        public byte[] ToArray() => _buffer.AsSpan(0, Position).ToArray();
-
-        private void Ensure(int extra)
+        public readonly void PatchInt32(int at, int value)
         {
-            if (Position + extra > _buffer.Length)
-                Array.Resize(ref _buffer, Math.Max(_buffer.Length * 2, Position + extra));
+            if (_buffer is not null)
+                BinaryPrimitives.WriteInt32LittleEndian(_buffer.AsSpan(at), value);
         }
+
+        private bool Fits(int count)
+        {
+            if (_buffer is null)
+                return false;
+            if (count <= _buffer.Length - Position)
+                return true;
+            if (count > growLimit - Position)
+            {
+                _buffer = null;
+                return false;
+            }
+            Array.Resize(ref _buffer, Math.Max(_buffer.Length * 2, Position + count));
+            return true;
+        }
+
+        private void Advance(int count) => Position = checked(Position + count);
     }
 }

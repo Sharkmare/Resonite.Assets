@@ -179,3 +179,18 @@ def test_typed_json_is_written_in_pieces_with_the_same_text():
     datatrees.json_write(tree, pieces.append)
     assert "".join(pieces) == datatrees.json_dumps(tree)
     assert max(map(len, pieces)) < 200
+
+
+@pytest.mark.parametrize("through_json", [False, True])
+def test_equal_leaves_of_one_read_are_one_object_and_different_bits_stay_apart(through_json):
+    values = [Int32(1000), 1000, 1000.0, True, 0.0, -0.0, False, None, "text", b"\x01"]
+    tree = {"List": values + values}
+    written = datatrees.bson_write(tree)
+
+    read = datatrees.json_loads(datatrees.json_dumps(tree)) if through_json else datatrees.bson_read(written)
+
+    leaves = read["List"]
+    assert datatrees.bson_write(read) == written
+    assert all(leaves[index] is leaves[len(values) + index] for index in range(8))
+    assert [type(leaf) for leaf in leaves[:4]] == [Int32, int, float, bool]
+    assert not hasattr(leaves[0], "__dict__")

@@ -38,7 +38,7 @@ public static class DataTreeJson
         JsonInput.Validate(utf8Json);
         var reader = new Utf8JsonReader(utf8Json, new JsonReaderOptions { MaxDepth = MaxDepth });
         using JsonDocument document = JsonDocument.ParseValue(ref reader);
-        return ReadNode(document.RootElement);
+        return ReadNode(document.RootElement, new SharedLeaves());
     }
 
     public static DataTreeNode Parse(string json) => Parse(System.Text.Encoding.UTF8.GetBytes(json));
@@ -123,40 +123,40 @@ public static class DataTreeJson
         json.WriteEndObject();
     }
 
-    private static DataTreeNode ReadNode(JsonElement element)
+    private static DataTreeNode ReadNode(JsonElement element, SharedLeaves leaves)
     {
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
-                if (TryReadTagged(element, out DataTreeValue? tagged))
+                if (TryReadTagged(element, leaves, out DataTreeValue? tagged))
                     return tagged;
                 var dictionary = new DataTreeDictionary();
                 foreach (JsonProperty property in element.EnumerateObject())
-                    dictionary.Add(property.Name, ReadNode(property.Value));
+                    dictionary.Add(property.Name, ReadNode(property.Value, leaves));
                 return dictionary;
             case JsonValueKind.Array:
                 var list = new DataTreeList();
                 foreach (JsonElement child in element.EnumerateArray())
-                    list.Add(ReadNode(child));
+                    list.Add(ReadNode(child, leaves));
                 return list;
             case JsonValueKind.String:
                 return new DataTreeValue(element.GetString()!);
             case JsonValueKind.True:
             case JsonValueKind.False:
-                return new DataTreeValue(element.GetBoolean());
+                return SharedLeaves.Of(element.GetBoolean());
             case JsonValueKind.Null:
                 return DataTreeValue.Null;
             case JsonValueKind.Number:
                 string raw = element.GetRawText();
                 return raw.AsSpan().IndexOfAny(".eE") >= 0
-                    ? new DataTreeValue(element.GetDouble())
-                    : new DataTreeValue(element.GetInt64());
+                    ? leaves.Of(element.GetDouble())
+                    : leaves.Of(element.GetInt64());
             default:
                 throw new InvalidDataException($"Unexpected JSON {element.ValueKind}.");
         }
     }
 
-    private static bool TryReadTagged(JsonElement element, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out DataTreeValue? value)
+    private static bool TryReadTagged(JsonElement element, SharedLeaves leaves, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out DataTreeValue? value)
     {
         value = null;
         using JsonElement.ObjectEnumerator properties = element.EnumerateObject();
@@ -167,10 +167,10 @@ public static class DataTreeJson
             return false;
         value = only.Name switch
         {
-            Int32Tag => new DataTreeValue(only.Value.GetInt32()),
+            Int32Tag => leaves.Of(only.Value.GetInt32()),
             DateTag => new DataTreeValue(DateTime.Parse(only.Value.GetString()!, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal)),
             BinaryTag => new DataTreeValue(only.Value.GetBytesFromBase64()),
-            DoubleTag => new DataTreeValue(double.Parse(only.Value.GetString()!, CultureInfo.InvariantCulture)),
+            DoubleTag => leaves.Of(double.Parse(only.Value.GetString()!, CultureInfo.InvariantCulture)),
             _ => null,
         };
         return value is not null;
