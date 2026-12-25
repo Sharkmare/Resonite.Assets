@@ -9,6 +9,7 @@ The typed JSON cases also name the BSON every language must write, made from the
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -68,6 +69,12 @@ TYPED = {
     "trailing_comma": ('{"a": 1,}', None),
     "tag_name_beside_another_property": ('{"a": {"$int32": "x", "b": 1}, "c": {"b": 1, "$date": 2}}', {"a": {"$int32": "x", "b": 1}, "c": {"b": 1, "$date": 2}}),
     "number_forms": ('{"a": [-0, -0.0, 1e2, 9223372036854775807, -9223372036854775808, {"$double": "-Infinity"}]}', {"a": [0, -0.0, 100.0, 9223372036854775807, -9223372036854775808, float("-inf")]}),
+    "double_spellings": ('{"a": [{"$double": "NaN"}, {"$double": "-nan"}, {"$double": " +NaN "}, {"$double": "infinity"}, {"$double": "1,000.5"}]}', {"a": [-math.nan, -math.nan, -math.nan, float("inf"), 1000.5]}),
+    "double_short_infinity": ('{"a": {"$double": "inf"}}', None),
+    "double_with_underscore": ('{"a": {"$double": "1_000"}}', None),
+    "text_after_the_document": ('{"a": 1} x', None),
+    "second_document": ('{"a": 1}{"a": 1}', None),
+    "space_after_the_document": ('{"a": 1} \r\n\t ', {"a": 1}),
     "nested_to_the_bound": _nested(1024),
     "nested_past_the_bound": (_nested(1025)[0], None),
     "longer_than_a_buffer": _long_tree(),

@@ -347,28 +347,40 @@ fn from_tag(tag: &str, value: DataTreeNode) -> Result<DataTreeNode> {
     })
 }
 
-// double.Parse with the invariant culture: a number, or NaN and the infinities in any case.
+// .NET's double.NaN, which the engine writes, has the sign bit set.
+const DOTNET_NAN: u64 = 0xFFF8_0000_0000_0000;
+
+// double.Parse, invariant culture: named values in any case, commas before the point.
 fn parse_double_name(text: &str) -> Result<f64> {
-    let trimmed = text.trim();
+    let nan = f64::from_bits(DOTNET_NAN);
     let named = [
-        ("NaN", f64::NAN),
+        ("NaN", nan),
+        ("+NaN", nan),
+        ("-NaN", nan),
         ("Infinity", f64::INFINITY),
-        ("-Infinity", f64::NEG_INFINITY),
         ("+Infinity", f64::INFINITY),
+        ("-Infinity", f64::NEG_INFINITY),
     ];
     if let Some((_, value)) = named
         .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case(trimmed))
+        .find(|(name, _)| name.eq_ignore_ascii_case(text.trim()))
     {
         return Ok(*value);
     }
-    if trimmed
-        .chars()
-        .any(|character| character.is_ascii_alphabetic() && !matches!(character, 'e' | 'E'))
+    let number = text.trim_matches([' ', '\t', '\n', '\x0B', '\x0C', '\r']);
+    let unsigned = number.strip_prefix(['+', '-']).unwrap_or(number);
+    let integer_end = unsigned.find(['.', 'e', 'E']).unwrap_or(unsigned.len());
+    let allowed = |character: char| character.is_ascii_digit() || ".eE+-".contains(character);
+    if unsigned.starts_with(',')
+        || !unsigned[integer_end..].chars().all(allowed)
+        || !unsigned[..integer_end]
+            .chars()
+            .all(|character| character.is_ascii_digit() || character == ',')
     {
         return Err(invalid_data(format!("'{text}' is not a double.")));
     }
-    trimmed
+    number
+        .replace(',', "")
         .parse()
         .map_err(|_| invalid_data(format!("'{text}' is not a double.")))
 }

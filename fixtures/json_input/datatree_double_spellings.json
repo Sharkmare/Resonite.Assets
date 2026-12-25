@@ -1,0 +1,1 @@
+{"a": [{"$double": "NaN"}, {"$double": "-nan"}, {"$double": " +NaN "}, {"$double": "infinity"}, {"$double": "1,000.5"}]}

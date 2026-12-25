@@ -387,7 +387,11 @@ def write_file(path: str | Path, root: dict, compression: DataTreeCompression = 
 
 # Tags for values JSON cannot tell apart, so the JSON form converts back to identical BSON.
 _INT32_TAG, _DATE_TAG, _BINARY_TAG, _DOUBLE_TAG = "$int32", "$date", "$binary", "$double"
-_NON_FINITE = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf}
+# .NET's double.NaN, which the engine writes, has the sign bit set.
+_NAN = -math.nan
+# double.Parse, invariant culture: named values in any case, commas before the point.
+_NAMED_DOUBLES = {"nan": _NAN, "+nan": _NAN, "-nan": _NAN, "infinity": math.inf, "+infinity": math.inf, "-infinity": -math.inf}
+_DOUBLE_TEXT = re.compile(r"[\t-\r ]*([+-]?(?:[0-9][0-9,]*(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)[\t-\r ]*")
 
 
 def json_dumps(node, indented: bool = True) -> str:
@@ -566,12 +570,13 @@ class _TypedJsonBuilder:
                 raise AssetFormatError(f"Invalid base64: {error}") from error
         if tag == _DOUBLE_TAG:
             text = jsontext.require_kind(content, str, "a double as text")
-            if text in _NON_FINITE:
-                return _NON_FINITE[text]
-            try:
-                return float(text)
-            except ValueError as error:
-                raise AssetFormatError(f"'{text}' is not a double.") from error
+            named = _NAMED_DOUBLES.get(text.strip().lower())
+            if named is not None:
+                return named
+            number = _DOUBLE_TEXT.fullmatch(text)
+            if number is None:
+                raise AssetFormatError(f"'{text}' is not a double.")
+            return float(number[1].replace(",", ""))
         return _NOT_TAGGED
 
 

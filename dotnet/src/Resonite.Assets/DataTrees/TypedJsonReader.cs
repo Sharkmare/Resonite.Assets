@@ -59,7 +59,6 @@ internal static class TypedJsonReader
         }
     }
 
-    // Stops after the first value, as JsonDocument.ParseValue does.
     private static (bool Done, int Used) Drain(ReadOnlySpan<byte> utf8Json, bool final, ref JsonReaderState state, ITokenSink sink)
     {
         var reader = new Utf8JsonReader(utf8Json, final, state);
@@ -72,8 +71,8 @@ internal static class TypedJsonReader
 
     private sealed class SyntaxCheck : ITokenSink
     {
-        public bool Take(ref Utf8JsonReader reader) =>
-            reader.CurrentDepth == 0 && reader.TokenType is not (JsonTokenType.StartObject or JsonTokenType.StartArray);
+        // Reading on past the root makes the reader refuse whatever follows it.
+        public bool Take(ref Utf8JsonReader reader) => false;
     }
 
     private sealed class Frame

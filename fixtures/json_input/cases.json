@@ -379,6 +379,62 @@
       "bson": "datatree_number_forms.bson"
     },
     {
+      "file": "datatree_double_spellings.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 0,
+      "bson": "datatree_double_spellings.bson"
+    },
+    {
+      "file": "datatree_double_short_infinity.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_double_with_underscore.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_text_after_the_document.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_second_document.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_space_after_the_document.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 0,
+      "bson": "datatree_space_after_the_document.bson"
+    },
+    {
       "file": "datatree_nested_to_the_bound.json",
       "command": [
         "convert",

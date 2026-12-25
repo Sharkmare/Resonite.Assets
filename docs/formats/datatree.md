@@ -21,7 +21,7 @@ This library's editable text form, used by `convert` and `package extract`. The 
 | `{"$date": "2026-06-24T17:26:06.3260000Z"}` | UTC date, seven fraction digits |
 | `{"$binary": "AAEC"}` | bytes, base64 |
 
-Key order is kept. Converting typed JSON to BSON and back gives the same bytes.
+Key order is kept. Converting typed JSON to BSON and back gives the same bytes, except that a NaN reads back as `double.NaN` (bits `FFF8000000000000`), whatever payload it had. Nothing but white space may follow the document.
 
 Typed JSON is read with a maximum depth of 1024: `DataTreeConverter` reads BSON with no depth limit, and System.Text.Json's default depth of 64 stops at about 30 nested slots. Every implementation reads and writes at least 256 levels.
 
