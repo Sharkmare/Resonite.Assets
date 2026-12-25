@@ -63,3 +63,13 @@ impl DataTreeNode {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_node_is_32_bytes() {
+        assert!(std::mem::size_of::<DataTreeNode>() <= 32);
+    }
+}

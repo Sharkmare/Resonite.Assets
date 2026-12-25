@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use crate::datatrees::{DataTreeDictionary, DataTreeNode, UtcDateTime};
 use crate::error::{invalid_data, Result};
 use crate::json::MAX_NESTING_DEPTH;
@@ -22,7 +24,7 @@ pub fn read(bson: &[u8]) -> Result<DataTreeDictionary> {
         depth: 0,
     };
     let mut root = DataTreeDictionary::new();
-    reader.read_document(|key, value| root.add(key, value))?;
+    reader.read_document(|key, value| root.add(key.to_owned(), value))?;
     if reader.position != bson.len() {
         return Err(invalid_data(format!(
             "{} bytes follow the BSON document.",
@@ -44,7 +46,7 @@ struct BsonReader<'a> {
     depth: usize,
 }
 
-impl BsonReader<'_> {
+impl<'a> BsonReader<'a> {
     fn take(&mut self, count: usize) -> Result<&[u8]> {
         let end = self
             .position
@@ -78,7 +80,7 @@ impl BsonReader<'_> {
 
     fn read_document(
         &mut self,
-        mut add: impl FnMut(String, DataTreeNode) -> Result<()>,
+        mut add: impl FnMut(&str, DataTreeNode) -> Result<()>,
     ) -> Result<()> {
         let start = self.position;
         if self.depth == MAX_NESTING_DEPTH {
@@ -126,11 +128,11 @@ impl BsonReader<'_> {
                 if *terminator != 0 {
                     return Err(invalid_data("BSON string is not null terminated."));
                 }
-                DataTreeNode::String(strict_utf8(text)?)
+                DataTreeNode::String(utf8(text)?.to_owned())
             }
             DOCUMENT => {
                 let mut dictionary = DataTreeDictionary::new();
-                self.read_document(|key, value| dictionary.add(key, value))?;
+                self.read_document(|key, value| dictionary.add(key.to_owned(), value))?;
                 DataTreeNode::Dictionary(dictionary)
             }
             ARRAY => {
@@ -161,21 +163,21 @@ impl BsonReader<'_> {
         })
     }
 
-    fn read_cstring(&mut self) -> Result<String> {
-        let rest = &self.bson[self.position..];
+    fn read_cstring(&mut self) -> Result<&'a str> {
+        let bson = self.bson;
+        let rest = &bson[self.position..];
         let terminator = rest
             .iter()
             .position(|byte| *byte == 0)
             .ok_or_else(|| invalid_data("BSON key is not null terminated."))?;
-        let key = strict_utf8(&rest[..terminator])?;
+        let key = utf8(&rest[..terminator])?;
         self.position += terminator + 1;
         Ok(key)
     }
 }
 
-fn strict_utf8(bytes: &[u8]) -> Result<String> {
+fn utf8(bytes: &[u8]) -> Result<&str> {
     std::str::from_utf8(bytes)
-        .map(str::to_owned)
         .map_err(|error| invalid_data(format!("BSON text is not valid UTF-8: {error}.")))
 }
 
@@ -204,9 +206,12 @@ fn write_dictionary(output: &mut Vec<u8>, dictionary: &DataTreeDictionary) -> Re
 
 fn write_list(output: &mut Vec<u8>, list: &[DataTreeNode]) -> Result<()> {
     write_document(output, |output| {
-        list.iter()
-            .enumerate()
-            .try_for_each(|(index, value)| write_element(output, &index.to_string(), value))
+        let mut key = String::new();
+        list.iter().enumerate().try_for_each(|(index, value)| {
+            key.clear();
+            write!(key, "{index}").expect("writing to a String does not fail");
+            write_element(output, &key, value)
+        })
     })
 }
 
@@ -295,6 +300,20 @@ mod tests {
         root.set("Nested", DataTreeNode::Dictionary(nested));
         let written = write(&root).unwrap();
         assert_eq!(root, read(&written).unwrap());
+    }
+
+    #[test]
+    fn array_keys_count_up_and_are_checked_as_utf8() {
+        let mut root = DataTreeDictionary::new();
+        let entries = (0..12).map(|_| DataTreeNode::Null).collect();
+        root.set("L", DataTreeNode::List(entries));
+        let mut written = write(&root).unwrap();
+        assert!(written
+            .windows(4)
+            .any(|bytes| bytes == [NULL, b'1', b'1', 0]));
+        let first = written.iter().position(|byte| *byte == b'0').unwrap();
+        written[first] = 0xFF;
+        assert!(read(&written).is_err());
     }
 
     #[test]

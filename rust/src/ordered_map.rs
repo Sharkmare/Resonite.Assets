@@ -10,15 +10,16 @@ const SCAN_LIMIT: usize = 8;
 #[derive(Clone)]
 pub struct OrderedMap<K, V> {
     entries: Vec<(K, V)>,
-    // Empty while the map is small enough to scan.
-    positions: HashMap<K, usize>,
+    // None while the map is small enough to scan, boxed so a DataTreeNode stays at 32 bytes.
+    #[allow(clippy::box_collection)]
+    positions: Option<Box<HashMap<K, usize>>>,
 }
 
 impl<K, V> Default for OrderedMap<K, V> {
     fn default() -> Self {
         Self {
             entries: Vec::new(),
-            positions: HashMap::new(),
+            positions: None,
         }
     }
 }
@@ -41,12 +42,12 @@ impl<K: Hash + Eq + Clone, V> OrderedMap<K, V> {
         K: Borrow<Q>,
         Q: Hash + Eq + ?Sized,
     {
-        if self.positions.is_empty() {
-            self.entries
+        match &self.positions {
+            Some(positions) => positions.get(key).copied(),
+            None => self
+                .entries
                 .iter()
-                .position(|(existing, _)| existing.borrow() == key)
-        } else {
-            self.positions.get(key).copied()
+                .position(|(existing, _)| existing.borrow() == key),
         }
     }
 
@@ -96,17 +97,17 @@ impl<K: Hash + Eq + Clone, V> OrderedMap<K, V> {
     }
 
     fn push(&mut self, key: K, value: V) {
-        if !self.positions.is_empty() {
-            self.positions.insert(key.clone(), self.entries.len());
+        if let Some(positions) = &mut self.positions {
+            positions.insert(key.clone(), self.entries.len());
         }
         self.entries.push((key, value));
-        if self.positions.is_empty() && self.entries.len() > SCAN_LIMIT {
-            self.positions = self
+        if self.positions.is_none() && self.entries.len() > SCAN_LIMIT {
+            let positions = self
                 .entries
                 .iter()
                 .enumerate()
-                .map(|(position, (key, _))| (key.clone(), position))
-                .collect();
+                .map(|(position, (key, _))| (key.clone(), position));
+            self.positions = Some(Box::new(positions.collect()));
         }
     }
 }
