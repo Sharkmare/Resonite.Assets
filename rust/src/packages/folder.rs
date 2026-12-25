@@ -157,7 +157,7 @@ pub fn pack<W: Write + Seek>(folder: impl AsRef<Path>, output: W) -> Result<W> {
     }
 
     if tree_path.is_file() {
-        let tree = typed_json::parse(&fs::read(&tree_path)?)?.into_dictionary()?;
+        let tree = typed_json::read(fs::File::open(&tree_path)?)?.into_dictionary()?;
         writer.write_main_object(&tree, main_record)?;
     } else if let Some(old_main) = &old_main_signature {
         writer.write_main_asset(

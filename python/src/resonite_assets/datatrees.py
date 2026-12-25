@@ -3,7 +3,10 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import enum
+import json
 import math
+import mmap
+import os
 import re
 import struct
 from dataclasses import dataclass
@@ -14,7 +17,6 @@ import brotli
 from . import base64_text, jsontext
 from .binary import AssetFormatError, Reader, Writer, write_whole
 from .compression import lz4_compress, lz4_decompress, lzma_compress, lzma_decompress
-from .jsontext import JsonNumber, JsonObject
 
 FRDT_MAGIC = b"FrDT"
 FRDT_VERSION = 0
@@ -453,58 +455,124 @@ def _to_json_other(node, depth: int):
 
 
 def json_loads(text: str | bytes):
+    if isinstance(text, str):
+        data = text.encode("utf-8", "surrogatepass")
+        tree = _parse_typed_json(jsontext.checked_text(text), from_latin1=False)
+    else:
+        data = text
+        tree = _read_typed_json(data)
+    _require_json_depth(jsontext.nesting_depth(data))
+    return tree
+
+
+# json_loads of a file, holding one copy of its text.
+def json_read_file(path: str | Path):
+    with open(path, "rb") as source:
+        if os.fstat(source.fileno()).st_size == 0:
+            return json_loads(b"")
+        with mmap.mmap(source.fileno(), 0, access=mmap.ACCESS_READ) as mapped:
+            return json_loads(mapped)
+
+
+def _read_typed_json(data):
+    if jsontext.fits_latin1_reading(data):
+        try:
+            return _parse_typed_json(jsontext.checked_text(str(data, "latin-1")), from_latin1=True)
+        except AssetFormatError:
+            # Read again as UTF-8 so the message names the text as it is.
+            pass
+    try:
+        text = str(data, "utf-8")
+    except UnicodeDecodeError as error:
+        raise AssetFormatError(f"JSON is not valid UTF-8: {error}") from error
+    return _parse_typed_json(jsontext.checked_text(text), from_latin1=False)
+
+
+# json.loads with hooks that hand back the finished values, so no second tree is built.
+def _parse_typed_json(text: str, from_latin1: bool):
+    builder = _TypedJsonBuilder(from_latin1)
     with jsontext.recursion_allowance(JSON_MAX_DEPTH):
-        return _from_json(jsontext.loads(text), 0, _SharedLeaves())
+        try:
+            value = json.loads(text, object_pairs_hook=builder.object, parse_int=builder.integer, parse_float=builder.double, parse_constant=builder.constant)
+            return builder.value(value)
+        except json.JSONDecodeError as error:
+            raise AssetFormatError(f"Invalid JSON: {error}") from error
+        except AssetFormatError:
+            # A syntax error further on is reported first.
+            jsontext.loads(text)
+            raise
 
 
-def _from_json(value, depth: int, leaves: _SharedLeaves):
-    if isinstance(value, (JsonObject, list)):
-        _require_json_depth(depth + 1)
-    if isinstance(value, JsonObject):
-        tagged = _tagged(value, leaves)
-        if tagged is not _NOT_TAGGED:
-            return tagged
-        dictionary = {}
-        for key, child in value:
-            if key in dictionary:
-                raise AssetFormatError(f"The key '{key}' appears twice in one dictionary.")
-            dictionary[key] = _from_json(child, depth + 1, leaves)
+class _TypedJsonBuilder:
+    def __init__(self, from_latin1: bool) -> None:
+        self.from_latin1 = from_latin1
+        self.leaves = _SharedLeaves()
+        self.integers: dict = {}
+        self.doubles: dict = {}
+
+    def integer(self, text: str) -> int:
+        value = self.integers.get(text)
+        if value is None:
+            value = int(text)
+            if not INT64_MIN <= value <= INT64_MAX:
+                raise AssetFormatError(f"{text} is outside {INT64_MIN}..{INT64_MAX}.")
+            if len(self.integers) < _SHARE_LIMIT:
+                self.integers[text] = value
+        return value
+
+    def double(self, text: str) -> float:
+        return _shared(self.doubles, text, float)
+
+    def constant(self, name: str):
+        raise AssetFormatError(f"'{name}' is not valid JSON.")
+
+    # Strings and lists reach no hook of their own, so the object or document holding them finishes them.
+    def value(self, value):
+        if not self.from_latin1:
+            return value
+        if type(value) is str:
+            return jsontext.decoded_from_latin1(value)
+        if type(value) is list:
+            value[:] = map(self.value, value)
+        return value
+
+    def object(self, pairs: list):
+        if self.from_latin1:
+            pairs = [(jsontext.decoded_from_latin1(key), self.value(value)) for key, value in pairs]
+        if len(pairs) == 1:
+            tagged = self.tagged(*pairs[0])
+            if tagged is not _NOT_TAGGED:
+                return tagged
+        dictionary = dict(pairs)
+        if len(dictionary) != len(pairs):
+            seen: set = set()
+            repeated = next(key for key, _ in pairs if key in seen or seen.add(key))
+            raise AssetFormatError(f"The key '{repeated}' appears twice in one dictionary.")
         return dictionary
-    if isinstance(value, list):
-        return [_from_json(child, depth + 1, leaves) for child in value]
-    if isinstance(value, JsonNumber):
-        if value.is_integer_literal:
-            return _shared(leaves.int64, jsontext.integer(value, INT64_MIN, INT64_MAX), int)
-        return _shared_double(leaves, jsontext.double(value))
-    return value
+
+    def tagged(self, tag: str, content):
+        if tag == _INT32_TAG:
+            if type(content) is not int:
+                raise AssetFormatError(f"{_INT32_TAG} does not hold an integer.")
+            if not -(1 << 31) <= content < 1 << 31:
+                raise AssetFormatError(f"{content} is outside {-(1 << 31)}..{(1 << 31) - 1}.")
+            return _shared(self.leaves.int32, content, Int32)
+        if tag == _DATE_TAG:
+            return Timestamp.parse(jsontext.require_kind(content, str, "a date string"))
+        if tag == _BINARY_TAG:
+            try:
+                return base64_text.decode(jsontext.require_kind(content, str, "base64 text"))
+            except ValueError as error:
+                raise AssetFormatError(f"Invalid base64: {error}") from error
+        if tag == _DOUBLE_TAG:
+            text = jsontext.require_kind(content, str, "a double as text")
+            if text in _NON_FINITE:
+                return _NON_FINITE[text]
+            try:
+                return float(text)
+            except ValueError as error:
+                raise AssetFormatError(f"'{text}' is not a double.") from error
+        return _NOT_TAGGED
 
 
 _NOT_TAGGED = object()
-
-
-def _shared_double(leaves: _SharedLeaves, value: float) -> float:
-    return _shared(leaves.doubles, _F64.pack(value), _double_from_bytes)
-
-
-def _tagged(value: JsonObject, leaves: _SharedLeaves):
-    if len(value) != 1:
-        return _NOT_TAGGED
-    tag, content = value[0]
-    if tag == _INT32_TAG:
-        return _shared(leaves.int32, jsontext.integer(content, -(1 << 31), (1 << 31) - 1), Int32)
-    if tag == _DATE_TAG:
-        return Timestamp.parse(jsontext.require_kind(content, str, "a date string"))
-    if tag == _BINARY_TAG:
-        try:
-            return base64_text.decode(jsontext.require_kind(content, str, "base64 text"))
-        except ValueError as error:
-            raise AssetFormatError(f"Invalid base64: {error}") from error
-    if tag == _DOUBLE_TAG:
-        text = jsontext.require_kind(content, str, "a double as text")
-        if text in _NON_FINITE:
-            return _NON_FINITE[text]
-        try:
-            return float(text)
-        except ValueError as error:
-            raise AssetFormatError(f"'{text}' is not a double.") from error
-    return _NOT_TAGGED

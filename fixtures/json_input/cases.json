@@ -285,6 +285,127 @@
         "{file}"
       ],
       "exit": 0
+    },
+    {
+      "file": "datatree_duplicate_key.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_duplicate_key_in_a_list.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_int32_out_of_range.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_int32_with_a_fraction.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_int32_as_text.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_int64_out_of_range.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_binary_not_base64.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_trailing_comma.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_tag_name_beside_another_property.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 0,
+      "bson": "datatree_tag_name_beside_another_property.bson"
+    },
+    {
+      "file": "datatree_number_forms.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 0,
+      "bson": "datatree_number_forms.bson"
+    },
+    {
+      "file": "datatree_nested_to_the_bound.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 0,
+      "bson": "datatree_nested_to_the_bound.bson"
+    },
+    {
+      "file": "datatree_nested_past_the_bound.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 1
+    },
+    {
+      "file": "datatree_longer_than_a_buffer.json",
+      "command": [
+        "convert",
+        "{file}",
+        "{scratch}/out.bson"
+      ],
+      "exit": 0,
+      "bson": "datatree_longer_than_a_buffer.bson"
     }
   ]
 }

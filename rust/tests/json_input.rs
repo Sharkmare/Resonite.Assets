@@ -35,7 +35,7 @@ fn read(name: &str, file: &[u8]) -> bool {
 #[test]
 fn every_reader_refuses_what_the_others_refuse_and_accepts_the_controls() {
     let cases = cases();
-    assert_eq!(cases.len(), 33);
+    assert_eq!(cases.len(), 46);
     for (name, accepted) in cases {
         let file = common::read_fixture(&format!("json_input/{name}"));
         assert_eq!(read(&name, &file), accepted, "{name}");

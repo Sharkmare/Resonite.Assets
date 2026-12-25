@@ -1,4 +1,5 @@
 use std::fmt::{self, Write};
+use std::io::{self, Read};
 
 use crate::error::{invalid_data, not_supported, Result};
 
@@ -19,18 +20,7 @@ pub enum Json {
 
 impl Json {
     pub fn parse(text: &[u8]) -> Result<Json> {
-        let mut parser = Parser {
-            text,
-            position: 0,
-            depth: 0,
-        };
-        parser.skip_whitespace();
-        let value = parser.value()?;
-        parser.skip_whitespace();
-        if parser.position != text.len() {
-            return Err(parser.error("content follows the JSON value"));
-        }
-        Ok(value)
+        read_document(text, &mut Values)
     }
 
     pub fn get(&self, key: &str) -> Option<&Json> {
@@ -198,73 +188,289 @@ pub(crate) fn write_string<W: Write>(output: &mut W, text: &str) -> fmt::Result 
 // DataTreeJson.MaxDepth, and deeper input is refused so it cannot exhaust the stack.
 pub const MAX_NESTING_DEPTH: usize = 1024;
 
-struct Parser<'a> {
-    text: &'a [u8],
+// What the grammar makes of a document: a Json value, a data tree, or nothing for a syntax check.
+pub(crate) trait Build {
+    type Value;
+    type Object: Default;
+    type Array: Default;
+
+    fn string(&mut self, text: String) -> Result<Self::Value>;
+    fn number(&mut self, text: &str) -> Result<Self::Value>;
+    fn boolean(&mut self, flag: bool) -> Result<Self::Value>;
+    fn null(&mut self) -> Result<Self::Value>;
+    fn property(
+        &mut self,
+        object: &mut Self::Object,
+        name: String,
+        value: Self::Value,
+    ) -> Result<()>;
+    fn item(&mut self, array: &mut Self::Array, value: Self::Value) -> Result<()>;
+    fn object(&mut self, object: Self::Object) -> Result<Self::Value>;
+    fn array(&mut self, array: Self::Array) -> Result<Self::Value>;
+}
+
+struct Values;
+
+impl Build for Values {
+    type Value = Json;
+    type Object = Vec<(String, Json)>;
+    type Array = Vec<Json>;
+
+    fn string(&mut self, text: String) -> Result<Json> {
+        Ok(Json::String(text))
+    }
+
+    fn number(&mut self, text: &str) -> Result<Json> {
+        Ok(Json::Number(text.to_owned()))
+    }
+
+    fn boolean(&mut self, flag: bool) -> Result<Json> {
+        Ok(Json::Bool(flag))
+    }
+
+    fn null(&mut self) -> Result<Json> {
+        Ok(Json::Null)
+    }
+
+    fn property(&mut self, object: &mut Self::Object, name: String, value: Json) -> Result<()> {
+        object.push((name, value));
+        Ok(())
+    }
+
+    fn item(&mut self, array: &mut Vec<Json>, value: Json) -> Result<()> {
+        array.push(value);
+        Ok(())
+    }
+
+    fn object(&mut self, object: Self::Object) -> Result<Json> {
+        Ok(Json::Object(object))
+    }
+
+    fn array(&mut self, array: Vec<Json>) -> Result<Json> {
+        Ok(Json::Array(array))
+    }
+}
+
+// The part of the text the parser works on.
+pub(crate) trait TextSource {
+    fn text(&self) -> &[u8];
+
+    // Drops what lies before `used`, appends more and returns the count dropped.
+    fn more(&mut self, used: usize) -> io::Result<Option<usize>>;
+}
+
+impl TextSource for &[u8] {
+    fn text(&self) -> &[u8] {
+        self
+    }
+
+    fn more(&mut self, _used: usize) -> io::Result<Option<usize>> {
+        Ok(None)
+    }
+}
+
+pub(crate) struct Chunks<R> {
+    input: R,
+    window: Vec<u8>,
+    chunk: usize,
+    ended: bool,
+}
+
+impl<R: Read> Chunks<R> {
+    pub(crate) fn new(input: R, chunk: usize) -> Self {
+        Self {
+            input,
+            window: Vec::new(),
+            chunk,
+            ended: false,
+        }
+    }
+}
+
+impl<R: Read> TextSource for Chunks<R> {
+    fn text(&self) -> &[u8] {
+        &self.window
+    }
+
+    fn more(&mut self, used: usize) -> io::Result<Option<usize>> {
+        if self.ended {
+            return Ok(None);
+        }
+        self.window.drain(..used);
+        // As much again as is held, so a long string is not read in ever smaller shares.
+        let wanted = self.chunk.max(self.window.len()) as u64;
+        let read = (&mut self.input)
+            .take(wanted)
+            .read_to_end(&mut self.window)?;
+        self.ended = (read as u64) < wanted;
+        Ok(Some(used))
+    }
+}
+
+// The whole of the source as one value.
+pub(crate) fn read_document<S: TextSource, B: Build>(source: S, build: &mut B) -> Result<B::Value> {
+    let mut parser = Parser {
+        source,
+        position: 0,
+        dropped: 0,
+        failure: None,
+        depth: 0,
+    };
+    let parsed = parser.document(build);
+    match parser.failure {
+        Some(error) => Err(error.into()),
+        None => parsed,
+    }
+}
+
+struct Parser<S> {
+    source: S,
     position: usize,
+    dropped: usize,
+    failure: Option<io::Error>,
     depth: usize,
 }
 
-impl Parser<'_> {
-    fn error(&self, reason: &str) -> crate::error::Error {
-        invalid_data(format!("Invalid JSON at byte {}: {reason}.", self.position))
+impl<S: TextSource> Parser<S> {
+    fn document<B: Build>(&mut self, build: &mut B) -> Result<B::Value> {
+        self.skip_whitespace();
+        let value = self.value(build)?;
+        self.skip_whitespace();
+        if self.peek().is_some() {
+            return Err(self.error("content follows the JSON value"));
+        }
+        Ok(value)
     }
 
-    fn peek(&self) -> Option<u8> {
-        self.text.get(self.position).copied()
+    // Holds `count` bytes from the position, if the text has that many left.
+    fn require(&mut self, count: usize) -> bool {
+        while self.source.text().len() - self.position < count {
+            match self.source.more(self.position) {
+                Ok(Some(dropped)) => {
+                    self.position -= dropped;
+                    self.dropped += dropped;
+                }
+                Ok(None) => return false,
+                Err(error) => {
+                    self.failure = Some(error);
+                    return false;
+                }
+            }
+        }
+        true
     }
 
-    fn peek_at(&self, offset: usize) -> Option<u8> {
-        self.text.get(self.position + offset).copied()
+    fn rest(&self) -> &[u8] {
+        &self.source.text()[self.position..]
     }
 
-    fn skip_whitespace(&mut self) {
-        while self.peek().is_some_and(scan::is_whitespace) {
-            self.position += 1;
+    // A string or number is held whole before it is read, so reading it never moves the window.
+    fn hold_string(&mut self) {
+        let mut length = 1;
+        while self.require(length + 1) {
+            length += scan::plain_string_run(&self.rest()[length..]);
+            match self.rest().get(length) {
+                None => continue,
+                Some(b'\\') => length += 2,
+                Some(_) => return,
+            }
         }
     }
 
-    fn expect_literal(&mut self, literal: &[u8], value: Json) -> Result<Json> {
-        if self.text[self.position..].starts_with(literal) {
+    fn hold_number(&mut self) {
+        let mut length = 0;
+        while self.require(length + 1) {
+            let byte = self.rest()[length];
+            if !(scan::is_digit(byte) || matches!(byte, b'-' | b'+' | b'.' | b'e' | b'E')) {
+                return;
+            }
+            length += 1;
+        }
+    }
+
+    fn error(&self, reason: &str) -> crate::error::Error {
+        let at = self.dropped + self.position;
+        invalid_data(format!("Invalid JSON at byte {at}: {reason}."))
+    }
+
+    fn peek(&mut self) -> Option<u8> {
+        if self.require(1) {
+            Some(self.source.text()[self.position])
+        } else {
+            None
+        }
+    }
+
+    fn skip_whitespace(&mut self) {
+        loop {
+            let rest = self.rest();
+            let blank = rest.iter().position(|byte| !scan::is_whitespace(*byte));
+            self.position += blank.unwrap_or(rest.len());
+            if blank.is_some() || !self.require(1) {
+                return;
+            }
+        }
+    }
+
+    fn expect_literal(&mut self, literal: &[u8]) -> Result<()> {
+        self.require(literal.len());
+        if self.rest().starts_with(literal) {
             self.position += literal.len();
-            Ok(value)
+            Ok(())
         } else {
             Err(self.error("unknown literal"))
         }
     }
 
-    fn nested(&mut self, container: fn(&mut Self) -> Result<Json>) -> Result<Json> {
+    fn nested<B: Build>(
+        &mut self,
+        build: &mut B,
+        container: fn(&mut Self, &mut B) -> Result<B::Value>,
+    ) -> Result<B::Value> {
         if self.depth == MAX_NESTING_DEPTH {
             return Err(self.error(&format!("nesting is deeper than {MAX_NESTING_DEPTH}")));
         }
         self.depth += 1;
-        let parsed = container(self);
+        let parsed = container(self, build);
         self.depth -= 1;
         parsed
     }
 
-    fn value(&mut self) -> Result<Json> {
+    fn value<B: Build>(&mut self, build: &mut B) -> Result<B::Value> {
         let Some(first) = self.peek() else {
             return Err(self.error("unexpected end"));
         };
         match scan::value_start(first) {
-            ValueStart::Object => self.nested(Self::object),
-            ValueStart::Array => self.nested(Self::array),
-            ValueStart::String => Ok(Json::String(self.string()?)),
-            ValueStart::True => self.expect_literal(b"true", Json::Bool(true)),
-            ValueStart::False => self.expect_literal(b"false", Json::Bool(false)),
-            ValueStart::Null => self.expect_literal(b"null", Json::Null),
-            ValueStart::Number => self.number(),
+            ValueStart::Object => self.nested(build, Self::object),
+            ValueStart::Array => self.nested(build, Self::array),
+            ValueStart::String => {
+                let text = self.string()?;
+                build.string(text)
+            }
+            ValueStart::True => {
+                self.expect_literal(b"true")?;
+                build.boolean(true)
+            }
+            ValueStart::False => {
+                self.expect_literal(b"false")?;
+                build.boolean(false)
+            }
+            ValueStart::Null => {
+                self.expect_literal(b"null")?;
+                build.null()
+            }
+            ValueStart::Number => self.number(build),
             ValueStart::Invalid => Err(self.error("unexpected character")),
         }
     }
 
-    fn object(&mut self) -> Result<Json> {
+    fn object<B: Build>(&mut self, build: &mut B) -> Result<B::Value> {
         self.position += 1;
-        let mut properties = Vec::new();
+        let mut object = B::Object::default();
         self.skip_whitespace();
         if self.peek() == Some(b'}') {
             self.position += 1;
-            return Ok(Json::Object(properties));
+            return build.object(object);
         }
         loop {
             self.skip_whitespace();
@@ -278,43 +484,46 @@ impl Parser<'_> {
             }
             self.position += 1;
             self.skip_whitespace();
-            properties.push((name, self.value()?));
+            let value = self.value(build)?;
+            build.property(&mut object, name, value)?;
             self.skip_whitespace();
             match self.peek() {
                 Some(b',') => self.position += 1,
                 Some(b'}') => {
                     self.position += 1;
-                    return Ok(Json::Object(properties));
+                    return build.object(object);
                 }
                 _ => return Err(self.error("expected ',' or '}'")),
             }
         }
     }
 
-    fn array(&mut self) -> Result<Json> {
+    fn array<B: Build>(&mut self, build: &mut B) -> Result<B::Value> {
         self.position += 1;
-        let mut items = Vec::new();
+        let mut array = B::Array::default();
         self.skip_whitespace();
         if self.peek() == Some(b']') {
             self.position += 1;
-            return Ok(Json::Array(items));
+            return build.array(array);
         }
         loop {
             self.skip_whitespace();
-            items.push(self.value()?);
+            let value = self.value(build)?;
+            build.item(&mut array, value)?;
             self.skip_whitespace();
             match self.peek() {
                 Some(b',') => self.position += 1,
                 Some(b']') => {
                     self.position += 1;
-                    return Ok(Json::Array(items));
+                    return build.array(array);
                 }
                 _ => return Err(self.error("expected ',' or ']'")),
             }
         }
     }
 
-    fn number(&mut self) -> Result<Json> {
+    fn number<B: Build>(&mut self, build: &mut B) -> Result<B::Value> {
+        self.hold_number();
         let start = self.position;
         if self.peek() == Some(b'-') {
             self.position += 1;
@@ -335,9 +544,9 @@ impl Parser<'_> {
             }
             self.require_digits()?;
         }
-        let text =
-            std::str::from_utf8(&self.text[start..self.position]).expect("number text is ASCII");
-        Ok(Json::Number(text.to_owned()))
+        let text = std::str::from_utf8(&self.source.text()[start..self.position])
+            .expect("number text is ASCII");
+        build.number(text)
     }
 
     fn digits(&mut self) {
@@ -355,10 +564,11 @@ impl Parser<'_> {
     }
 
     fn string(&mut self) -> Result<String> {
+        self.hold_string();
         self.position += 1;
-        let run = scan::plain_string_run(&self.text[self.position..]);
-        if self.peek_at(run) == Some(b'"') {
-            let plain = &self.text[self.position..self.position + run];
+        let run = scan::plain_string_run(self.rest());
+        if self.rest().get(run) == Some(&b'"') {
+            let plain = &self.source.text()[self.position..self.position + run];
             self.position += run + 1;
             return std::str::from_utf8(plain)
                 .map(str::to_owned)
@@ -366,8 +576,8 @@ impl Parser<'_> {
         }
         let mut bytes = Vec::with_capacity(run + 16);
         loop {
-            let run = scan::plain_string_run(&self.text[self.position..]);
-            bytes.extend_from_slice(&self.text[self.position..self.position + run]);
+            let run = scan::plain_string_run(self.rest());
+            bytes.extend_from_slice(&self.rest()[..run]);
             self.position += run;
             let Some(current) = self.peek() else {
                 return Err(self.error("unterminated string"));
@@ -403,7 +613,7 @@ impl Parser<'_> {
     fn unicode_escape(&mut self) -> Result<char> {
         let first = self.hex4()?;
         if (0xD800..0xDC00).contains(&first) {
-            if self.text[self.position..].starts_with(b"\\u") {
+            if self.rest().starts_with(b"\\u") {
                 self.position += 2;
                 let second = self.hex4()?;
                 if (0xDC00..0xE000).contains(&second) {
@@ -419,8 +629,8 @@ impl Parser<'_> {
 
     fn hex4(&mut self) -> Result<u32> {
         let digits = self
-            .text
-            .get(self.position..self.position + 4)
+            .rest()
+            .get(..4)
             .ok_or_else(|| self.error("short \\u escape"))?;
         let value = digits.iter().try_fold(0u32, |value, &digit| {
             scan::hex_digit_value(digit).map(|nibble| value << 4 | nibble)

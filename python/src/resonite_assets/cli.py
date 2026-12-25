@@ -163,7 +163,7 @@ def read_data_tree(path: str | Path) -> dict:
     if file_format == FileFormat.BSON:
         tree = datatrees.bson_read(Path(path).read_bytes())
     elif file_format == FileFormat.DATA_TREE_JSON:
-        tree = datatrees.json_loads(Path(path).read_bytes())
+        tree = datatrees.json_read_file(path)
     else:
         return datatrees.read_file(path)
     if not isinstance(tree, dict):

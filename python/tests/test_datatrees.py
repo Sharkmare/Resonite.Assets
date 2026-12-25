@@ -210,3 +210,22 @@ def test_a_json_file_write_that_fails_keeps_the_old_file(tmp_path, value):
 
     assert target.read_bytes() == b"old"
     assert list(tmp_path.iterdir()) == [target]
+
+
+@pytest.mark.parametrize("escape", ["\\ud83d\\udd11", "\\u00e9", "\\u2192"])
+def test_non_ascii_text_and_escapes_read_the_same_from_bytes_and_from_str(escape):
+    text = '{"Schlüssel →":["é",["→ %s",{"ü":"%s ü"}]],"Top":"%s"}' % (escape, escape, escape)
+
+    assert datatrees.json_loads(text.encode()) == datatrees.json_loads(text)
+
+
+@pytest.mark.parametrize("levels", [1024, 1025])
+def test_the_depth_bound_counts_tagged_values_as_objects(levels, tmp_path):
+    path = tmp_path / "deep.json"
+    path.write_text("[" * (levels - 1) + '{"$int32":1}' + "]" * (levels - 1), encoding="utf-8")
+
+    if levels == 1024:
+        datatrees.json_read_file(path)
+    else:
+        with pytest.raises(AssetFormatError):
+            datatrees.json_read_file(path)

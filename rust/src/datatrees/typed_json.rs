@@ -3,7 +3,7 @@ use std::io::{self, Write as _};
 
 use crate::datatrees::{DataTreeDictionary, DataTreeNode, UtcDateTime};
 use crate::error::{invalid_data, Result};
-use crate::json::{write_container, write_name, write_string, Json};
+use crate::json::{read_document, write_container, write_name, write_string, Build, Chunks, Json};
 
 const INT32_TAG: &str = "$int32";
 const DATE_TAG: &str = "$date";
@@ -11,7 +11,139 @@ const BINARY_TAG: &str = "$binary";
 const DOUBLE_TAG: &str = "$double";
 
 pub fn parse(utf8_json: &[u8]) -> Result<DataTreeNode> {
-    read_node(&Json::parse(utf8_json)?)
+    read_document(utf8_json, &mut SyntaxCheck)?;
+    read_document(utf8_json, &mut Tree)
+}
+
+// What parse gives, holding a small part of the text at a time.
+pub fn read<R: io::Read + io::Seek>(input: R) -> Result<DataTreeNode> {
+    read_chunked(input, CHUNK_BYTES)
+}
+
+const CHUNK_BYTES: usize = 1 << 16;
+
+// Twice over the input, so a syntax error is reported before a value the tree cannot take.
+fn read_chunked<R: io::Read + io::Seek>(mut input: R, chunk: usize) -> Result<DataTreeNode> {
+    let start = input.stream_position()?;
+    read_document(Chunks::new(&mut input, chunk), &mut SyntaxCheck)?;
+    input.seek(io::SeekFrom::Start(start))?;
+    read_document(Chunks::new(input, chunk), &mut Tree)
+}
+
+struct SyntaxCheck;
+
+impl Build for SyntaxCheck {
+    type Value = ();
+    type Object = ();
+    type Array = ();
+
+    fn string(&mut self, _text: String) -> Result<()> {
+        Ok(())
+    }
+
+    fn number(&mut self, _text: &str) -> Result<()> {
+        Ok(())
+    }
+
+    fn boolean(&mut self, _flag: bool) -> Result<()> {
+        Ok(())
+    }
+
+    fn null(&mut self) -> Result<()> {
+        Ok(())
+    }
+
+    fn property(&mut self, _object: &mut (), _name: String, _value: ()) -> Result<()> {
+        Ok(())
+    }
+
+    fn item(&mut self, _array: &mut (), _value: ()) -> Result<()> {
+        Ok(())
+    }
+
+    fn object(&mut self, _object: ()) -> Result<()> {
+        Ok(())
+    }
+
+    fn array(&mut self, _array: ()) -> Result<()> {
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct PendingObject {
+    dictionary: DataTreeDictionary,
+    // A lone tag name's value, a tagged value if the object ends here.
+    held: Option<(String, DataTreeNode)>,
+    properties: usize,
+}
+
+struct Tree;
+
+impl Build for Tree {
+    type Value = DataTreeNode;
+    type Object = PendingObject;
+    type Array = Vec<DataTreeNode>;
+
+    fn string(&mut self, text: String) -> Result<DataTreeNode> {
+        Ok(DataTreeNode::String(text))
+    }
+
+    fn number(&mut self, text: &str) -> Result<DataTreeNode> {
+        Ok(if text.contains(['.', 'e', 'E']) {
+            DataTreeNode::Double(parse_finite_double(text)?)
+        } else {
+            DataTreeNode::Int64(
+                text.parse()
+                    .map_err(|_| invalid_data(format!("{text} does not fit a 64-bit integer.")))?,
+            )
+        })
+    }
+
+    fn boolean(&mut self, flag: bool) -> Result<DataTreeNode> {
+        Ok(DataTreeNode::Bool(flag))
+    }
+
+    fn null(&mut self) -> Result<DataTreeNode> {
+        Ok(DataTreeNode::Null)
+    }
+
+    fn property(
+        &mut self,
+        object: &mut PendingObject,
+        name: String,
+        value: DataTreeNode,
+    ) -> Result<()> {
+        if let Some((tag, first)) = object.held.take() {
+            object.dictionary.add(tag, first)?;
+        }
+        object.properties += 1;
+        let tag = matches!(
+            name.as_str(),
+            INT32_TAG | DATE_TAG | BINARY_TAG | DOUBLE_TAG
+        );
+        if tag && object.properties == 1 {
+            object.held = Some((name, value));
+            return Ok(());
+        }
+        object.dictionary.add(name, value)
+    }
+
+    fn item(&mut self, array: &mut Vec<DataTreeNode>, value: DataTreeNode) -> Result<()> {
+        array.push(value);
+        Ok(())
+    }
+
+    fn object(&mut self, object: PendingObject) -> Result<DataTreeNode> {
+        match object.held {
+            Some((tag, value)) => from_tag(&tag, value),
+            None => Ok(DataTreeNode::Dictionary(object.dictionary)),
+        }
+    }
+
+    fn array(&mut self, array: Vec<DataTreeNode>) -> Result<DataTreeNode> {
+        Ok(DataTreeNode::List(array))
+    }
 }
 
 pub fn to_json(node: &DataTreeNode) -> Json {
@@ -173,34 +305,6 @@ fn tagged(tag: &str, value: Json) -> Json {
     Json::Object(vec![(tag.to_owned(), value)])
 }
 
-fn read_node(json: &Json) -> Result<DataTreeNode> {
-    Ok(match json {
-        Json::Object(properties) => {
-            if let Some(value) = read_tagged(properties)? {
-                return Ok(value);
-            }
-            let mut dictionary = DataTreeDictionary::new();
-            for (key, child) in properties {
-                dictionary.add(key.clone(), read_node(child)?)?;
-            }
-            DataTreeNode::Dictionary(dictionary)
-        }
-        Json::Array(items) => {
-            DataTreeNode::List(items.iter().map(read_node).collect::<Result<_>>()?)
-        }
-        Json::String(text) => DataTreeNode::String(text.clone()),
-        Json::Bool(flag) => DataTreeNode::Bool(*flag),
-        Json::Null => DataTreeNode::Null,
-        Json::Number(text) if text.contains(['.', 'e', 'E']) => {
-            DataTreeNode::Double(parse_finite_double(text)?)
-        }
-        Json::Number(text) => DataTreeNode::Int64(
-            text.parse()
-                .map_err(|_| invalid_data(format!("{text} does not fit a 64-bit integer.")))?,
-        ),
-    })
-}
-
 fn parse_finite_double(text: &str) -> Result<f64> {
     text.parse::<f64>()
         .ok()
@@ -208,28 +312,29 @@ fn parse_finite_double(text: &str) -> Result<f64> {
         .ok_or_else(|| invalid_data(format!("{text} is not a finite double.")))
 }
 
-fn read_tagged(properties: &[(String, Json)]) -> Result<Option<DataTreeNode>> {
-    let [(tag, value)] = properties else {
-        return Ok(None);
+fn from_tag(tag: &str, value: DataTreeNode) -> Result<DataTreeNode> {
+    let kind = match value {
+        DataTreeNode::Dictionary(_) => "Object",
+        DataTreeNode::List(_) => "Array",
+        DataTreeNode::Null => "Null",
+        DataTreeNode::Bool(_) => "Boolean",
+        DataTreeNode::String(_) => "String",
+        _ => "Number",
     };
-    let text_of = |value: &Json| -> Result<String> {
-        value.as_str().map(str::to_owned).ok_or_else(|| {
-            invalid_data(format!(
-                "{tag} holds a {}, not a string.",
-                value.kind_name()
-            ))
-        })
+    let text_of = |value: DataTreeNode| match value {
+        DataTreeNode::String(text) => Ok(text),
+        _ => Err(invalid_data(format!("{tag} holds a {kind}, not a string."))),
     };
-    Ok(Some(match tag.as_str() {
+    Ok(match tag {
         INT32_TAG => match value {
-            Json::Number(text) if !text.contains(['.', 'e', 'E']) => DataTreeNode::Int32(
-                text.parse()
-                    .map_err(|_| invalid_data(format!("{text} does not fit a 32-bit integer.")))?,
-            ),
-            other => {
+            DataTreeNode::Int64(integer) => {
+                DataTreeNode::Int32(i32::try_from(integer).map_err(|_| {
+                    invalid_data(format!("{integer} does not fit a 32-bit integer."))
+                })?)
+            }
+            _ => {
                 return Err(invalid_data(format!(
-                    "$int32 holds a {}, not an integer.",
-                    other.kind_name()
+                    "$int32 holds a {kind}, not an integer."
                 )))
             }
         },
@@ -238,9 +343,8 @@ fn read_tagged(properties: &[(String, Json)]) -> Result<Option<DataTreeNode>> {
             crate::base64::decode(&text_of(value)?)
                 .map_err(|error| invalid_data(format!("$binary is not base64: {error}.")))?,
         ),
-        DOUBLE_TAG => DataTreeNode::Double(parse_double_name(&text_of(value)?)?),
-        _ => return Ok(None),
-    }))
+        _ => DataTreeNode::Double(parse_double_name(&text_of(value)?)?),
+    })
 }
 
 // double.Parse with the invariant culture: a number, or NaN and the infinities in any case.
@@ -339,6 +443,38 @@ mod tests {
         let mut full = [0u8; 16];
         let refused = write_dictionary(&mut full[..], &root, true);
         assert!(matches!(refused, Err(crate::error::Error::Io(_))));
+    }
+
+    #[test]
+    fn a_stream_read_in_small_pieces_gives_what_the_whole_text_gives() {
+        let long = format!(
+            "{{\"a\":\"{}\\ud83d\\udd11\\n\",\"b\":[-12.5e+3,true,null,{{\"$int32\":7}}]}}",
+            "Schl\u{fc}ssel ".repeat(40)
+        );
+        let cases = [
+            long.as_str(),
+            "{} x",
+            "{\"a\":1,}",
+            "[01]",
+            "",
+            "{\"a\":1,\"a\":2}",
+            "{\"$int32\":5,\"b\":1}",
+            "{\"$int32\":3000000000}",
+            "{\"x\":1,\"x\":2,",
+            "[123456789012,0.25,fals]",
+            "\"open",
+        ];
+        for text in cases {
+            let whole = parse(text.as_bytes()).map_err(|error| error.to_string());
+            for chunk in [1, 2, 7, 64] {
+                let pieces = read_chunked(io::Cursor::new(text), chunk);
+                assert_eq!(
+                    whole,
+                    pieces.map_err(|error| error.to_string()),
+                    "{chunk} {text}"
+                );
+            }
+        }
     }
 
     // The minimum depth in `conformance/README.md`, on the default test-thread stack.

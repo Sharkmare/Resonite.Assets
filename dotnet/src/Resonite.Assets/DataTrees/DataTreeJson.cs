@@ -5,10 +5,10 @@ namespace Resonite.Assets.DataTrees;
 
 public static class DataTreeJson
 {
-    private const string Int32Tag = "$int32";
-    private const string DateTag = "$date";
-    private const string BinaryTag = "$binary";
-    private const string DoubleTag = "$double";
+    internal const string Int32Tag = "$int32";
+    internal const string DateTag = "$date";
+    internal const string BinaryTag = "$binary";
+    internal const string DoubleTag = "$double";
 
     // DataTreeConverter has no depth limit, but System.Text.Json stops at 64 (docs/formats/datatree.md).
     public const int MaxDepth = 1024;
@@ -33,22 +33,14 @@ public static class DataTreeJson
         return System.Text.Encoding.UTF8.GetString(buffer.ToArray());
     }
 
-    public static DataTreeNode Parse(ReadOnlySpan<byte> utf8Json)
-    {
-        JsonInput.Validate(utf8Json);
-        var reader = new Utf8JsonReader(utf8Json, new JsonReaderOptions { MaxDepth = MaxDepth });
-        using JsonDocument document = JsonDocument.ParseValue(ref reader);
-        return ReadNode(document.RootElement, new SharedLeaves());
-    }
+    public static DataTreeNode Parse(ReadOnlySpan<byte> utf8Json) => TypedJsonReader.Read(utf8Json);
 
     public static DataTreeNode Parse(string json) => Parse(System.Text.Encoding.UTF8.GetBytes(json));
 
     public static DataTreeNode Read(string path)
     {
-        long length = new FileInfo(path).Length;
-        if (length > Array.MaxLength)
-            throw new InvalidDataException($"{Path.GetFileName(path)} is {length} bytes of typed JSON; reading more than {Array.MaxLength} bytes is not supported.");
-        return Parse(File.ReadAllBytes(path));
+        using FileStream file = File.OpenRead(path);
+        return TypedJsonReader.Read(file);
     }
 
     private static void WriteNode(Utf8JsonWriter json, DataTreeNode node)
@@ -121,59 +113,6 @@ public static class DataTreeJson
         json.WritePropertyName(tag);
         writeValue();
         json.WriteEndObject();
-    }
-
-    private static DataTreeNode ReadNode(JsonElement element, SharedLeaves leaves)
-    {
-        switch (element.ValueKind)
-        {
-            case JsonValueKind.Object:
-                if (TryReadTagged(element, leaves, out DataTreeValue? tagged))
-                    return tagged;
-                var dictionary = new DataTreeDictionary();
-                foreach (JsonProperty property in element.EnumerateObject())
-                    dictionary.Add(property.Name, ReadNode(property.Value, leaves));
-                return dictionary;
-            case JsonValueKind.Array:
-                var list = new DataTreeList();
-                foreach (JsonElement child in element.EnumerateArray())
-                    list.Add(ReadNode(child, leaves));
-                return list;
-            case JsonValueKind.String:
-                return new DataTreeValue(element.GetString()!);
-            case JsonValueKind.True:
-            case JsonValueKind.False:
-                return SharedLeaves.Of(element.GetBoolean());
-            case JsonValueKind.Null:
-                return DataTreeValue.Null;
-            case JsonValueKind.Number:
-                string raw = element.GetRawText();
-                return raw.AsSpan().IndexOfAny(".eE") >= 0
-                    ? leaves.Of(element.GetDouble())
-                    : leaves.Of(element.GetInt64());
-            default:
-                throw new InvalidDataException($"Unexpected JSON {element.ValueKind}.");
-        }
-    }
-
-    private static bool TryReadTagged(JsonElement element, SharedLeaves leaves, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out DataTreeValue? value)
-    {
-        value = null;
-        using JsonElement.ObjectEnumerator properties = element.EnumerateObject();
-        if (!properties.MoveNext())
-            return false;
-        JsonProperty only = properties.Current;
-        if (properties.MoveNext())
-            return false;
-        value = only.Name switch
-        {
-            Int32Tag => leaves.Of(only.Value.GetInt32()),
-            DateTag => new DataTreeValue(DateTime.Parse(only.Value.GetString()!, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal)),
-            BinaryTag => new DataTreeValue(only.Value.GetBytesFromBase64()),
-            DoubleTag => leaves.Of(double.Parse(only.Value.GetString()!, CultureInfo.InvariantCulture)),
-            _ => null,
-        };
-        return value is not null;
     }
 
     private sealed class DecodingStream(TextWriter output) : Stream

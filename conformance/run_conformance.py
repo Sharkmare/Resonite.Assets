@@ -544,8 +544,12 @@ def check_json_input(language: Language, fixtures: Path, scratch: Path) -> Repor
     for case in _json(fixtures / JSON_INPUT_MANIFEST)["cases"]:
         file = fixtures / "json_input" / case["file"]
         arguments = [part.format(file=file, scratch=scratch) for part in case["command"]]
+        produced = scratch / "out.bson"
+        produced.unlink(missing_ok=True)
         completed = run_cli(language, arguments)
         failure = None if completed.returncode == case["exit"] else f"{case['file']}: exit {completed.returncode}, expected {case['exit']}: {completed.stderr.strip()[:160]}"
+        if failure is None and "bson" in case:
+            failure = compare_bytes(produced, fixtures / "json_input" / case["bson"])
         report.record(check, failure)
     return report
 

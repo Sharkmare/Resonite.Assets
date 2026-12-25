@@ -328,7 +328,7 @@ def pack(folder: str | Path, target: str | Path | io.IOBase) -> None:
                 writer.write_record(_read_json(record_path))
 
         if tree_path.exists():
-            tree = datatrees.json_loads(tree_path.read_bytes())
+            tree = datatrees.json_read_file(tree_path)
             if not isinstance(tree, dict):
                 raise AssetFormatError("The main tree is not a dictionary.")
             writer.write_main_object(tree, main_record)

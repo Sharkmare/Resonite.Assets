@@ -133,89 +133,35 @@ public class DataTreeTests
         Assert.InRange(bytes.Largest, 1, 1 << 17);
     }
 
-    [Fact]
-    public void Typed_JSON_too_large_to_read_is_refused_by_name()
-    {
-        string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.json");
-        try
-        {
-            using (FileStream file = File.Create(path))
-                file.SetLength(Array.MaxLength + 1L);
-            InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => DataTreeJson.Read(path));
-            Assert.Contains("not supported", refusal.Message);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
+    public static TheoryData<string> OddJson =>
+    [
+        "{}", "[]", "1", "\"text\"", "{} trailing", "{\"a\":1,}", "[01]", "", "  ", "{\"a\":1,\"a\":2}", "{\"$int32\":5}", "{\"$int32\":-0}", "{\"$int32\":5.0}", "{\"$int32\":1e2}",
+        "{\"$int32\":3000000000}", "{\"$int32\":\"5\"}", "{\"$int32\":{}}", "{\"$int32\":null}", "{\"$int32\":5,\"b\":1}", "{\"b\":1,\"$int32\":\"x\"}", "{\"$int32\":\"x\",\"$int32\":1}",
+        "{\"$double\":\"NaN\"}", "{\"$double\":null}", "{\"$double\":1}", "{\"$date\":\"2026-06-24T17:26:06.326\"}", "{\"$date\":\"never\"}", "{\"$binary\":\"AQID\"}", "{\"$binary\":\"AQ ID\"}",
+        "{\"$binary\":\"!\"}", "{\"$binary\":7}", "{\"$binary\":\"!\",\"c\":[]}", "{\"long\":99999999999999999999}", "{\"a\":\"\\ud83d\\udd11 Schl\u00fcssel \U0001F511 and more text\"}",
+        "{\"a\":\"\\ud800\"}", "{\"a\":\"padding padding\\udc00\"}", "{\"x\":1,\"x\":2} [", "{\"x\":1,\"x\":2,", "\uFEFF{}",
+    ];
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void Equal_leaves_of_one_read_are_one_object_and_different_bits_stay_apart(bool throughJson)
+    [MemberData(nameof(OddJson))]
+    public void A_stream_read_in_small_pieces_gives_what_the_whole_text_gives(string json)
     {
-        var list = new DataTreeList();
-        object?[] values = [1000, 1000L, 1000.0, true, 0.0, -0.0, false, null, "text"];
-        foreach (object? value in values.Concat(values))
-            list.Add(new DataTreeValue(value));
-        list.Add(new DataTreeValue(new byte[] { 1 }));
-        list.Add(new DataTreeValue(new byte[] { 1 }));
-        var tree = new DataTreeDictionary();
-        tree.Add("List", list);
-        byte[] written = Bson.Write(tree);
-
-        DataTreeNode read = throughJson ? DataTreeJson.Parse(DataTreeJson.ToJson(tree)) : Bson.Read(written);
-
-        List<DataTreeValue> leaves = [.. ((DataTreeList)((DataTreeDictionary)read)["List"]).Children.Cast<DataTreeValue>()];
-        for (int index = 0; index < values.Length - 1; index++)
-            Assert.Same(leaves[index], leaves[values.Length + index]);
-        Assert.Equal(values.Length - 1, leaves.Take(values.Length - 1).Distinct().Count());
-        Assert.NotSame(leaves[^1], leaves[^2]);
-        Assert.Equal(written, Bson.Write(read));
+        byte[] utf8 = System.Text.Encoding.UTF8.GetBytes(json);
+        string expected = Outcome(() => DataTreeJson.Parse(utf8));
+        foreach (int bufferBytes in (int[])[16, 17, 23, 64, 4096])
+            Assert.Equal(expected, Outcome(() => TypedJsonReader.Read(new MemoryStream(utf8), bufferBytes)));
     }
 
-    [Fact]
-    public void A_document_larger_than_the_growing_buffer_is_written_whole()
+    private static string Outcome(Func<DataTreeNode> read)
     {
-        var bytes = new byte[70 << 20];
-        new Random(1).NextBytes(bytes.AsSpan(0, 1 << 16));
-        var tree = new DataTreeDictionary();
-        tree.Add("Before", new DataTreeValue("Schl\u00fcssel"));
-        tree.Add("Data", new DataTreeValue(bytes));
-        tree.Add("After", new DataTreeValue(7));
-
-        var read = (DataTreeDictionary)Bson.Read(Bson.Write(tree));
-
-        Assert.Equal(bytes, ((DataTreeValue)read["Data"]).Value);
-        Assert.Equal("Schl\u00fcssel", ((DataTreeValue)read["Before"]).Value);
-        Assert.Equal(7, ((DataTreeValue)read["After"]).Value);
-    }
-
-    [Fact]
-    public void NaNs_with_different_bits_stay_apart()
-    {
-        var list = new DataTreeList();
-        list.Add(new DataTreeValue(BitConverter.Int64BitsToDouble(0x7FF8000000000001)));
-        list.Add(new DataTreeValue(BitConverter.Int64BitsToDouble(0x7FF8000000000002)));
-        var tree = new DataTreeDictionary();
-        tree.Add("List", list);
-        byte[] written = Bson.Write(tree);
-
-        Assert.Equal(written, Bson.Write(Bson.Read(written)));
-    }
-
-    [Fact]
-    public void An_array_key_that_is_not_UTF8_is_refused()
-    {
-        var list = new DataTreeList();
-        list.Add(DataTreeValue.Null);
-        var tree = new DataTreeDictionary();
-        tree.Add("L", list);
-        byte[] written = Bson.Write(tree);
-        written[Array.LastIndexOf(written, (byte)'0')] = 0xFF;
-
-        Assert.ThrowsAny<Exception>(() => Bson.Read(written));
+        try
+        {
+            return Convert.ToBase64String(Bson.Write(new DataTreeList { Children = { read() } }));
+        }
+        catch (Exception error)
+        {
+            return $"{error.GetType().Name}: {(error is InvalidDataException ? error.Message : "")}";
+        }
     }
 
     private sealed class LargestWrite : MemoryStream

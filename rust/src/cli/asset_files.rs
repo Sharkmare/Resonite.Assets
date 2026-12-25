@@ -134,7 +134,9 @@ pub fn write_mesh(path: &str, mesh: &Mesh, encoding: Option<Encoding>) -> Result
 pub fn read_data_tree(path: &str) -> Result<DataTreeDictionary, CliError> {
     Ok(match format_of(path)? {
         FileFormat::Bson => bson::read(&std::fs::read(path)?)?,
-        FileFormat::DataTreeJson => typed_json::parse(&std::fs::read(path)?)?.into_dictionary()?,
+        FileFormat::DataTreeJson => {
+            typed_json::read(std::fs::File::open(path)?)?.into_dictionary()?
+        }
         _ => data_tree_file::read_file(path)?,
     })
 }

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import codecs
 import enum
 import json
 import math
@@ -101,6 +102,60 @@ def _require_paired_surrogate_escapes(text: str) -> None:
         if following is None or following.start() != escape.end() or int(following.group(1) or "0", 16) not in _LOW_SURROGATES:
             raise AssetFormatError("JSON has a lone high surrogate escape.")
         index += 1
+
+
+_DECODE_CHUNK_BYTES = 1 << 22
+_BYTE_ORDER_MARK = codecs.BOM_UTF8
+# Escapes for U+0080 to U+00FF look like UTF-8 bytes in a Latin-1 reading.
+_HIGH_BYTE_ESCAPE = re.compile(rb"\\u00[89a-fA-F]")
+_WIDER_THAN_A_BYTE = re.compile(r"([^\x00-\xff]+)")
+
+
+# Whether decoded_from_latin1 can recover the strings.
+def fits_latin1_reading(data) -> bool:
+    if data[:len(_BYTE_ORDER_MARK)] == _BYTE_ORDER_MARK or _HIGH_BYTE_ESCAPE.search(data):
+        return False
+    decoder = codecs.getincrementaldecoder("utf-8")()
+    try:
+        for start in range(0, len(data), _DECODE_CHUNK_BYTES):
+            decoder.decode(data[start:start + _DECODE_CHUNK_BYTES])
+        decoder.decode(b"", True)
+    except UnicodeDecodeError:
+        return False
+    return True
+
+
+def decoded_from_latin1(text: str) -> str:
+    if text.isascii():
+        return text
+    try:
+        return text.encode("latin-1").decode("utf-8")
+    except UnicodeEncodeError:
+        # Escapes past U+00FF are characters already, so only the runs between them are bytes.
+        pieces = _WIDER_THAN_A_BYTE.split(text)
+        return "".join(piece if index & 1 else piece.encode("latin-1").decode("utf-8") for index, piece in enumerate(pieces))
+
+
+# Objects and arrays open at once, for syntactically valid UTF-8 JSON.
+def nesting_depth(data) -> int:
+    depth = deepest = in_string = position = 0
+    while position < len(data):
+        end = min(position + _DECODE_CHUNK_BYTES, len(data))
+        while end < len(data) and data[end - 1] == ord("\\"):
+            end += 1
+        chunk = data[position:end].replace(b"\\\\", b"__").replace(b'\\"', b"__")
+        position = end
+        codes = np.frombuffer(chunk, np.uint8)
+        quote, opening, closing = codes == ord('"'), (codes == ord("[")) | (codes == ord("{")), (codes == ord("]")) | (codes == ord("}"))
+        marks = np.flatnonzero(quote | opening | closing)
+        if not marks.size:
+            continue
+        inside = (np.cumsum(quote[marks], dtype=np.int64) + in_string) & 1
+        in_string = int(inside[-1])
+        steps = np.where(inside, 0, opening[marks].astype(np.int8) - closing[marks].astype(np.int8))
+        open_after = np.cumsum(steps, dtype=np.int64) + depth
+        depth, deepest = int(open_after[-1]), max(deepest, int(open_after.max()))
+    return deepest
 
 
 def loads(text: str | bytes):
