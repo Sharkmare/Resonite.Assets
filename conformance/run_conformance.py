@@ -489,7 +489,6 @@ def check_images(language: Language, fixtures: Path, scratch: Path) -> Report:
 
 
 def check_to_dds(language: Language, fixtures: Path, scratch: Path) -> Report:
-    """Every `image to-dds` case writes the golden file and decodes as listed, or exits as the golden says."""
     report = Report()
     check = f"to-dds {language.name}"
     for case in _json(fixtures / TO_DDS_GOLDEN):

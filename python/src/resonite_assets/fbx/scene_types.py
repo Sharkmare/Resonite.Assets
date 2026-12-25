@@ -15,8 +15,6 @@ Quaternion = tuple[float, float, float, float]
 
 @dataclass(frozen=True)
 class FbxPropertyValue:
-    """One Properties70 entry with its type, label and values after the flags."""
-
     type: str
     label: str
     values: list
@@ -36,8 +34,6 @@ class FbxPropertyValue:
 
 @dataclass(frozen=True)
 class FbxGlobalSettings:
-    """The file's GlobalSettings: axes, unit scale and time mode, as written."""
-
     up_axis: int
     up_axis_sign: int
     front_axis: int
@@ -70,8 +66,6 @@ class FbxInheritType(enum.IntEnum):
 
 @dataclass(frozen=True)
 class FbxTransformProperties:
-    """The properties of a Model's local transform, with the SDK's defaults for what the file omits."""
-
     translation: Vector3
     rotation_offset: Vector3
     rotation_pivot: Vector3
@@ -91,8 +85,6 @@ class FbxTransformProperties:
 
 @dataclass(frozen=True)
 class FbxEngineTransform:
-    """A node's transform after the import's X mirror, in float32 values."""
-
     position: Vector3
     rotation: Quaternion
     scale: Vector3
@@ -122,8 +114,6 @@ class FbxTexture:
 
 @dataclass(frozen=True, eq=False)
 class FbxTextureLink:
-    """A texture linked to a material property, such as DiffuseColor or NormalMap."""
-
     slot: str
     texture: FbxTexture
 
@@ -139,8 +129,6 @@ class FbxMaterial:
 
 @dataclass(eq=False)
 class FbxModel:
-    """An FBX Model with its local transform in the file's space and the engine's."""
-
     node: FbxNode
     id: int
     name: str
@@ -163,8 +151,6 @@ class FbxModel:
 
 @dataclass(frozen=True, eq=False)
 class FbxCluster:
-    """One skin cluster: its joint, its two bind matrices and the vertices it weights."""
-
     joint: FbxModel
     transform: list[float]
     transform_link: list[float]
@@ -187,8 +173,6 @@ class FbxBindPose:
 
 @dataclass(frozen=True, eq=False)
 class FbxSkin:
-    """The skin deformer of a mesh with its clusters, and the bind pose entries that name its joints."""
-
     mesh: FbxModel
     clusters: list[FbxCluster]
     bind_poses: list[FbxBindPose]

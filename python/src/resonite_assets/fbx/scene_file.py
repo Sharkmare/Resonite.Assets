@@ -17,8 +17,6 @@ _MATRIX_ENTRIES = 16
 
 
 class FbxSceneFile:
-    """The scene of an FBX file: models, meshes, materials, skins and animation stacks."""
-
     CUBIC_TANGENTS = to_animation.CUBIC_TANGENTS
     MIXED_INTERPOLATION = to_animation.MIXED_INTERPOLATION
     BETWEEN_KEY_MOTION = to_animation.BETWEEN_KEY_MOTION

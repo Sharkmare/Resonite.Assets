@@ -137,7 +137,6 @@ class PixelImage:
         return PixelImage(width, height, layout, bit_depth, values.astype(dtype).tobytes())
 
     def to_rgba_image(self) -> RgbaImage:
-        """Divides each sample by the maximum, so an 8-bit sample is exactly what Bgra8 reads back."""
         values = self.sample_array().astype(np.float32) / np.float32(self.max_sample)
         count = self.width * self.height
         texels = np.ones((count, RGBA_CHANNELS), dtype=np.float32)
