@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..binary import AssetFormatError
+from ..binary import AssetFormatError, divide_up, to_int16
 from .pixel_image import PixelImage, PixelLayout, UnsupportedImageError
 
 MARKER_PREFIX = 0xFF
@@ -106,14 +106,6 @@ def read(file: bytes) -> JpegImage:
     decoder = _Decoder(bytes(file))
     decoder.read_markers()
     return decoder.finish()
-
-
-def _wrap16(value: int) -> int:
-    return ((value + 0x8000) & 0xFFFF) - 0x8000
-
-
-def _divide_up(value: int, divisor: int) -> int:
-    return (value + divisor - 1) // divisor
 
 
 def _exif_orientation(segment: bytes) -> int | None:
@@ -324,17 +316,17 @@ class _Decoder:
         self._components = components
         self._max_horizontal = max(component.horizontal for component in components)
         self._max_vertical = max(component.vertical for component in components)
-        self._mcus_wide = _divide_up(self._width, 8 * self._max_horizontal)
-        self._mcus_high = _divide_up(self._height, 8 * self._max_vertical)
+        self._mcus_wide = divide_up(self._width, 8 * self._max_horizontal)
+        self._mcus_high = divide_up(self._height, 8 * self._max_vertical)
         for component in components:
             if self._max_horizontal % component.horizontal != 0 or self._max_vertical % component.vertical != 0:
                 raise UnsupportedImageError(
                     f"Component {component.id} has sampling factors {component.horizontal}x{component.vertical}, "
                     f"which do not divide the largest ({self._max_horizontal}x{self._max_vertical}).")
-            component.sample_width = _divide_up(self._width * component.horizontal, self._max_horizontal)
-            component.sample_height = _divide_up(self._height * component.vertical, self._max_vertical)
-            component.blocks_wide = _divide_up(component.sample_width, 8)
-            component.blocks_high = _divide_up(component.sample_height, 8)
+            component.sample_width = divide_up(self._width * component.horizontal, self._max_horizontal)
+            component.sample_height = divide_up(self._height * component.vertical, self._max_vertical)
+            component.blocks_wide = divide_up(component.sample_width, 8)
+            component.blocks_high = divide_up(component.sample_height, 8)
             component.blocks_per_line = self._mcus_wide * component.horizontal
             component.blocks_per_column = self._mcus_high * component.vertical
             coefficients = component.blocks_per_line * component.blocks_per_column * BLOCK_SIZE
@@ -578,7 +570,7 @@ class _Decoder:
             if high == 0:
                 self._decode_dc_first(component, base, low)
             elif self._read_bits(1) != 0:
-                component.coefficients[base] = _wrap16(component.coefficients[base] | (1 << low))
+                component.coefficients[base] = to_int16(component.coefficients[base] | (1 << low))
         elif high == 0:
             self._decode_ac_first(component, base, start, end, low)
         else:
@@ -592,7 +584,7 @@ class _Decoder:
         if size > MAX_DC_SIZE:
             raise AssetFormatError(f"A DC difference of {size} bits is too large for 8-bit samples.")
         component.dc_predictor += self._read_signed(size)
-        coefficients[base] = _wrap16(component.dc_predictor)
+        coefficients[base] = to_int16(component.dc_predictor)
         index = 1
         while index < BLOCK_SIZE:
             symbol = self._decode(ac_table)
@@ -605,7 +597,7 @@ class _Decoder:
             index += run
             if index >= BLOCK_SIZE:
                 raise AssetFormatError("An AC coefficient runs past the end of its block.")
-            coefficients[base + ZIGZAG[index]] = _wrap16(self._read_signed(magnitude))
+            coefficients[base + ZIGZAG[index]] = to_int16(self._read_signed(magnitude))
             index += 1
 
     def _decode_dc_first(self, component: _Component, base: int, low: int) -> None:
@@ -613,7 +605,7 @@ class _Decoder:
         if size > MAX_DC_SIZE:
             raise AssetFormatError(f"A DC difference of {size} bits is too large for 8-bit samples.")
         component.dc_predictor += self._read_signed(size)
-        component.coefficients[base] = _wrap16(component.dc_predictor * (1 << low))
+        component.coefficients[base] = to_int16(component.dc_predictor * (1 << low))
 
     def _decode_ac_first(self, component: _Component, base: int, start: int, end: int, low: int) -> None:
         if self._end_of_band_run > 0:
@@ -633,7 +625,7 @@ class _Decoder:
             index += run
             if index > end:
                 raise AssetFormatError("An AC coefficient runs past the end of its spectral band.")
-            component.coefficients[base + ZIGZAG[index]] = _wrap16(self._read_signed(magnitude) * (1 << low))
+            component.coefficients[base + ZIGZAG[index]] = to_int16(self._read_signed(magnitude) * (1 << low))
             index += 1
 
     def _decode_ac_refine(self, component: _Component, base: int, start: int, end: int, low: int) -> None:
@@ -680,7 +672,7 @@ class _Decoder:
         if self._read_bits(1) == 0 or (coefficients[position] & plus) != 0:
             return
         value = coefficients[position]
-        coefficients[position] = _wrap16(value + plus if value >= 0 else value + minus)
+        coefficients[position] = to_int16(value + plus if value >= 0 else value + minus)
 
     def _reconstruct(self, transform: JpegColourTransform) -> PixelImage:
         planes = [self._inverse_transform(component) for component in self._components]

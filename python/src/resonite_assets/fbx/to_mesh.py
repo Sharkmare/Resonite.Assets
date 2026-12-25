@@ -8,7 +8,7 @@ import numpy as np
 
 from ..binary import AssetFormatError
 from ..conversion import ConversionLoss, LossLedger
-from ..engine_import import engine_bindings, mirrored_column_major
+from ..engine_import import engine_bindings, mirrored_column_major, unique_name
 from ..gltf.to_mesh import BoneInfluenceTrim
 from ..meshes import BlendShape, BlendShapeFrame, Bone, ColorProfile, Mesh, Submesh, SubmeshTopology, UvChannel
 from .document import FbxDocument, FbxNode
@@ -87,14 +87,6 @@ def _select_model(scene: "FbxScene", options: FbxMeshOptions) -> FbxNode:
         raise AssetFormatError("The file has no meshes.")
     names = ", ".join(f"'{object_name(model)}'" for model in models)
     raise ValueError(f"The file has {len(models)} meshes ({names}); choose one by name.")
-
-
-# ModelImporter.ImportMesh appends an underscore to a name already taken.
-def _unique_name(name: str, taken: set[str]) -> str:
-    while name in taken:
-        name += "_"
-    taken.add(name)
-    return name
 
 
 _INDEX_NAMES = {"Colors": "ColorIndex", "Normals": "NormalsIndex", "Tangents": "TangentsIndex", "Binormals": "BinormalsIndex"}
@@ -380,14 +372,14 @@ class _MeshBuilder:
                 if self._blend_shape_layout == FbxBlendShapeLayout.PER_SHAPE_AS_IMPORTED:
                     for shape in shapes:
                         frame = self._frame(shape, 1.0, vertex_control_points, mesh)
-                        name = _unique_name(f"{object_name(channel)}.{object_name(shape)}", taken)
+                        name = unique_name(f"{object_name(channel)}.{object_name(shape)}", taken)
                         mesh.blend_shapes.append(BlendShape(name, has_normals=frame.normal_deltas is not None, frames=[frame]))
                     continue
                 full_weights = _doubles(channel.child("FullWeights"), "FullWeights")
                 full_weights = full_weights if full_weights is not None else np.zeros(0)
                 if len(shapes) > 1 and len(full_weights) < len(shapes):
                     raise AssetFormatError(f"Blendshape channel '{object_name(channel)}' has {len(shapes)} shapes and {len(full_weights)} full weights.")
-                name = _unique_name(object_name(channel), taken)
+                name = unique_name(object_name(channel), taken)
                 frames = [self._frame(shape, 1.0 if len(shapes) == 1 else float(np.float32(full_weights[index] / _HUNDRED)), vertex_control_points, mesh)
                           for index, shape in enumerate(shapes)]
                 has_normals = all(frame.normal_deltas is not None for frame in frames)

@@ -1,5 +1,6 @@
 //! JSON forms of the readers, a repeated key written as `{"$entries": [[key, value], ...]}`.
 
+use crate::binary::hex;
 use sha2::{Digest, Sha256};
 
 use super::documents::{UnityFile, UnityReference};
@@ -471,10 +472,6 @@ pub fn material(unity_material: &UnityMaterial) -> Json {
             ),
         ),
     ])
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn optional_string(value: Option<String>) -> Json {

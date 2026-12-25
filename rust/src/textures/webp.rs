@@ -1,6 +1,7 @@
 use super::animated_image::{AnimatedImage, AnimationFrame, FrameDelay};
 use super::image_file::ImageFileFormat;
 use super::pixel_image::{PixelImage, PixelLayout};
+use super::read_uint24;
 use super::webp_lossless::{decode_lossless, decode_lossless_image, LosslessBits};
 use super::webp_lossy::decode_lossy;
 use crate::error::{invalid_data, Result};
@@ -172,10 +173,6 @@ fn read_chunks(file: &[u8], start: usize, end: usize) -> Result<Vec<Chunk>> {
         chunks.push(chunk);
     }
     Ok(chunks)
-}
-
-fn read_uint24(bytes: &[u8]) -> usize {
-    bytes[0] as usize | (bytes[1] as usize) << 8 | (bytes[2] as usize) << 16
 }
 
 fn read_simple(file: &[u8], chunks: &[Chunk]) -> Result<WebPImage> {

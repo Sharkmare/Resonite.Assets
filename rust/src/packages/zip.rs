@@ -1,4 +1,5 @@
 //! The ZIP subset packages use, written byte for byte as the zip crate 2.4.2 wrote it.
+use crate::binary::u32_at;
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom, Write};
 
@@ -659,10 +660,6 @@ impl EntryHeader<'_> {
 
 fn u16_at(bytes: &[u8], offset: usize) -> u16 {
     u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
-}
-
-fn u32_at(bytes: &[u8], offset: usize) -> u32 {
-    u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
 }
 
 fn u64_at(bytes: &[u8], offset: usize) -> u64 {

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 from ..animations import Animation, AnimationTrack, CurveTrack, Keyframe, KeyframeInterpolation
-from ..binary import AssetFormatError
+from ..binary import AssetFormatError, to_float32
 from ..conversion import ConversionLoss, LossLedger
 from ..gltf.to_animation import (BLEND_SHAPE_PROPERTY_PREFIX, NLERP_NOISE_RADIANS, POSITION_PROPERTY, ROTATION_PROPERTY,
                                  SCALE_PROPERTY)
@@ -75,10 +75,6 @@ class _Curve:
 
 
 _EMPTY_CURVE = _Curve([], [], [])
-
-
-def _float32(value: float) -> float:
-    return float(np.float32(value))
 
 
 # The engine multiplies float by float in single precision, so a dot product here does too.
@@ -164,7 +160,7 @@ def _plays_differently(start: FbxEngineTransform, end: FbxEngineTransform, along
                 or abs(played_scale[axis] - truth.scale[axis]) > _VALUE_NOISE * (1 + abs(truth.scale[axis]))):
             return True
     sign = -1 if _dot32(start.rotation, end.rotation) < 0 else 1
-    blended = [lerp(start.rotation[axis], _float32(sign * end.rotation[axis])) for axis in range(4)]
+    blended = [lerp(start.rotation[axis], to_float32(sign * end.rotation[axis])) for axis in range(4)]
     norm = math.sqrt(sum(component * component for component in blended))
     dot = min(1.0, abs(sum(blended[axis] * truth.rotation[axis] for axis in range(4)) / norm))
     return 2 * math.acos(dot) > NLERP_NOISE_RADIANS * 10
@@ -368,7 +364,7 @@ class FbxAnimationConverter:
         rotations = [key.rotation for key in keys]
         _continue_hemisphere(rotations)
         keys = [replace(key, rotation=rotation) for key, rotation in zip(keys, rotations)]
-        times = [_float32(tick / _TICKS_PER_SECOND + shift) for tick in ticks]
+        times = [to_float32(tick / _TICKS_PER_SECOND + shift) for tick in ticks]
         rest = model.transform
         coupled = any(value != 0 for vector in (rest.rotation_offset, rest.rotation_pivot, rest.scaling_offset, rest.scaling_pivot) for value in vector)
         rotation_animated, scale_animated = _ROTATION_PROPERTY in properties, _SCALING_PROPERTY in properties
@@ -431,7 +427,7 @@ class FbxAnimationConverter:
         index = next(position for position, child in enumerate(channels) if child is channel)
         track = CurveTrack(ElementType.FLOAT, node=model.name, property_name=f"{BLEND_SHAPE_PROPERTY_PREFIX}{index}")
         for tick, value in zip(curve.ticks, curve.values):
-            track.keyframes.append(Keyframe(_float32(tick / _TICKS_PER_SECOND + shift), _float32(value / 100.0)))
+            track.keyframes.append(Keyframe(to_float32(tick / _TICKS_PER_SECOND + shift), to_float32(value / 100.0)))
         _share(track, list(curve.interpolations))
         self._targets.append(FbxAnimationTarget(len(self._tracks), model, FbxAnimationProperty.BLEND_SHAPE, index, object_name(channel)))
         self._tracks.append(track)

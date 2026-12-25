@@ -1,5 +1,13 @@
 use crate::error::{invalid_data, Error, Result};
 
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+pub(crate) fn u32_at(bytes: &[u8], offset: usize) -> u32 {
+    u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
+}
+
 pub struct ByteReader<'a> {
     bytes: &'a [u8],
     position: usize,

@@ -1,4 +1,6 @@
 //! One glTF mesh as the MeshX Resonite's model import makes of it.
+use super::file::name_of;
+use crate::engine_import::unique_name;
 use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
@@ -108,10 +110,6 @@ pub fn convert(file: &GltfFile, options: &GltfMeshOptions) -> Result<GltfMeshCon
     })
 }
 
-fn name_of(element: &Json) -> &str {
-    element.get("name").and_then(Json::as_str).unwrap_or("")
-}
-
 fn select_mesh(file: &GltfFile, options: &GltfMeshOptions) -> Result<usize> {
     let count = file.count("meshes");
     if let Some(index) = options.mesh_index {
@@ -158,15 +156,6 @@ fn find_skin(file: &GltfFile, mesh_index: usize) -> Result<(Option<usize>, bool)
     }
     let distinct: BTreeSet<Option<usize>> = skins.iter().copied().collect();
     Ok((skins.into_iter().flatten().next(), distinct.len() > 1))
-}
-
-// ModelImporter.ImportMesh appends "_" until the name is free, as MeshX refuses duplicate shapes.
-fn unique_name(mut name: String, taken: &mut std::collections::HashSet<String>) -> String {
-    while taken.contains(&name) {
-        name.push('_');
-    }
-    taken.insert(name.clone());
-    name
 }
 
 pub(crate) fn target_names(mesh: &Json) -> Vec<String> {

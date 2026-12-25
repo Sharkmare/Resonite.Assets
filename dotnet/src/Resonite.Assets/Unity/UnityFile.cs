@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using static Resonite.Assets.Binary.TextEncodings;
 
 namespace Resonite.Assets.Unity;
 
@@ -35,7 +36,6 @@ public sealed class UnityFile
 {
     public const string TagDirective = "%TAG !u! tag:unity3d.com,2011:";
     private static readonly Regex DocumentHeader = new(@"^--- !u!([0-9]+) &(-?[0-9]+)( stripped)?$", RegexOptions.CultureInvariant);
-    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     public IReadOnlyList<UnityDocument> Documents { get; }
 

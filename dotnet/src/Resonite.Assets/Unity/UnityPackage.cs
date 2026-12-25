@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using static Resonite.Assets.Binary.TextEncodings;
 
 namespace Resonite.Assets.Unity;
 
@@ -43,7 +44,6 @@ public sealed class UnityPackage
 {
     private const int GuidLength = 32;
     private static readonly Regex GuidPattern = new("^[0-9a-f]{32}$", RegexOptions.CultureInvariant);
-    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private const string PathnameFile = "pathname";
     private const string AssetFile = "asset";
     private const string MetaFile = "asset.meta";

@@ -1,4 +1,5 @@
 use super::pixel_image::{PixelImage, PixelLayout};
+use super::read_uint24;
 use super::webp_tables::{
     AC_QUANTIZER_STEPS, COEFFICIENT_BANDS, COEFFICIENT_UPDATE_PROBABILITIES, DC_QUANTIZER_STEPS,
     DEFAULT_COEFFICIENT_PROBABILITIES, EXTRA_BIT_BASE, EXTRA_BIT_PROBABILITIES,
@@ -188,14 +189,6 @@ struct LossyHeader {
     coefficient_probabilities: Vec<u8>,
 }
 
-fn divide_up(value: usize, divisor: usize) -> usize {
-    value.div_ceil(divisor)
-}
-
-fn read_uint24(bytes: &[u8]) -> usize {
-    bytes[0] as usize | (bytes[1] as usize) << 8 | (bytes[2] as usize) << 16
-}
-
 // Decodes one VP8 key frame, the ALPH plane coming from the closure once the size is known.
 pub fn decode_lossy(
     file: &[u8],
@@ -249,8 +242,8 @@ pub fn decode_lossy(
         header.partition_count,
     )?;
 
-    let macroblocks_wide = divide_up(width, MACROBLOCK_SIZE);
-    let macroblocks_high = divide_up(height, MACROBLOCK_SIZE);
+    let macroblocks_wide = width.div_ceil(MACROBLOCK_SIZE);
+    let macroblocks_high = height.div_ceil(MACROBLOCK_SIZE);
     let mut frame = LossyFrame::new(width, height, macroblocks_wide, macroblocks_high);
     decode_macroblocks(&mut bits, &mut token_partitions, &header, &mut frame)?;
     if header.filter_level != 0 {
@@ -1765,7 +1758,7 @@ fn yuv_to_image(frame: &LossyFrame, alpha_plane: Option<&[u8]>) -> Result<PixelI
     let height = frame.height;
     let channels = if alpha_plane.is_none() { 3 } else { 4 };
     let mut samples = vec![0u8; width * height * channels];
-    let chroma_rows = divide_up(height, 2);
+    let chroma_rows = height.div_ceil(2);
     upsample_row(frame, 0, None, 0, 0, &mut samples, channels);
     for pair in 1..chroma_rows {
         upsample_row(

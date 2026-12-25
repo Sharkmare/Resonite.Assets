@@ -1,4 +1,5 @@
 pub mod folder;
+pub(crate) use folder::file_name_of;
 mod zip;
 
 use std::collections::HashSet;

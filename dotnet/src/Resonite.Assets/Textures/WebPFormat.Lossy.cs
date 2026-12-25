@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using static Resonite.Assets.Textures.IntegerMath;
 
 namespace Resonite.Assets.Textures;
 

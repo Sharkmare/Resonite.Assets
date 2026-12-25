@@ -1,5 +1,7 @@
 //! A .unitypackage read in one forward pass, as seeking back would decompress again per asset.
 
+use crate::binary::hex;
+use crate::packages::file_name_of;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};
@@ -97,10 +99,6 @@ fn is_guid(text: &str) -> bool {
         && text
             .bytes()
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn read_all(data: &mut dyn Read) -> Result<Vec<u8>> {
@@ -301,12 +299,6 @@ fn once(existing: &Option<Vec<u8>>, guid: &str, kind: &str, source: &str) -> Res
     Ok(())
 }
 
-fn source_name(path: &Path) -> String {
-    path.file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default()
-}
-
 impl UnityPackage {
     pub fn entry(&self, guid: &str) -> Option<&UnityPackageEntry> {
         self.entries.iter().find(|entry| entry.guid == guid)
@@ -323,7 +315,7 @@ impl UnityPackage {
     pub fn read_file(path: impl AsRef<Path>, keep: AssetBytes) -> Result<UnityPackage> {
         let path = path.as_ref();
         let mut stream = BufReader::new(File::open(path)?);
-        let source = source_name(path);
+        let source = file_name_of(path);
         check_gzip_magic(&mut stream, &source)?;
         UnityPackage::read(stream, keep, &source)
     }
@@ -449,7 +441,7 @@ impl UnityPackage {
 }
 
 fn extract_into(package_path: &Path, root: &Path, staging: &Path) -> Result<GuidMap> {
-    let source = source_name(package_path);
+    let source = file_name_of(package_path);
     let mut stream = BufReader::new(File::open(package_path)?);
     check_gzip_magic(&mut stream, &source)?;
     let mut pathnames: OrderedMap<String, String> = OrderedMap::new();

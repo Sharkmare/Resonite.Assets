@@ -1,8 +1,18 @@
 //! What FrooxEngine.ModelImporter does to every imported mesh, shared by the converters that match it.
+use std::collections::HashSet;
+
 use crate::meshes::BoneBinding;
 use crate::values::Float4x4;
 
 pub(crate) const SLOT_COUNT: usize = 4;
+
+// ModelImporter.ImportMesh appends "_" until the name is free, as MeshX refuses duplicate shapes.
+pub(crate) fn unique_name(mut name: String, taken: &mut HashSet<String>) -> String {
+    while !taken.insert(name.clone()) {
+        name.push('_');
+    }
+    name
+}
 
 /// BoneBinding.AddBone, Sort and FillInEmpty(0) as ImportMesh does, rescaling only a trimmed vertex.
 pub(crate) fn engine_binding(influences: &[(usize, f32)], normalize: bool) -> BoneBinding {

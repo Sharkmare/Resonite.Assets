@@ -157,6 +157,18 @@ def to_int32(value: int) -> int:
     return value - (1 << 32) if value & 0x8000_0000 else value
 
 
+def to_int16(value: int) -> int:
+    return ((value + 0x8000) & 0xFFFF) - 0x8000
+
+
+def to_float32(value: float) -> float:
+    return float(np.float32(value))
+
+
+def divide_up(value: int, divisor: int) -> int:
+    return (value + divisor - 1) // divisor
+
+
 def pack_flags(*flags: bool) -> int:
     packed = 0
     for index, flag in enumerate(flags):

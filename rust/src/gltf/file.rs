@@ -359,6 +359,10 @@ fn bytes_at<const N: usize>(bytes: &[u8], offset: usize) -> Result<[u8; N]> {
         .ok_or_else(|| invalid_data("An accessor reaches past the end of its buffer."))
 }
 
+pub(crate) fn name_of(element: &Json) -> &str {
+    element.get("name").and_then(Json::as_str).unwrap_or("")
+}
+
 fn read_u32(bytes: &[u8], offset: usize) -> Result<u32> {
     Ok(u32::from_le_bytes(bytes_at(bytes, offset)?))
 }

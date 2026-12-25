@@ -8,10 +8,10 @@ import numpy as np
 
 from ..binary import AssetFormatError
 from ..conversion import ConversionLoss, LossLedger
-from ..engine_import import SLOT_COUNT, engine_bindings, mirrored_column_major
+from ..engine_import import SLOT_COUNT, engine_bindings, mirrored_column_major, unique_name
 from ..meshes import BlendShape, BlendShapeFrame, Bone, ColorProfile, Mesh, Submesh, SubmeshTopology, UvChannel
 from ..values import FLOAT4X4_IDENTITY
-from .file import GltfFile
+from .file import GltfFile, name_of
 
 INT32_MAX = 0x7FFFFFFF
 
@@ -84,10 +84,6 @@ def convert(file: GltfFile, options: GltfMeshOptions | None = None) -> GltfMeshC
     return GltfMeshConversion(mesh, losses, _scene_warnings(file, mesh_index, mesh_element, skins_disagree))
 
 
-def _name_of(element: dict) -> str:
-    return element.get("name") or ""
-
-
 def _select_mesh(file: GltfFile, options: GltfMeshOptions) -> int:
     count = file.count("meshes")
     if options.mesh_index is not None:
@@ -95,7 +91,7 @@ def _select_mesh(file: GltfFile, options: GltfMeshOptions) -> int:
             return options.mesh_index
         raise ValueError(f"Mesh {options.mesh_index} does not exist; the file has {count}.")
     if options.mesh_name is not None:
-        matches = [candidate for candidate in range(count) if _name_of(file.item("meshes", candidate)) == options.mesh_name]
+        matches = [candidate for candidate in range(count) if name_of(file.item("meshes", candidate)) == options.mesh_name]
         if len(matches) == 1:
             return matches[0]
         raise ValueError(f"{len(matches)} meshes are named '{options.mesh_name}'.")
@@ -103,21 +99,13 @@ def _select_mesh(file: GltfFile, options: GltfMeshOptions) -> int:
         return 0
     if count == 0:
         raise AssetFormatError("The file has no meshes.")
-    listed = ", ".join(f"{candidate}: '{_name_of(file.item('meshes', candidate))}'" for candidate in range(count))
+    listed = ", ".join(f"{candidate}: '{name_of(file.item('meshes', candidate))}'" for candidate in range(count))
     raise ValueError(f"The file has {count} meshes ({listed}); choose one by index or name.")
 
 
 def _find_skin(file: GltfFile, mesh_index: int) -> tuple[int | None, bool]:
     skins = [node.get("skin") for node in file.root.get("nodes", ()) if node.get("mesh") == mesh_index]
     return next((skin for skin in skins if skin is not None), None), len(set(skins)) > 1
-
-
-# ModelImporter.ImportMesh appends "_" until the name is free, as MeshX refuses duplicate shapes.
-def _unique_name(name: str, taken: set[str]) -> str:
-    while name in taken:
-        name += "_"
-    taken.add(name)
-    return name
 
 
 def target_names(mesh: dict) -> list[str]:
@@ -396,7 +384,7 @@ class _MeshBuilder:
             self._add_skin(mesh, self._skin)
         taken: set[str] = set()
         for index, blocks in enumerate(self._targets):
-            name = _unique_name(target_names[index] if index < len(target_names) else "", taken)
+            name = unique_name(target_names[index] if index < len(target_names) else "", taken)
             mesh.blend_shapes.append(self._blend_shape(blocks, name))
         return mesh
 
@@ -430,7 +418,7 @@ class _MeshBuilder:
 
     def _bone_name(self, node: int) -> str:
         # Assimp names an unnamed node after its place in the file.
-        return _name_of(self._file.item("nodes", node)) or f"nodes[{node}]"
+        return name_of(self._file.item("nodes", node)) or f"nodes[{node}]"
 
     def _blend_shape(self, blocks: list[_TargetBlock], name: str) -> BlendShape:
         def dense(select) -> np.ndarray | None:

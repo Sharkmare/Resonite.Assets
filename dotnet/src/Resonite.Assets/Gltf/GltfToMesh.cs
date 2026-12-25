@@ -3,6 +3,7 @@ using System.Text.Json;
 using Resonite.Assets.Conversion;
 using Resonite.Assets.Meshes;
 using Resonite.Assets.Values;
+using static Resonite.Assets.Conversion.EngineImport;
 
 namespace Resonite.Assets.Gltf;
 
@@ -113,7 +114,7 @@ public static class GltfToMesh
         && !node.TryGetProperty("children", out _) && !node.TryGetProperty("matrix", out _)
         && !node.TryGetProperty("translation", out _) && !node.TryGetProperty("rotation", out _) && !node.TryGetProperty("scale", out _);
 
-    private static string NameOf(JsonElement element) => element.TryGetProperty("name", out JsonElement name) ? name.GetString() ?? "" : "";
+    internal static string NameOf(JsonElement element) => element.TryGetProperty("name", out JsonElement name) ? name.GetString() ?? "" : "";
 
     private static List<string> SceneWarnings(GltfFile file, int meshIndex, JsonElement mesh, bool skinsDisagree)
     {
@@ -371,13 +372,6 @@ public static class GltfToMesh
         }
 
         // ModelImporter.ImportMesh appends "_" until the name is unique, as MeshX refuses a repeated name.
-        private static string UniqueName(string name, HashSet<string> taken)
-        {
-            while (!taken.Add(name))
-                name += "_";
-            return name;
-        }
-
         private void AddSkin(Mesh mesh, int skinIndex)
         {
             JsonElement skinElement = file.Item("skins", skinIndex);

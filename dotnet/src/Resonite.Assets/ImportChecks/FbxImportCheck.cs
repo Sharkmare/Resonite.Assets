@@ -1,5 +1,6 @@
 using Resonite.Assets.Fbx;
 using Resonite.Assets.Meshes;
+using static Resonite.Assets.ImportChecks.FindingNames;
 
 namespace Resonite.Assets.ImportChecks;
 
@@ -139,10 +140,4 @@ public static class FbxImportCheck
     // Only Lcl Scaling can mirror a node: rotations keep the handedness.
     private static bool Mirrors(FbxNode model) =>
         FbxScene.Vector3Property(model, "Lcl Scaling") is double[] scale && scale[0] * scale[1] * scale[2] < 0;
-
-    private static void Name(Dictionary<string, int> counts, Dictionary<string, List<string>> names, string id, string name)
-    {
-        counts[id]++;
-        names[id].Add(name);
-    }
 }

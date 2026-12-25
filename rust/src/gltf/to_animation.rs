@@ -1,3 +1,4 @@
+use super::file::name_of;
 use std::path::Path;
 
 use crate::animations::{
@@ -185,10 +186,6 @@ fn format_degrees(degrees: f64) -> String {
         "" | "-0" => "0".to_owned(),
         other => other.to_owned(),
     }
-}
-
-fn name_of(element: &Json) -> &str {
-    element.get("name").and_then(Json::as_str).unwrap_or("")
 }
 
 fn select_animation(file: &GltfFile, options: &GltfAnimationOptions) -> Result<usize> {

@@ -1,3 +1,5 @@
+using static Resonite.Assets.Textures.IntegerMath;
+
 namespace Resonite.Assets.Textures;
 
 public static partial class WebPFormat
@@ -374,8 +376,6 @@ public static partial class WebPFormat
         int distance = DistanceMap[(code - 1) * 2] + DistanceMap[(code - 1) * 2 + 1] * width;
         return Math.Max(distance, 1);
     }
-
-    private static int DivideUp(int value, int divisor) => (value + divisor - 1) / divisor;
 
     private static uint AddPixels(uint left, uint right)
     {

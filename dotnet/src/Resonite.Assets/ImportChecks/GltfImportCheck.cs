@@ -2,6 +2,7 @@ using System.Text.Json;
 using Resonite.Assets.Gltf;
 using Resonite.Assets.Meshes;
 using Resonite.Assets.Values;
+using static Resonite.Assets.ImportChecks.FindingNames;
 
 namespace Resonite.Assets.ImportChecks;
 
@@ -176,12 +177,6 @@ public static class GltfImportCheck
             throw new ArgumentException($"Unknown texture slots: {string.Join(", ", unknownSlots)}; known are {string.Join(", ", TextureSlots)}.", nameof(options));
         if (!float.IsFinite(options.AcceptStripsBelow) || options.AcceptStripsBelow < 0f)
             throw new ArgumentException("AcceptStripsBelow is a distance in mesh units, zero or more.", nameof(options));
-    }
-
-    private static void Name(Dictionary<string, int> counts, Dictionary<string, List<string>> names, string id, string name)
-    {
-        counts[id]++;
-        names[id].Add(name);
     }
 
     private static void CheckExpectedMaterials(GltfFile file, ImportCheckOptions options, Dictionary<string, int> counts, Dictionary<string, List<string>> names)

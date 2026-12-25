@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
+using static Resonite.Assets.Binary.TextEncodings;
 
 namespace Resonite.Assets.Fbx;
 
@@ -28,7 +29,6 @@ public sealed class FbxDocument
     // Deflate cannot expand data by more than 1032 to 1, so a larger count is refused before allocation.
     private const long MaximumDeflateRatio = 1032;
     private const long DeflateSlack = 64;
-    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     public bool IsBinary { get; }
     // The binary header's version, for ASCII the FBXHeaderExtension/FBXVersion, or 0 when there is none.

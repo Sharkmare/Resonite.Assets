@@ -1,4 +1,6 @@
 using System.Text;
+using Resonite.Assets.Binary;
+using static Resonite.Assets.Binary.TextEncodings;
 
 namespace Resonite.Assets.Unity;
 
@@ -15,7 +17,6 @@ internal sealed record UnityTarMember(string Name, UnityTarMemberKind Kind, stri
 internal sealed class UnityTar(Stream source)
 {
     private const int Block = 512;
-    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
     private static readonly byte[] PosixMagic = "ustar\0"u8.ToArray();
 
     /// <summary>Bytes of the current member's data and padding that the caller left unread.</summary>
@@ -245,11 +246,9 @@ internal sealed class UnityTar(Stream source)
         return data;
     }
 
-    private sealed class MemberData(UnityTar reader, long size) : Stream
+    private sealed class MemberData(UnityTar reader, long size) : ForwardReadStream
     {
         private long left = size;
-
-        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
 
         public override int Read(Span<byte> buffer)
         {
@@ -262,15 +261,5 @@ internal sealed class UnityTar(Stream source)
             reader.remaining -= read;
             return read;
         }
-
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override void Flush() { }
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 }

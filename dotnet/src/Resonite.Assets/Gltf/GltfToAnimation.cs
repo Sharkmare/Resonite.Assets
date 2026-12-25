@@ -64,7 +64,7 @@ public static class GltfToAnimation
         JsonElement animation = file.Item("animations", animationIndex);
         var converter = new Converter(file, animation, ledger, options.SubdivideLinearRotations);
         converter.Run();
-        var result = new Animation { Name = NameOf(animation) is { Length: > 0 } name ? name : $"animations[{animationIndex}]" };
+        var result = new Animation { Name = GltfToMesh.NameOf(animation) is { Length: > 0 } name ? name : $"animations[{animationIndex}]" };
         result.Tracks.AddRange(converter.Tracks);
         IReadOnlyList<ConversionLoss> losses = ledger.RequireAllowed();
         if (result.Tracks.Count == 0)
@@ -98,18 +98,16 @@ public static class GltfToAnimation
             return index >= 0 && index < count ? index : throw new ArgumentException($"Animation {index} does not exist; the file has {count}.");
         if (options.AnimationName is string name)
         {
-            int[] matches = [.. Enumerable.Range(0, count).Where(candidate => NameOf(file.Item("animations", candidate)) == name)];
+            int[] matches = [.. Enumerable.Range(0, count).Where(candidate => GltfToMesh.NameOf(file.Item("animations", candidate)) == name)];
             return matches.Length == 1 ? matches[0] : throw new ArgumentException($"{matches.Length} animations are named '{name}'.");
         }
         return count switch
         {
             1 => 0,
             0 => throw new InvalidDataException("The file has no animations."),
-            _ => throw new ArgumentException($"The file has {count} animations ({string.Join(", ", Enumerable.Range(0, count).Select(candidate => $"{candidate}: '{NameOf(file.Item("animations", candidate))}'"))}); choose one by index or name."),
+            _ => throw new ArgumentException($"The file has {count} animations ({string.Join(", ", Enumerable.Range(0, count).Select(candidate => $"{candidate}: '{GltfToMesh.NameOf(file.Item("animations", candidate))}'"))}); choose one by index or name."),
         };
     }
-
-    private static string NameOf(JsonElement element) => element.TryGetProperty("name", out JsonElement name) ? name.GetString() ?? "" : "";
 
     private sealed class Converter(GltfFile file, JsonElement animation, LossLedger ledger, bool subdivideLinearRotations)
     {
@@ -196,7 +194,7 @@ public static class GltfToAnimation
 
         private string NodeName(int node, JsonElement description)
         {
-            string name = NameOf(description);
+            string name = GltfToMesh.NameOf(description);
             // Assimp names an unnamed node after its place in the file.
             return name.Length > 0 ? name : $"nodes[{node}]";
         }

@@ -1,3 +1,4 @@
+use crate::binary::u32_at;
 use std::path::Path;
 
 use super::half;
@@ -310,14 +311,10 @@ fn to_byte(value: f32) -> u8 {
     (clamp(value, 0.0, 1.0) * 255.0).round_ties_even() as u8
 }
 
-fn read_u32(bytes: &[u8], offset: usize) -> u32 {
-    u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap())
-}
-
 fn read_storage(file: &[u8]) -> Result<DdsStorage> {
-    let pixel_flags = read_u32(file, PIXEL_FORMAT_OFFSET + 4);
-    let four_cc = read_u32(file, PIXEL_FORMAT_OFFSET + 8);
-    let bit_count = read_u32(file, PIXEL_FORMAT_OFFSET + 12);
+    let pixel_flags = u32_at(file, PIXEL_FORMAT_OFFSET + 4);
+    let four_cc = u32_at(file, PIXEL_FORMAT_OFFSET + 8);
+    let bit_count = u32_at(file, PIXEL_FORMAT_OFFSET + 12);
     if pixel_flags & DDPF_FOUR_CC != 0 {
         return match four_cc {
             FOUR_CC_RGBA16F => Ok(DdsStorage::Rgba16F),
@@ -328,7 +325,7 @@ fn read_storage(file: &[u8]) -> Result<DdsStorage> {
         };
     }
     let bgra_masks = (0..4)
-        .all(|index| read_u32(file, PIXEL_FORMAT_OFFSET + 16 + index * 4) == BGRA8_MASKS[index]);
+        .all(|index| u32_at(file, PIXEL_FORMAT_OFFSET + 16 + index * 4) == BGRA8_MASKS[index]);
     if pixel_flags & DDPF_RGB != 0 && bit_count == BGRA8_BIT_COUNT && bgra_masks {
         return Ok(DdsStorage::Bgra8);
     }
@@ -341,13 +338,13 @@ pub fn level_payloads(file: &[u8]) -> Result<DdsPayloads<'_>> {
     if file.len() < FILE_HEADER_LENGTH || &file[..4] != MAGIC {
         return Err(invalid_data("Not a DDS file."));
     }
-    let size = read_u32(file, 4);
+    let size = u32_at(file, 4);
     if size != HEADER_SIZE {
         return Err(invalid_data(format!(
             "DDS header size {size}, expected {HEADER_SIZE}."
         )));
     }
-    let (height, width, mip_count) = (read_u32(file, 12), read_u32(file, 16), read_u32(file, 28));
+    let (height, width, mip_count) = (u32_at(file, 12), u32_at(file, 16), u32_at(file, 28));
     if width == 0 || width > i32::MAX as u32 || height == 0 || height > i32::MAX as u32 {
         return Err(invalid_data(format!("DDS size {width}x{height}.")));
     }

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..binary import AssetFormatError
+from ..binary import AssetFormatError, divide_up, to_int16
 from . import webp_tables as tables
 from .animated_image import AnimatedImage, AnimationFrame, FrameDelay, ImageFileFormat
 from .pixel_image import PixelImage, PixelLayout
@@ -365,10 +365,6 @@ def _decode_alpha_plane(file: bytes, alpha: _Chunk, width: int, height: int) -> 
     return plane
 
 
-def _divide_up(value: int, divisor: int) -> int:
-    return (value + divisor - 1) // divisor
-
-
 class _LosslessBits:
     def __init__(self, data: bytes, start: int, end: int) -> None:
         self._data = data
@@ -521,7 +517,7 @@ def _decode_lossless_image(bits: _LosslessBits, width: int, height: int) -> list
         seen.add(kind)
         if kind in (TRANSFORM_PREDICTOR, TRANSFORM_CROSS_COLOUR):
             tile_bits = bits.read(3) + 2
-            tiles_wide, tiles_high = _divide_up(coded_width, 1 << tile_bits), _divide_up(height, 1 << tile_bits)
+            tiles_wide, tiles_high = divide_up(coded_width, 1 << tile_bits), divide_up(height, 1 << tile_bits)
             transforms.append(_Transform(kind, tile_bits, coded_width, height, _decode_entropy_coded(bits, tiles_wide, tiles_high, False)))
         elif kind == TRANSFORM_SUBTRACT_GREEN:
             transforms.append(_Transform(kind, 0, coded_width, height, []))
@@ -532,7 +528,7 @@ def _decode_lossless_image(bits: _LosslessBits, width: int, height: int) -> list
                 table[index] = _add_pixels(table[index], table[index - 1])
             pack_bits = 3 if table_size <= 2 else 2 if table_size <= 4 else 1 if table_size <= 16 else 0
             transforms.append(_Transform(kind, pack_bits, coded_width, height, table))
-            coded_width = _divide_up(coded_width, 1 << pack_bits)
+            coded_width = divide_up(coded_width, 1 << pack_bits)
     pixels = _decode_entropy_coded(bits, coded_width, height, True)
     for transform in reversed(transforms):
         pixels = _apply_inverse(transform, pixels)
@@ -550,7 +546,7 @@ def _decode_entropy_coded(bits: _LosslessBits, width: int, height: int, top_leve
     entropy_image = None
     if top_level and bits.read(1) != 0:
         prefix_bits = bits.read(3) + 2
-        entropy_image = _decode_entropy_coded(bits, _divide_up(width, 1 << prefix_bits), _divide_up(height, 1 << prefix_bits), False)
+        entropy_image = _decode_entropy_coded(bits, divide_up(width, 1 << prefix_bits), divide_up(height, 1 << prefix_bits), False)
         for entry in entropy_image:
             group_count = max(group_count, ((entry >> 8) & 0xFFFF) + 1)
     cache_size = 0 if cache_bits == 0 else 1 << cache_bits
@@ -627,7 +623,7 @@ def _decode_pixels(
     pixels = [0] * total
     cache = None if cache_bits == 0 else [0] * (1 << cache_bits)
     cache_shift = 32 - cache_bits
-    tiles_wide = 0 if entropy_image is None else _divide_up(width, 1 << prefix_bits)
+    tiles_wide = 0 if entropy_image is None else divide_up(width, 1 << prefix_bits)
     tile_mask = (1 << prefix_bits) - 1
     position = x = y = 0
     group = groups[0]
@@ -726,7 +722,7 @@ def _signed_byte(value: int) -> int:
 
 
 def _inverse_cross_colour(transform: _Transform, pixels: list[int]) -> None:
-    tiles_wide = _divide_up(transform.width, 1 << transform.bits)
+    tiles_wide = divide_up(transform.width, 1 << transform.bits)
     for y in range(transform.height):
         for x in range(transform.width):
             element = transform.data[(y >> transform.bits) * tiles_wide + (x >> transform.bits)]
@@ -743,7 +739,7 @@ def _inverse_cross_colour(transform: _Transform, pixels: list[int]) -> None:
 def _inverse_colour_indexing(transform: _Transform, packed: list[int]) -> list[int]:
     width, height, pack_bits = transform.width, transform.height, transform.bits
     output = [0] * (width * height)
-    packed_width = _divide_up(width, 1 << pack_bits)
+    packed_width = divide_up(width, 1 << pack_bits)
     bits_per_pixel = 8 >> pack_bits
     mask = (1 << bits_per_pixel) - 1
     table_size = len(transform.data)
@@ -757,7 +753,7 @@ def _inverse_colour_indexing(transform: _Transform, packed: list[int]) -> list[i
 
 def _inverse_predictor(transform: _Transform, pixels: list[int]) -> None:
     width, height, bits = transform.width, transform.height, transform.bits
-    tiles_wide = _divide_up(width, 1 << bits)
+    tiles_wide = divide_up(width, 1 << bits)
     pixels[0] = _add_pixels(pixels[0], OPAQUE_BLACK)
     for x in range(1, width):
         pixels[x] = _add_pixels(pixels[x], pixels[x - 1])
@@ -957,7 +953,7 @@ def _decode_lossy(file: bytes, start: int, length: int, alpha: _Chunk | None) ->
     header = _read_lossy_header(bits)
     token_partitions = _open_token_partitions(file, first_partition_start + first_partition_size, end, header.partition_count)
 
-    frame = _LossyFrame(width, height, _divide_up(width, MACROBLOCK_SIZE), _divide_up(height, MACROBLOCK_SIZE))
+    frame = _LossyFrame(width, height, divide_up(width, MACROBLOCK_SIZE), divide_up(height, MACROBLOCK_SIZE))
     _decode_macroblocks(bits, token_partitions, header, frame)
     if header.filter_level != 0:
         _apply_loop_filter(frame, header)
@@ -1202,10 +1198,6 @@ def _probability_start(block_type: int, band: int, context: int) -> int:
     return ((block_type * COEFFICIENT_BAND_COUNT + band) * CONTEXT_COUNT + context) * TOKEN_PROBABILITY_COUNT
 
 
-def _wrap16(value: int) -> int:
-    return ((value + 0x8000) & 0xFFFF) - 0x8000
-
-
 def _read_coefficients(bits: _BoolDecoder, probabilities, block_type: int, context: int, first: int, dc_step: int, ac_step: int, output: list[int]) -> int:
     position = first
     start = _probability_start(block_type, tables.COEFFICIENT_BANDS[position], context)
@@ -1222,7 +1214,7 @@ def _read_coefficients(bits: _BoolDecoder, probabilities, block_type: int, conte
         else:
             magnitude, next_context = _read_large_magnitude(bits, probabilities, start), 2
         signed_value = -magnitude if bits.read_bool(PROBABILITY_HALF) == 1 else magnitude
-        output[tables.ZIGZAG_ORDER[position]] = _wrap16(signed_value * (ac_step if position > 0 else dc_step))
+        output[tables.ZIGZAG_ORDER[position]] = to_int16(signed_value * (ac_step if position > 0 else dc_step))
         if position < 15:
             start = _probability_start(block_type, tables.COEFFICIENT_BANDS[position + 1], next_context)
         position += 1
@@ -1256,10 +1248,10 @@ def _inverse_walsh_hadamard(values: list[int], coefficients: list[int]) -> None:
         dc = temporary[row * 4] + 3
         a0, a1 = dc + temporary[row * 4 + 3], temporary[row * 4 + 1] + temporary[row * 4 + 2]
         a2, a3 = temporary[row * 4 + 1] - temporary[row * 4 + 2], dc - temporary[row * 4 + 3]
-        coefficients[(row * 4 + 0) * 16] = _wrap16((a0 + a1) >> 3)
-        coefficients[(row * 4 + 1) * 16] = _wrap16((a3 + a2) >> 3)
-        coefficients[(row * 4 + 2) * 16] = _wrap16((a0 - a1) >> 3)
-        coefficients[(row * 4 + 3) * 16] = _wrap16((a3 - a2) >> 3)
+        coefficients[(row * 4 + 0) * 16] = to_int16((a0 + a1) >> 3)
+        coefficients[(row * 4 + 1) * 16] = to_int16((a3 + a2) >> 3)
+        coefficients[(row * 4 + 2) * 16] = to_int16((a0 - a1) >> 3)
+        coefficients[(row * 4 + 3) * 16] = to_int16((a3 - a2) >> 3)
 
 
 def _luma_index(x: int, y: int) -> int:
@@ -1693,7 +1685,7 @@ def _upsample_pairs(upper: np.ndarray, lower: np.ndarray, width: int) -> tuple[n
 
 
 def _full_chroma(plane: bytearray, stride: int, width: int, height: int) -> np.ndarray:
-    chroma_rows = _divide_up(height, 2)
+    chroma_rows = divide_up(height, 2)
     columns = ((width - 1) >> 1) + 1
     chroma = np.frombuffer(plane, dtype=np.uint8).reshape(-1, stride)[:chroma_rows, :columns].astype(np.int32)
     output = np.empty((height, width), dtype=np.int32)

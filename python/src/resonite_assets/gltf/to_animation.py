@@ -11,7 +11,7 @@ from ..animations import Animation, AnimationTrack, CurveTrack, Keyframe, Keyfra
 from ..binary import AssetFormatError
 from ..conversion import ConversionLoss, LossLedger
 from ..values import ElementType
-from .file import GltfFile
+from .file import GltfFile, name_of
 from .to_mesh import target_names
 
 ROTATION_LINEAR_NLERP = "rotation-linear-nlerp"
@@ -81,7 +81,7 @@ def convert(file: GltfFile, options: GltfAnimationOptions | None = None) -> Gltf
     losses = ledger.require_allowed()
     if not converter.tracks:
         raise AssetFormatError(f"Animation {animation_index} has no channel this conversion can hold.")
-    name = _name_of(description) or f"animations[{animation_index}]"
+    name = name_of(description) or f"animations[{animation_index}]"
     animation = Animation(name=name, tracks=converter.tracks)
     animation.global_duration = animation.max_track_duration
     return GltfAnimationConversion(animation, converter.targets, losses, _warnings(file, animation_index, converter), converter.subdivision_keys)
@@ -117,10 +117,6 @@ def _format_degrees(degrees: float) -> str:
     return text if text not in ("", "-0") else "0"
 
 
-def _name_of(element: dict) -> str:
-    return element.get("name") or ""
-
-
 def _select_animation(file: GltfFile, options: GltfAnimationOptions) -> int:
     count = file.count("animations")
     if options.animation_index is not None:
@@ -128,7 +124,7 @@ def _select_animation(file: GltfFile, options: GltfAnimationOptions) -> int:
             return options.animation_index
         raise ValueError(f"Animation {options.animation_index} does not exist; the file has {count}.")
     if options.animation_name is not None:
-        matches = [candidate for candidate in range(count) if _name_of(file.item("animations", candidate)) == options.animation_name]
+        matches = [candidate for candidate in range(count) if name_of(file.item("animations", candidate)) == options.animation_name]
         if len(matches) == 1:
             return matches[0]
         raise ValueError(f"{len(matches)} animations are named '{options.animation_name}'.")
@@ -136,7 +132,7 @@ def _select_animation(file: GltfFile, options: GltfAnimationOptions) -> int:
         return 0
     if count == 0:
         raise AssetFormatError("The file has no animations.")
-    listed = ", ".join(f"{candidate}: '{_name_of(file.item('animations', candidate))}'" for candidate in range(count))
+    listed = ", ".join(f"{candidate}: '{name_of(file.item('animations', candidate))}'" for candidate in range(count))
     raise ValueError(f"The file has {count} animations ({listed}); choose one by index or name.")
 
 
@@ -223,7 +219,7 @@ class _Converter:
         node = target["node"]
         node_description = self.file.item("nodes", node)
         # Assimp names an unnamed node after its place in the file.
-        node_name = _name_of(node_description) or f"nodes[{node}]"
+        node_name = name_of(node_description) or f"nodes[{node}]"
         sampler_description = samplers[sampler]
         interpolation_name = sampler_description.get("interpolation", "LINEAR")
         interpolation = {"LINEAR": KeyframeInterpolation.Linear, "STEP": KeyframeInterpolation.Hold,

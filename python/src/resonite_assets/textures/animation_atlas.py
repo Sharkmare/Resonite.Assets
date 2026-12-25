@@ -8,6 +8,7 @@ from ..animations import Animation, DiscreteTrack
 from ..values import ElementType
 from .animated_image import AnimatedImage, FrameTiming, FrameTimingTable
 from .pixel_image import PixelImage
+from ..binary import to_float32
 
 ENGINE_MAX_SIDE = 16384
 DEFAULT_FRAME_PROPERTY = "Frame"
@@ -76,23 +77,19 @@ class AnimationAtlas:
 
     def gradient_steps(self) -> list[AtlasStep]:
         """Steps at each frame's start, skipping zero-delay frames, which are never on screen."""
-        return [AtlasStep(_float32(frame.start.seconds), frame.index) for frame in self._shown()]
+        return [AtlasStep(to_float32(frame.start.seconds), frame.index) for frame in self._shown()]
 
     def animx_clip(self, name: str, node: str, property_name: str = DEFAULT_FRAME_PROPERTY) -> Animation:
         """A discrete int track keyed at each shown frame's start, for UVAtlasAnimator.Frame."""
         track = DiscreteTrack(ElementType.INT, node, property_name)
         for frame in self._shown():
-            track.insert(_float32(frame.start.seconds), frame.index)
-        clip = Animation(name=name, global_duration=_float32(self.timing.total.seconds))
+            track.insert(to_float32(frame.start.seconds), frame.index)
+        clip = Animation(name=name, global_duration=to_float32(self.timing.total.seconds))
         clip.tracks.append(track)
         return clip
 
     def _shown(self) -> list[FrameTiming]:
         return [frame for frame in self.timing.frames if frame.delay.numerator != 0]
-
-
-def _float32(value: float) -> float:
-    return float(np.float32(value))
 
 
 def _smallest_grid(frames: int, frame_width: int, frame_height: int, max_side: int | None) -> tuple[int, int] | None:

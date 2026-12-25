@@ -2,6 +2,7 @@ using Resonite.Assets.Conversion;
 using Resonite.Assets.Gltf;
 using Resonite.Assets.Meshes;
 using Resonite.Assets.Values;
+using static Resonite.Assets.Conversion.EngineImport;
 
 namespace Resonite.Assets.Fbx;
 
@@ -361,13 +362,6 @@ public static class FbxToMesh
         }
 
         // ModelImporter.ImportMesh appends an underscore to a name already taken.
-        private static string UniqueName(string name, HashSet<string> taken)
-        {
-            while (!taken.Add(name))
-                name += "_";
-            return name;
-        }
-
         private static BlendShape SingleFrameShape(string name, BlendShapeFrame frame)
         {
             var blendShape = new BlendShape(name) { HasNormals = frame.NormalDeltas is not null };

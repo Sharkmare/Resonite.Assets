@@ -7,6 +7,14 @@ from .meshes import normalized_weights
 SLOT_COUNT = 4
 
 
+# ModelImporter.ImportMesh appends "_" until the name is free, as MeshX refuses duplicate shapes.
+def unique_name(name: str, taken: set[str]) -> str:
+    while name in taken:
+        name += "_"
+    taken.add(name)
+    return name
+
+
 # BoneBinding.AddBone, Sort and FillInEmpty(0) as ImportMesh, rescaling only a trimmed vertex.
 def _engine_binding(influences: list[tuple[int, float]]) -> tuple[list[int], list[float]]:
     bones = [-1] * SLOT_COUNT

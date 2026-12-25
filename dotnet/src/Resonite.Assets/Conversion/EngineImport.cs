@@ -8,6 +8,13 @@ internal static class EngineImport
 {
     public const int SlotCount = 4;
 
+    public static string UniqueName(string name, HashSet<string> taken)
+    {
+        while (!taken.Add(name))
+            name += "_";
+        return name;
+    }
+
     /// <summary>The binding ModelImporter.ImportMesh leaves a vertex: BoneBinding.AddBone, Sort and FillInEmpty(0).</summary>
     // The engine renormalizes every vertex and drops weights under 0.0001, here only trimmed ones rescale.
     public static BoneBinding Binding(List<(int Joint, float Weight)> vertexInfluences, bool normalize)

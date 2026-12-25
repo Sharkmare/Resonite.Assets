@@ -196,7 +196,7 @@ fn folders_in(path: &Path) -> Result<Vec<PathBuf>> {
     sorted_entries(path, true)
 }
 
-fn file_name_of(path: &Path) -> String {
+pub(crate) fn file_name_of(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default()

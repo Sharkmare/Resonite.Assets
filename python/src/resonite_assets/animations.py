@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from .binary import Reader, Writer
+from .binary import Reader, Writer, to_float32
 from .values import NULLABLE_STRING, ElementType, ValueCodec
 
 FLOAT_MAX = float(np.finfo(np.float32).max)
@@ -44,10 +44,6 @@ class Keyframe:
 class Tangents:
     left: Any
     right: Any
-
-
-def _float32(value: float) -> float:
-    return float(np.float32(value))
 
 
 @dataclass
@@ -140,7 +136,7 @@ class DiscreteTrack(AnimationTrack):
 
     def insert(self, time: float, value) -> int:
         _require_non_negative(time)
-        time = _float32(time)
+        time = to_float32(time)
         index = insertion_index(self.keyframes, time)
         self.keyframes.insert(index, Keyframe(time, value))
         return index
@@ -183,7 +179,7 @@ class CurveTrack(AnimationTrack):
     def insert(self, time: float, value, interpolation: KeyframeInterpolation = KeyframeInterpolation.Linear,
                left_tangent=None, right_tangent=None) -> int:
         _require_non_negative(time)
-        time = _float32(time)
+        time = to_float32(time)
         default = self.codec.default
         if interpolation.requires_tangents and self.tangents is None:
             self.tangents = [Tangents(default, default) for _ in self.keyframes]

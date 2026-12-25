@@ -14,6 +14,10 @@ mod webp_lossless;
 mod webp_lossy;
 mod webp_tables;
 
+pub(crate) fn read_uint24(bytes: &[u8]) -> usize {
+    bytes[0] as usize | (bytes[1] as usize) << 8 | (bytes[2] as usize) << 16
+}
+
 pub use dds::{DdsImage, DdsStorage, RgbaImage};
 pub use metallic_map::GltfMetallicMapOptions;
 pub use mip_chain::{ChainSettings, ColourSpace, EdgeMode, MipFilter};

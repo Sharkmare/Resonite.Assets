@@ -1,3 +1,5 @@
+using static Resonite.Assets.Textures.IntegerMath;
+
 namespace Resonite.Assets.Textures;
 
 public static partial class WebPFormat

@@ -1,3 +1,5 @@
+using static Resonite.Assets.Textures.IntegerMath;
+
 namespace Resonite.Assets.Textures;
 
 public static partial class JpegFormat
@@ -155,8 +157,6 @@ public static partial class JpegFormat
             _progressive = progressive;
             _frameSeen = true;
         }
-
-        private static int DivideUp(int value, int divisor) => (int)(((long)value + divisor - 1) / divisor);
 
         private void ReadQuantTables(ReadOnlySpan<byte> segment)
         {

@@ -1,4 +1,5 @@
 //! One FBX mesh as the MeshX Resonite's model import builds of it through the engine's Assimp.
+use crate::engine_import::unique_name;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
@@ -174,14 +175,6 @@ pub fn object_name(node: &FbxNode) -> String {
         Some(at) => full[at + 2..].to_owned(),
         None => full.to_owned(),
     }
-}
-
-// ModelImporter.ImportMesh appends an underscore to a name already taken.
-fn unique_name(mut name: String, taken: &mut HashSet<String>) -> String {
-    while !taken.insert(name.clone()) {
-        name.push('_');
-    }
-    name
 }
 
 pub(crate) fn kind(node: &FbxNode) -> &str {

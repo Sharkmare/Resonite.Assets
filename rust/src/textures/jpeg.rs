@@ -262,10 +262,6 @@ struct Decoder<'a> {
     end_of_band_run: i32,
 }
 
-fn divide_up(value: usize, divisor: usize) -> usize {
-    value.div_ceil(divisor)
-}
-
 impl<'a> Decoder<'a> {
     fn new(file: &'a [u8]) -> Decoder<'a> {
         Decoder {
@@ -517,8 +513,8 @@ impl<'a> Decoder<'a> {
         }
         self.max_horizontal = components.iter().map(|c| c.horizontal).max().unwrap_or(1);
         self.max_vertical = components.iter().map(|c| c.vertical).max().unwrap_or(1);
-        self.mcus_wide = divide_up(self.width, 8 * self.max_horizontal);
-        self.mcus_high = divide_up(self.height, 8 * self.max_vertical);
+        self.mcus_wide = self.width.div_ceil(8 * self.max_horizontal);
+        self.mcus_high = self.height.div_ceil(8 * self.max_vertical);
         for component in &mut components {
             if !self.max_horizontal.is_multiple_of(component.horizontal)
                 || !self.max_vertical.is_multiple_of(component.vertical)
@@ -533,11 +529,11 @@ impl<'a> Decoder<'a> {
                 )));
             }
             component.sample_width =
-                divide_up(self.width * component.horizontal, self.max_horizontal);
+                (self.width * component.horizontal).div_ceil(self.max_horizontal);
             component.sample_height =
-                divide_up(self.height * component.vertical, self.max_vertical);
-            component.blocks_wide = divide_up(component.sample_width, 8);
-            component.blocks_high = divide_up(component.sample_height, 8);
+                (self.height * component.vertical).div_ceil(self.max_vertical);
+            component.blocks_wide = component.sample_width.div_ceil(8);
+            component.blocks_high = component.sample_height.div_ceil(8);
             component.blocks_per_line = self.mcus_wide * component.horizontal;
             let blocks_per_column = self.mcus_high * component.vertical;
             let coefficients =

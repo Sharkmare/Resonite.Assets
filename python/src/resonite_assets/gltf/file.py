@@ -66,6 +66,10 @@ def _components_of(accessor_type: str) -> int:
     return _COMPONENTS[accessor_type]
 
 
+def name_of(element: dict) -> str:
+    return element.get("name") or ""
+
+
 class GltfFile:
     def __init__(self, root: dict, buffers: list[bytes]):
         self.root = root

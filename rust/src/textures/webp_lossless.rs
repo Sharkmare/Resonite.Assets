@@ -237,10 +237,6 @@ struct Transform {
     data: Vec<u32>,
 }
 
-fn divide_up(value: usize, divisor: usize) -> usize {
-    value.div_ceil(divisor)
-}
-
 pub struct LosslessImage {
     pub argb: Vec<u32>,
     pub width: usize,
@@ -294,8 +290,8 @@ pub fn decode_lossless_image(
         match kind {
             TransformKind::Predictor | TransformKind::CrossColor => {
                 let tile_bits = bits.read(3)? as usize + 2;
-                let tiles_wide = divide_up(coded_width, 1 << tile_bits);
-                let tiles_high = divide_up(height, 1 << tile_bits);
+                let tiles_wide = coded_width.div_ceil(1 << tile_bits);
+                let tiles_high = height.div_ceil(1 << tile_bits);
                 transforms.push(Transform {
                     kind,
                     bits: tile_bits,
@@ -333,7 +329,7 @@ pub fn decode_lossless_image(
                     height,
                     data: table,
                 });
-                coded_width = divide_up(coded_width, 1 << pack_bits);
+                coded_width = coded_width.div_ceil(1 << pack_bits);
             }
         }
     }
@@ -366,8 +362,8 @@ fn decode_entropy_coded(
         prefix_bits = bits.read(3)? as usize + 2;
         let image = decode_entropy_coded(
             bits,
-            divide_up(width, 1 << prefix_bits),
-            divide_up(height, 1 << prefix_bits),
+            width.div_ceil(1 << prefix_bits),
+            height.div_ceil(1 << prefix_bits),
             false,
         )?;
         for &entry in &image {
@@ -488,7 +484,7 @@ fn decode_pixels(
     let tiles_wide = if entropy_image.is_none() {
         0
     } else {
-        divide_up(width, 1 << prefix_bits)
+        width.div_ceil(1 << prefix_bits)
     };
     let tile_mask = (1usize << prefix_bits) - 1;
     let group_at = |x: usize, y: usize| -> &PrefixGroup {
@@ -623,7 +619,7 @@ fn signed_product(factor: i8, colour: i8) -> i32 {
 }
 
 fn inverse_cross_colour(transform: &Transform, pixels: &mut [u32]) {
-    let tiles_wide = divide_up(transform.width, 1 << transform.bits);
+    let tiles_wide = transform.width.div_ceil(1 << transform.bits);
     for y in 0..transform.height {
         for x in 0..transform.width {
             let element =
@@ -646,7 +642,7 @@ fn inverse_cross_colour(transform: &Transform, pixels: &mut [u32]) {
 fn inverse_colour_indexing(transform: &Transform, packed: &[u32]) -> Vec<u32> {
     let (width, height, pack_bits) = (transform.width, transform.height, transform.bits);
     let mut output = vec![0u32; width * height];
-    let packed_width = divide_up(width, 1 << pack_bits);
+    let packed_width = width.div_ceil(1 << pack_bits);
     let bits_per_pixel = 8 >> pack_bits;
     let mask = (1u32 << bits_per_pixel) - 1;
     let table_size = transform.data.len();
@@ -667,7 +663,7 @@ fn inverse_colour_indexing(transform: &Transform, packed: &[u32]) -> Vec<u32> {
 
 fn inverse_predictor(transform: &Transform, pixels: &mut [u32]) {
     let (width, height, bits) = (transform.width, transform.height, transform.bits);
-    let tiles_wide = divide_up(width, 1 << bits);
+    let tiles_wide = width.div_ceil(1 << bits);
     pixels[0] = add_pixels(pixels[0], OPAQUE_BLACK);
     for x in 1..width {
         pixels[x] = add_pixels(pixels[x], pixels[x - 1]);

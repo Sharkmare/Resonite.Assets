@@ -5,7 +5,7 @@ from functools import reduce
 
 import numpy as np
 
-from ..binary import AssetFormatError
+from ..binary import AssetFormatError, to_float32
 from .scene_types import FbxEngineTransform, FbxRotationOrder, FbxTransformProperties
 
 ORTHOGONALITY_TOLERANCE = 1e-6
@@ -147,10 +147,6 @@ def _determinant(columns) -> float:
             + columns[2][0] * (columns[0][1] * columns[1][2] - columns[1][1] * columns[0][2]))
 
 
-def _float32(value: float) -> float:
-    return float(np.float32(value))
-
-
 # Splits a matrix into position, rotation and scale, and flags columns that are not orthogonal.
 def decompose(matrix: list[float]) -> tuple[FbxEngineTransform, bool]:
     columns = [[matrix[0], matrix[4], matrix[8]], [matrix[1], matrix[5], matrix[9]], [matrix[2], matrix[6], matrix[10]]]
@@ -160,8 +156,8 @@ def decompose(matrix: list[float]) -> tuple[FbxEngineTransform, bool]:
     axes = [column if lengths[index] == 0 else [component / lengths[index] for component in column] for index, column in enumerate(columns)]
     sheared = (abs(_dot(axes[0], axes[1])) > ORTHOGONALITY_TOLERANCE or abs(_dot(axes[0], axes[2])) > ORTHOGONALITY_TOLERANCE
                or abs(_dot(axes[1], axes[2])) > ORTHOGONALITY_TOLERANCE)
-    position = (_float32(matrix[3]), _float32(matrix[7]), _float32(matrix[11]))
-    scale = (_float32(lengths[0]), _float32(lengths[1]), _float32(lengths[2]))
+    position = (to_float32(matrix[3]), to_float32(matrix[7]), to_float32(matrix[11]))
+    scale = (to_float32(lengths[0]), to_float32(lengths[1]), to_float32(lengths[2]))
     return FbxEngineTransform(position, quaternion(axes), scale), sheared
 
 
@@ -184,4 +180,4 @@ def quaternion(axes) -> tuple[float, float, float, float]:
         root = math.sqrt(1 + m22 - m00 - m11) * 2
         w, x, y, z = (m10 - m01) / root, (m02 + m20) / root, (m12 + m21) / root, root / 4
     norm = math.sqrt(x * x + y * y + z * z + w * w)
-    return _float32(x / norm), _float32(y / norm), _float32(z / norm), _float32(w / norm)
+    return to_float32(x / norm), to_float32(y / norm), to_float32(z / norm), to_float32(w / norm)

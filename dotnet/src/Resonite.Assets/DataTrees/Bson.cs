@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using System.Globalization;
 using System.Text;
+using static Resonite.Assets.Binary.TextEncodings;
 
 namespace Resonite.Assets.DataTrees;
 
@@ -20,7 +21,6 @@ public static class Bson
         Int64 = 0x12,
     }
 
-    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     public static DataTreeNode Read(ReadOnlySpan<byte> bson)
     {
