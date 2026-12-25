@@ -389,7 +389,7 @@
         "FrooxEngine.ModelImporter.ImportModel: a null scene destroys the target slot"
       ],
       "proof": "assimp-oracle",
-      "workaround": "In Blender's glTF export settings turn off Data, Shape Keys, Optimize Shape Keys, Use Sparse Accessor if Better. Or change the mesh: merge it by distance when the key moves an unmerged duplicate and check that the key still moves something, or remove a key that does nothing. Turning off Shape Key Normals helps only when the positions are not named. A .blend imported through Resonite's own export cannot be told to change export settings, so change the mesh.",
+      "workaround": "In Blender's glTF export settings turn off \"Use Sparse Accessor if Better\", found under Data > Shape Keys > Optimize Shape Keys. Or change the mesh: merge it by distance when the key moves an unmerged duplicate and check that the key still moves something, or remove a key that does nothing. Turning off Shape Key Normals helps only when the positions are not named. A .blend imported through Resonite's own export cannot be told to change export settings, so change the mesh.",
       "package": {
         "route": "avoids",
         "how": "The converter reads the accessor as zeros, as glTF says, and the engine loads the shape.",
