@@ -269,7 +269,7 @@ public sealed class GltfFile : IDisposable
         }
     }
 
-    // True when some integer is written with a fraction or an exponent, which the integer readers cannot take.
+    // True when an integer is written like 3.0 or 3e0, which GetInt32 cannot read.
     private static bool RequireIntegers(JsonElement root)
     {
         bool rewritten = false;
