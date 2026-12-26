@@ -1,0 +1,16 @@
+{
+  "cases": [
+    {
+      "name": "NaN times, values, interval and global duration keep their bits",
+      "args": ["convert", "{case}/nan.animx", "{out}/nan.animx", "--encoding", "plain"],
+      "exit": 0,
+      "outputs": {"nan.animx": "nan.animx"}
+    },
+    {
+      "name": "a NaN global duration cannot be written to AnimJ",
+      "args": ["convert", "{case}/nan.animx", "{out}/nan.animj"],
+      "exit": 1,
+      "stderr": ["globalDuration", "NaN cannot be written to AnimJ"]
+    }
+  ]
+}

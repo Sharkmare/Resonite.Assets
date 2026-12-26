@@ -50,6 +50,10 @@ pub fn read_file(path: impl AsRef<std::path::Path>) -> Result<Animation> {
 }
 
 pub fn to_json(animation: &Animation) -> Result<Json> {
+    let global_duration = animation
+        .global_duration
+        .to_json()
+        .map_err(|error| error.within("globalDuration"))?;
     let tracks = animation
         .tracks
         .iter()
@@ -58,13 +62,7 @@ pub fn to_json(animation: &Animation) -> Result<Json> {
         .collect::<Result<Vec<_>>>()?;
     Ok(Json::Object(vec![
         ("name".into(), Json::string(animation.name.as_str())),
-        (
-            "globalDuration".into(),
-            animation
-                .global_duration
-                .to_json()
-                .map_err(|error| error.within("globalDuration"))?,
-        ),
+        ("globalDuration".into(), global_duration),
         ("tracks".into(), Json::Array(tracks)),
     ]))
 }

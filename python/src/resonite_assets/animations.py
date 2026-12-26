@@ -262,7 +262,9 @@ class Animation:
 
     @property
     def max_track_duration(self) -> float:
-        return max((track.duration for track in self.tracks), default=0.0)
+        durations = [track.duration for track in self.tracks]
+        # As Enumerable.Max, a NaN duration counts only when every duration is NaN.
+        return max((duration for duration in durations if duration == duration), default=durations[0] if durations else 0.0)
 
     def find_track(self, node: str, property_name: str) -> AnimationTrack | None:
         return next((track for track in self.tracks if track.node == node and track.property_name == property_name), None)

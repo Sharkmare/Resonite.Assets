@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .binary import INT32_MAX, AssetFormatError, Reader, Writer, pack_flags
+from .binary import INT32_MAX, AssetFormatError, Float32Layout, Reader, Writer, pack_flags
 from .compression import AssetEncoding, lz4_decompress, read_payload, write_payload
 from .values import ElementType
 
@@ -16,7 +16,7 @@ VERSION = 8
 FIRST_SPARSE_BLEND_SHAPE_VERSION = 8
 _MAGIC_HEADER = bytes([len(MAGIC)]) + MAGIC.encode("ascii")
 _BIND_POSE = ElementType.FLOAT4X4.codec
-_WEIGHTS = struct.Struct("<4f")
+_WEIGHTS = Float32Layout(4)
 
 
 # Renderite.Shared.ColorProfile, which MeshX stores by name.

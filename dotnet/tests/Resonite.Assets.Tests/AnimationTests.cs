@@ -26,6 +26,28 @@ public class AnimationTests
     }
 
     [Fact]
+    public void Nan_times_and_values_keep_their_bits()
+    {
+        static float Single(uint bits) => BitConverter.UInt32BitsToSingle(bits);
+        var raw = new RawTrack<float> { Node = "n", Property = "raw", Interval = Single(0x7FC00001) };
+        raw.Frames.AddRange([0.5f, Single(0x7F800001), Single(0xFFC00000)]);
+        var discrete = new DiscreteTrack<Float3> { Node = "n", Property = "discrete" };
+        discrete.Insert(1f, new Float3(Single(0x7FA00000), -0f, float.PositiveInfinity));
+        discrete.Insert(Single(0x7FC00002), new Float3(1, 2, 3));
+        var curve = new CurveTrack<double> { Node = "n", Property = "curve" };
+        curve.Insert(1f, BitConverter.UInt64BitsToDouble(0x7FF0000000000001));
+        curve.Insert(Single(0x7FC00004), 2.0);
+        curve.Insert(2f, 3.0);
+        var built = new Animation { Name = "nan", GlobalDuration = Single(0x7FC00003) };
+        built.Tracks.AddRange([raw, discrete, curve]);
+        byte[] expected = File.ReadAllBytes(FixtureFiles.PathOf("number_edges/containers/nan.animx"));
+
+        Assert.Equal(expected, AnimXFormat.ToArray(built, AssetEncoding.Plain));
+        Assert.Equal(expected, AnimXFormat.ToArray(AnimXFormat.Read(new MemoryStream(expected)), AssetEncoding.Plain));
+        Assert.Equal(2f, built.MaxTrackDuration);
+    }
+
+    [Fact]
     public void Curve_insert_follows_the_engine_order_and_array_rules()
     {
         Animation animation = FixtureCatalog.Animations["curve_interpolations"]();

@@ -1,10 +1,13 @@
+import struct
+from pathlib import Path
+
 import pytest
 from conftest import fixture_bytes, fixture_path
 
 from resonite_assets import animj, animx
 from resonite_assets.animations import (Animation, CurveTrack, DiscreteTrack, KeyframeInterpolation, RawTrack,
                                         Tangents, TrackKind, create_track)
-from resonite_assets.binary import AssetFormatError, Writer
+from resonite_assets.binary import AssetFormatError, Float32Layout, Writer
 from resonite_assets.compression import AssetEncoding
 from resonite_assets.values import FLOAT4X4_IDENTITY, ElementType
 
@@ -127,3 +130,22 @@ def test_every_value_type_round_trips_through_animj():
         through_json = animj.parse(animj.dumps(written))
         through_json.global_duration = written.global_duration
         assert animx.to_bytes(through_json, AssetEncoding.PLAIN) == animx.to_bytes(written, AssetEncoding.PLAIN)
+
+
+def test_nan_times_and_values_keep_their_bits():
+    def single(bits):
+        return Float32Layout(1).unpack_from(bits.to_bytes(4, "little"))[0]
+
+    raw = RawTrack(ElementType.FLOAT, "n", "raw", single(0x7FC00001), [0.5, single(0x7F800001), single(0xFFC00000)])
+    discrete = DiscreteTrack(ElementType.FLOAT3, "n", "discrete")
+    discrete.insert(1.0, (single(0x7FA00000), -0.0, float("inf")))
+    discrete.insert(single(0x7FC00002), (1.0, 2.0, 3.0))
+    curve = CurveTrack(ElementType.DOUBLE, "n", "curve")
+    curve.insert(1.0, struct.unpack("<d", (0x7FF0000000000001).to_bytes(8, "little"))[0])
+    curve.insert(single(0x7FC00004), 2.0)
+    curve.insert(2.0, 3.0)
+    built = Animation("nan", single(0x7FC00003), [raw, discrete, curve])
+    expected = (Path(__file__).parents[2] / "fixtures/number_edges/containers/nan.animx").read_bytes()
+    assert animx.to_bytes(built, AssetEncoding.PLAIN) == expected
+    assert animx.to_bytes(animx.read(expected), AssetEncoding.PLAIN) == expected
+    assert built.max_track_duration == 2.0

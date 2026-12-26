@@ -39,6 +39,43 @@ class AssetFormatError(ValueError):
     pass
 
 
+# Python's float conversion quiets a signalling NaN, so NaN float32 values are moved by their bits.
+class Float32Layout:
+    def __init__(self, count: int) -> None:
+        self.floats = struct.Struct(f"<{count}f")
+        self.size = self.floats.size
+
+    def unpack_from(self, data, offset: int = 0) -> tuple:
+        values = self.floats.unpack_from(data, offset)
+        if all(value == value for value in values):
+            return values
+        return tuple(value if value == value else _widen_nan(data, offset + 4 * index) for index, value in enumerate(values))
+
+    def pack(self, *values) -> bytes:
+        packed = self.floats.pack(*values)
+        if all(value == value for value in values):
+            return packed
+        packed = bytearray(packed)
+        for index, value in enumerate(values):
+            if value != value:
+                packed[4 * index:4 * index + 4] = _narrow_nan(value)
+        return bytes(packed)
+
+
+def _widen_nan(data, offset: int) -> float:
+    bits = int.from_bytes(data[offset:offset + 4], "little")
+    wide = (bits >> 31) << 63 | 0x7FF << 52 | (bits & 0x7F_FFFF) << 29
+    return struct.unpack("<d", wide.to_bytes(8, "little"))[0]
+
+
+def _narrow_nan(value) -> bytes:
+    if isinstance(value, np.float32):
+        return value.tobytes()
+    bits = int.from_bytes(struct.pack("<d", value), "little")
+    mantissa = (bits >> 29) & 0x7F_FFFF or 0x40_0000
+    return ((bits >> 63) << 31 | 0x7F80_0000 | mantissa).to_bytes(4, "little")
+
+
 class Reader:
     def __init__(self, data: bytes | bytearray | memoryview, position: int = 0) -> None:
         self.data = data if isinstance(data, bytes) else bytes(data)
@@ -195,7 +232,7 @@ def to_int16(value: int) -> int:
 
 
 def to_float32(value: float) -> float:
-    return float(np.float32(value))
+    return float(np.float32(value)) if value == value else value
 
 
 def divide_up(value: int, divisor: int) -> int:
@@ -217,7 +254,7 @@ def unpack_flags(packed: int, count: int) -> list[bool]:
 INT32 = struct.Struct("<i")
 UINT32 = struct.Struct("<I")
 INT64 = struct.Struct("<q")
-FLOAT32 = struct.Struct("<f")
+FLOAT32 = Float32Layout(1)
 
 
 def write_whole(target: str | Path, write) -> None:

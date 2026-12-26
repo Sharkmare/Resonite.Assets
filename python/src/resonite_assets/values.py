@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from . import jsontext
-from .binary import AssetFormatError, Reader, Writer
+from .binary import AssetFormatError, Float32Layout, Reader, Writer
 
 
 # Index order of the Elements.Assets.AnimX table, since files store the index.
@@ -119,7 +119,7 @@ _NUMBERS = {
 
 
 def _number_codec(element: ElementType, number: _Number) -> ValueCodec:
-    layout = struct.Struct("<" + number.layout)
+    layout = Float32Layout(1) if number.layout == "f" else struct.Struct("<" + number.layout)
     if number.layout in ("f", "d"):
         name = "float" if number.layout == "f" else "double"
         read_text = jsontext.single if number.layout == "f" else jsontext.double
@@ -238,7 +238,8 @@ def _composite_codec(element: ElementType, composite: _Composite, component: Val
         def write(writer: Writer, value: tuple) -> None:
             writer.byte(sum(1 << index for index, flag in enumerate(value) if flag))
     else:
-        layout = struct.Struct("<" + _NUMBERS[composite.component].layout * count)
+        letter = _NUMBERS[composite.component].layout
+        layout = Float32Layout(count) if letter == "f" else struct.Struct("<" + letter * count)
 
         def read(reader: Reader) -> tuple:
             return reader.unpack(layout)

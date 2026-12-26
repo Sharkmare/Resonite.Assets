@@ -439,7 +439,51 @@ impl<T: Element> AnimationTrack for CurveTrack<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compression::AssetEncoding;
     use crate::values::Float3;
+
+    #[test]
+    fn nan_times_and_values_keep_their_bits() {
+        let single = f32::from_bits;
+        let raw = RawTrack::<f32> {
+            node: "n".into(),
+            property: "raw".into(),
+            interval: single(0x7FC00001),
+            frames: vec![0.5, single(0x7F800001), single(0xFFC00000)],
+        };
+        let mut discrete = DiscreteTrack::<Float3> {
+            node: "n".into(),
+            property: "discrete".into(),
+            ..Default::default()
+        };
+        let first = Float3::new(single(0x7FA00000), -0.0, f32::INFINITY);
+        discrete.insert(1.0, first).unwrap();
+        discrete
+            .insert(single(0x7FC00002), Float3::new(1.0, 2.0, 3.0))
+            .unwrap();
+        let mut curve = CurveTrack::<f64> {
+            node: "n".into(),
+            property: "curve".into(),
+            ..Default::default()
+        };
+        let linear = KeyframeInterpolation::LINEAR;
+        let signalling = f64::from_bits(0x7FF0000000000001);
+        for (time, value) in [(1.0, signalling), (single(0x7FC00004), 2.0), (2.0, 3.0)] {
+            curve.insert(time, value, linear, 0.0, 0.0).unwrap();
+        }
+        let built = Animation {
+            name: "nan".into(),
+            global_duration: single(0x7FC00003),
+            tracks: vec![Box::new(raw), Box::new(discrete), Box::new(curve)],
+        };
+        let expected: &[u8] = include_bytes!("../../../fixtures/number_edges/containers/nan.animx");
+
+        let written = animx::write(&built, AssetEncoding::Plain).unwrap();
+        assert_eq!(expected, written);
+        let read = animx::read(expected).unwrap();
+        assert_eq!(expected, animx::write(&read, AssetEncoding::Plain).unwrap());
+        assert_eq!(2.0, built.max_track_duration());
+    }
 
     #[test]
     fn keyframes_insert_after_equal_times() {
