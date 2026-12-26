@@ -234,7 +234,7 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
         .filter(|skin| skin.get("inverseBindMatrices").is_none())
         .count();
     check_accessor_data(file, &mut counts, &mut names)?;
-    for mesh_index in 0..file.count("meshes") {
+    for mesh_index in drawn_meshes(file)? {
         check_mesh(file, mesh_index, options, &mut counts, &mut names)?;
     }
     for material_index in drawn_materials(file)? {
@@ -260,7 +260,7 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
             );
         }
     }
-    check_expected_materials(file, options, &mut counts, &mut names);
+    check_expected_materials(file, options, &mut counts, &mut names)?;
 
     let fixed: HashSet<&str> = options.fixed_findings.iter().map(String::as_str).collect();
     Ok(ImportCheckReport {
@@ -685,12 +685,10 @@ fn check_fbx_expected_materials(
     options: &ImportCheckOptions,
     counts: &mut BTreeMap<&str, usize>,
     names: &mut BTreeMap<&str, Vec<String>>,
-) {
+) -> Result<()> {
+    let drawn = fbx_drawn_materials(scene)?;
     for (expected, slots) in &options.expected_materials {
-        let found = scene
-            .objects
-            .iter()
-            .find(|node| node.name == "Material" && object_name(node) == *expected);
+        let found = drawn.iter().find(|node| object_name(node) == *expected);
         let Some(material) = found else {
             name(counts, names, EXPECTED_MATERIAL_MISSING, expected.clone());
             continue;
@@ -710,6 +708,7 @@ fn check_fbx_expected_materials(
             }
         }
     }
+    Ok(())
 }
 
 fn check_expected_materials(
@@ -717,9 +716,13 @@ fn check_expected_materials(
     options: &ImportCheckOptions,
     counts: &mut BTreeMap<&str, usize>,
     names: &mut BTreeMap<&str, Vec<String>>,
-) {
+) -> Result<()> {
+    let drawn = drawn_materials(file)?
+        .into_iter()
+        .map(|index| file.item("materials", index))
+        .collect::<Result<Vec<_>>>()?;
     for (expected, slots) in &options.expected_materials {
-        let found = file.items("materials").iter().find(|material| {
+        let found = drawn.iter().find(|material| {
             material.get("name").and_then(Json::as_str) == Some(expected.as_str())
         });
         let Some(material) = found else {
@@ -737,6 +740,7 @@ fn check_expected_materials(
             }
         }
     }
+    Ok(())
 }
 
 fn texture_of<'a>(material: &'a Json, slot: &str) -> Option<&'a Json> {
@@ -768,14 +772,21 @@ fn label(element: &Json, index: usize) -> String {
     }
 }
 
-// The engine imports a material per mesh of the imported tree (ModelImporter.ImportNode).
+// The engine builds a mesh and its materials only for a node of the imported tree (ModelImporter.ImportNode).
+fn drawn_meshes(file: &GltfFile) -> Result<BTreeSet<usize>> {
+    let mut meshes = BTreeSet::new();
+    for node_index in imported_nodes(file)? {
+        if let Some(mesh) = file.item("nodes", node_index)?.get("mesh") {
+            meshes.insert(index_of(mesh, "mesh")?);
+        }
+    }
+    Ok(meshes)
+}
+
 fn drawn_materials(file: &GltfFile) -> Result<BTreeSet<usize>> {
     let mut materials = BTreeSet::new();
-    for node_index in imported_nodes(file)? {
-        let Some(mesh) = file.item("nodes", node_index)?.get("mesh") else {
-            continue;
-        };
-        let mesh = file.item("meshes", index_of(mesh, "mesh")?)?;
+    for mesh_index in drawn_meshes(file)? {
+        let mesh = file.item("meshes", mesh_index)?;
         if let Some(Json::Array(primitives)) = mesh.get("primitives") {
             for primitive in primitives {
                 if let Some(material) = primitive.get("material") {
@@ -1033,7 +1044,8 @@ fn neutral_bone_weighted_vertices(
 // Assimp makes bones only from a node's skin, so a mesh no skinned node places imports rigid.
 fn neutral_joints(file: &GltfFile, mesh_index: usize) -> Result<BTreeSet<usize>> {
     let mut found = BTreeSet::new();
-    for node in file.items("nodes") {
+    for node_index in imported_nodes(file)? {
+        let node = file.item("nodes", node_index)?;
         let (Some(mesh), Some(skin)) = (node.get("mesh"), node.get("skin")) else {
             continue;
         };

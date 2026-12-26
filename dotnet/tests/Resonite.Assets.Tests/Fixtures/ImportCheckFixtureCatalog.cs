@@ -30,6 +30,12 @@ public static class ImportCheckFixtureCatalog
         new("no_scene", NoScene, new Dictionary<string, int> { ["no-scene"] = 1 }),
         new("scene_index_past_the_scenes", SceneIndexPastTheScenes, new Dictionary<string, int> { ["no-scene"] = 1 }),
         new("material_of_an_undrawn_mesh", MaterialOfAnUndrawnMesh, new Dictionary<string, int>()),
+        new("expected_material_of_an_undrawn_mesh", MaterialOfAnUndrawnMesh, new Dictionary<string, int> { ["expected-material-missing"] = 1 })
+        {
+            Options = new() { ExpectedMaterials = new Dictionary<string, string[]> { ["Undrawn"] = [] } },
+            Names = new Dictionary<string, string[]> { ["expected-material-missing"] = ["Undrawn"] },
+        },
+        new("blendshapes_of_an_undrawn_mesh", BlendshapesOfAnUndrawnMesh, new Dictionary<string, int>()),
         new("negative_texcoord", NegativeTexcoord, new Dictionary<string, int> { ["negative-texcoord"] = 1 })
         {
             Names = new Dictionary<string, string[]> { ["negative-texcoord"] = ["Textured/baseColor"] },
@@ -240,6 +246,22 @@ public static class ImportCheckFixtureCatalog
         });
         int node = gltf.Add("nodes", new JsonObject { ["name"] = "Spare", ["mesh"] = mesh });
         gltf.Root["scenes"]!.AsArray().Add(new JsonObject { ["nodes"] = new JsonArray(node) });
+        return gltf;
+    }
+
+    // Every blendshape finding on a mesh only a second scene places, so none of them reaches the import.
+    private static TestGltf BlendshapesOfAnUndrawnMesh()
+    {
+        TestGltf gltf = MorphTriangle([[0, 0.0009f, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0.25f, 0, 0, 0, 0, 0]], ["Twice", "Twice"], weights: [0.5f, 0f]);
+        var placed = (JsonArray)gltf.Root["scenes"]![0]!["nodes"]!;
+        int spare = placed[0]!.GetValue<int>();
+        int mesh = gltf.Add("meshes", new JsonObject
+        {
+            ["name"] = "Drawn",
+            ["primitives"] = new JsonArray(new JsonObject { ["attributes"] = new JsonObject { ["POSITION"] = gltf.Floats(TrianglePositions, "VEC3", withBounds: true) } }),
+        });
+        placed[0] = gltf.Add("nodes", new JsonObject { ["name"] = "Drawn", ["mesh"] = mesh });
+        gltf.Array("scenes").Add(new JsonObject { ["nodes"] = new JsonArray(spare) });
         return gltf;
     }
 

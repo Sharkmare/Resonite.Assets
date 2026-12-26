@@ -148,7 +148,7 @@
         "fbx-texture-ignored": 4,
         "fbx-metallic-texture-ignored": 1,
         "fbx-opacity-ignored": 1,
-        "expected-material-missing": 1,
+        "expected-material-missing": 2,
         "expected-texture-missing": 1
       },
       "names": {
@@ -165,7 +165,8 @@
           "Skin"
         ],
         "expected-material-missing": [
-          "Gone"
+          "Gone",
+          "Spare"
         ],
         "expected-texture-missing": [
           "Skin/occlusion"

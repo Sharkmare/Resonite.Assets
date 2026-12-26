@@ -38,6 +38,31 @@
       "findings": {}
     },
     {
+      "name": "expected_material_of_an_undrawn_mesh",
+      "input": "expected_material_of_an_undrawn_mesh.glb",
+      "options": {
+        "expect_materials": "expected_material_of_an_undrawn_mesh.expected_materials.json"
+      },
+      "imports": true,
+      "exit": 0,
+      "findings": {
+        "expected-material-missing": 1
+      },
+      "names": {
+        "expected-material-missing": [
+          "Undrawn"
+        ]
+      }
+    },
+    {
+      "name": "blendshapes_of_an_undrawn_mesh",
+      "input": "blendshapes_of_an_undrawn_mesh.glb",
+      "options": {},
+      "imports": true,
+      "exit": 0,
+      "findings": {}
+    },
+    {
       "name": "negative_texcoord",
       "input": "negative_texcoord.glb",
       "options": {},

@@ -507,7 +507,7 @@ Reported only when the caller asks: the file lacks what the caller's options say
 
 ### `expected-material-missing`
 
-A material the caller expects, by name, is not in the file. Named only when the check is given expected materials.
+A material the caller expects, by name, is not in the file, or nothing the import builds uses it: no mesh of a node in the imported scene, or for FBX no polygon. Named only when the check is given expected materials.
 
 - Effect: absent. The data is not in the file, so nothing of it arrives.
 - Formats: gltf, fbx. Counted in expected materials.

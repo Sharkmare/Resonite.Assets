@@ -149,6 +149,13 @@ public class ImportCheckEngineTests
         Assert.DoesNotContain("Undrawn", drawn);
     }
 
+    [Fact]
+    public void BlendshapesOfAMeshOutsideTheSceneReachNoImportedNode()
+    {
+        Scene scene = Import("blendshapes_of_an_undrawn_mesh");
+        Assert.All(Tree(scene.RootNode).SelectMany(node => node.MeshIndices), mesh => Assert.Empty(scene.Meshes[mesh].MeshAnimationAttachments));
+    }
+
     private static IEnumerable<Node> Tree(Node node) => node.Children.SelectMany(Tree).Prepend(node);
 
     [Theory]

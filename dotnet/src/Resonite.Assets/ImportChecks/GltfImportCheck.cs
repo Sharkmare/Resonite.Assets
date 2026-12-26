@@ -150,7 +150,7 @@ public static class GltfImportCheck
         counts[SkinWithoutInverseBindMatrices] = Enumerable.Range(0, file.Count("skins"))
             .Count(index => !file.Item("skins", index).TryGetProperty("inverseBindMatrices", out _));
         CheckAccessorData(file, counts, names);
-        for (int mesh = 0; mesh < file.Count("meshes"); mesh++)
+        foreach (int mesh in DrawnMeshes(file))
             CheckMesh(file, mesh, options, counts, names);
         foreach (int material in DrawnMaterials(file))
         {
@@ -189,7 +189,7 @@ public static class GltfImportCheck
     {
         foreach ((string material, IReadOnlyCollection<string> slots) in options.ExpectedMaterials.OrderBy(expected => expected.Key, StringComparer.Ordinal))
         {
-            int? found = Enumerable.Range(0, file.Count("materials"))
+            int? found = DrawnMaterials(file)
                 .Select(index => (int?)index)
                 .FirstOrDefault(index => file.Item("materials", index!.Value).TryGetProperty("name", out JsonElement name) && name.GetString() == material);
             if (found is not int index)
@@ -372,15 +372,23 @@ public static class GltfImportCheck
         return materials;
     }
 
-    // The engine imports a material per mesh of the imported tree (ModelImporter.ImportNode).
+    // The engine builds a mesh and its materials only for a node of the imported tree (ModelImporter.ImportNode).
+    private static SortedSet<int> DrawnMeshes(GltfFile file)
+    {
+        var meshes = new SortedSet<int>();
+        foreach (int node in ImportedNodes(file))
+            if (Child(file.Item("nodes", node), "mesh") is { } mesh)
+                meshes.Add(mesh.GetInt32());
+        return meshes;
+    }
+
     private static SortedSet<int> DrawnMaterials(GltfFile file)
     {
         var materials = new SortedSet<int>();
-        foreach (int node in ImportedNodes(file))
-            if (Child(file.Item("nodes", node), "mesh") is { } mesh)
-                foreach (JsonElement primitive in file.Item("meshes", mesh.GetInt32()).GetProperty("primitives").EnumerateArray())
-                    if (primitive.TryGetProperty("material", out JsonElement material))
-                        materials.Add(material.GetInt32());
+        foreach (int mesh in DrawnMeshes(file))
+            foreach (JsonElement primitive in file.Item("meshes", mesh).GetProperty("primitives").EnumerateArray())
+                if (primitive.TryGetProperty("material", out JsonElement material))
+                    materials.Add(material.GetInt32());
         return materials;
     }
 
@@ -502,11 +510,11 @@ public static class GltfImportCheck
         return found;
     }
 
-    // Joint indices of neutral_bone in the skins of the nodes placing this mesh (docs/formats/gltf.md).
+    // Joint indices of neutral_bone in the skins of the imported nodes placing this mesh (docs/formats/gltf.md).
     private static HashSet<int> NeutralJoints(GltfFile file, int meshIndex)
     {
         var found = new HashSet<int>();
-        for (int nodeIndex = 0; nodeIndex < file.Count("nodes"); nodeIndex++)
+        foreach (int nodeIndex in ImportedNodes(file))
         {
             JsonElement node = file.Item("nodes", nodeIndex);
             if (!node.TryGetProperty("mesh", out JsonElement mesh) || mesh.GetInt32() != meshIndex || !node.TryGetProperty("skin", out JsonElement skin))

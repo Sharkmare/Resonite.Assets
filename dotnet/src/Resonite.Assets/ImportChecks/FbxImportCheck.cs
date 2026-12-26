@@ -105,7 +105,7 @@ public static class FbxImportCheck
     {
         foreach ((string material, IReadOnlyCollection<string> slots) in options.ExpectedMaterials.OrderBy(expected => expected.Key, StringComparer.Ordinal))
         {
-            if (scene.Objects.FirstOrDefault(node => node.Name == "Material" && FbxScene.ObjectName(node) == material) is not { } found)
+            if (DrawnMaterials(scene).FirstOrDefault(node => FbxScene.ObjectName(node) == material) is not { } found)
             {
                 Name(counts, names, GltfImportCheck.ExpectedMaterialMissing, material);
                 continue;

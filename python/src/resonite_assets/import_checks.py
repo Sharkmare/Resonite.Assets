@@ -173,7 +173,7 @@ def check(file: GltfFile, options: ImportCheckOptions | None = None) -> ImportCh
     counts[SKIN_WITHOUT_INVERSE_BIND_MATRICES] = sum(
         "inverseBindMatrices" not in file.item("skins", index) for index in range(file.count("skins")))
     _check_accessor_data(file, counts, names)
-    for mesh_index in range(file.count("meshes")):
+    for mesh_index in _drawn_meshes(file):
         _check_mesh(file, mesh_index, options, counts, names)
     for material_index in _drawn_materials(file):
         material = file.item("materials", material_index)
@@ -212,7 +212,7 @@ def _refuse_unknown_slots(options: ImportCheckOptions) -> None:
 
 
 def _check_expected_materials(file: GltfFile, options: ImportCheckOptions, counts: dict[str, int], names: dict[str, list[str]]) -> None:
-    materials = [file.item("materials", index) for index in range(file.count("materials"))]
+    materials = [file.item("materials", index) for index in _drawn_materials(file)]
     for expected in sorted(options.expected_materials):
         found = next((material for material in materials if material.get("name") == expected), None)
         if found is None:
@@ -364,9 +364,13 @@ def _is_number(value) -> bool:
 
 
 # The engine imports a material per mesh of the imported tree (ModelImporter.ImportNode).
+def _drawn_meshes(file: GltfFile) -> list[int]:
+    meshes = {_child(file.item("nodes", node_index), "mesh") for node_index in _imported_nodes(file)}
+    return sorted(meshes - {None})
+
+
 def _drawn_materials(file: GltfFile) -> list[int]:
-    meshes = [_child(file.item("nodes", node_index), "mesh") for node_index in _imported_nodes(file)]
-    return sorted({primitive["material"] for mesh_index in meshes if mesh_index is not None
+    return sorted({primitive["material"] for mesh_index in _drawn_meshes(file)
                    for primitive in file.item("meshes", mesh_index)["primitives"] if "material" in primitive})
 
 
@@ -481,7 +485,7 @@ def _neutral_bone_weighted_vertices(file: GltfFile, neutral: set[int], attribute
 # Assimp makes bones only from a node's skin, so a mesh no skinned node places imports rigid.
 def _neutral_joints(file: GltfFile, mesh_index: int) -> set[int]:
     found = set()
-    for node_index in range(file.count("nodes")):
+    for node_index in _imported_nodes(file):
         node = file.item("nodes", node_index)
         if node.get("mesh") != mesh_index or "skin" not in node:
             continue
@@ -693,7 +697,7 @@ def _check_fbx_material(scene: FbxScene, material, counts: dict[str, int], names
 
 def _check_fbx_expected_materials(scene: FbxScene, options: ImportCheckOptions, counts: dict[str, int], names: dict[str, list[str]]) -> None:
     for expected in sorted(options.expected_materials):
-        found = next((node for node in scene.objects if node.name == "Material" and object_name(node) == expected), None)
+        found = next((node for node in _fbx_drawn_materials(scene) if object_name(node) == expected), None)
         if found is None:
             _name(counts, names, EXPECTED_MATERIAL_MISSING, expected)
             continue
