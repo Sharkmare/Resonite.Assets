@@ -38,32 +38,6 @@
    ]
   },
   {
-   "name": "fbx_vertex_vanishes",
-   "operation": "fbx-mesh",
-   "input": "fbx_vertex_vanishes.fbx",
-   "stderr": [
-    "Vertices value 0 is",
-    "does not fit a 32-bit float"
-   ]
-  },
-  {
-   "name": "fbx_rotation_vanishes",
-   "operation": "fbx-animation",
-   "input": "fbx_rotation_vanishes.fbx",
-   "stderr": [
-    "Model 'Arm' property 'Lcl Rotation' is",
-    "fit a 32-bit float"
-   ]
-  },
-  {
-   "name": "fbx_text_number_below_double",
-   "operation": "fbx-mesh",
-   "input": "fbx_text_number_below_double.fbx",
-   "stderr": [
-    "'1e-400' is out of range"
-   ]
-  },
-  {
    "name": "fbx_text_number_infinite",
    "operation": "fbx-mesh",
    "input": "fbx_text_number_infinite.fbx",

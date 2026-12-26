@@ -504,7 +504,15 @@ fn require_integers(root: &Json) -> Result<()> {
 fn require_member(value: &Json, parts: &[&str], path: &str) -> Result<()> {
     let Some((&part, rest)) = parts.split_first() else {
         return match value {
-            Json::Number(text) if text.parse::<i32>().is_ok() => Ok(()),
+            Json::Number(text)
+                if text.parse::<f64>().is_ok_and(|number| {
+                    number.fract() == 0.0
+                        && number >= f64::from(i32::MIN)
+                        && number <= f64::from(i32::MAX)
+                }) =>
+            {
+                Ok(())
+            }
             Json::Number(text) => Err(invalid_data(format!(
                 "{path} is {text}, not a 32-bit integer."
             ))),

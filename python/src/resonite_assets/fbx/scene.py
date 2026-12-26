@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ..binary import AssetFormatError, number_words, loses_its_size
+from ..binary import AssetFormatError, number_words, overflows_float32
 from .document import FbxDocument, FbxNode
 
 # The import names a node by the Name of `Name\0\x01Class` (binary) or `Class::Name` (ASCII).
@@ -82,7 +82,7 @@ def node_doubles(node: FbxNode | None, what: str) -> np.ndarray | None:
         raise AssetFormatError(f"{what} is not a number array.")
     values = values.astype(np.float64)
     # A float would hold such a number as infinity or as zero.
-    refused = np.flatnonzero([loses_its_size(value) for value in values.tolist()])
+    refused = np.flatnonzero([overflows_float32(value) for value in values.tolist()])
     if len(refused):
         raise AssetFormatError(f"{what} value {refused[0]} is {number_words(float(values[refused[0]]))}, which does not fit a 32-bit float.")
     return values

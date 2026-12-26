@@ -519,9 +519,7 @@ impl<'text> AsciiTokenizer<'text> {
         let value: f64 = word
             .parse()
             .map_err(|_| self.error(&format!("'{word}' is not a number")))?;
-        let written = word.split(['e', 'E']).next().unwrap_or(word);
-        let vanished = value == 0.0 && written.contains(|digit| ('1'..='9').contains(&digit));
-        if value.is_finite() && !vanished {
+        if value.is_finite() {
             Ok(value)
         } else {
             Err(self.error(&format!("'{word}' is out of range")))

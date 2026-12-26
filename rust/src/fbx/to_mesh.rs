@@ -277,14 +277,13 @@ pub(crate) fn doubles(node: Option<&FbxNode>, what: &str) -> Result<Option<Vec<f
     }))
 }
 
-pub(crate) fn loses_its_size(value: f64) -> bool {
-    let narrowed = value as f32;
-    value.is_finite() && (narrowed.is_infinite() || (value != 0.0 && narrowed == 0.0))
+pub(crate) fn overflows_float32(value: f64) -> bool {
+    value.is_finite() && (value as f32).is_infinite()
 }
 
-// A float would hold such a number as infinity or as zero.
+// A float would hold such a number as infinity.
 fn require_singles<'values>(values: &'values [f64], what: &str) -> Result<&'values [f64]> {
-    match values.iter().position(|value| loses_its_size(*value)) {
+    match values.iter().position(|value| overflows_float32(*value)) {
         None => Ok(values),
         Some(at) => Err(invalid_data(format!(
             "{what} value {at} is {}, which does not fit a 32-bit float.",

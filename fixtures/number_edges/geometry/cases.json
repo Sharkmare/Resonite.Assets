@@ -248,7 +248,7 @@
    ],
    "exit": 1,
    "stderr": [
-    "accessors[0].count is 3.0, not a 32-bit integer"
+    "accessors[0].count is 3.5, not a 32-bit integer"
    ]
   },
   {
@@ -329,15 +329,52 @@
    ]
   },
   {
-   "name": "check_scale_vanishes",
+   "name": "check_scale_rounds_to_zero",
    "args": [
     "check",
-    "{case}/check_scale_vanishes.gltf"
+    "{case}/check_scale_rounds_to_zero.gltf"
    ],
-   "exit": 1,
-   "stderr": [
-    "nodes[0].scale[1] is 1e-50, which does not fit a 32-bit float"
-   ]
+   "exit": 0
+  },
+  {
+   "name": "check_unread_numbers_past_double",
+   "args": [
+    "check",
+    "{case}/check_unread_numbers_past_double.gltf"
+   ],
+   "exit": 0
+  },
+  {
+   "name": "check_count_written_as_float",
+   "args": [
+    "check",
+    "{case}/check_count_written_as_float.gltf"
+   ],
+   "exit": 0
+  },
+  {
+   "name": "fbx_vertex_rounds_to_zero",
+   "args": [
+    "check",
+    "{case}/fbx_vertex_rounds_to_zero.fbx"
+   ],
+   "exit": 0
+  },
+  {
+   "name": "fbx_number_below_double",
+   "args": [
+    "check",
+    "{case}/fbx_number_below_double.fbx"
+   ],
+   "exit": 0
+  },
+  {
+   "name": "fbx_rotation_rounds_to_zero",
+   "args": [
+    "check",
+    "{case}/fbx_rotation_rounds_to_zero.fbx"
+   ],
+   "exit": 0
   }
  ]
 }

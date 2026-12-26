@@ -7,7 +7,7 @@ use crate::fbx::scene_file::{
     FbxInheritType, FbxMaterial, FbxMeshGeometry, FbxModel, FbxPropertyValue, FbxRotationOrder,
     FbxSkin, FbxTexture, FbxTextureLink, FbxTransformProperties, SceneContents,
 };
-use crate::fbx::to_mesh::loses_its_size;
+use crate::fbx::to_mesh::overflows_float32;
 use crate::fbx::to_mesh::{
     as_integer, doubles, integer, integers, kind, object_name, text, text_of, Scene,
 };
@@ -84,7 +84,7 @@ fn vector_property(
 pub(crate) fn require_usable(values: &[f64], what: &str) -> Result<()> {
     match values
         .iter()
-        .find(|value| !value.is_finite() || loses_its_size(**value))
+        .find(|value| !value.is_finite() || overflows_float32(**value))
     {
         None => Ok(()),
         Some(&value) => Err(invalid_data(format!(

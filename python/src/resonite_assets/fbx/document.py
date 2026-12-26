@@ -316,7 +316,7 @@ class _AsciiTokenizer:
         return self._finite(word, number)
 
     def _finite(self, word: str, number: float) -> float:
-        if number in (float("inf"), float("-inf")) or (number == 0 and any(digit in "123456789" for digit in word.lower().split("e")[0])):
+        if number in (float("inf"), float("-inf")):
             raise self._error(f"'{word}' is out of range")
         return number
 

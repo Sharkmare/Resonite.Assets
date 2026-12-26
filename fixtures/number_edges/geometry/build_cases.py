@@ -165,7 +165,7 @@ def gltf():
         refusal(name, ["check", f"{{case}}/{name}.gltf"], *stderr)
 
     text = json.dumps(gltf_document())
-    case("gltf_count_fraction", replaced(text, '"count": 3', '"count": 3.0'), "accessors[0].count is 3.0, not a 32-bit integer")
+    case("gltf_count_fraction", replaced(text, '"count": 3', '"count": 3.5'), "accessors[0].count is 3.5, not a 32-bit integer")
     case("gltf_nan_literal", replaced(text, '"version": "2.0"}', '"version": "2.0", "extras": NaN}'), "The glTF JSON cannot be read")
     case("gltf_joint_past_int", skinned([4294967295, 0, 0, 0], [1, 0, 0, 0]), "names joint 4294967295", "the skin has 8")
 
@@ -196,11 +196,22 @@ def gltf():
                 "materials[0].pbrMetallicRoughness.metallicFactor is 1e39"),
                ("check_factor_huge_integer", material(roughnessFactor=10 ** 40),
                 "materials[0].pbrMetallicRoughness.roughnessFactor is 1" + "0" * 40),
-               ("check_scale_vanishes", replaced(json.dumps(gltf_document()), '"name": "Body"', '"scale": [1, 1e-50, 1], "name": "Body"'),
-                "nodes[0].scale[1] is 1e-50")]
+               ]
     for name, document, message in refused:
         write(f"{name}.gltf", document)
         refusal(name, ["check", f"{{case}}/{name}.gltf"], f"{message}, which does not fit a 32-bit float")
+
+    body = json.dumps(gltf_document())
+    unread = json.loads(body)
+    unread["extras"] = {"limit": "HUGE"}
+    unread["extensions"] = {"VENDOR_unknown": {"range": ["-HUGE", "HUGE"]}}
+    unread["accessors"][0]["min"], unread["accessors"][0]["max"] = ["-HUGE"] * 3, ["HUGE"] * 3
+    imported = [("check_scale_rounds_to_zero", replaced(body, '"name": "Body"', '"scale": [1, 1e-50, 1], "name": "Body"')),
+                ("check_unread_numbers_past_double", json.dumps(unread).replace('"-HUGE"', "-1.8e308").replace('"HUGE"', "1.8e308")),
+                ("check_count_written_as_float", replaced(body, '"count": 3', '"count": 3.0'))]
+    for name, document in imported:
+        write(f"{name}.gltf", document)
+        CASES.append({"name": name, "args": ["check", f"{{case}}/{name}.gltf"], "exit": 0})
 
 
 def binary_fbx_node(name, properties=b"", count=0, children=(), at=0):
@@ -237,11 +248,11 @@ def fbx():
 
     case("fbx_vertex_overflows", replaced(mesh_text, "a: 0,0,0,1,0,0", "a: 1e39,0,0,1,0,0"), "out.meshx",
          "Vertices value 0 is", "does not fit a 32-bit float")
-    case("fbx_vertex_vanishes", replaced(mesh_text, "a: 0,0,0,1,0,0", "a: 1e-50,0,0,1,0,0"), "out.meshx",
-         "Vertices value 0 is", "does not fit a 32-bit float")
-    case("fbx_rotation_vanishes", replaced(scene_text, '"A",10.0,0.0,0.0', '"A",1e-50,0.0,0.0'), "out.animx",
-         "Model 'Arm' property 'Lcl Rotation' is", "fit a 32-bit float")
-    case("fbx_text_number_below_double", replaced(mesh_text, "a: 0,0,0,1,0,0", "a: 1e-400,0,0,1,0,0"), "out.meshx", "'1e-400' is out of range")
+    for name, text in (("fbx_vertex_rounds_to_zero", replaced(mesh_text, "a: 0,0,0,1,0,0", "a: 1e-50,0,0,1,0,0")),
+                       ("fbx_number_below_double", replaced(mesh_text, "a: 0,0,0,1,0,0", "a: 1e-400,0,0,1,0,0")),
+                       ("fbx_rotation_rounds_to_zero", replaced(scene_text, '"A",10.0,0.0,0.0', '"A",1e-50,0.0,0.0'))):
+        write(f"{name}.fbx", text)
+        CASES.append({"name": name, "args": ["check", f"{{case}}/{name}.fbx"], "exit": 0})
     case("fbx_text_number_infinite", replaced(mesh_text, "a: 0,0,0,1,0,0", "a: 1e999,0,0,1,0,0"), "out.meshx", "'1e999' is out of range")
     case("fbx_rotation_overflows", replaced(scene_text, '"A",10.0,0.0,0.0', '"A",1e39,0.0,0.0'), "out.animx",
          "Model 'Arm' property 'Lcl Rotation' is", "fit a 32-bit float")

@@ -22,11 +22,6 @@ def overflows_float32(value: float) -> bool:
 
 
 # Spells a number the same way in every language's refusal messages.
-def loses_its_size(value: float) -> bool:
-    with np.errstate(under="ignore"):
-        return overflows_float32(value) or (value != 0 and np.float32(value) == 0)
-
-
 def number_words(value: float) -> str:
     if value != value:
         return "NaN"

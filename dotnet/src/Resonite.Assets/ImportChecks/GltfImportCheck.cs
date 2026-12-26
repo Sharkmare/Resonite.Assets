@@ -398,9 +398,9 @@ public static class GltfImportCheck
             .Where(texture => texture.TryGetProperty("sampler", out _))
             .Select(texture => texture.GetProperty("sampler").GetInt32())];
 
-        float metallic = Number(pbr, "metallicFactor", 1, $"{where}.pbrMetallicRoughness");
-        float roughness = Number(pbr, "roughnessFactor", 1, $"{where}.pbrMetallicRoughness");
-        Count(counts, MetallicRoughnessFactorsIgnored, !unlit && (metallic != EngineMetallic || roughness != EngineRoughness));
+        float metallic = unlit ? EngineMetallic : Number(pbr, "metallicFactor", 1, $"{where}.pbrMetallicRoughness");
+        float roughness = unlit ? EngineRoughness : Number(pbr, "roughnessFactor", 1, $"{where}.pbrMetallicRoughness");
+        Count(counts, MetallicRoughnessFactorsIgnored, metallic != EngineMetallic || roughness != EngineRoughness);
         Count(counts, MetallicRoughnessTextureMisread, Child(pbr, "metallicRoughnessTexture") is not null);
         Count(counts, OcclusionTextureIgnored, Child(material, "occlusionTexture") is not null);
         Count(counts, AlphaModeIgnored, Child(material, "alphaMode")?.GetString() is "BLEND" or "MASK");
@@ -436,7 +436,7 @@ public static class GltfImportCheck
     {
         double value = number.GetDouble();
         float narrowed = (float)value;
-        if (float.IsFinite(narrowed) && (narrowed != 0 || number.GetRawText().Split('e', 'E')[0].AsSpan().IndexOfAnyInRange('1', '9') < 0))
+        if (float.IsFinite(narrowed))
             return value;
         throw new InvalidDataException($"{where} is {number.GetRawText()}, which does not fit a 32-bit float.");
     }

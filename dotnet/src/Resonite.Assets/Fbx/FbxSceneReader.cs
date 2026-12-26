@@ -87,7 +87,7 @@ internal sealed class FbxSceneReader(FbxDocument document)
     internal static double[] RequireUsable(double[] values, string what)
     {
         foreach (double value in values)
-            if (!double.IsFinite(value) || FbxScene.LosesItsSize(value))
+            if (!double.IsFinite(value) || FbxScene.OverflowsFloat(value))
                 throw new InvalidDataException($"{what} is {NumberWords.Of(value)}, and a transform takes numbers that fit a 32-bit float.");
         return values;
     }

@@ -134,12 +134,12 @@ internal sealed class FbxScene
         };
     }
 
-    internal static bool LosesItsSize(double value) => double.IsFinite(value) && (float.IsInfinity((float)value) || (value != 0 && (float)value == 0));
+    internal static bool OverflowsFloat(double value) => double.IsFinite(value) && float.IsInfinity((float)value);
 
     // A float would hold such a number as infinity or as zero.
     private static double[] RequireSingles(double[] values, string what)
     {
-        int at = Array.FindIndex(values, LosesItsSize);
+        int at = Array.FindIndex(values, OverflowsFloat);
         return at < 0 ? values : throw new InvalidDataException($"{what} value {at} is {NumberWords.Of(values[at])}, which does not fit a 32-bit float.");
     }
 

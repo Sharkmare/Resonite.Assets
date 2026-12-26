@@ -5,7 +5,7 @@ from functools import reduce
 
 import numpy as np
 
-from ..binary import AssetFormatError, number_words, loses_its_size, overflows_float32, to_float32
+from ..binary import AssetFormatError, number_words, overflows_float32, to_float32
 from .scene_types import FbxEngineTransform, FbxRotationOrder, FbxTransformProperties
 
 ORTHOGONALITY_TOLERANCE = 1e-6
@@ -63,7 +63,7 @@ def axis_rotation(axis: int, degrees: float) -> list[float]:
 # A transform composes into a matrix, where one infinity or NaN spoils every part.
 def require_usable(values, what: str) -> None:
     for value in values:
-        if not math.isfinite(value) or loses_its_size(value):
+        if not math.isfinite(value) or overflows_float32(value):
             raise AssetFormatError(f"{what} is {number_words(value)}, and a transform takes numbers that fit a 32-bit float.")
 
 

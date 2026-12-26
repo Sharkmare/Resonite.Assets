@@ -342,12 +342,7 @@ fn narrowable(value: &Json, at: &str) -> Result<Option<f64>> {
     let Ok(wide) = text.parse::<f64>() else {
         return Ok(None);
     };
-    let narrowed = wide as f32;
-    let nonzero = text
-        .split(['e', 'E'])
-        .next()
-        .is_some_and(|mantissa| mantissa.contains(|digit| ('1'..='9').contains(&digit)));
-    if narrowed.is_finite() && (narrowed != 0.0 || !nonzero) {
+    if (wide as f32).is_finite() {
         return Ok(Some(wide));
     }
     Err(invalid_data(format!(
@@ -824,9 +819,9 @@ fn check_material(file: &GltfFile, index: usize, counts: &mut BTreeMap<&str, usi
         _ => false,
     };
     let pbr_at = format!("{at}.pbrMetallicRoughness");
-    let metallic = single(pbr, "metallicFactor", 1.0, &pbr_at)?;
-    let roughness = single(pbr, "roughnessFactor", 1.0, &pbr_at)?;
-    let factors_ignored = !unlit && (metallic != ENGINE_METALLIC || roughness != ENGINE_ROUGHNESS);
+    let factors_ignored = !unlit
+        && ((single(pbr, "metallicFactor", 1.0, &pbr_at)? != ENGINE_METALLIC)
+            | (single(pbr, "roughnessFactor", 1.0, &pbr_at)? != ENGINE_ROUGHNESS));
     let normal_scaled = single(
         material.get("normalTexture"),
         "scale",

@@ -253,19 +253,22 @@ def _require_integers(root) -> None:
         _require_member(root, member.split("."), "")
 
 
-def _require_member(value, parts: list, path: str) -> None:
+# 3.0 and 3e0 are the integer 3, and are stored back as one for the readers.
+def _require_member(value, parts: list, path: str):
     if not parts:
-        if type(value) is not int or not -0x8000_0000 <= value <= 0x7FFF_FFFF:
+        whole = type(value) is int or (isinstance(value, float) and value.is_integer())
+        if not whole or not -0x8000_0000 <= value <= 0x7FFF_FFFF:
             raise AssetFormatError(f"{path} is {getattr(value, 'text', None) or json.dumps(value)}, not a 32-bit integer.")
-        return
+        return int(value)
     part, rest = parts[0], parts[1:]
     if part == "*" and isinstance(value, list):
         for index, item in enumerate(value):
-            _require_member(item, rest, f"{path}[{index}]")
+            value[index] = _require_member(item, rest, f"{path}[{index}]")
     elif isinstance(value, dict):
         for name, item in value.items():
             if part in ("*", name):
-                _require_member(item, rest, f"{path}.{name}" if path else name)
+                value[name] = _require_member(item, rest, f"{path}.{name}" if path else name)
+    return value
 
 
 def _require_readable(root: dict) -> None:

@@ -426,8 +426,7 @@ def _narrowable(value, where: str) -> float:
         number = math.inf
     with np.errstate(over="ignore", under="ignore"):
         narrowed = np.float32(number)
-    nonzero = any(digit in "123456789" for digit in text.lower().split("e")[0])
-    if np.isfinite(narrowed) and (narrowed != 0 or not nonzero):
+    if np.isfinite(narrowed):
         return number
     raise AssetFormatError(f"{where} is {text}, which does not fit a 32-bit float.")
 
