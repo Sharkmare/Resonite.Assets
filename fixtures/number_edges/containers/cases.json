@@ -1,16 +1,20 @@
 {
   "cases": [
-    {
-      "name": "NaN times, values, interval and global duration keep their bits",
-      "args": ["convert", "{case}/nan.animx", "{out}/nan.animx", "--encoding", "plain"],
-      "exit": 0,
-      "outputs": {"nan.animx": "nan.animx"}
-    },
-    {
-      "name": "a NaN global duration cannot be written to AnimJ",
-      "args": ["convert", "{case}/nan.animx", "{out}/nan.animj"],
-      "exit": 1,
-      "stderr": ["globalDuration", "NaN cannot be written to AnimJ"]
-    }
+    {"name": "NaN times, values, interval and global duration keep their bits", "args": ["convert", "{case}/nan.animx", "{out}/nan.animx", "--encoding", "plain"], "exit": 0, "outputs": {"nan.animx": "nan.animx"}},
+    {"name": "a NaN global duration cannot be written to AnimJ", "args": ["convert", "{case}/nan.animx", "{out}/nan.animj"], "exit": 1, "stderr": ["globalDuration", "NaN cannot be written to AnimJ"]},
+    {"name": "a BSON date outside DateTime", "args": ["convert", "{case}/date_out_of_range.bson", "{out}/tree.json"], "exit": 1, "stderr": ["BSON date 4611686018427387904 ms at byte 10"]},
+    {"name": "a signalling NaN cannot go into typed JSON", "args": ["convert", "{case}/signalling_nan.bson", "{out}/tree.json"], "exit": 1, "stderr": ["$.a", "7FF0000000000001"]},
+    {"name": "a negative FrDT version", "args": ["convert", "{case}/negative_version.frdt", "{out}/tree.json"], "exit": 1, "stderr": ["version -1 at byte 4"]},
+    {"name": "LZ4 flags asking for passes", "args": ["convert", "{case}/unknown_flags.lz4bson", "{out}/tree.json"], "exit": 1, "stderr": ["LZ4 chunk flags 4"]},
+    {"name": "an LZ4 chunk larger than its bytes can decode to", "args": ["convert", "{case}/impossible_chunk.lz4bson", "{out}/tree.json"], "exit": 1, "stderr": ["LZ4 chunk 0", "65535"]},
+    {"name": "an LZMA stored length past the end", "args": ["convert", "{case}/short.7zbson", "{out}/tree.json"], "exit": 1, "stderr": ["LZMA stored length 1000", "8 bytes"]},
+    {"name": "a named double that overflows", "args": ["convert", "{case}/double_overflow.json", "{out}/tree.bson"], "exit": 1, "stderr": ["$.a", "1e999", "finite double"]},
+    {"name": "a bare number that overflows", "args": ["convert", "{case}/number_overflow.json", "{out}/tree.bson"], "exit": 1, "stderr": ["$.a[1]", "1.7976931348623159e308"]},
+    {"name": "a date that is not ISO 8601", "args": ["convert", "{case}/slashed_date.json", "{out}/tree.bson"], "exit": 1, "stderr": ["$.a", "01/02/2026"]},
+    {"name": "an AnimJ value that overflows a float", "args": ["convert", "{case}/overflow.animj", "{out}/clip.animx"], "exit": 1, "stderr": ["track 0 (n.p)", "keyframe 1", "1e999"]},
+    {"name": "a tar size field that is not octal", "args": ["unity", "package", "{case}/bad_octal.unitypackage"], "exit": 1, "stderr": ["guid/pathname", "byte 0", "0000000009"]},
+    {"name": "a zip entry longer than the directory says", "args": ["package", "tree", "{case}/wrong_entry_size.resonitepackage"], "exit": 1, "stderr": ["R-Main.record", "4 bytes"]},
+    {"name": "the last date and the short date forms are written alike", "args": ["convert", "{case}/latest_date.json", "{out}/tree.bson"], "exit": 0, "outputs": {"tree.bson": "latest_date.bson"}},
+    {"name": "the last date written to BSON reads back", "args": ["convert", "{case}/latest_date.bson", "{out}/tree.json"], "exit": 0, "outputs": {"tree.json": "latest_date_read_back.json"}}
   ]
 }

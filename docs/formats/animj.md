@@ -31,3 +31,4 @@ Import rules:
 - A vector is an object of its components (`x`, `y`, `z`, `w`; `r`, `g`, `b`, `a` for colours). A missing alpha is 1 for `color` and 255 for `color32`.
 - Keyframes are inserted as the engine inserts them: at the end when the time is at or after the last key, otherwise before the first key with a greater or equal time. On a curve the first key's interpolation becomes the shared one, and the per-key list appears when a later key differs. Tangents are kept when a key's interpolation needs them.
 - A `globalDuration` of 0 becomes the longest track, and a raw track counts its interval rather than its length (an engine quirk, kept so imports match).
+- AnimJ holds only finite numbers: a NaN or infinity, read or written, is refused naming the track, keyframe and field. A negative keyframe time is refused on read; a negative `globalDuration` reads but cannot be written to AnimX.

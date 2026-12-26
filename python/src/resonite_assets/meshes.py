@@ -16,7 +16,6 @@ VERSION = 8
 FIRST_SPARSE_BLEND_SHAPE_VERSION = 8
 _MAGIC_HEADER = bytes([len(MAGIC)]) + MAGIC.encode("ascii")
 _BIND_POSE = ElementType.FLOAT4X4.codec
-_WEIGHTS = Float32Layout(4)
 
 
 # Renderite.Shared.ColorProfile, which MeshX stores by name.
@@ -303,7 +302,7 @@ def _read_bone_bindings(reader: Reader, vertex_count: int) -> tuple[np.ndarray, 
     weights = np.empty((vertex_count, 4), np.float32)
     for vertex in range(vertex_count):
         indices[vertex] = (reader.var_int32(), reader.var_int32(), reader.var_int32(), reader.var_int32())
-        weights[vertex] = reader.unpack(_WEIGHTS)
+        weights[vertex] = np.frombuffer(reader.take(16), "<f4")
     return indices, weights
 
 
@@ -369,10 +368,10 @@ def _body(mesh: Mesh, uv_channel_count: int) -> bytes:
         if optional is not None:
             writer.array(optional, np.float32)
     if mesh.has_bone_bindings:
-        for indices, weights in zip(mesh.bone_indices.tolist(), mesh.bone_weights.tolist()):
+        for indices, weights in zip(mesh.bone_indices.tolist(), mesh.bone_weights.astype("<f4")):
             for index in indices:
                 writer.var_int32(index)
-            writer.pack(_WEIGHTS, *weights)
+            writer.raw(weights.tobytes())
     for channel in mesh.uv_channels[:uv_channel_count]:
         writer.array(channel.values, np.float32)
 

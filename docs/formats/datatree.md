@@ -18,10 +18,12 @@ This library's editable text form, used by `convert` and `package extract`. The 
 | `1099511627776` | int64 (any bare integer) |
 | `3.0`, `0.1`, `1e300` | double (always with a fraction or exponent) |
 | `{"$double": "NaN"}` | a double JSON cannot spell: `NaN`, `Infinity`, `-Infinity` |
-| `{"$date": "2026-06-24T17:26:06.3260000Z"}` | UTC date, seven fraction digits |
+| `{"$date": "2026-06-24T17:26:06.3260000Z"}` | UTC date, seven fraction digits when written |
 | `{"$binary": "AAEC"}` | bytes, base64 |
 
-Key order is kept. Converting typed JSON to BSON and back gives the same bytes, except that a NaN reads back as `double.NaN` (bits `FFF8000000000000`), whatever payload it had. Nothing but white space may follow the document.
+Key order is kept. Nothing but white space may follow the document. `"NaN"` reads as `double.NaN` (bits `FFF8000000000000`), so only that NaN can be written: any other is refused with its path and bits. A number too large for a double is refused with its path; only `Infinity`, `-Infinity` and `NaN` spell the values that are not finite.
+
+`$date` takes `YYYY-MM-DD`, optionally followed by `Thh:mm`, seconds, up to seven fraction digits and, after a time, `Z` or `+hh:mm`/`-hh:mm`. A time without a zone is UTC. BSON dates hold milliseconds, so finer digits are dropped on the way into BSON.
 
 Typed JSON is read with a maximum depth of 1024: `DataTreeConverter` reads BSON with no depth limit, and System.Text.Json's default depth of 64 stops at about 30 nested slots. Every implementation reads and writes at least 256 levels.
 

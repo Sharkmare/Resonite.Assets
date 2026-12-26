@@ -2,7 +2,7 @@
 
 The format is specified on the Resonite wiki: [ResonitePackage](https://wiki.resonite.com/ResonitePackage). Source: `Elements.Assets/RecordPackage.cs`, written by `FrooxEngine/PackageCreator.cs`.
 
-Folder names inside the archive match case insensitively, and anything outside them is ignored.
+Folder names inside the archive match case insensitively, and anything outside them is ignored. An entry that does not hold the number of bytes the central directory gives it is refused.
 
 ## Editing a package
 

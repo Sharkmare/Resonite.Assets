@@ -3,7 +3,7 @@ import pytest
 from conftest import fixture_bytes
 
 from resonite_assets import meshes
-from resonite_assets.binary import AssetFormatError, Writer
+from resonite_assets.binary import AssetFormatError, Float32Layout, Writer
 from resonite_assets.compression import AssetEncoding, lz4_compress
 from resonite_assets.meshes import BlendShapeStorage, ColorProfile, SubmeshTopology
 from resonite_assets.values import FLOAT4X4_IDENTITY, ElementType
@@ -119,3 +119,15 @@ def test_trailing_unused_uv_channels_are_dropped():
     mesh = meshes.read(fixture_bytes("meshx/triangle.plain.meshx"))
     mesh.uv_channels.append(meshes.UvChannel(0))
     assert meshes.to_bytes(mesh, AssetEncoding.PLAIN) == fixture_bytes("meshx/triangle.plain.meshx")
+
+
+def test_signalling_nans_in_weights_bind_poses_and_frame_weights_keep_their_bits():
+    signalling = np.array([0x7F800001] * 16, "<u4").view("<f4")
+    mesh = meshes.Mesh(positions=np.zeros((1, 3), np.float32))
+    mesh.bone_indices, mesh.bone_weights = np.zeros((1, 4), np.int32), signalling[:4].reshape(1, 4).copy()
+    mesh.bones = [meshes.Bone("bone", Float32Layout(16).unpack_from(signalling.tobytes()))]
+    frame = meshes.BlendShapeFrame(Float32Layout(1).unpack_from(signalling.tobytes())[0], np.zeros((1, 3), np.float32))
+    mesh.blend_shapes = [meshes.BlendShape("shape", frames=[frame])]
+    data = meshes.to_bytes(mesh, AssetEncoding.PLAIN)
+    assert data.count(signalling[:1].tobytes()) == 4 + 16 + 1
+    assert meshes.to_bytes(meshes.read(data), AssetEncoding.PLAIN) == data
