@@ -231,6 +231,24 @@
       "run": [
         [
           "cargo",
+          "fmt",
+          "--manifest-path",
+          "{root}/rust/Cargo.toml",
+          "--check"
+        ],
+        [
+          "cargo",
+          "clippy",
+          "--offline",
+          "--manifest-path",
+          "{root}/rust/Cargo.toml",
+          "--all-targets",
+          "--",
+          "-D",
+          "warnings"
+        ],
+        [
+          "cargo",
           "test",
           "--offline",
           "--manifest-path",

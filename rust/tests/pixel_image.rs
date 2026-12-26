@@ -1,7 +1,7 @@
+use resonite_assets::textures::dds::DdsStorage;
 use resonite_assets::textures::metallic_map::{
     from_gltf_metallic_roughness, GltfMetallicMapOptions,
 };
-use resonite_assets::textures::dds::DdsStorage;
 use resonite_assets::textures::pixel_image::{PixelImage, PixelLayout};
 use resonite_assets::textures::{png, RgbaImage};
 
