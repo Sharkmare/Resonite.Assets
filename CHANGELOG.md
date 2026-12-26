@@ -4,6 +4,8 @@ Written from the commit history by `python checks/changelog.py --write`, never b
 
 ## Unreleased
 
+- fix: FBX golden test on Linux (e28e97f)
+- chore: Check the Rust format locally (076d0c5)
 - refactor: Drop docstrings in the FBX reader (1b84481)
 - perf: List glTF animation samplers once (91cfdcc)
 - feat: Public staged file write (523a171)
