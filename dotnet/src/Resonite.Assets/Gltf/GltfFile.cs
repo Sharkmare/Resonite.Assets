@@ -273,7 +273,7 @@ public sealed class GltfFile : IDisposable
         return File.ReadAllBytes(Path.Combine(baseDirectory, Uri.UnescapeDataString(uri)));
     }
 
-    /// <summary>A GLB 2.0 container: the JSON chunk padded with spaces, the binary chunk, when not empty, with zeros.</summary>
+    /// <summary>A GLB 2.0 file of a JSON chunk and a binary chunk, left out when empty.</summary>
     public static byte[] GlbContainer(ReadOnlySpan<byte> json, ReadOnlySpan<byte> binaryChunk)
     {
         int jsonLength = (json.Length + 3) & ~3;

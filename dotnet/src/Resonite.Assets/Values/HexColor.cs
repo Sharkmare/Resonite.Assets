@@ -2,7 +2,7 @@ namespace Resonite.Assets.Values;
 
 public readonly partial record struct Color32
 {
-    // Elements.Core color32.FromHexCode: 3, 4, 6 or 8 hex digits after an optional '#', each short digit doubled.
+    // Accepts what Elements.Core color32.FromHexCode accepts.
     public static bool TryParseHex(ReadOnlySpan<char> text, out Color32 color, byte defaultAlpha = byte.MaxValue)
     {
         color = default;

@@ -2,7 +2,7 @@ namespace Resonite.Assets.Values;
 
 public readonly partial record struct Float3
 {
-    // A position seen across the X mirror; 0 - x keeps a zero positive.
+    // Subtracting from zero keeps a zero positive.
     public Float3 MirrorX() => new(0f - X, Y, Z);
 }
 
@@ -41,7 +41,7 @@ public readonly partial record struct Double3
     public static Double3 Max(Double3 a, Double3 b) => new(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z));
 }
 
-// Elements.Core's floatQ and MathX formulas in double. Constants are exact, where the engine's doubleQ rounds some to float.
+// floatQ's formulas, with exact constants where doubleQ rounds to float.
 public readonly partial record struct DoubleQ
 {
     public DoubleQ Inverted() => new(-X, -Y, -Z, W);
@@ -274,7 +274,7 @@ public readonly partial record struct Double4x4
         }
     }
 
-    // double4x4.AffineInverseFast; false where the engine returns a zero matrix.
+    // False where double4x4.AffineInverseFast returns a zero matrix.
     public bool TryAffineInverseFast(out Double4x4 inverse)
     {
         double determinant = Determinant3x3();
@@ -301,7 +301,7 @@ public readonly partial record struct Double4x4
         return true;
     }
 
-    // double4x4.Inverse; false where the engine returns a zero matrix.
+    // False where double4x4.Inverse returns a zero matrix.
     public bool TryInvert(out Double4x4 inverse)
     {
         double s0 = M20 * M31 - M21 * M30, s1 = M20 * M32 - M22 * M30, s2 = M23 * M30 - M20 * M33;
