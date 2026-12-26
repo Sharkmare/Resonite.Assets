@@ -133,7 +133,11 @@ public static class MeshXFormat
         MemoryStream? decoded = null;
         if (version >= 2)
         {
-            var encoding = (AssetEncoding)reader.ReadVarUInt();
+            // MeshX.Encoding is an int enum, so only the low 32 bits of the stored varint count.
+            int stored = unchecked((int)reader.ReadVarUInt());
+            if (stored is < (int)AssetEncoding.Plain or > (int)AssetEncoding.Lzma)
+                throw new InvalidDataException($"Unknown body encoding {stored}.");
+            var encoding = (AssetEncoding)stored;
             if (encoding != AssetEncoding.Plain)
             {
                 decoded = new MemoryStream(AssetPayload.Read(source, encoding), writable: false);

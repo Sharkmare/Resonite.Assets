@@ -15,9 +15,9 @@ pub enum AssetEncoding {
 }
 
 impl AssetEncoding {
-    // MeshX and AnimX cast the stored value to this byte enum, so only its low byte counts.
+    // MeshX.Encoding is an int enum, so only the low 32 bits of the stored varint count.
     pub fn from_stored(value: u64) -> Result<Self> {
-        match value as u8 {
+        match value as u32 {
             0 => Ok(Self::Plain),
             1 => Ok(Self::Lz4),
             2 => Ok(Self::Lzma),

@@ -4,13 +4,20 @@ use crate::error::{invalid_data, Result};
 
 pub const CHUNK_BYTES: usize = 1 << 20;
 
+// One LZ4 sequence byte adds at most 255 bytes of output.
+const MAX_EXPANSION: u64 = 255;
+const EXPANSION_SLACK: u64 = 64;
+
 const COMPRESSED_FLAG: u64 = 1;
 const HIGH_COMPRESSION_FLAG: u64 = 2;
 
 pub fn decompress(input: &[u8]) -> Result<Vec<u8>> {
     let mut reader = ByteReader::new(input);
     let mut output = Vec::new();
-    while !reader.is_at_end() {
+    for chunk_index in 0usize.. {
+        if reader.is_at_end() {
+            break;
+        }
         let flags = reader.read_var_uint()?;
         if flags & !(COMPRESSED_FLAG | HIGH_COMPRESSION_FLAG) != 0 {
             return Err(invalid_data(format!(
@@ -30,6 +37,11 @@ pub fn decompress(input: &[u8]) -> Result<Vec<u8>> {
         if !compressed {
             output.extend_from_slice(stored);
             continue;
+        }
+        if raw_length as u64 > MAX_EXPANSION * stored_length as u64 + EXPANSION_SLACK {
+            return Err(invalid_data(format!(
+                "LZ4 chunk {chunk_index} of {stored_length} stored bytes cannot decode to {raw_length} bytes."
+            )));
         }
         let start = output.len();
         output.resize(start + raw_length, 0);

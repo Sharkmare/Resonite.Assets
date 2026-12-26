@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
@@ -117,22 +118,56 @@ public static class DataTreeFile
         int version = reader.ReadInt32();
         if (version > Version)
             throw new NotSupportedException($"FrDT version {version} is newer than the supported {Version}.");
-        compression = (DataTreeCompression)reader.ReadVarUInt();
+        if (version < Version)
+            throw new InvalidDataException($"FrDT version {version} at byte {MagicBytes.Length} is not the supported {Version}.");
+        ulong stated = reader.ReadVarUInt();
+        if (stated > (ulong)DataTreeCompression.Brotli)
+            throw new NotSupportedException($"The engine reads no data tree stored as {stated}.");
+        compression = (DataTreeCompression)stated;
         return true;
     }
 
-    // Brotli stores no length, but BSON opens with its own, so the buffer is allocated once.
+    // Brotli stores no length, but BSON opens with its own, which bounds what is kept.
     private static byte[] DecompressBrotli(Stream input)
     {
-        using var brotli = new BrotliStream(input, CompressionMode.Decompress, leaveOpen: true);
-        Span<byte> lengthPrefix = stackalloc byte[sizeof(int)];
-        brotli.ReadExactly(lengthPrefix);
-        int length = BinaryPrimitives.ReadInt32LittleEndian(lengthPrefix);
-        if (length < lengthPrefix.Length)
-            throw new InvalidDataException($"BSON document length {length} is shorter than its own prefix.");
-        var bson = new byte[length];
-        lengthPrefix.CopyTo(bson);
-        brotli.ReadExactly(bson.AsSpan(lengthPrefix.Length));
-        return bson;
+        using var stored = new MemoryStream();
+        input.CopyTo(stored);
+        ReadOnlySpan<byte> source = stored.GetBuffer().AsSpan(0, (int)stored.Length);
+
+        using var decoder = new BrotliDecoder();
+        using var bson = new MemoryStream();
+        var chunk = new byte[1 << 16];
+        long total = 0;
+        int? length = null;
+        OperationStatus status;
+        do
+        {
+            status = decoder.Decompress(source, chunk, out int consumed, out int written);
+            source = source[consumed..];
+            if (status == OperationStatus.InvalidData)
+                throw new InvalidDataException("Brotli stream does not decode.");
+            if (status == OperationStatus.NeedMoreData && source.IsEmpty)
+                throw new InvalidDataException("Brotli stream does not decode: it is cut short.");
+            total += written;
+            bson.Write(chunk, 0, length is int known ? (int)Math.Clamp(known - bson.Length, 0, written) : written);
+            if (length is null && bson.Length >= sizeof(int))
+            {
+                length = BinaryPrimitives.ReadInt32LittleEndian(bson.GetBuffer());
+                if (length < sizeof(int))
+                    throw new InvalidDataException($"BSON document length {length} is shorter than its own prefix.");
+                bson.SetLength(Math.Min(bson.Length, length.Value));
+            }
+        }
+        while (status != OperationStatus.Done);
+
+        if (!source.IsEmpty)
+            throw new InvalidDataException($"Brotli stream does not decode: {source.Length} bytes follow its end.");
+        if (length is null)
+            throw new EndOfStreamException("Unable to read beyond the end of the stream.");
+        if (total < length)
+            throw new InvalidDataException($"BSON document length {length} runs past the {total} bytes the Brotli stream holds.");
+        if (total > length)
+            throw new InvalidDataException($"{total - length} bytes follow the BSON document.");
+        return bson.ToArray();
     }
 }

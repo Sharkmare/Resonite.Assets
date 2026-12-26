@@ -5,6 +5,8 @@ use std::io::Read;
 use crate::error::{invalid_data, Error, Result};
 
 const BLOCK: usize = 512;
+// The largest size whose padding to whole blocks still fits a signed 64-bit offset.
+const MAX_SIZE: u64 = i64::MAX as u64 - (BLOCK as u64 - 1);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MemberKind {
@@ -18,6 +20,7 @@ pub struct TarReader<R: Read> {
     /// Bytes of the current member's data and padding that the caller left unread.
     remaining: u64,
     finished: bool,
+    position: u64,
 }
 
 pub struct Member {
@@ -57,20 +60,39 @@ fn field_text(field: &[u8]) -> &[u8] {
     &field[..end]
 }
 
-fn octal(field: &[u8], what: &str) -> Result<u64> {
+fn shown(text: &[u8]) -> String {
+    text.iter()
+        .map(|&byte| match byte {
+            0x20..=0x7E => char::from(byte).to_string(),
+            _ => format!("\\x{byte:02x}"),
+        })
+        .collect()
+}
+
+fn octal(block: &[u8], start: usize, length: usize, what: &str, offset: u64) -> Result<u64> {
+    let field = &block[start..start + length];
+    let refuse = |problem: &str| {
+        invalid_data(format!(
+            "the tar header of '{}' at byte {offset} has a {what} field '{}' that {problem}",
+            shown(field_text(&block[0..100])),
+            shown(field_text(field))
+        ))
+    };
     if field.first().is_some_and(|&byte| byte & 0x80 != 0) {
         // Base-256, for a value too large for its octal field.
         if field[0] & 0x40 != 0 {
-            return Err(invalid_data(format!("the tar header's {what} is negative")));
+            return Err(refuse("is negative"));
         }
         let mut value: u64 = u64::from(field[0] & 0x3F);
         for &byte in &field[1..] {
             value = value
                 .checked_mul(256)
                 .and_then(|shifted| shifted.checked_add(u64::from(byte)))
-                .ok_or_else(|| invalid_data(format!("the tar header's {what} is too large")))?;
+                .ok_or_else(|| refuse("is too large"))?;
         }
-        return Ok(value);
+        return Some(value)
+            .filter(|&value| value <= MAX_SIZE)
+            .ok_or_else(|| refuse("is too large"));
     }
     let text = field_text(field);
     let digits: Vec<u8> = text
@@ -84,10 +106,12 @@ fn octal(field: &[u8], what: &str) -> Result<u64> {
     }
     let digits = std::str::from_utf8(&digits)
         .ok()
-        .filter(|digits| digits.bytes().all(|byte| (b'0'..=b'7').contains(&byte)));
-    digits
-        .and_then(|digits| u64::from_str_radix(digits, 8).ok())
-        .ok_or_else(|| invalid_data(format!("the tar header's {what} is not an octal number")))
+        .filter(|digits| digits.bytes().all(|byte| (b'0'..=b'7').contains(&byte)))
+        .ok_or_else(|| refuse("is not an octal number"))?;
+    u64::from_str_radix(digits, 8)
+        .ok()
+        .filter(|&value| value <= MAX_SIZE)
+        .ok_or_else(|| refuse("is too large"))
 }
 
 fn utf8(bytes: &[u8], what: &str) -> Result<String> {
@@ -104,7 +128,7 @@ fn decimal(digits: &[u8]) -> Option<u64> {
 }
 
 /// Other PAX records, such as macOS binary attributes, are skipped by their length prefix.
-fn pax_records(records: &[u8]) -> Result<(Option<String>, Option<u64>)> {
+fn pax_records(records: &[u8], offset: u64) -> Result<(Option<String>, Option<u64>)> {
     let mut position = 0;
     let (mut path, mut size) = (None, None);
     while position < records.len() {
@@ -123,8 +147,13 @@ fn pax_records(records: &[u8]) -> Result<(Option<String>, Option<u64>)> {
         } else if let Some(value) = record.strip_prefix(b"size=") {
             size = Some(
                 decimal(value)
-                    .filter(|&value| value <= i64::MAX as u64)
-                    .ok_or_else(|| invalid_data("a PAX size record is not a decimal number"))?,
+                    .filter(|&value| value <= MAX_SIZE)
+                    .ok_or_else(|| {
+                        invalid_data(format!(
+                            "the PAX header at byte {offset} has a size record '{}' that is not a decimal number",
+                            shown(value)
+                        ))
+                    })?,
             );
         }
         position += length;
@@ -143,6 +172,7 @@ impl<R: Read> TarReader<R> {
             source,
             remaining: 0,
             finished: false,
+            position: 0,
         }
     }
 
@@ -154,6 +184,7 @@ impl<R: Read> TarReader<R> {
         if skipped != self.remaining {
             return Err(Error::EndOfStream);
         }
+        self.position += skipped;
         self.remaining = 0;
         Ok(())
     }
@@ -172,6 +203,7 @@ impl<R: Read> TarReader<R> {
             }
             filled += read;
         }
+        self.position += BLOCK as u64;
         Ok(Some(block))
     }
 
@@ -181,6 +213,7 @@ impl<R: Read> TarReader<R> {
         if data.len() as u64 != size {
             return Err(Error::EndOfStream);
         }
+        self.position += size;
         let padding = padded(size) - size;
         self.remaining = padding;
         self.skip_remaining()?;
@@ -195,6 +228,7 @@ impl<R: Read> TarReader<R> {
         let mut long_name: Option<String> = None;
         let mut pax_size: Option<u64> = None;
         loop {
+            let offset = self.position;
             let Some(block) = self.read_block()? else {
                 self.finished = true;
                 return Ok(None);
@@ -203,7 +237,7 @@ impl<R: Read> TarReader<R> {
                 self.finished = true;
                 return Ok(None);
             }
-            let stored = octal(&block[148..156], "checksum")?;
+            let stored = octal(&block, 148, 8, "checksum", offset)?;
             let unsigned: u64 = block
                 .iter()
                 .enumerate()
@@ -231,7 +265,7 @@ impl<R: Read> TarReader<R> {
                     "a tar header's checksum does not match its bytes",
                 ));
             }
-            let size = octal(&block[124..136], "size")?;
+            let size = octal(&block, 124, 12, "size", offset)?;
             let flag = block[156];
             match flag {
                 b'L' => {
@@ -245,7 +279,7 @@ impl<R: Read> TarReader<R> {
                 }
                 b'x' => {
                     let data = self.read_exact_data(size)?;
-                    let (path, record_size) = pax_records(&data)?;
+                    let (path, record_size) = pax_records(&data, offset)?;
                     long_name = path.or(long_name);
                     pax_size = record_size.or(pax_size);
                     continue;
@@ -317,6 +351,7 @@ impl<R: Read> Read for MemberData<'_, R> {
         }
         self.left -= read as u64;
         self.reader.remaining -= read as u64;
+        self.reader.position += read as u64;
         Ok(read)
     }
 }
@@ -428,8 +463,8 @@ mod tests {
             names(&archive).unwrap(),
             vec![("sized".to_owned(), b"abc".to_vec())]
         );
-        assert!(pax_records(b"+9 size=3\n").is_err());
-        assert!(pax_records(b"10 size=-3\n").is_err());
+        assert!(pax_records(b"+9 size=3\n", 0).is_err());
+        assert!(pax_records(b"10 size=-3\n", 0).is_err());
     }
 
     #[test]

@@ -6,14 +6,15 @@ public static class BinaryExtensions
 {
     public static ulong ReadVarUInt(this BinaryReader reader)
     {
+        long? start = PositionOf(reader);
         ulong value = 0;
         int shift = 0;
         byte current;
         do
         {
-            if (shift > 63)
-                throw new InvalidDataException("7-bit encoded integer is longer than 64 bits.");
             current = reader.ReadByte();
+            if (shift == 63 && current > 1)
+                throw new InvalidDataException($"7-bit encoded integer{At(start)} is longer than 64 bits: its tenth byte is 0x{current:X2}.");
             value |= (ulong)(current & 0x7F) << shift;
             shift += 7;
         }
@@ -23,14 +24,26 @@ public static class BinaryExtensions
 
     public static int ReadVarCount(this BinaryReader reader)
     {
+        long? start = PositionOf(reader);
         ulong value = reader.ReadVarUInt();
         if (value > int.MaxValue)
-            throw new InvalidDataException($"Count {value} does not fit a 32-bit index.");
+            throw new InvalidDataException($"Count {value}{At(start)} does not fit a 32-bit index.");
         return (int)value;
     }
 
     // The engine stores a signed int as (ulong)value, so -1 is a ten-byte varint that (int) truncates.
-    public static int ReadVarInt32(this BinaryReader reader) => unchecked((int)reader.ReadVarUInt());
+    public static int ReadVarInt32(this BinaryReader reader)
+    {
+        long? start = PositionOf(reader);
+        ulong value = reader.ReadVarUInt();
+        if (unchecked((ulong)(int)value) != value)
+            throw new InvalidDataException($"7-bit encoded integer {value}{At(start)} does not fit a signed 32-bit integer.");
+        return unchecked((int)value);
+    }
+
+    private static long? PositionOf(BinaryReader reader) => reader.BaseStream.CanSeek ? reader.BaseStream.Position : null;
+
+    private static string At(long? position) => position is null ? "" : $" at byte {position}";
 
     public static void WriteVarInt32(this BinaryWriter writer, int value) => writer.WriteVarUInt(unchecked((ulong)value));
 

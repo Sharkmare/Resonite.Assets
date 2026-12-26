@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import datetime as dt
 import hashlib
 import io
@@ -7,6 +8,7 @@ import os
 import shutil
 import uuid
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 
 from . import datatrees, jsontext
@@ -80,6 +82,25 @@ class ResonitePackage:
     def close(self) -> None:
         self._archive.close()
 
+    # zipfile cuts an entry at its declared length, so one byte more is asked for to see an overrun.
+    def _read(self, entry: zipfile.ZipInfo) -> bytes:
+        refusal = f"Entry {entry.filename} does not hold the {entry.file_size} bytes the central directory says."
+        archive_length = self._archive.fp.seek(0, io.SEEK_END)
+        if entry.header_offset + entry.compress_size > archive_length:
+            raise AssetFormatError(f"Entry {entry.filename} runs past the end of the archive.")
+        probe = copy.copy(entry)
+        probe.file_size = entry.file_size + 1
+        data = bytearray()
+        try:
+            with self._archive.open(probe) as stream:
+                while len(data) <= entry.file_size and (chunk := stream.read(1 << 16)):
+                    data += chunk
+        except (zipfile.BadZipFile, zlib.error, EOFError) as error:
+            raise AssetFormatError(f"{refusal} {error}") from error
+        if len(data) != entry.file_size:
+            raise AssetFormatError(refusal)
+        return bytes(data)
+
     # RecordPackage.Decode matches folders case-insensitively and ignores anything else in the archive.
     def _index(self, entry: zipfile.ZipInfo) -> None:
         name = entry.filename
@@ -116,7 +137,7 @@ class ResonitePackage:
     def read_record(self, record_id: str = MAIN_RECORD_ID) -> dict:
         if record_id not in self._records:
             raise AssetFormatError(f"The package has no {record_id}{RECORD_EXTENSION}.")
-        return _parse_json_object(self._archive.read(self._records[record_id]), record_id)
+        return _parse_json_object(self._read(self._records[record_id]), record_id)
 
     def main_asset_signature(self) -> str:
         url = self.read_record().get("assetUri")
@@ -136,19 +157,19 @@ class ResonitePackage:
     def read_asset(self, asset_signature: str) -> bytes:
         if not self.has_asset(asset_signature):
             raise AssetFormatError(f"The package has no asset {asset_signature}.")
-        return self._archive.read(self._assets[asset_signature.lower()])
+        return self._read(self._assets[asset_signature.lower()])
 
     def read_metadata(self, asset_signature: str) -> tuple[str, dict] | None:
         if asset_signature not in self._metadata:
             return None
         kind, entry = self._metadata[asset_signature]
-        return kind, _parse_json_object(self._archive.read(entry), f"Metadata for {asset_signature}")
+        return kind, _parse_json_object(self._read(entry), f"Metadata for {asset_signature}")
 
     def variants_of(self, asset_signature: str) -> list[str]:
         return list(self._variants.get(asset_signature, {}))
 
     def read_variant(self, asset_signature: str, identifier: str) -> bytes:
-        return self._archive.read(self._variants[asset_signature][identifier])
+        return self._read(self._variants[asset_signature][identifier])
 
 
 # JsonNode.ToJsonString with the default encoder, which escapes everything outside printable ASCII.

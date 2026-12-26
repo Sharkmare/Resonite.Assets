@@ -127,23 +127,27 @@ impl<R: Read + Seek> ZipReader<R> {
         // The local name and extra field may differ in length from the central copies.
         let data_start =
             header_end + u64::from(u16_at(&header, 26)) + u64::from(u16_at(&header, 28));
-        if data_start + entry.compressed_size > self.archive_length {
+        let data_end = data_start.checked_add(entry.compressed_size);
+        if data_end.is_none_or(|end| end > self.archive_length) {
             return Err(invalid_data(format!(
                 "Entry {name} runs past the end of the archive."
             )));
         }
         self.reader.seek(SeekFrom::Start(data_start))?;
         let stored = (&mut self.reader).take(entry.compressed_size);
-        let mut bytes = Vec::with_capacity(entry.uncompressed_size.min(1 << 30) as usize);
+        // The declared length is untrusted, so the buffer grows past this as it decodes.
+        let mut bytes = Vec::with_capacity(entry.uncompressed_size.min(1 << 22) as usize);
+        let limit = entry.uncompressed_size.saturating_add(1);
         match method {
-            Method::Stored => stored.take(entry.uncompressed_size).read_to_end(&mut bytes),
-            Method::Deflated => DeflateDecoder::new(stored).read_to_end(&mut bytes),
+            Method::Stored => stored.take(limit).read_to_end(&mut bytes),
+            Method::Deflated => DeflateDecoder::new(stored)
+                .take(limit)
+                .read_to_end(&mut bytes),
         }
         .map_err(|error| invalid_data(format!("Entry {name} cannot be decompressed: {error}.")))?;
         if bytes.len() as u64 != entry.uncompressed_size {
             return Err(invalid_data(format!(
-                "Entry {name} holds {} bytes where the central directory says {}.",
-                bytes.len(),
+                "Entry {name} does not hold the {} bytes the central directory says.",
                 entry.uncompressed_size
             )));
         }
@@ -232,7 +236,8 @@ fn zip64_end_position<R: Read + Seek>(reader: &mut R, end_position: u64) -> Resu
         return Ok(None);
     }
     let position = u64_at(&locator, 8);
-    if position + ZIP64_END_BYTES as u64 > locator_position {
+    let end = position.checked_add(ZIP64_END_BYTES as u64);
+    if end.is_none_or(|end| end > locator_position) {
         return Err(invalid_data(
             "The ZIP64 locator points past the end of the archive.",
         ));
@@ -284,7 +289,7 @@ fn parse_central_directory(
             header_offset: u64::from(u32_at(header, 42)),
         };
         apply_extra_fields(&mut entry, raw_name, extra)?;
-        entry.header_offset += directory.archive_offset;
+        entry.header_offset = entry.header_offset.saturating_add(directory.archive_offset);
         if entry.header_offset >= archive_length {
             return Err(invalid_data(format!(
                 "Entry {} has its local header past the end of the archive.",
@@ -1031,7 +1036,7 @@ mod tests {
         let central = find(&bytes, &CENTRAL_HEADER_SIGNATURE.to_le_bytes());
         put_u32_at(&mut bytes, central + 24, 19);
         assert_eq!(
-            "Entry Assets/abc holds 18 bytes where the central directory says 19.",
+            "Entry Assets/abc does not hold the 19 bytes the central directory says.",
             invalid_data_message(bytes)
         );
     }

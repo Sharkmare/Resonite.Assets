@@ -25,12 +25,13 @@ def test_seven_bit_integers_match_the_engine_encoding(value, encoded):
 
 
 # Bone indices go through WriteVarInt32 as (ulong)value, so the unused slot -1 takes ten bytes.
-def test_signed_varint_writes_minus_one_as_ten_bytes_and_truncates_on_read():
+def test_signed_varint_writes_minus_one_as_ten_bytes_and_refuses_what_it_would_cut():
     writer = Writer()
     writer.var_int32(-1)
     assert writer.getvalue() == b"\xff" * 9 + b"\x01"
     assert Reader(writer.getvalue()).var_int32() == -1
-    assert Reader(b"\xff\xff\xff\xff\x1f").var_int32() == -1
+    with pytest.raises(AssetFormatError, match="signed 32-bit integer"):
+        Reader(b"\xff\xff\xff\xff\x1f").var_int32()
 
 
 def test_a_count_above_int32_is_refused():

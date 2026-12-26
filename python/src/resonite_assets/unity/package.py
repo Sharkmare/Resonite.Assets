@@ -6,7 +6,6 @@ import io
 import os
 import re
 import shutil
-import tarfile
 import uuid
 import zlib
 from dataclasses import dataclass
@@ -15,6 +14,7 @@ from pathlib import Path
 from ..binary import AssetFormatError
 from .documents import is_text_serialized
 from .guid_map import GuidMap
+from .tar import DIRECTORY, FILE, TarReader
 
 _GUID = re.compile(r"^[0-9a-f]{32}$")
 _PATHNAME, _ASSET, _META, _PREVIEW = "pathname", "asset", "asset.meta", "preview.png"
@@ -100,45 +100,45 @@ def _for_each_member(stream, source: str, visit) -> None:
     member_stream = _OneGzipMember(stream)
     decompressed = io.BufferedReader(member_stream, _CHUNK)
     try:
-        with tarfile.open(fileobj=decompressed, mode="r|") as tar:
-            for member in tar:
-                name = member.name
-                if name.startswith("./"):
-                    name = name[2:]
-                if name in ("", ".", "./"):
-                    continue
-                if member.isreg() and name == _ICON:
-                    visit("", _ICON, tar.extractfile(member))
-                    continue
-                parts = name.rstrip("/").split("/")
-                guid = parts[0]
-                if not _GUID.match(guid):
-                    raise AssetFormatError(f"{source}: the member '{member.name}' is not under a folder named by a 32-digit lowercase hex GUID.")
-                if member.isdir():
-                    if len(parts) != 1:
-                        raise AssetFormatError(f"{source}: the member '{member.name}' is a folder inside a GUID folder.")
-                    visit(guid, None, None)
-                    continue
-                if not member.isreg():
-                    raise AssetFormatError(f"{source}: the member '{member.name}' is a {_member_type(member)}, not a file.")
-                kind = parts[1] if len(parts) == 2 else ""
-                apple_double = kind.startswith(_APPLE_DOUBLE_PREFIX) and kind[len(_APPLE_DOUBLE_PREFIX):] in _MEMBER_KINDS
-                if not apple_double and kind not in _MEMBER_KINDS:
-                    raise AssetFormatError(f"{source}: the member '{member.name}' is not one of pathname, asset, asset.meta or preview.png in a GUID folder, or the AppleDouble file of one.")
-                data = tar.extractfile(member)
-                if apple_double:
-                    data_bytes = data.read()
-                    if not data_bytes.startswith(_APPLE_DOUBLE_MAGIC):
-                        raise AssetFormatError(f"{source}: the member '{member.name}' is named as macOS AppleDouble metadata but does not begin with its magic number 00051607.")
-                    data = io.BytesIO(data_bytes)
-                visit(guid, kind, data)
-            # tarfile takes input ending at a header as the archive's end, where other readers want the marker.
-            if member_stream.cut_short:
-                raise AssetFormatError(f"{source}: the archive ends inside a member.")
-            # Reading on to the gzip trailer catches a package cut short after its last member.
-            while decompressed.read(_CHUNK):
-                pass
-    except (tarfile.ReadError, EOFError, OSError, zlib.error) as error:
+        tar = TarReader(decompressed)
+        for member in tar:
+            name = member.name
+            if name.startswith("./"):
+                name = name[2:]
+            if name in ("", ".", "./"):
+                continue
+            if member.kind == FILE and name == _ICON:
+                visit("", _ICON, tar)
+                continue
+            parts = name.rstrip("/").split("/")
+            guid = parts[0]
+            if not _GUID.match(guid):
+                raise AssetFormatError(f"{source}: the member '{member.name}' is not under a folder named by a 32-digit lowercase hex GUID.")
+            if member.kind == DIRECTORY:
+                if len(parts) != 1:
+                    raise AssetFormatError(f"{source}: the member '{member.name}' is a folder inside a GUID folder.")
+                visit(guid, None, None)
+                continue
+            if member.kind != FILE:
+                raise AssetFormatError(f"{source}: the member '{member.name}' is a {member.kind}, not a file.")
+            kind = parts[1] if len(parts) == 2 else ""
+            apple_double = kind.startswith(_APPLE_DOUBLE_PREFIX) and kind[len(_APPLE_DOUBLE_PREFIX):] in _MEMBER_KINDS
+            if not apple_double and kind not in _MEMBER_KINDS:
+                raise AssetFormatError(f"{source}: the member '{member.name}' is not one of pathname, asset, asset.meta or preview.png in a GUID folder, or the AppleDouble file of one.")
+            data = tar
+            if apple_double:
+                data_bytes = data.read()
+                if not data_bytes.startswith(_APPLE_DOUBLE_MAGIC):
+                    raise AssetFormatError(f"{source}: the member '{member.name}' is named as macOS AppleDouble metadata but does not begin with its magic number 00051607.")
+                data = io.BytesIO(data_bytes)
+            visit(guid, kind, data)
+        # Input ending at a header boundary ends the reader, where a whole gzip stream is still wanted.
+        if member_stream.cut_short:
+            raise AssetFormatError(f"{source}: the archive ends inside a member.")
+        # Reading on to the gzip trailer catches a package cut short after its last member.
+        while decompressed.read(_CHUNK):
+            pass
+    except (AssetFormatError, EOFError, OSError, zlib.error) as error:
         if isinstance(error, AssetFormatError):
             raise
         if member_stream.cut_short:
@@ -178,14 +178,6 @@ class _OneGzipMember(io.RawIOBase):
             if inflated:
                 buffer[:len(inflated)] = inflated
                 return len(inflated)
-
-
-def _member_type(member: tarfile.TarInfo) -> str:
-    if member.issym():
-        return "SymbolicLink"
-    if member.islnk():
-        return "HardLink"
-    return f"type {member.type!r}"
 
 
 def _pathname(data: bytes, guid: str, source: str) -> tuple[str, tuple]:

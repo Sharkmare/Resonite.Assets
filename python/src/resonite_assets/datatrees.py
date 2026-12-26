@@ -313,6 +313,8 @@ def read_bson(data: bytes, headerless_compression: DataTreeCompression | None = 
         version = reader.int32()
         if version > FRDT_VERSION:
             raise AssetFormatError(f"FrDT version {version} is newer than the supported {FRDT_VERSION}.")
+        if version < FRDT_VERSION:
+            raise AssetFormatError(f"FrDT version {version} at byte {len(FRDT_MAGIC)} is not the supported {FRDT_VERSION}.")
         compression = reader.var_uint()
     elif headerless_compression is not None:
         compression = headerless_compression
@@ -331,7 +333,6 @@ def _compression_name(compression: int) -> str:
     return DataTreeCompression(compression).name if compression in DataTreeCompression._value2member_map_ else str(compression)
 
 
-# BSON opens with its own length, so anything the Brotli stream holds after it is not read.
 def _decompress_brotli(stored: bytes) -> bytes:
     try:
         raw = brotli.decompress(stored)
@@ -343,8 +344,10 @@ def _decompress_brotli(stored: bytes) -> bytes:
     if length < 4:
         raise AssetFormatError(f"BSON document length {length} is shorter than its own prefix.")
     if length > len(raw):
-        raise AssetFormatError("Unable to read beyond the end of the stream.")
-    return raw[:length]
+        raise AssetFormatError(f"BSON document length {length} runs past the {len(raw)} bytes the Brotli stream holds.")
+    if length < len(raw):
+        raise AssetFormatError(f"{len(raw) - length} bytes follow the BSON document.")
+    return raw
 
 
 def write_bson(bson: bytes, compression: DataTreeCompression, *, lz4_not_engine_identical: bool = False) -> bytes:

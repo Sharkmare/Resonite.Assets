@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using Resonite.Assets.DataTrees;
@@ -120,11 +121,34 @@ public sealed class ResonitePackage : IDisposable
 
     private static byte[] ReadAll(ZipArchiveEntry entry)
     {
-        using Stream stream = entry.Open();
-        using var buffer = new MemoryStream((int)entry.Length);
-        stream.CopyTo(buffer);
-        return buffer.ToArray();
+        long declared = entry.Length;
+        if (declared >= Array.MaxLength)
+            throw new InvalidDataException($"Entry {entry.FullName} declares {declared} bytes, more than one buffer holds.");
+        string refusal = $"Entry {entry.FullName} does not hold the {declared} bytes the central directory says.";
+        // ZipArchive cuts a deflated entry at its declared length, so one byte more is asked for to see an overrun.
+        UncompressedSize(entry) = declared + 1;
+        try
+        {
+            using Stream stream = entry.Open();
+            // The declared length is untrusted, so the buffer grows past this as it decodes.
+            using var buffer = new MemoryStream((int)Math.Min(declared, 1 << 22));
+            var chunk = new byte[1 << 16];
+            for (int count; buffer.Length <= declared && (count = stream.Read(chunk)) > 0;)
+                buffer.Write(chunk, 0, count);
+            return buffer.Length == declared ? buffer.ToArray() : throw new InvalidDataException(refusal);
+        }
+        catch (InvalidDataException error) when (error.Message != refusal)
+        {
+            throw new InvalidDataException($"{refusal} {error.Message}", error);
+        }
+        finally
+        {
+            UncompressedSize(entry) = declared;
+        }
     }
+
+    [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "_uncompressedSize")]
+    private static extern ref long UncompressedSize(ZipArchiveEntry entry);
 }
 
 // Writes a package as FrooxEngine.PackageCreator does, with assets stored and the rest deflated.

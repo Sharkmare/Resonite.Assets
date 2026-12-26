@@ -1,10 +1,9 @@
-use std::io::Read;
 use std::path::Path;
 
 use crate::binary::{ByteReader, ByteWriter};
 use crate::compression::{brotli_stream, lz4_chunks, lzma_envelope};
 use crate::datatrees::{bson, DataTreeDictionary};
-use crate::error::{invalid_data, not_supported, Result};
+use crate::error::{invalid_data, not_supported, Error, Result};
 
 pub const MAGIC: &[u8; 4] = b"FrDT";
 pub const VERSION: i32 = 0;
@@ -20,8 +19,7 @@ pub enum DataTreeCompression {
 
 impl DataTreeCompression {
     fn from_stored(value: u64) -> Option<Self> {
-        // The engine casts the varint to its int enum, so only the low 32 bits count.
-        match value as u32 {
+        match value {
             0 => Some(Self::None),
             1 => Some(Self::Lz4),
             2 => Some(Self::Lzma),
@@ -117,7 +115,6 @@ fn describe(compression: Option<DataTreeCompression>) -> String {
     )
 }
 
-// The stored compression, or None inside Some when the header names a value the enum does not define.
 type Header<'a> = (Option<DataTreeCompression>, &'a [u8]);
 
 fn read_header(input: &[u8]) -> Result<Option<Header<'_>>> {
@@ -131,24 +128,57 @@ fn read_header(input: &[u8]) -> Result<Option<Header<'_>>> {
             "FrDT version {version} is newer than the supported {VERSION}."
         )));
     }
-    let compression = DataTreeCompression::from_stored(reader.read_var_uint()?);
+    if version < VERSION {
+        return Err(invalid_data(format!(
+            "FrDT version {version} at byte {} is not the supported {VERSION}.",
+            MAGIC.len()
+        )));
+    }
+    let stated = reader.read_var_uint()?;
+    let compression = DataTreeCompression::from_stored(stated);
+    if compression.is_none() {
+        return Err(not_supported(format!(
+            "The engine reads no data tree stored as {stated}."
+        )));
+    }
     Ok(Some((compression, reader.remaining())))
 }
 
-// Brotli stores no length, but BSON opens with its own, so the buffer is allocated once.
+// Brotli stores no length, but BSON opens with its own, which bounds what is kept.
 fn decompress_brotli(input: &[u8]) -> Result<Vec<u8>> {
-    let mut decoder = brotli_stream::decompressor(input);
-    let mut length_prefix = [0u8; 4];
-    decoder.read_exact(&mut length_prefix)?;
-    let length = i32::from_le_bytes(length_prefix);
-    if length < length_prefix.len() as i32 {
+    let mut bson = Vec::new();
+    let mut length = None;
+    let mut total = 0u64;
+    brotli_stream::decompress(input, |chunk| {
+        total += chunk.len() as u64;
+        let room = length.map_or(chunk.len(), |known: usize| known - bson.len());
+        bson.extend_from_slice(&chunk[..room.min(chunk.len())]);
+        if length.is_none() && bson.len() >= 4 {
+            let stated = i32::from_le_bytes([bson[0], bson[1], bson[2], bson[3]]);
+            if stated < 4 {
+                return Err(invalid_data(format!(
+                    "BSON document length {stated} is shorter than its own prefix."
+                )));
+            }
+            length = Some(stated as usize);
+            bson.truncate(stated as usize);
+        }
+        Ok(())
+    })?;
+    let Some(length) = length else {
+        return Err(Error::EndOfStream);
+    };
+    if total < length as u64 {
         return Err(invalid_data(format!(
-            "BSON document length {length} is shorter than its own prefix."
+            "BSON document length {length} runs past the {total} bytes the Brotli stream holds."
         )));
     }
-    let mut bson = vec![0u8; length as usize];
-    bson[..4].copy_from_slice(&length_prefix);
-    decoder.read_exact(&mut bson[4..])?;
+    if total > length as u64 {
+        return Err(invalid_data(format!(
+            "{} bytes follow the BSON document.",
+            total - length as u64
+        )));
+    }
     Ok(bson)
 }
 

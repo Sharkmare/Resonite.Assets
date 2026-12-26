@@ -11,6 +11,11 @@ from .binary import AssetFormatError, Reader, Writer
 LZ4_CHUNK_BYTES = 1 << 20
 LZ4_HIGH_COMPRESSION_LEVEL = 9
 
+# One LZ4 sequence byte adds at most 255 bytes of output.
+_LZ4_MAX_EXPANSION = 255
+_LZ4_EXPANSION_SLACK = 64
+# System.Array.MaxLength: the largest buffer the engine can decode into.
+_LZMA_MAX_RAW_LENGTH = 0x7FFF_FFC7
 _CHUNK_COMPRESSED = 1
 _CHUNK_HIGH_COMPRESSION = 2
 _CHUNK_KNOWN_FLAGS = _CHUNK_COMPRESSED | _CHUNK_HIGH_COMPRESSION
@@ -34,7 +39,9 @@ class AssetEncoding(enum.IntEnum):
 # Flags above bit 1 ask for multiple passes, which LZ4Stream does not read.
 def lz4_decompress(reader: Reader) -> bytes:
     output = bytearray()
+    chunk_index = -1
     while reader.remaining:
+        chunk_index += 1
         flags = reader.var_uint()
         if flags & ~_CHUNK_KNOWN_FLAGS:
             raise AssetFormatError(f"LZ4 chunk flags {flags} ask for multiple passes, which LZ4Stream does not read.")
@@ -47,6 +54,8 @@ def lz4_decompress(reader: Reader) -> bytes:
         if not compressed:
             output += stored
             continue
+        if raw_length > _LZ4_MAX_EXPANSION * stored_length + _LZ4_EXPANSION_SLACK:
+            raise AssetFormatError(f"LZ4 chunk {chunk_index} of {stored_length} stored bytes cannot decode to {raw_length} bytes.")
         try:
             raw = lz4.block.decompress(stored, uncompressed_size=raw_length)
         except lz4.block.LZ4BlockError as error:
@@ -83,9 +92,11 @@ def lzma_decompress(reader: Reader) -> bytes:
     properties = reader.take(_LZMA_PROPERTY_BYTES)
     raw_length = reader.int64()
     stored_length = reader.int64()
-    if raw_length < 0 or stored_length < 0:
+    if not 0 <= raw_length <= _LZMA_MAX_RAW_LENGTH:
         raise AssetFormatError(f"LZMA raw length {raw_length} is out of range.")
-    stored = reader.take(min(stored_length, reader.remaining))
+    if not 0 <= stored_length <= reader.remaining:
+        raise AssetFormatError(f"LZMA stored length {stored_length} does not fit the {reader.remaining} bytes that follow.")
+    stored = reader.take(stored_length)
     decoder = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE)
     try:
         raw = decoder.decompress(properties + _UNKNOWN_SIZE + stored, max_length=raw_length)
@@ -118,6 +129,8 @@ def write_payload(writer: Writer, body: bytes, encoding: AssetEncoding, *, lz4_n
 
 
 def read_payload(reader: Reader, encoding: int) -> bytes:
+    # MeshX.Encoding is an int enum, so only the low 32 bits of the stored varint count.
+    encoding &= 0xFFFF_FFFF
     if encoding == AssetEncoding.PLAIN:
         return reader.rest()
     if encoding == AssetEncoding.LZ4:

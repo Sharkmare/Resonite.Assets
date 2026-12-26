@@ -84,6 +84,7 @@ class Reader:
         return self.unpack(FLOAT32)[0]
 
     def var_uint(self, max_bytes: int = 10) -> int:
+        start = self.position
         value = 0
         shift = 0
         for _ in range(max_bytes):
@@ -91,21 +92,28 @@ class Reader:
                 raise AssetFormatError("Unable to read beyond the end of the stream.")
             current = self.data[self.position]
             self.position += 1
+            if shift == 63 and current > 1:
+                raise AssetFormatError(f"7-bit encoded integer at byte {start} is longer than 64 bits: its tenth byte is 0x{current:02X}.")
             value |= (current & 0x7F) << shift
             shift += 7
             if not current & 0x80:
-                return value & UINT64_MASK
+                return value
         raise AssetFormatError("7-bit encoded integer is longer than 64 bits.")
 
     def var_count(self) -> int:
+        start = self.position
         value = self.var_uint()
         if value > INT32_MAX:
-            raise AssetFormatError(f"Count {value} does not fit a 32-bit index.")
+            raise AssetFormatError(f"Count {value} at byte {start} does not fit a 32-bit index.")
         return value
 
     # The engine writes (ulong)value, so -1 is a ten-byte varint that (int) truncates back.
     def var_int32(self) -> int:
-        return to_int32(self.var_uint())
+        start = self.position
+        value = self.var_uint()
+        if INT32_MAX < value < UINT64_MASK - INT32_MAX:
+            raise AssetFormatError(f"7-bit encoded integer {value} at byte {start} does not fit a signed 32-bit integer.")
+        return to_int32(value)
 
     # BinaryReader.ReadString: invalid UTF-8 decodes to U+FFFD, as .NET's decoder does.
     def string(self) -> str:

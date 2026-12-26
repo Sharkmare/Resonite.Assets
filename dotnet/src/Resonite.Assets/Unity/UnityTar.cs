@@ -17,11 +17,14 @@ internal sealed record UnityTarMember(string Name, UnityTarMemberKind Kind, stri
 internal sealed class UnityTar(Stream source)
 {
     private const int Block = 512;
+    // The largest size whose padding to whole blocks still fits a long.
+    private const long MaxSize = long.MaxValue - (Block - 1);
     private static readonly byte[] PosixMagic = "ustar\0"u8.ToArray();
 
     /// <summary>Bytes of the current member's data and padding that the caller left unread.</summary>
     private long remaining;
     private bool finished;
+    private long position;
 
     public UnityTarMember? NextMember()
     {
@@ -32,14 +35,15 @@ internal sealed class UnityTar(Stream source)
         long? paxSize = null;
         while (true)
         {
+            long offset = position;
             byte[]? block = ReadBlock();
             if (block is null || block.AsSpan().IndexOfAnyExcept((byte)0) < 0)
             {
                 finished = true;
                 return null;
             }
-            CheckChecksum(block);
-            long size = Octal(block.AsSpan(124, 12), "size");
+            CheckChecksum(block, offset);
+            long size = Octal(block, 124, 12, "size", offset);
             byte flag = block[156];
             switch (flag)
             {
@@ -50,7 +54,7 @@ internal sealed class UnityTar(Stream source)
                     ReadData(size);
                     continue;
                 case (byte)'x':
-                    (string? path, long? recordSize) = PaxRecords(ReadData(size));
+                    (string? path, long? recordSize) = PaxRecords(ReadData(size), offset);
                     longName = path ?? longName;
                     paxSize = recordSize ?? paxSize;
                     continue;
@@ -108,29 +112,41 @@ internal sealed class UnityTar(Stream source)
         }
     }
 
-    private static long Octal(ReadOnlySpan<byte> field, string what)
+    private static string Shown(ReadOnlySpan<byte> text)
     {
+        var shown = new StringBuilder();
+        foreach (byte value in text)
+            shown.Append(value is >= 0x20 and <= 0x7E ? ((char)value).ToString() : $"\\x{value:x2}");
+        return shown.ToString();
+    }
+
+    private static long Octal(byte[] block, int start, int length, string what, long offset)
+    {
+        ReadOnlySpan<byte> field = block.AsSpan(start, length);
+        InvalidDataException Refuse(string problem) => new(
+            $"the tar header of '{Shown(FieldText(block.AsSpan(0, 100)))}' at byte {offset} has a {what} field " +
+            $"'{Shown(FieldText(block.AsSpan(start, length)))}' that {problem}");
         if (field.Length > 0 && (field[0] & 0x80) != 0)
         {
             // Base-256, for a value too large for its octal field.
             if ((field[0] & 0x40) != 0)
-                throw new InvalidDataException($"the tar header's {what} is negative");
+                throw Refuse("is negative");
             ulong value = (ulong)(field[0] & 0x3F);
             foreach (byte next in field[1..])
             {
                 if (value > (ulong.MaxValue - next) / 256)
-                    throw new InvalidDataException($"the tar header's {what} is too large");
+                    throw Refuse("is too large");
                 value = value * 256 + next;
             }
-            if (value > long.MaxValue)
-                throw new InvalidDataException($"the tar header's {what} is too large");
+            if (value > MaxSize)
+                throw Refuse("is too large");
             return (long)value;
         }
         ReadOnlySpan<byte> text = FieldText(field);
-        int start = text.IndexOfAnyExcept((byte)' ');
-        if (start < 0)
+        int first = text.IndexOfAnyExcept((byte)' ');
+        if (first < 0)
             return 0;
-        text = text[start..];
+        text = text[first..];
         int stop = text.IndexOf((byte)' ');
         ReadOnlySpan<byte> digits = stop < 0 ? text : text[..stop];
         if (digits.IsEmpty)
@@ -138,16 +154,18 @@ internal sealed class UnityTar(Stream source)
         long parsed = 0;
         foreach (byte digit in digits)
         {
-            if (digit is < (byte)'0' or > (byte)'7' || parsed > (long.MaxValue >> 3))
-                throw new InvalidDataException($"the tar header's {what} is not an octal number");
+            if (digit is < (byte)'0' or > (byte)'7')
+                throw Refuse("is not an octal number");
+            if (parsed > (long.MaxValue >> 3))
+                throw Refuse("is too large");
             parsed = (parsed << 3) | (long)(digit - '0');
         }
-        return parsed;
+        return parsed <= MaxSize ? parsed : throw Refuse("is too large");
     }
 
-    private static void CheckChecksum(byte[] block)
+    private static void CheckChecksum(byte[] block, long offset)
     {
-        long stored = Octal(block.AsSpan(148, 8), "checksum");
+        long stored = Octal(block, 148, 8, "checksum", offset);
         long unsigned = 0, signed = 0;
         for (int index = 0; index < Block; index++)
         {
@@ -169,7 +187,7 @@ internal sealed class UnityTar(Stream source)
     }
 
     /// <summary>The `path` and `size` records of a PAX header, each record prefixed by its whole length.</summary>
-    private static (string? Path, long? Size) PaxRecords(byte[] records)
+    private static (string? Path, long? Size) PaxRecords(byte[] records, long offset)
     {
         string? path = null;
         long? size = null;
@@ -188,7 +206,13 @@ internal sealed class UnityTar(Stream source)
             if (record.StartsWith("path="u8))
                 path = Utf8(record["path=".Length..], "PAX path");
             else if (record.StartsWith("size="u8))
-                size = ParseDecimal(record["size=".Length..], "a PAX size record is not a decimal number");
+            {
+                ReadOnlySpan<byte> stated = record["size=".Length..];
+                string refusal = $"the PAX header at byte {offset} has a size record '{Shown(stated)}' that is not a decimal number";
+                size = ParseDecimal(stated, refusal);
+                if (size > MaxSize)
+                    throw new InvalidDataException(refusal);
+            }
             position += length;
         }
         return (path, size);
@@ -220,6 +244,7 @@ internal sealed class UnityTar(Stream source)
             if (read == 0)
                 throw new EndOfStreamException();
             remaining -= read;
+            position += read;
         }
     }
 
@@ -232,6 +257,7 @@ internal sealed class UnityTar(Stream source)
             return null;
         if (filled < Block)
             throw new EndOfStreamException();
+        position += filled;
         return block;
     }
 
@@ -239,11 +265,20 @@ internal sealed class UnityTar(Stream source)
     {
         if (size > Array.MaxLength)
             throw new InvalidDataException("a tar extended header is too large");
-        byte[] data = new byte[size];
-        source.ReadExactly(data);
+        // The stated size is untrusted, so the buffer grows as the bytes arrive.
+        using var data = new MemoryStream();
+        var chunk = new byte[Block * 16];
+        while (data.Length < size)
+        {
+            int read = source.Read(chunk, 0, (int)Math.Min(chunk.Length, size - data.Length));
+            if (read == 0)
+                throw new EndOfStreamException();
+            data.Write(chunk, 0, read);
+        }
+        position += size;
         remaining = Padded(size) - size;
         SkipRemaining();
-        return data;
+        return data.ToArray();
     }
 
     private sealed class MemberData(UnityTar reader, long size) : ForwardReadStream
@@ -259,6 +294,7 @@ internal sealed class UnityTar(Stream source)
                 throw new EndOfStreamException();
             left -= read;
             reader.remaining -= read;
+            reader.position += read;
             return read;
         }
     }

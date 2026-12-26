@@ -7,6 +7,10 @@ public static class Lz4Chunks
 {
     public const int ChunkBytes = 1 << 20;
 
+    // One LZ4 sequence byte adds at most 255 bytes of output.
+    private const long MaxExpansion = 255;
+    private const long ExpansionSlack = 64;
+
     [Flags]
     private enum ChunkFlags
     {
@@ -20,10 +24,11 @@ public static class Lz4Chunks
     {
         using var output = new MemoryStream();
         using var reader = new BinaryReader(input, System.Text.Encoding.UTF8, leaveOpen: true);
-        while (TryReadChunkFlags(input, reader, out ChunkFlags flags))
+        for (int chunkIndex = 0; TryReadChunkFlags(input, reader, out ulong stated); chunkIndex++)
         {
-            if ((flags & ChunkFlags.PassMask) != 0)
-                throw new InvalidDataException($"LZ4 chunk flags {(int)flags} ask for multiple passes, which LZ4Stream does not read.");
+            var flags = (ChunkFlags)stated;
+            if (stated > (ulong)(ChunkFlags.Compressed | ChunkFlags.HighCompression))
+                throw new InvalidDataException($"LZ4 chunk flags {stated} ask for multiple passes, which LZ4Stream does not read.");
             int rawLength = reader.ReadVarCount();
             int storedLength = flags.HasFlag(ChunkFlags.Compressed) ? reader.ReadVarCount() : rawLength;
             byte[] stored = reader.ReadBytes(storedLength);
@@ -34,6 +39,8 @@ public static class Lz4Chunks
                 output.Write(stored);
                 continue;
             }
+            if (rawLength > MaxExpansion * (long)storedLength + ExpansionSlack)
+                throw new InvalidDataException($"LZ4 chunk {chunkIndex} of {storedLength} stored bytes cannot decode to {rawLength} bytes.");
             var raw = new byte[rawLength];
             int decoded = LZ4Codec.Decode(stored, raw);
             if (decoded != rawLength)
@@ -68,18 +75,18 @@ public static class Lz4Chunks
         }
     }
 
-    private static bool TryReadChunkFlags(Stream input, BinaryReader reader, out ChunkFlags flags)
+    private static bool TryReadChunkFlags(Stream input, BinaryReader reader, out ulong flags)
     {
+        flags = 0;
         int first = input.ReadByte();
         if (first < 0)
-        {
-            flags = ChunkFlags.None;
             return false;
-        }
-        ulong value = (ulong)(first & 0x7F);
+        flags = (ulong)(first & 0x7F);
         if ((first & 0x80) != 0)
-            value |= reader.ReadVarUInt() << 7;
-        flags = (ChunkFlags)value;
+        {
+            ulong rest = reader.ReadVarUInt();
+            flags = rest > ulong.MaxValue >> 7 ? ulong.MaxValue : flags | rest << 7;
+        }
         return true;
     }
 }

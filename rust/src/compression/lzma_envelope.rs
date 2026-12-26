@@ -12,6 +12,8 @@ const LITERAL_POSITION_BITS: u32 = 0;
 const POSITION_BITS: u32 = 2;
 const FAST_BYTES: u32 = 32;
 const PROPERTY_BYTES: usize = 5;
+// The header's raw length is untrusted, so the output grows past this as it decodes.
+const INITIAL_BYTES: usize = 1 << 22;
 
 // System.Array.MaxLength: the largest buffer the engine can decode into.
 const MAX_RAW_LENGTH: i64 = 0x7FFF_FFC7;
@@ -51,7 +53,15 @@ pub fn decompress(input: &[u8]) -> Result<Vec<u8>> {
         )));
     }
     let stream = reader.remaining();
-    let stream = &stream[..stream.len().min(stored_length.max(0) as usize)];
+    let stream = usize::try_from(stored_length)
+        .ok()
+        .and_then(|length| stream.get(..length))
+        .ok_or_else(|| {
+            invalid_data(format!(
+                "LZMA stored length {stored_length} does not fit the {} bytes that follow.",
+                stream.len()
+            ))
+        })?;
     let dictionary_bytes =
         u32::from_le_bytes([properties[1], properties[2], properties[3], properties[4]]);
     let mut decoder = LzmaReader::new_with_props(
@@ -61,7 +71,7 @@ pub fn decompress(input: &[u8]) -> Result<Vec<u8>> {
         dictionary_bytes,
         None,
     )?;
-    let mut output = Vec::with_capacity(raw_length as usize);
+    let mut output = Vec::with_capacity((raw_length as usize).min(INITIAL_BYTES));
     decoder.read_to_end(&mut output)?;
     if output.len() as i64 != raw_length {
         return Err(invalid_data(format!(

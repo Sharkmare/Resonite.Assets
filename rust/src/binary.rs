@@ -71,15 +71,16 @@ impl<'a> ByteReader<'a> {
     }
 
     pub fn read_var_uint(&mut self) -> Result<u64> {
+        let start = self.position;
         let mut value = 0u64;
         let mut shift = 0;
         loop {
-            if shift > 63 {
-                return Err(invalid_data(
-                    "7-bit encoded integer is longer than 64 bits.",
-                ));
-            }
             let current = self.read_u8()?;
+            if shift == 63 && current > 1 {
+                return Err(invalid_data(format!(
+                    "7-bit encoded integer at byte {start} is longer than 64 bits: its tenth byte is 0x{current:02X}."
+                )));
+            }
             value |= u64::from(current & 0x7F) << shift;
             shift += 7;
             if current & 0x80 == 0 {
@@ -89,10 +90,11 @@ impl<'a> ByteReader<'a> {
     }
 
     pub fn read_var_count(&mut self) -> Result<usize> {
+        let start = self.position;
         let value = self.read_var_uint()?;
         if value > i32::MAX as u64 {
             return Err(invalid_data(format!(
-                "Count {value} does not fit a 32-bit index."
+                "Count {value} at byte {start} does not fit a 32-bit index."
             )));
         }
         Ok(value as usize)
@@ -100,7 +102,14 @@ impl<'a> ByteReader<'a> {
 
     // The engine stores a signed int as (ulong)value, so -1 is a ten-byte varint that (int) truncates.
     pub fn read_var_i32(&mut self) -> Result<i32> {
-        Ok(self.read_var_uint()? as i32)
+        let start = self.position;
+        let value = self.read_var_uint()?;
+        if value != (value as i32) as u64 {
+            return Err(invalid_data(format!(
+                "7-bit encoded integer {value} at byte {start} does not fit a signed 32-bit integer."
+            )));
+        }
+        Ok(value as i32)
     }
 
     // BinaryReader.ReadString: a 7-bit encoded byte length, then UTF-8 with invalid sequences replaced.
