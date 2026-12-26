@@ -32,9 +32,6 @@ public static class MeshToGltf
 
     public static IReadOnlyList<string> LossNames { get; } = [BlendShapeFrames, ColourProfileRounding, EmptySubmeshSlots, EmptyUvChannels, UvChannels3D4D, UvFlipRounding];
 
-    private const uint GlbMagic = 0x46546C67;
-    private const uint JsonChunk = 0x4E4F534A;
-    private const uint BinaryChunk = 0x004E4942;
     private const int ArrayBufferTarget = 34962;
     private const int ElementArrayBufferTarget = 34963;
     private const int MaxJointsInUnsignedShort = 65536;
@@ -296,7 +293,7 @@ public static class MeshToGltf
                 + $",\"accessors\":[{string.Join(",", accessors)}]"
                 + $",\"bufferViews\":[{string.Join(",", bufferViews)}]"
                 + $",\"buffers\":[{{\"byteLength\":{binary.Length}}}]}}";
-            return Container(Encoding.UTF8.GetBytes(json), binary.ToArray());
+            return GltfFile.GlbContainer(Encoding.UTF8.GetBytes(json), binary.ToArray());
         }
 
         // A joint node sits at its bind pose so the file opens in it, while GltfToMesh reads only matrices.
@@ -304,29 +301,6 @@ public static class MeshToGltf
         {
             Float4x4? jointToMesh = Inverse(WrittenInverseBind(bone, bakeJointMirrors));
             return jointToMesh is Float4x4 matrix ? $",\"matrix\":{Json.Floats(ColumnMajor(matrix))}" : "";
-        }
-
-        private static byte[] Container(byte[] json, byte[] binaryChunk)
-        {
-            int jsonLength = (json.Length + 3) & ~3;
-            int binaryLength = (binaryChunk.Length + 3) & ~3;
-            int total = 12 + 8 + jsonLength + (binaryLength > 0 ? 8 + binaryLength : 0);
-            var bytes = new byte[total];
-            BinaryPrimitives.WriteUInt32LittleEndian(bytes, GlbMagic);
-            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), 2);
-            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(8), (uint)total);
-            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(12), (uint)jsonLength);
-            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(16), JsonChunk);
-            json.CopyTo(bytes, 20);
-            bytes.AsSpan(20 + json.Length, jsonLength - json.Length).Fill((byte)' ');
-            if (binaryLength > 0)
-            {
-                int start = 20 + jsonLength;
-                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(start), (uint)binaryLength);
-                BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(start + 4), BinaryChunk);
-                binaryChunk.CopyTo(bytes, start + 8);
-            }
-            return bytes;
         }
     }
 

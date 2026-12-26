@@ -51,6 +51,10 @@ The library reads a `.unitypackage`, Unity's text-serialized YAML, `.meta` files
 
 Import and export MeshX from Blender, on top of the Python package, with skinning and shape keys.
 
+## Maths and helpers in Python and Rust
+
+.NET has double-precision vector, rotation and matrix maths (the engine's `double4x4.Decompose`, `Inverse` and `AffineInverseFast`, look and from-to rotations, slerp), an X mirror for positions and rotations, a hex colour parser and a public GLB container writer. Finished when Python and Rust give the same results, bit for bit where no trigonometry is involved, from shared fixtures.
+
 ## Gaussian splats
 
 Read and write FrSplt (`.frsplt`) and convert it to and from PLY splats, held to the engine's `GaussianSplatHelper`.

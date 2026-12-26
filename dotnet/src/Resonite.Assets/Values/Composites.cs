@@ -41,25 +41,25 @@ public readonly record struct Long3(long X, long Y, long Z) : IComposite<Long3, 
 public readonly record struct Long4(long X, long Y, long Z, long W) : IComposite<Long4, long> { public static CompositeLayout Layout => CompositeLayout.Xyzw; }
 
 public readonly record struct Float2(float X, float Y) : IComposite<Float2, float> { public static CompositeLayout Layout => CompositeLayout.Xy; }
-public readonly record struct Float3(float X, float Y, float Z) : IComposite<Float3, float> { public static CompositeLayout Layout => CompositeLayout.Xyz; }
+public readonly partial record struct Float3(float X, float Y, float Z) : IComposite<Float3, float> { public static CompositeLayout Layout => CompositeLayout.Xyz; }
 public readonly record struct Float4(float X, float Y, float Z, float W) : IComposite<Float4, float> { public static CompositeLayout Layout => CompositeLayout.Xyzw; }
-public readonly record struct FloatQ(float X, float Y, float Z, float W) : IComposite<FloatQ, float>
+public readonly partial record struct FloatQ(float X, float Y, float Z, float W) : IComposite<FloatQ, float>
 {
     public static readonly FloatQ Identity = new(0, 0, 0, 1);
     public static CompositeLayout Layout => CompositeLayout.Xyzw;
 }
 
 public readonly record struct Double2(double X, double Y) : IComposite<Double2, double> { public static CompositeLayout Layout => CompositeLayout.Xy; }
-public readonly record struct Double3(double X, double Y, double Z) : IComposite<Double3, double> { public static CompositeLayout Layout => CompositeLayout.Xyz; }
+public readonly partial record struct Double3(double X, double Y, double Z) : IComposite<Double3, double> { public static CompositeLayout Layout => CompositeLayout.Xyz; }
 public readonly record struct Double4(double X, double Y, double Z, double W) : IComposite<Double4, double> { public static CompositeLayout Layout => CompositeLayout.Xyzw; }
-public readonly record struct DoubleQ(double X, double Y, double Z, double W) : IComposite<DoubleQ, double>
+public readonly partial record struct DoubleQ(double X, double Y, double Z, double W) : IComposite<DoubleQ, double>
 {
     public static readonly DoubleQ Identity = new(0, 0, 0, 1);
     public static CompositeLayout Layout => CompositeLayout.Xyzw;
 }
 
 public readonly record struct Color(float R, float G, float B, float A) : IComposite<Color, float> { public static CompositeLayout Layout => CompositeLayout.Rgba; }
-public readonly record struct Color32(byte R, byte G, byte B, byte A) : IComposite<Color32, byte> { public static CompositeLayout Layout => CompositeLayout.Rgba; }
+public readonly partial record struct Color32(byte R, byte G, byte B, byte A) : IComposite<Color32, byte> { public static CompositeLayout Layout => CompositeLayout.Rgba; }
 
 // Row-major: M01 is row 0, column 1, the order Elements.Core writes them in.
 public readonly record struct Float2x2(float M00, float M01, float M10, float M11) : IComposite<Float2x2, float>
@@ -98,7 +98,7 @@ public readonly record struct Double3x3(
     public static CompositeLayout Layout => CompositeLayout.Matrix3;
 }
 
-public readonly record struct Double4x4(
+public readonly partial record struct Double4x4(
     double M00, double M01, double M02, double M03,
     double M10, double M11, double M12, double M13,
     double M20, double M21, double M22, double M23,

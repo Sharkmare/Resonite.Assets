@@ -2,6 +2,8 @@
 
 `run_conformance.py` runs the command line of each language on the golden files in `fixtures/` and on each other's output, and reports every case where they disagree.
 
+The maths and helpers the [README](../README.md#net-only-for-now) lists as .NET only for now have no command and are not checked here.
+
 ## Command line
 
 ```

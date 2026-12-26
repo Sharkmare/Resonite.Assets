@@ -273,6 +273,30 @@ public sealed class GltfFile : IDisposable
         return File.ReadAllBytes(Path.Combine(baseDirectory, Uri.UnescapeDataString(uri)));
     }
 
+    /// <summary>A GLB 2.0 container: the JSON chunk padded with spaces, the binary chunk, when not empty, with zeros.</summary>
+    public static byte[] GlbContainer(ReadOnlySpan<byte> json, ReadOnlySpan<byte> binaryChunk)
+    {
+        int jsonLength = (json.Length + 3) & ~3;
+        int binaryLength = (binaryChunk.Length + 3) & ~3;
+        int total = 12 + 8 + jsonLength + (binaryLength > 0 ? 8 + binaryLength : 0);
+        var bytes = new byte[total];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, GlbMagic);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), 2);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(8), (uint)total);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(12), (uint)jsonLength);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(16), JsonChunk);
+        json.CopyTo(bytes.AsSpan(20));
+        bytes.AsSpan(20 + json.Length, jsonLength - json.Length).Fill((byte)' ');
+        if (binaryLength > 0)
+        {
+            int start = 20 + jsonLength;
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(start), (uint)binaryLength);
+            BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(start + 4), BinaryChunk);
+            binaryChunk.CopyTo(bytes.AsSpan(start + 8));
+        }
+        return bytes;
+    }
+
     internal static class ComponentType
     {
         public const int Byte = 5120;

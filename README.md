@@ -67,6 +67,10 @@ An FBX file is checked from its node tree (`FbxImportCheck`, `check_fbx`): a cha
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how the code is layered, [CONTRIBUTING.md](CONTRIBUTING.md) for how to change a format and [AI_POLICY.md](AI_POLICY.md) for using AI tools.
 
+## .NET only for now
+
+Some helpers exist in .NET and not yet in Python or Rust, on purpose: the double-precision maths on `Double3`, `DoubleQ` and `Double4x4` (the engine's decomposition and both its inverses, checked against `Elements.Core`), the X mirror of positions and rotations, `Color32.TryParseHex` and `GltfFile.GlbContainer`. None of them is a file format or a conversion, so conformance does not cover them. [ROADMAP.md](ROADMAP.md#maths-and-helpers-in-python-and-rust) holds the other two languages.
+
 ## Requirements
 
 - .NET SDK 11
