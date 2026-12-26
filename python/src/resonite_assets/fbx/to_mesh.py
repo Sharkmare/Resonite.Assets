@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import enum
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
 
-from ..binary import AssetFormatError
+from ..binary import AssetFormatError, number_words
 from ..conversion import ConversionLoss, LossLedger
 from ..engine_import import engine_bindings, mirrored_column_major, unique_name
 from ..gltf.to_mesh import BoneInfluenceTrim
@@ -351,9 +352,11 @@ class _MeshBuilder:
             # Measured: the bone offset is the cluster's Transform alone, not TransformLink or the node's.
             bone_index = len(mesh.bones)
             mesh.bones.append(Bone(object_name(bones[0]), mirrored_column_major(transform.astype(np.float32), 0)))
-            for index, weight in zip(indices.tolist(), weights.tolist()):
+            for position, (index, weight) in enumerate(zip(indices.tolist(), weights.tolist())):
                 if index < 0 or index >= self.control_point_count:
                     raise AssetFormatError(f"Cluster '{name}' weights vertex {index}; the geometry has {self.control_point_count}.")
+                if math.isnan(weight) or weight == -math.inf:
+                    raise AssetFormatError(f"Cluster '{name}' weight {position} is {number_words(weight)}.")
                 influences[index].append((bone_index, float(np.float32(weight))))
         if not mesh.bones:
             return

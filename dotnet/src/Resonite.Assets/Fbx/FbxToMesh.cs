@@ -315,6 +315,8 @@ public static class FbxToMesh
                 {
                     if (indices[index] < 0 || indices[index] >= ControlPointCount)
                         throw new InvalidDataException($"Cluster '{FbxScene.ObjectName(cluster)}' weights vertex {indices[index]}; the geometry has {ControlPointCount}.");
+                    if (double.IsNaN(weights[index]) || double.IsNegativeInfinity(weights[index]))
+                        throw new InvalidDataException($"Cluster '{FbxScene.ObjectName(cluster)}' weight {index} is {NumberWords.Of(weights[index])}.");
                     influences[indices[index]].Add((boneIndex, (float)weights[index]));
                 }
             }

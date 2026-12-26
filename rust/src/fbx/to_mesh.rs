@@ -960,10 +960,16 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
                 name: object_name(bone),
                 bind_pose: mirrored_column_major(&transform, 0),
             });
-            for (&index, &weight) in indices.iter().zip(&weights) {
+            for (position, (&index, &weight)) in indices.iter().zip(&weights).enumerate() {
                 if index < 0 || index as usize >= control_point_count {
                     return Err(invalid_data(format!(
                         "Cluster '{name}' weights vertex {index}; the geometry has {control_point_count}."
+                    )));
+                }
+                if weight.is_nan() || weight == f64::NEG_INFINITY {
+                    return Err(invalid_data(format!(
+                        "Cluster '{name}' weight {position} is {}.",
+                        number_words(weight)
                     )));
                 }
                 influences[index as usize].push((bone_index, weight as f32));

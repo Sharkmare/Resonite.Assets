@@ -10,8 +10,11 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 FIXTURES = HERE.parents[1]
 sys.path.insert(0, str(FIXTURES.parent / "python" / "src"))
+sys.path.insert(0, str(FIXTURES / "fbx"))
 
+from build_fbx_fixtures import Node, Prop, encode_binary  # noqa: E402
 from resonite_assets import meshes  # noqa: E402
+from resonite_assets.fbx.document import FbxDocument  # noqa: E402
 
 CASES = []
 LIBRARY_CASES = []
@@ -262,6 +265,22 @@ def fbx():
          "A transform's position is", "does not fit a 32-bit float")
 
 
+def binary_fbx_skin_weights():
+    source = FbxDocument.read_file(FIXTURES / "fbx" / "synthetic_five_influences.fbx")
+
+    def node(read, weight):
+        props = [Prop(prop.type, prop.value.tolist() if isinstance(prop.value, np.ndarray) else prop.value) for prop in read.properties]
+        if read.name == "Weights" and weight is not None:
+            props = [Prop("d", [weight])]
+        children = [node(child, weight) for child in read.children]
+        return Node(read.name, props, children)
+
+    for name, weight, word in (("fbx_skin_weight_nan", float("nan"), "NaN"),
+                               ("fbx_skin_weight_negative_infinite", float("-inf"), "-infinity")):
+        write(f"{name}.fbx", encode_binary([node(read, weight) for read in source.nodes], 7400))
+        library(name, "fbx-mesh", f"{name}.fbx", f"Cluster 'Bone 1' weight 0 is {word}")
+
+
 unity()
 unity_compressed()
 meshx()
@@ -269,6 +288,7 @@ version_4_weights()
 gltf()
 fbx()
 binary_fbx_infinite_rotation()
+binary_fbx_skin_weights()
 write("cases.json", json.dumps({"cases": CASES}, indent=1) + "\n")
 write("library_cases.json", json.dumps({"cases": LIBRARY_CASES}, indent=1) + "\n")
 print(len(CASES), "CLI cases,", len(LIBRARY_CASES), "library cases")

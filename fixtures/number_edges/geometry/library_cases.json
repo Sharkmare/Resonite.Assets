@@ -79,6 +79,22 @@
    "stderr": [
     "Model 'Arm' property 'Lcl Rotation' is infinity"
    ]
+  },
+  {
+   "name": "fbx_skin_weight_nan",
+   "operation": "fbx-mesh",
+   "input": "fbx_skin_weight_nan.fbx",
+   "stderr": [
+    "Cluster 'Bone 1' weight 0 is NaN"
+   ]
+  },
+  {
+   "name": "fbx_skin_weight_negative_infinite",
+   "operation": "fbx-mesh",
+   "input": "fbx_skin_weight_negative_infinite.fbx",
+   "stderr": [
+    "Cluster 'Bone 1' weight 0 is -infinity"
+   ]
   }
  ]
 }
