@@ -5,7 +5,7 @@ use std::path::Path;
 
 use crate::conversion::{ConversionLoss, LossLedger};
 use crate::engine_import::{engine_binding, mirrored_column_major, SLOT_COUNT};
-use crate::error::{invalid_argument, invalid_data, Result};
+use crate::error::{invalid_argument, invalid_data, number_words, Result};
 use crate::fbx::document::{FbxDocument, FbxNode, FbxProperty};
 use crate::gltf::BoneInfluenceTrim;
 use crate::meshes::{
@@ -269,12 +269,28 @@ pub(crate) fn doubles(node: Option<&FbxNode>, what: &str) -> Result<Option<Vec<f
         return Ok(None);
     };
     Ok(Some(match property {
-        FbxProperty::DoubleArray(values) => values.clone(),
+        FbxProperty::DoubleArray(values) => require_singles(values, what)?.to_vec(),
         FbxProperty::FloatArray(values) => values.iter().map(|&value| f64::from(value)).collect(),
         FbxProperty::LongArray(values) => values.iter().map(|&value| value as f64).collect(),
         FbxProperty::IntArray(values) => values.iter().map(|&value| f64::from(value)).collect(),
         _ => return Err(invalid_data(format!("{what} is not a number array."))),
     }))
+}
+
+pub(crate) fn loses_its_size(value: f64) -> bool {
+    let narrowed = value as f32;
+    value.is_finite() && (narrowed.is_infinite() || (value != 0.0 && narrowed == 0.0))
+}
+
+// A float would hold such a number as infinity or as zero.
+fn require_singles<'values>(values: &'values [f64], what: &str) -> Result<&'values [f64]> {
+    match values.iter().position(|value| loses_its_size(*value)) {
+        None => Ok(values),
+        Some(at) => Err(invalid_data(format!(
+            "{what} value {at} is {}, which does not fit a 32-bit float.",
+            number_words(values[at])
+        ))),
+    }
 }
 
 pub(crate) fn integers(node: Option<&FbxNode>, what: &str) -> Result<Option<Vec<i32>>> {
@@ -966,7 +982,8 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
             bindings.push(engine_binding(
                 &influences[control_point],
                 trimmed && self.influence_trim == BoneInfluenceTrim::Renormalize,
-            ));
+                bindings.len(),
+            )?);
         }
         mesh.bone_bindings = Some(bindings);
         Ok(())

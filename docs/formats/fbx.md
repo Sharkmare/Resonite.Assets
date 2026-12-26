@@ -129,7 +129,7 @@ A loss is refused unless it is allowed by name, as for glTF.
 | `colour-sets-beyond-first` | every colour set after the first |
 | `line-polygons` | two-corner polygons, which the engine makes no element of |
 
-A geometry without `Vertices` or `PolygonVertexIndex`, a corner that names a missing vertex, a last polygon with no end marker, or a layer that maps fewer values than the geometry needs is refused as invalid data.
+A geometry without `Vertices` or `PolygonVertexIndex`, a corner that names a missing vertex, a last polygon with no end marker, or a layer that maps fewer values than the geometry needs is refused as invalid data. So is a finite number in a mesh array, a transform property or a transform curve that a 32-bit float would hold as infinity or zero, and an ASCII number too large or too small for a double. A transform whose composed position or scale passes the float range is refused too.
 
 ## Reading the scene
 

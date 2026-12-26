@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ..binary import AssetFormatError
+from ..binary import AssetFormatError, number_words
 from ..conversion import ConversionLoss, LossLedger
 from ..meshes import Bone, ColorProfile, Mesh, SubmeshTopology
 from .file import BINARY_CHUNK, GLB_MAGIC, JSON_CHUNK, ComponentType
@@ -69,15 +69,23 @@ def convert(mesh: Mesh, options: MeshGltfOptions | None = None) -> MeshGltfConve
     if mesh.bone_indices is not None and mesh.bones:
         if len(mesh.bones) > MAX_JOINTS_IN_UNSIGNED_SHORT:
             raise ValueError(f"{len(mesh.bones)} bones; glTF joint indices stop at {MAX_JOINTS_IN_UNSIGNED_SHORT}.")
+        outside = np.argwhere((mesh.bone_indices < -1) | (mesh.bone_indices >= len(mesh.bones)))
+        if len(outside):
+            vertex, slot = outside[0]
+            raise AssetFormatError(f"Vertex {vertex} names bone {mesh.bone_indices[vertex, slot]}; the mesh has {len(mesh.bones)} bones.")
         attributes["JOINTS_0"] = writer.unsigned_shorts(np.maximum(mesh.bone_indices, 0).astype(np.uint16))
         attributes["WEIGHTS_0"] = writer.floats(mesh.bone_weights, "VEC4")
     targets = _add_targets(mesh, writer, ledger)
 
     primitives = []
-    for submesh in mesh.submeshes:
+    for number, submesh in enumerate(mesh.submeshes):
         if submesh is None:
             ledger.add(EMPTY_SUBMESH_SLOTS)
             continue
+        indices = np.asarray(submesh.indices).reshape(-1)
+        outside = np.flatnonzero((indices < 0) | (indices >= vertex_count))
+        if len(outside):
+            raise AssetFormatError(f"Submesh {number} index {outside[0]} is {indices[outside[0]]}; the mesh has {vertex_count} vertices.")
         if submesh.topology == SubmeshTopology.Points:
             primitives.append((0, writer.indices(submesh.indices)))
         else:
@@ -212,8 +220,11 @@ def json_float(value) -> str:
 
 # Enumerable.Min and Max keep the first of equal values, so a zero's sign comes from the data.
 def _bounds(rows: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    if not np.isfinite(rows).all():
-        raise AssetFormatError("A glTF accessor's bounds cannot hold NaN or infinity.")
+    refused = np.argwhere(~np.isfinite(rows))
+    if len(refused):
+        element, component = refused[0]
+        raise AssetFormatError(f"A glTF accessor's bounds cannot hold NaN or infinity: element {element} component {component} "
+                               f"is {number_words(float(rows[element, component]))}.")
     columns = np.arange(rows.shape[1])
     return rows[np.argmin(rows, axis=0), columns], rows[np.argmax(rows, axis=0), columns]
 

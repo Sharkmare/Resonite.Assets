@@ -1,6 +1,7 @@
 //! What FrooxEngine.ModelImporter does to every imported mesh, shared by the converters that match it.
 use std::collections::HashSet;
 
+use crate::error::{invalid_data, Result};
 use crate::meshes::BoneBinding;
 use crate::values::Float4x4;
 
@@ -15,7 +16,11 @@ pub(crate) fn unique_name(mut name: String, taken: &mut HashSet<String>) -> Stri
 }
 
 /// BoneBinding.AddBone, Sort and FillInEmpty(0) as ImportMesh does, rescaling only a trimmed vertex.
-pub(crate) fn engine_binding(influences: &[(usize, f32)], normalize: bool) -> BoneBinding {
+pub(crate) fn engine_binding(
+    influences: &[(usize, f32)],
+    normalize: bool,
+    vertex: usize,
+) -> Result<BoneBinding> {
     let mut bones = [-1i32; SLOT_COUNT];
     let mut weights = [0f32; SLOT_COUNT];
     for &(joint, weight) in influences {
@@ -48,13 +53,18 @@ pub(crate) fn engine_binding(influences: &[(usize, f32)], normalize: bool) -> Bo
         weights,
     };
     if normalize {
+        if binding.weights.iter().sum::<f32>() == f32::INFINITY {
+            return Err(invalid_data(format!(
+                "Vertex {vertex} has kept weights summing to infinity, so they cannot be renormalised."
+            )));
+        }
         binding = binding.normalized();
     }
     if bones.iter().all(|&bone| bone < 0) {
         binding.bone_indices[0] = 0;
         binding.weights[0] = 1.0;
     }
-    binding
+    Ok(binding)
 }
 
 /// The engine's X mirror: diag(-1, 1, 1, 1) negates row 0 and column 0, not the corner.

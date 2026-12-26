@@ -218,12 +218,16 @@ public static class MeshXFormat
             throw new InvalidDataException($"Unknown submesh topology '{topologyName}'.");
         int elementCount = reader.ReadVarCount();
         int indicesPerElement = topology == SubmeshTopology.Triangles ? 3 : 1;
-        return new Submesh(topology, reader.ReadUnmanagedArray<int>(elementCount * indicesPerElement));
+        return new Submesh(topology, reader.ReadUnmanagedArray<int>(IndexCount(elementCount, indicesPerElement)));
     }
+
+    private static int IndexCount(int elementCount, int indicesPerElement) =>
+        elementCount <= int.MaxValue / indicesPerElement ? elementCount * indicesPerElement
+            : throw new InvalidDataException($"Submesh of {elementCount} elements is too large.");
 
     private static void ReadLegacyTriangles(BinaryReader reader, Mesh mesh, int triangleCount, int materialCount)
     {
-        int[] indices = reader.ReadUnmanagedArray<int>(triangleCount * 3);
+        int[] indices = reader.ReadUnmanagedArray<int>(IndexCount(triangleCount, 3));
         if (materialCount == 1)
         {
             mesh.Submeshes.Add(new Submesh(SubmeshTopology.Triangles, indices));

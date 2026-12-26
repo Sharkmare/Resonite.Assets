@@ -239,7 +239,7 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
     }
     for material_index in drawn_materials(file)? {
         let material = file.item("materials", material_index)?;
-        check_material(file, material, &mut counts)?;
+        check_material(file, material_index, &mut counts)?;
         for slot in TEXTURE_SLOTS {
             if let Some(info) = texture_of(material, slot) {
                 if !has_image(file, info)? {
@@ -251,7 +251,7 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
     }
     for node_index in imported_nodes(file)? {
         let node = file.item("nodes", node_index)?;
-        if mirrors(node) {
+        if mirrors(node, &format!("nodes[{node_index}]"))? {
             name(
                 &mut counts,
                 &mut names,
@@ -313,22 +313,46 @@ fn indices(array: Option<&Json>, key: &str) -> Result<Vec<usize>> {
 }
 
 // float4x4.Decompose rebuilds X from Y and Z, so a negative-determinant transform loses its mirror.
-fn mirrors(node: &Json) -> bool {
+fn mirrors(node: &Json, at: &str) -> Result<bool> {
     let values = |key: &str| match node.get(key) {
-        Some(Json::Array(items)) => Some(
-            items
-                .iter()
-                .map(|item| number(item).unwrap_or(0.0))
-                .collect::<Vec<f64>>(),
-        ),
-        _ => None,
+        Some(Json::Array(items)) => items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| {
+                Ok(narrowable(item, &format!("{at}.{key}[{index}]"))?.unwrap_or(0.0))
+            })
+            .collect::<Result<Vec<f64>>>()
+            .map(Some),
+        _ => Ok(None),
     };
-    if let Some(m) = values("matrix").filter(|m| m.len() == 16) {
-        return m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9])
-            + m[8] * (m[1] * m[6] - m[2] * m[5])
-            < 0.0;
+    if let Some(m) = values("matrix")?.filter(|m| m.len() == 16) {
+        return Ok(
+            m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9])
+                + m[8] * (m[1] * m[6] - m[2] * m[5])
+                < 0.0,
+        );
     }
-    values("scale").is_some_and(|scale| scale.iter().product::<f64>() < 0.0)
+    Ok(values("scale")?.is_some_and(|scale| scale.iter().product::<f64>() < 0.0))
+}
+
+fn narrowable(value: &Json, at: &str) -> Result<Option<f64>> {
+    let Json::Number(text) = value else {
+        return Ok(None);
+    };
+    let Ok(wide) = text.parse::<f64>() else {
+        return Ok(None);
+    };
+    let narrowed = wide as f32;
+    let nonzero = text
+        .split(['e', 'E'])
+        .next()
+        .is_some_and(|mantissa| mantissa.contains(|digit| ('1'..='9').contains(&digit)));
+    if narrowed.is_finite() && (narrowed != 0.0 || !nonzero) {
+        return Ok(Some(wide));
+    }
+    Err(invalid_data(format!(
+        "{at} is {text}, which does not fit a 32-bit float."
+    )))
 }
 
 fn number(value: &Json) -> Option<f64> {
@@ -769,26 +793,28 @@ fn drawn_materials(file: &GltfFile) -> Result<BTreeSet<usize>> {
 }
 
 // ModelImportSettings.PBS reads only the base and emissive colours and the typed texture slots.
-fn check_material(
-    file: &GltfFile,
-    material: &Json,
-    counts: &mut BTreeMap<&str, usize>,
-) -> Result<()> {
+fn check_material(file: &GltfFile, index: usize, counts: &mut BTreeMap<&str, usize>) -> Result<()> {
+    let material = file.item("materials", index)?;
     let pbr = material.get("pbrMetallicRoughness");
     let extensions = material.get("extensions");
     let unlit = extensions
         .and_then(|found| found.get(UNLIT_EXTENSION))
         .is_some();
     let mut textures = Vec::new();
-    texture_infos(material, &mut textures);
+    let at = format!("materials[{index}]");
+    texture_infos(material, &at, &mut textures);
     let mut samplers = Vec::new();
-    for info in &textures {
+    for (_, info) in &textures {
         let texture = file.item(
             "textures",
             index_of(info.get("index").unwrap_or(&Json::Null), "index")?,
         )?;
         if let Some(sampler) = texture.get("sampler") {
-            samplers.push(file.item("samplers", index_of(sampler, "sampler")?)?);
+            let chosen = index_of(sampler, "sampler")?;
+            samplers.push((
+                file.item("samplers", chosen)?,
+                format!("samplers[{chosen}]"),
+            ));
         }
     }
     let other_extension = match extensions {
@@ -797,13 +823,35 @@ fn check_material(
             .any(|(name, _)| name != UNLIT_EXTENSION && name != EMISSIVE_STRENGTH_EXTENSION),
         _ => false,
     };
+    let pbr_at = format!("{at}.pbrMetallicRoughness");
+    let metallic = single(pbr, "metallicFactor", 1.0, &pbr_at)?;
+    let roughness = single(pbr, "roughnessFactor", 1.0, &pbr_at)?;
+    let factors_ignored = !unlit && (metallic != ENGINE_METALLIC || roughness != ENGINE_ROUGHNESS);
+    let normal_scaled = single(
+        material.get("normalTexture"),
+        "scale",
+        1.0,
+        &format!("{at}.normalTexture"),
+    )? != 1.0;
+    let mut second_uv_set = false;
+    for (path, info) in &textures {
+        second_uv_set |= single(Some(info), "texCoord", 0.0, path)? > 0.0;
+    }
+    let strengthened = single(
+        extensions.and_then(|found| found.get(EMISSIVE_STRENGTH_EXTENSION)),
+        "emissiveStrength",
+        1.0,
+        &format!("{at}.extensions.{EMISSIVE_STRENGTH_EXTENSION}"),
+    )? != 1.0;
+    let (mut wrap_lost, mut filter_ignored) = (false, false);
+    for (sampler, sampler_at) in &samplers {
+        let wrap_s = single(Some(sampler), "wrapS", REPEAT_WRAP, sampler_at)?;
+        let wrap_t = single(Some(sampler), "wrapT", REPEAT_WRAP, sampler_at)?;
+        wrap_lost |= wrap_s != REPEAT_WRAP || wrap_t != REPEAT_WRAP;
+        filter_ignored |= single(Some(sampler), "magFilter", 0.0, sampler_at)? == NEAREST_FILTER;
+    }
     let findings = [
-        (
-            METALLIC_ROUGHNESS_FACTORS_IGNORED,
-            !unlit
-                && (single(pbr, "metallicFactor", 1.0) != ENGINE_METALLIC
-                    || single(pbr, "roughnessFactor", 1.0) != ENGINE_ROUGHNESS),
-        ),
+        (METALLIC_ROUGHNESS_FACTORS_IGNORED, factors_ignored),
         (
             METALLIC_ROUGHNESS_TEXTURE_MISREAD,
             pbr.and_then(|found| found.get("metallicRoughnessTexture"))
@@ -825,46 +873,20 @@ fn check_material(
             matches!(material.get("doubleSided"), Some(Json::Bool(true))),
         ),
         (UNLIT_IGNORED, unlit),
-        (
-            NORMAL_SCALE_IGNORED,
-            single(material.get("normalTexture"), "scale", 1.0) != 1.0,
-        ),
+        (NORMAL_SCALE_IGNORED, normal_scaled),
         (
             TEXTURE_TRANSFORM_IGNORED,
-            textures.iter().any(|info| {
+            textures.iter().any(|(_, info)| {
                 info.get("extensions")
                     .and_then(|found| found.get(TEXTURE_TRANSFORM_EXTENSION))
                     .is_some()
             }),
         ),
-        (
-            TEXTURE_UV_SET_IGNORED,
-            textures
-                .iter()
-                .any(|info| single(Some(info), "texCoord", 0.0) > 0.0),
-        ),
-        (
-            EMISSIVE_STRENGTH_IGNORED,
-            single(
-                extensions.and_then(|found| found.get(EMISSIVE_STRENGTH_EXTENSION)),
-                "emissiveStrength",
-                1.0,
-            ) != 1.0,
-        ),
+        (TEXTURE_UV_SET_IGNORED, second_uv_set),
+        (EMISSIVE_STRENGTH_IGNORED, strengthened),
         (MATERIAL_EXTENSION_IGNORED, other_extension),
-        (
-            SAMPLER_WRAP_MODE_LOST,
-            samplers.iter().any(|sampler| {
-                single(Some(sampler), "wrapS", REPEAT_WRAP) != REPEAT_WRAP
-                    || single(Some(sampler), "wrapT", REPEAT_WRAP) != REPEAT_WRAP
-            }),
-        ),
-        (
-            SAMPLER_FILTER_IGNORED,
-            samplers
-                .iter()
-                .any(|sampler| single(Some(sampler), "magFilter", 0.0) == NEAREST_FILTER),
-        ),
+        (SAMPLER_WRAP_MODE_LOST, wrap_lost),
+        (SAMPLER_FILTER_IGNORED, filter_ignored),
     ];
     for (id, found) in findings {
         if found {
@@ -875,24 +897,24 @@ fn check_material(
 }
 
 // Compared in single precision, as Assimp hands the engine a float.
-fn single(parent: Option<&Json>, name: &str, fallback: f32) -> f32 {
-    parent
-        .and_then(|found| found.get(name))
-        .and_then(number)
-        .map_or(fallback, |value| value as f32)
+fn single(parent: Option<&Json>, name: &str, fallback: f32, at: &str) -> Result<f32> {
+    let Some(value) = parent.and_then(|found| found.get(name)) else {
+        return Ok(fallback);
+    };
+    Ok(narrowable(value, &format!("{at}.{name}"))?.map_or(fallback, |wide| wide as f32))
 }
 
 // Searches every depth for "...Texture" keys, so the textures of material extensions count too.
-fn texture_infos<'a>(element: &'a Json, found: &mut Vec<&'a Json>) {
+fn texture_infos<'a>(element: &'a Json, at: &str, found: &mut Vec<(String, &'a Json)>) {
     if let Json::Object(properties) = element {
         for (name, value) in properties {
             if name.ends_with("Texture")
                 && matches!(value, Json::Object(_))
                 && value.get("index").is_some()
             {
-                found.push(value);
+                found.push((format!("{at}.{name}"), value));
             }
-            texture_infos(value, found);
+            texture_infos(value, &format!("{at}.{name}"), found);
         }
     }
 }
@@ -932,10 +954,11 @@ fn check_mesh(
             neutral_bone_weighted_vertices(file, &neutral_joints(file, mesh_index)?, attributes)?;
     }
     if let Some(Json::Array(weights)) = mesh_element.get("weights") {
-        *counts.get_mut(MORPH_TARGET_WEIGHTS_IGNORED).unwrap() += weights
-            .iter()
-            .filter(|weight| number(weight).is_some_and(|value| value != 0.0))
-            .count();
+        for (at, weight) in weights.iter().enumerate() {
+            let value = narrowable(weight, &format!("meshes[{mesh_index}].weights[{at}]"))?;
+            *counts.get_mut(MORPH_TARGET_WEIGHTS_IGNORED).unwrap() +=
+                usize::from(value.is_some_and(|value| value != 0.0));
+        }
     }
 
     let conversion = to_mesh::convert(
@@ -1049,24 +1072,48 @@ fn largest_delta(mesh: &Mesh, shape: &BlendShape) -> f32 {
         };
         for vertex in 0..count {
             let base = mesh.positions[vertex];
-            largest = largest.max(largest_component(subtract(
-                add(base, positions[vertex]),
-                base,
-            )));
+            largest = larger(
+                largest,
+                largest_component(subtract(add(base, positions[vertex]), base)),
+            );
             if let (Some(normals), Some(base_normals)) = (&normals, &mesh.normals) {
                 let base_normal = base_normals[vertex];
-                largest = largest.max(largest_component(subtract(
-                    normalized(add(base_normal, normals[vertex])),
-                    normalized(base_normal),
-                )));
+                largest = larger(
+                    largest,
+                    largest_component(subtract(
+                        normalized(add(base_normal, normals[vertex])),
+                        normalized(base_normal),
+                    )),
+                );
             }
         }
     }
     largest
 }
 
+// A NaN never reaches the engine's threshold, so it never becomes the largest.
+fn larger(largest: f32, value: f32) -> f32 {
+    if value > largest {
+        value
+    } else {
+        largest
+    }
+}
+
+// MathX.Max of three values, whose answer for a NaN depends on which axis holds it.
 fn largest_component(delta: Float3) -> f32 {
-    delta.x.abs().max(delta.y.abs()).max(delta.z.abs())
+    let (x, y, z) = (delta.x.abs(), delta.y.abs(), delta.z.abs());
+    if y > x {
+        if y > z {
+            y
+        } else {
+            z
+        }
+    } else if x > z {
+        x
+    } else {
+        z
+    }
 }
 
 fn add(left: Float3, right: Float3) -> Float3 {

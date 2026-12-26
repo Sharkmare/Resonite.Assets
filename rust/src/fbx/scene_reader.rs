@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, HashMap};
 
-use crate::error::{invalid_data, not_supported, Result};
+use crate::error::{invalid_data, not_supported, number_words, Result};
 use crate::fbx::document::{FbxDocument, FbxNode, FbxProperty};
 use crate::fbx::scene_file::{
     FbxAnimationStackInfo, FbxBindPose, FbxBindPoseEntry, FbxCluster, FbxGlobalSettings,
     FbxInheritType, FbxMaterial, FbxMeshGeometry, FbxModel, FbxPropertyValue, FbxRotationOrder,
     FbxSkin, FbxTexture, FbxTextureLink, FbxTransformProperties, SceneContents,
 };
+use crate::fbx::to_mesh::loses_its_size;
 use crate::fbx::to_mesh::{
     as_integer, doubles, integer, integers, kind, object_name, text, text_of, Scene,
 };
@@ -79,7 +80,24 @@ fn vector_property(
     Ok([value.number(0)?, value.number(1)?, value.number(2)?])
 }
 
-fn transform_of(properties: &BTreeMap<String, FbxPropertyValue>) -> Result<FbxTransformProperties> {
+// A transform composes into a matrix, where one infinity or NaN spoils every part.
+pub(crate) fn require_usable(values: &[f64], what: &str) -> Result<()> {
+    match values
+        .iter()
+        .find(|value| !value.is_finite() || loses_its_size(**value))
+    {
+        None => Ok(()),
+        Some(&value) => Err(invalid_data(format!(
+            "{what} is {}, and a transform takes numbers that fit a 32-bit float.",
+            number_words(value)
+        ))),
+    }
+}
+
+fn transform_of(
+    properties: &BTreeMap<String, FbxPropertyValue>,
+    model: &str,
+) -> Result<FbxTransformProperties> {
     let order = match properties.get("RotationOrder") {
         Some(value) => value.number(0)? as i32,
         None => 0,
@@ -102,6 +120,25 @@ fn transform_of(properties: &BTreeMap<String, FbxPropertyValue>) -> Result<FbxTr
                 "fbx-rotation-inactive: a model with RotationActive off takes its pre and post rotation differently from the composition this reader applies.",
             ));
         }
+    }
+    for name in [
+        "Lcl Translation",
+        "RotationOffset",
+        "RotationPivot",
+        "PreRotation",
+        "Lcl Rotation",
+        "PostRotation",
+        "ScalingOffset",
+        "ScalingPivot",
+        "Lcl Scaling",
+        "GeometricTranslation",
+        "GeometricRotation",
+        "GeometricScaling",
+    ] {
+        require_usable(
+            &vector_property(properties, name, 0.0)?,
+            &format!("Model '{model}' property '{name}'"),
+        )?;
     }
     Ok(FbxTransformProperties {
         translation: vector_property(properties, "Lcl Translation", 0.0)?,
@@ -244,10 +281,10 @@ impl<'document> Reader<'document> {
             }
             let id = node_id(node)?;
             let properties = properties_of(node);
-            let transform = transform_of(&properties)?;
+            let transform = transform_of(&properties, &object_name(node))?;
             let local_matrix = transforms::local(&transform)?;
             let geometric_matrix = transforms::geometric(&transform)?;
-            let (engine_transform, has_shear) = transforms::to_engine(&local_matrix);
+            let (engine_transform, has_shear) = transforms::narrowed_to_engine(&local_matrix)?;
             self.model_index_by_id.insert(id, models.len());
             models.push(FbxModel {
                 id,

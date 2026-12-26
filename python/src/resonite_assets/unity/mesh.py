@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import math
+import re
 import struct
 from array import array
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..binary import AssetFormatError
+from ..binary import INT32_MAX, AssetFormatError, number_words, overflows_float32
 from . import yaml
 from .documents import UnityDocument, UnityFile
 
@@ -15,6 +16,9 @@ STREAM_ALIGNMENT = 16
 _COMPRESSION_LEVELS = {"0", "1", "2", "3"}
 _FIRST_UV_PAIR = 5
 _SINGLE = struct.Struct("<f")
+INT32_MIN, INT64_MIN, INT64_MAX = -0x8000_0000, -(1 << 63), (1 << 63) - 1
+_WHOLE = re.compile(r"[+-]?[0-9]+")
+_NUMBER = re.compile(r"NaN|[+-]?(Infinity|([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?)")
 CHANNEL_NAMES = ("position", "normal", "tangent", "color", "uv0", "uv1", "uv2", "uv3", "uv4", "uv5", "uv6", "uv7",
                  "blend_weight", "blend_indices")
 FORMAT_FLOAT32, FORMAT_FLOAT16, FORMAT_UNORM8, FORMAT_SNORM8, FORMAT_UNORM16, FORMAT_SNORM16 = 0, 1, 2, 3, 4, 5
@@ -166,6 +170,8 @@ class UnityMesh:
                            for index, item in enumerate(_items(fields, "m_SubMeshes", source)))
         if compression == "0":
             vertex_count = _integer(vertex_data, "m_VertexCount", f"{source}: m_VertexData")
+            if vertex_count < 0:
+                raise AssetFormatError(f"{source}: m_VertexData.m_VertexCount is negative: {vertex_count}.")
             indices = _indices(_text(fields, "m_IndexBuffer", source), index_format, sub_meshes, source)
             channels = _channels(vertex_data, layout, vertex_count, source)
         else:
@@ -218,11 +224,31 @@ def _text(scope, key: str, where: str) -> str:
 
 
 def _integer(scope, key: str, where: str) -> int:
-    text = _text(scope, key, where)
-    try:
-        return int(text)
-    except ValueError:
-        raise AssetFormatError(f"{where}.{key} is not an integer.") from None
+    return whole(_text(scope, key, where), f"{where}.{key}", INT32_MIN, INT32_MAX)
+
+
+def whole(text: str, path: str, minimum: int = INT64_MIN, maximum: int = INT64_MAX) -> int:
+    if _WHOLE.fullmatch(text) is None or len(text) > 30 or not minimum <= int(text) <= maximum:
+        raise AssetFormatError(f"{path} is not an integer in range: '{text}'.")
+    return int(text)
+
+
+# The double a float32 is rounded from: ASCII digits, and Infinity or NaN spelt out.
+def number(text: str, path: str) -> float:
+    if _NUMBER.fullmatch(text) is None:
+        raise AssetFormatError(f"{path} is '{text}', not a number.")
+    value = float(text)
+    if (overflows_float32(value) or math.isinf(value)) and not text.endswith("Infinity"):
+        raise AssetFormatError(f"{path} is '{text}', which does not fit a 32-bit float.")
+    return value
+
+
+# Divides rather than multiplies, as the other languages do, where a product would wrap.
+def _require_reach(sub_mesh, width: int, length: int, where: str, buffer: str) -> None:
+    first_byte = whole(sub_mesh.first_byte, f"{where}.firstByte")
+    index_count = whole(sub_mesh.index_count, f"{where}.indexCount")
+    if first_byte < 0 or index_count < 0 or first_byte > length or index_count > (length - first_byte) // width:
+        raise AssetFormatError(f"{where} reaches past {buffer}: firstByte {first_byte}, indexCount {index_count}.")
 
 
 def _mapping(scope, key: str, where: str):
@@ -283,9 +309,7 @@ def _indices(text: str, index_format: int, sub_meshes: tuple, source: str) -> tu
     if len(data) % width:
         raise AssetFormatError(f"{source}: m_IndexBuffer holds {len(data)} bytes, not a multiple of {width}.")
     for index, sub_mesh in enumerate(sub_meshes):
-        end = int(sub_mesh.first_byte) + int(sub_mesh.index_count) * width
-        if int(sub_mesh.first_byte) < 0 or int(sub_mesh.index_count) < 0 or end > len(data):
-            raise AssetFormatError(f"{source}: m_SubMeshes[{index}] reaches past m_IndexBuffer.")
+        _require_reach(sub_mesh, width, len(data), f"{source}: m_SubMeshes[{index}]", "m_IndexBuffer")
     return struct.unpack("<%d%s" % (len(data) // width, "H" if width == 2 else "I"), data)
 
 
@@ -314,10 +338,7 @@ def _packed_bit_vector(compressed, key: str, ranged: bool, source: str) -> _Pack
         raise AssetFormatError(f"{where}: m_Data holds {len(data)} bytes, not the {-(-items * bit_size // 8)} that {items} items of {bit_size} bits need.")
     start = span = 0.0
     if ranged:
-        try:
-            start, span = _single(float(_text(node, "m_Start", where))), _single(float(_text(node, "m_Range", where)))
-        except ValueError:
-            raise AssetFormatError(f"{where}: m_Start or m_Range is not a number.") from None
+        start, span = (_single(number(_text(node, key, where), f"{where}.{key}")) for key in ("m_Start", "m_Range"))
     return _PackedBitVector(items, bit_size, start, span, data)
 
 
@@ -393,8 +414,12 @@ def _compressed(compressed, index_format: int, sub_meshes: tuple, source: str) -
     if colors.items:
         if colors.items != vertex_count * 4:
             raise AssetFormatError(f"{where}.m_FloatColors holds {colors.items} items for {vertex_count} vertices, expected four each.")
+        channels = _packed_floats(colors)
+        for item, value in enumerate(channels):
+            if not math.isfinite(value):
+                raise AssetFormatError(f"{where}.m_FloatColors item {item} is {number_words(value)}; a colour must be finite.")
         decoded.append(UnityMeshChannel("color", FORMAT_FLOAT32, 4, tuple(
-            _single(min(255, max(0, math.floor(value * 255 + 0.5))) / 255) for value in _packed_floats(colors))))
+            _single(min(255, max(0, math.floor(value * 255 + 0.5))) / 255) for value in channels)))
     uv = _packed_bit_vector(compressed, "m_UV", True, source)
     uv_info = _integer(compressed, "m_UVInfo", where)
     if uv.items:
@@ -409,9 +434,7 @@ def _compressed(compressed, index_format: int, sub_meshes: tuple, source: str) -
         raise AssetFormatError(f"{where}.m_Triangles names a vertex past the {vertex_count} the mesh holds.")
     width = 2 if index_format == 0 else 4
     for position, sub_mesh in enumerate(sub_meshes):
-        end = int(sub_mesh.first_byte) + int(sub_mesh.index_count) * width
-        if int(sub_mesh.first_byte) < 0 or int(sub_mesh.index_count) < 0 or end > len(indices) * width:
-            raise AssetFormatError(f"{source}: m_SubMeshes[{position}] reaches past m_CompressedMesh.m_Triangles.")
+        _require_reach(sub_mesh, width, len(indices) * width, f"{source}: m_SubMeshes[{position}]", "m_CompressedMesh.m_Triangles")
     return vertex_count, indices, tuple(decoded)
 
 
@@ -422,9 +445,13 @@ def _channels(vertex_data, layout: tuple, vertex_count: int, source: str) -> tup
         raise AssetFormatError(f"{where}._typelessdata holds {len(data)} bytes, not m_DataSize.")
     used = []
     for index, channel in enumerate(layout):
-        stream, offset, fmt, dimension = (int(channel.stream), int(channel.offset), int(channel.format), int(channel.dimension))
+        place = f"{where}.m_Channels[{index}]"
+        stream, offset, fmt, dimension = (whole(text, f"{place}.{key}", INT32_MIN, INT32_MAX) for key, text in (
+            ("stream", channel.stream), ("offset", channel.offset), ("format", channel.format), ("dimension", channel.dimension)))
         if dimension == 0:
             continue
+        if stream < 0 or offset < 0:
+            raise AssetFormatError(f"{place} has stream {stream} and offset {offset}, expected 0 or more.")
         if not 1 <= dimension <= 4:
             raise AssetFormatError(f"{where}: the {CHANNEL_NAMES[index]} channel has dimension {dimension}, expected 1 to 4.")
         if fmt not in _FORMAT_SIZES:

@@ -61,6 +61,17 @@ fn listed_losses(losses: &[ConversionLoss]) -> String {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+// Spells a number the same way in every language's refusal messages.
+pub(crate) fn number_words(value: f64) -> String {
+    if value.is_nan() {
+        "NaN".into()
+    } else if value.is_infinite() {
+        if value > 0.0 { "infinity" } else { "-infinity" }.into()
+    } else {
+        value.to_string()
+    }
+}
+
 pub fn invalid_data(message: impl Display) -> Error {
     Error::InvalidData(message.to_string())
 }

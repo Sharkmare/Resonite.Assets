@@ -88,7 +88,7 @@ public record struct BoneBinding(
     {
         // Multiplies by the reciprocal as Elements.Assets.BoneBinding.Normalize does, since division rounds.
         float total = Weight0 + Weight1 + Weight2 + Weight3;
-        if (total <= 0f)
+        if (!(total > 0f))
             return this;
         float scale = 1f / total;
         return this with { Weight0 = Weight0 * scale, Weight1 = Weight1 * scale, Weight2 = Weight2 * scale, Weight3 = Weight3 * scale };
@@ -111,8 +111,8 @@ public sealed class BlendShape(string name)
 
     internal void Validate(int vertexCount)
     {
-        foreach (BlendShapeFrame frame in Frames)
-            frame.Validate(this, vertexCount);
+        for (int index = 0; index < Frames.Count; index++)
+            Frames[index].Validate(this, index, vertexCount);
     }
 }
 
@@ -138,7 +138,7 @@ public sealed class BlendShapeFrame(float weight)
         return dense;
     }
 
-    internal void Validate(BlendShape shape, int vertexCount)
+    internal void Validate(BlendShape shape, int frameIndex, int vertexCount)
     {
         int expected = Ranges is null ? vertexCount : PositionDeltas.Length;
         if (PositionDeltas.Length != expected)
@@ -151,10 +151,11 @@ public sealed class BlendShapeFrame(float weight)
             throw new InvalidOperationException($"Blendshape '{shape.Name}' storage is {shape.Storage} but its frame {(Ranges is null ? "has no" : "has")} ranges.");
         if (Ranges is null)
             return;
-        foreach (SparseRange range in Ranges)
+        for (int index = 0; index < Ranges.Count; index++)
         {
-            if (range.DataIndex < 0 || range.DataIndex + range.Length > PositionDeltas.Length || range.StartVertex < 0 || range.StartVertex + range.Length > vertexCount)
-                throw new InvalidOperationException($"Blendshape '{shape.Name}' has a range outside its data or the mesh.");
+            SparseRange range = Ranges[index];
+            if (range.DataIndex < 0 || range.Length < 0 || (long)range.DataIndex + range.Length > PositionDeltas.Length || range.StartVertex < 0 || (long)range.StartVertex + range.Length > vertexCount)
+                throw new InvalidOperationException($"Blendshape '{shape.Name}' has a range outside its data or the mesh: frame {frameIndex}, range {index}, data {range.DataIndex}, vertex {range.StartVertex}, length {range.Length}.");
         }
     }
 }

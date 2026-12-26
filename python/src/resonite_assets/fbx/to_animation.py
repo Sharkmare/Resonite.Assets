@@ -123,7 +123,9 @@ def _static_value(model: FbxModel, property_name: str):
 def _defaults_of(curve_node: FbxNode, model: FbxModel, property_name: str) -> list[float]:
     own = read_properties(curve_node)
     fallback = _static_value(model, property_name)
-    return [own[f"d|{axis}"].number() if f"d|{axis}" in own else fallback[index] for index, axis in enumerate("XYZ")]
+    defaults = [own[f"d|{axis}"].number() if f"d|{axis}" in own else fallback[index] for index, axis in enumerate("XYZ")]
+    transforms.require_usable(defaults, f"The '{property_name}' default of model '{model.name}'")
+    return defaults
 
 
 def _with_animated(transform: FbxTransformProperties, translation, rotation, scaling) -> FbxTransformProperties:
@@ -200,7 +202,8 @@ class FbxAnimationConverter:
         curves: dict[int, list[_Curve | None]] = {}
         for _, identifier, _, property_name, _ in curve_nodes:
             names = (_DEFORM_COMPONENT,) if property_name == "DeformPercent" else _COMPONENT_NAMES
-            components = [self._component(identifier, name) for name in names] + [None] * (3 - len(names))
+            transform = property_name != "DeformPercent"
+            components = [self._component(identifier, name, transform) for name in names] + [None] * (3 - len(names))
             curves[identifier] = components
             for curve in components:
                 if curve is not None and curve.ticks:
@@ -273,7 +276,7 @@ class FbxAnimationConverter:
             return self._file.scene.find(owner), as_text(connection.properties[3].value)
         return None, None
 
-    def _component(self, curve_node_id: int, component: str) -> _Curve | None:
+    def _component(self, curve_node_id: int, component: str, transform: bool) -> _Curve | None:
         for connection in self._connections():
             if (connection.name != "C" or len(connection.properties) < 4 or as_text(connection.properties[0].value) != "OP"
                     or as_integer(connection.properties[2].value) != curve_node_id or as_text(connection.properties[3].value) != component):
@@ -281,15 +284,17 @@ class FbxAnimationConverter:
             curve_id = as_integer(connection.properties[1].value)
             node = self._file.scene.find(curve_id) if curve_id is not None else None
             if node is not None and node.name == "AnimationCurve":
-                return self._read_curve(node)
+                return self._read_curve(node, transform)
         return None
 
-    def _read_curve(self, node: FbxNode) -> _Curve:
+    def _read_curve(self, node: FbxNode, transform: bool) -> _Curve:
         ticks = self._key_ticks(node.child("KeyTime"))
         values_array = node_doubles(node.child("KeyValueFloat"), "KeyValueFloat")
         values = [float(value) for value in values_array] if values_array is not None else []
         if len(ticks) != len(values):
             raise AssetFormatError(f"Curve '{object_name(node)}' has {len(ticks)} times and {len(values)} values.")
+        for key, value in enumerate(values if transform else ()):
+            transforms.require_usable((value,), f"Curve '{object_name(node)}' key {key}")
         if any(ticks[index] < ticks[index - 1] for index in range(1, len(ticks))):
             raise AssetFormatError(f"Curve '{object_name(node)}' has key times that go backwards.")
         flags = node_ints(node.child("KeyAttrFlags"), "KeyAttrFlags")

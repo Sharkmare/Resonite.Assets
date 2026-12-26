@@ -80,7 +80,7 @@ internal sealed class FbxAnimationConverter(FbxSceneFile file, FbxAnimationOptio
         var curves = new Dictionary<long, Curve?[]>();
         foreach ((FbxNode node, long id, _, string property, _) in curveNodes)
         {
-            Curve?[] components = property == "DeformPercent" ? [Component(id, "d|DeformPercent"), null, null] : [Component(id, "d|X"), Component(id, "d|Y"), Component(id, "d|Z")];
+            Curve?[] components = property == "DeformPercent" ? [Component(id, "d|DeformPercent", false), null, null] : [Component(id, "d|X", true), Component(id, "d|Y", true), Component(id, "d|Z", true)];
             curves[id] = components;
             foreach (Curve? curve in components.Where(c => c is not null))
                 if (curve!.Ticks.Length > 0)
@@ -149,7 +149,7 @@ internal sealed class FbxAnimationConverter(FbxSceneFile file, FbxAnimationOptio
         return (null, null);
     }
 
-    private Curve? Component(long curveNodeId, string component)
+    private Curve? Component(long curveNodeId, string component, bool transform)
     {
         foreach (FbxNode connection in file.Document.Node("Connections")?.Children ?? [])
         {
@@ -157,12 +157,12 @@ internal sealed class FbxAnimationConverter(FbxSceneFile file, FbxAnimationOptio
                 continue;
             FbxNode? node = file.Scene.Find(FbxScene.AsLong(connection.Properties[1])!.Value);
             if (node is { Name: "AnimationCurve" })
-                return ReadCurve(node);
+                return ReadCurve(node, transform);
         }
         return null;
     }
 
-    private Curve ReadCurve(FbxNode node)
+    private Curve ReadCurve(FbxNode node, bool transform)
     {
         long[] ticks = node.Child("KeyTime")?.Properties[0].Value switch
         {
@@ -174,6 +174,8 @@ internal sealed class FbxAnimationConverter(FbxSceneFile file, FbxAnimationOptio
         double[] values = FbxScene.Doubles(node.Child("KeyValueFloat"), "KeyValueFloat") ?? [];
         if (ticks.Length != values.Length)
             throw new InvalidDataException($"Curve '{FbxScene.ObjectName(node)}' has {ticks.Length} times and {values.Length} values.");
+        for (int index = 0; transform && index < values.Length; index++)
+            FbxSceneReader.RequireUsable([values[index]], $"Curve '{FbxScene.ObjectName(node)}' key {index}");
         for (int index = 1; index < ticks.Length; index++)
             if (ticks[index] < ticks[index - 1])
                 throw new InvalidDataException($"Curve '{FbxScene.ObjectName(node)}' has key times that go backwards.");
@@ -266,7 +268,9 @@ internal sealed class FbxAnimationConverter(FbxSceneFile file, FbxAnimationOptio
     {
         IReadOnlyDictionary<string, FbxPropertyValue> own = FbxSceneReader.Properties(curveNode);
         double[] fallback = StaticValue(model, property);
-        return [.. "XYZ".Select((axis, index) => own.TryGetValue($"d|{axis}", out FbxPropertyValue? value) ? value.Number() : fallback[index])];
+        return FbxSceneReader.RequireUsable(
+            [.. "XYZ".Select((axis, index) => own.TryGetValue($"d|{axis}", out FbxPropertyValue? value) ? value.Number() : fallback[index])],
+            $"The '{property}' default of model '{model.Name}'");
     }
 
     private static FbxTransformProperties With(FbxTransformProperties transform, double[] translation, double[] rotation, double[] scaling) =>

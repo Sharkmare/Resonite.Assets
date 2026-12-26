@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -53,10 +54,19 @@ public sealed class GltfFile : IDisposable
             ? SplitGlb(bytes)
             : (bytes, null);
         JsonInput.Validate(json);
-        JsonDocument document = JsonDocument.Parse(json);
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(json);
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException($"The glTF JSON cannot be read: {error.Message}", error);
+        }
         try
         {
             RequireReadable(document.RootElement);
+            RequireIntegers(document.RootElement);
             return new GltfFile(document, LoadBuffers(document.RootElement, glbBinary, baseDirectory));
         }
         catch
@@ -232,6 +242,50 @@ public sealed class GltfFile : IDisposable
             position += 8 + chunkLength;
         }
         return (json ?? throw new InvalidDataException("GLB has no JSON chunk."), binary);
+    }
+
+    // Every member read as an integer, where * stands for each entry of an array or object.
+    private static readonly string[] IntegerMembers =
+    [
+        "scenes.*.nodes.*", "nodes.*.mesh", "nodes.*.skin", "nodes.*.children.*",
+        "skins.*.inverseBindMatrices", "skins.*.skeleton", "skins.*.joints.*",
+        "buffers.*.byteLength", "bufferViews.*.buffer", "bufferViews.*.byteOffset", "bufferViews.*.byteLength", "bufferViews.*.byteStride",
+        "accessors.*.bufferView", "accessors.*.byteOffset", "accessors.*.componentType", "accessors.*.count", "accessors.*.sparse.count",
+        "accessors.*.sparse.indices.bufferView", "accessors.*.sparse.indices.byteOffset", "accessors.*.sparse.indices.componentType",
+        "accessors.*.sparse.values.bufferView", "accessors.*.sparse.values.byteOffset",
+        "meshes.*.primitives.*.indices", "meshes.*.primitives.*.material", "meshes.*.primitives.*.mode",
+        "meshes.*.primitives.*.attributes.*", "meshes.*.primitives.*.targets.*.*",
+        "animations.*.channels.*.sampler", "animations.*.channels.*.target.node", "animations.*.samplers.*.input", "animations.*.samplers.*.output",
+        "images.*.bufferView",
+    ];
+
+    private static void RequireIntegers(JsonElement root)
+    {
+        foreach (string member in IntegerMembers)
+            RequireIntegers(root, member.Split('.'), 0, "");
+    }
+
+    private static void RequireIntegers(JsonElement element, string[] parts, int depth, string path)
+    {
+        if (depth == parts.Length)
+        {
+            if (element.ValueKind != JsonValueKind.Number || !int.TryParse(element.GetRawText(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _))
+                throw new InvalidDataException($"{path} is {element.GetRawText()}, not a 32-bit integer.");
+            return;
+        }
+        string part = parts[depth];
+        if (part == "*" && element.ValueKind == JsonValueKind.Array)
+        {
+            int index = 0;
+            foreach (JsonElement entry in element.EnumerateArray())
+                RequireIntegers(entry, parts, depth + 1, $"{path}[{index++}]");
+        }
+        else if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (JsonProperty entry in element.EnumerateObject())
+                if (part == "*" || entry.NameEquals(part))
+                    RequireIntegers(entry.Value, parts, depth + 1, path.Length == 0 ? entry.Name : $"{path}.{entry.Name}");
+        }
     }
 
     private static void RequireReadable(JsonElement root)

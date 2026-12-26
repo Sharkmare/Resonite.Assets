@@ -99,12 +99,12 @@ public static class UnityToMesh
                 throw new InvalidDataException($"{where} has {bindPoseCount} bind poses, but {options.BoneNames.Count} bone names were given.");
             for (int bone = 0; bone < bindPoseCount; bone++)
             {
-                double[] pose = [.. unityMesh.BindPoses[bone].Select(value => double.Parse(value, NumberStyles.Float, CultureInfo.InvariantCulture))];
+                float[] pose = [.. unityMesh.BindPoses[bone].Select((value, entry) => UnityText.Single(value, $"{where}: m_BindPose[{bone}].e{entry / 4}{entry % 4}"))];
                 mesh.Bones.Add(new Bone(options.BoneNames[bone], new Float4x4(
-                    Single(pose[0]), Single(pose[1]), Single(pose[2]), Single(pose[3]),
-                    Single(pose[4]), Single(pose[5]), Single(pose[6]), Single(pose[7]),
-                    Single(pose[8]), Single(pose[9]), Single(pose[10]), Single(pose[11]),
-                    Single(pose[12]), Single(pose[13]), Single(pose[14]), Single(pose[15]))));
+                    pose[0], pose[1], pose[2], pose[3],
+                    pose[4], pose[5], pose[6], pose[7],
+                    pose[8], pose[9], pose[10], pose[11],
+                    pose[12], pose[13], pose[14], pose[15])));
             }
         }
         bool hasWeights = channels.TryGetValue("blend_weight", out UnityMeshChannel? weights);
@@ -140,18 +140,18 @@ public static class UnityToMesh
         {
             UnityMeshSubMesh subMesh = unityMesh.SubMeshes[position];
             string subWhere = $"{where}: m_SubMeshes[{position}]";
-            SubmeshTopology topology = int.Parse(subMesh.Topology, CultureInfo.InvariantCulture) switch
+            SubmeshTopology topology = UnityText.Whole(subMesh.Topology, $"{subWhere}.topology") switch
             {
                 TrianglesTopology => SubmeshTopology.Triangles,
                 PointsTopology => SubmeshTopology.Points,
                 var other => throw new InvalidDataException($"{subWhere} has topology {other}, and only triangles (0) and points (5) are read."),
             };
-            long firstByte = long.Parse(subMesh.FirstByte, CultureInfo.InvariantCulture);
+            long firstByte = UnityText.Whole(subMesh.FirstByte, $"{subWhere}.firstByte");
             if (firstByte % width != 0)
                 throw new InvalidDataException($"{subWhere}: firstByte {firstByte} is not a multiple of the index width {width}.");
             int first = (int)(firstByte / width);
-            int count = int.Parse(subMesh.IndexCount, CultureInfo.InvariantCulture);
-            long baseVertex = long.Parse(subMesh.BaseVertex, CultureInfo.InvariantCulture);
+            int count = (int)UnityText.Whole(subMesh.IndexCount, $"{subWhere}.indexCount", 0, int.MaxValue);
+            long baseVertex = UnityText.Whole(subMesh.BaseVertex, $"{subWhere}.baseVertex", int.MinValue, uint.MaxValue);
             int[] indices = new int[count];
             for (int at = 0; at < count; at++)
             {
@@ -164,20 +164,23 @@ public static class UnityToMesh
         }
     }
 
-    private static Float3 Vector(UnityMeshVector value) => new(
-        Single(double.Parse(value.X, NumberStyles.Float, CultureInfo.InvariantCulture)),
-        Single(double.Parse(value.Y, NumberStyles.Float, CultureInfo.InvariantCulture)),
-        Single(double.Parse(value.Z, NumberStyles.Float, CultureInfo.InvariantCulture)));
+    private static Float3 Vector(UnityMeshVector value, string path) => new(
+        UnityText.Single(value.X, $"{path}.x"),
+        UnityText.Single(value.Y, $"{path}.y"),
+        UnityText.Single(value.Z, $"{path}.z"));
 
     private static void AddBlendShapes(Mesh mesh, UnityMesh unityMesh, string where)
     {
-        foreach (UnityMeshShapeChannel channel in unityMesh.ShapeChannels)
+        for (int number = 0; number < unityMesh.ShapeChannels.Count; number++)
         {
-            int frameIndex = int.Parse(channel.FrameIndex, CultureInfo.InvariantCulture);
-            int frameCount = int.Parse(channel.FrameCount, CultureInfo.InvariantCulture);
+            UnityMeshShapeChannel channel = unityMesh.ShapeChannels[number];
+            string channelPath = $"{where}: m_Shapes.channels[{number}]";
+            int frameIndex = UnityText.Int32(channel.FrameIndex, $"{channelPath}.frameIndex");
+            int frameCount = UnityText.Int32(channel.FrameCount, $"{channelPath}.frameCount");
             string shapeWhere = $"{where}: blend shape '{channel.Name}'";
-            if (frameIndex < 0 || frameCount < 0 || frameIndex + frameCount > unityMesh.Shapes.Count || frameIndex + frameCount > unityMesh.FullWeights.Count)
-                throw new InvalidDataException($"{shapeWhere} names frames past the {unityMesh.Shapes.Count} the mesh holds.");
+            int held = Math.Min(unityMesh.Shapes.Count, unityMesh.FullWeights.Count);
+            if (frameIndex < 0 || frameCount < 0 || (long)frameIndex + frameCount > held)
+                throw new InvalidDataException($"{shapeWhere} names frames past the {unityMesh.Shapes.Count} the mesh holds: frameIndex {frameIndex}, frameCount {frameCount}.");
             var shape = new BlendShape(channel.Name) { Storage = BlendShapeStorage.Sparse };
             for (int frame = 0; frame < frameCount; frame++)
             {
@@ -191,19 +194,19 @@ public static class UnityToMesh
                 }
                 else if (hasNormals != shape.HasNormals || hasTangents != shape.HasTangents)
                     throw new InvalidDataException($"{shapeWhere}: its frames differ in having normals or tangents.");
-                double fullWeight = double.Parse(unityMesh.FullWeights[frameIndex + frame], NumberStyles.Float, CultureInfo.InvariantCulture);
-                shape.Frames.Add(BuildFrame(unityMesh, source, Single(fullWeight / FullWeightsPerUnit), hasNormals, hasTangents, mesh.VertexCount, shapeWhere));
+                double fullWeight = UnityText.Number(unityMesh.FullWeights[frameIndex + frame], $"{where}: m_Shapes.fullWeights[{frameIndex + frame}]");
+                shape.Frames.Add(BuildFrame(unityMesh, source, frameIndex + frame, Single(fullWeight / FullWeightsPerUnit), hasNormals, hasTangents, mesh.VertexCount, shapeWhere, where));
             }
             mesh.BlendShapes.Add(shape);
         }
     }
 
-    private static BlendShapeFrame BuildFrame(UnityMesh unityMesh, UnityMeshShape source, float weight, bool hasNormals, bool hasTangents, int vertexCount, string where)
+    private static BlendShapeFrame BuildFrame(UnityMesh unityMesh, UnityMeshShape source, int number, float weight, bool hasNormals, bool hasTangents, int vertexCount, string where, string mesh)
     {
-        int first = int.Parse(source.FirstVertex, CultureInfo.InvariantCulture);
-        int count = int.Parse(source.VertexCount, CultureInfo.InvariantCulture);
-        if (first < 0 || count < 0 || first + count > unityMesh.ShapeVertices.Count)
-            throw new InvalidDataException($"{where} reaches past the {unityMesh.ShapeVertices.Count} blend shape vertices the mesh holds.");
+        int first = UnityText.Int32(source.FirstVertex, $"{mesh}: m_Shapes.shapes[{number}].firstVertex");
+        int count = UnityText.Int32(source.VertexCount, $"{mesh}: m_Shapes.shapes[{number}].vertexCount");
+        if (first < 0 || count < 0 || (long)first + count > unityMesh.ShapeVertices.Count)
+            throw new InvalidDataException($"{where} reaches past the {unityMesh.ShapeVertices.Count} blend shape vertices the mesh holds: firstVertex {first}, vertexCount {count}.");
         var frame = new BlendShapeFrame(weight) { Ranges = [] };
         var positions = new Float3[count];
         var normals = hasNormals ? new Float3[count] : null;
@@ -212,18 +215,19 @@ public static class UnityToMesh
         for (int at = 0; at < count; at++)
         {
             UnityMeshShapeVertex vertex = unityMesh.ShapeVertices[first + at];
-            long index = long.Parse(vertex.Index, CultureInfo.InvariantCulture);
+            string path = $"{mesh}: m_Shapes.vertices[{first + at}]";
+            long index = UnityText.Whole(vertex.Index, $"{path}.index");
             if ((at > 0 && index <= previous) || index < 0 || index >= vertexCount)
                 throw new InvalidDataException($"{where}: delta {at} moves vertex {index}, which is out of order or outside the mesh.");
             if (index != previous + 1)
                 frame.Ranges.Add(new SparseRange(at, (int)index, 0));
             frame.Ranges[^1] = frame.Ranges[^1] with { Length = frame.Ranges[^1].Length + 1 };
             previous = index;
-            positions[at] = Vector(vertex.Vertex);
+            positions[at] = Vector(vertex.Vertex, $"{path}.vertex");
             if (normals is not null)
-                normals[at] = Vector(vertex.Normal);
+                normals[at] = Vector(vertex.Normal, $"{path}.normal");
             if (tangents is not null)
-                tangents[at] = Vector(vertex.Tangent);
+                tangents[at] = Vector(vertex.Tangent, $"{path}.tangent");
         }
         frame.PositionDeltas = positions;
         frame.NormalDeltas = normals;

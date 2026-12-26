@@ -13,6 +13,7 @@ import numpy as np
 
 from . import jsontext
 
+from .binary import AssetFormatError
 from .fbx.document import FbxDocument
 from .fbx import to_mesh as fbx_to_mesh
 from .fbx.scene import FbxScene, as_integer, as_text, object_kind, imported_shape_name, node_ints, node_text, number_property, object_name, vector3_property
@@ -176,13 +177,13 @@ def check(file: GltfFile, options: ImportCheckOptions | None = None) -> ImportCh
         _check_mesh(file, mesh_index, options, counts, names)
     for material_index in _drawn_materials(file):
         material = file.item("materials", material_index)
-        _check_material(file, material, counts)
+        _check_material(file, material_index, counts)
         for slot in TEXTURE_SLOTS:
             info = _texture_of(material, slot)
             if info is not None and not _has_image(file, info):
                 _name(counts, names, TEXTURE_WITHOUT_IMAGE, f"{_label(material, material_index)}/{slot}")
     for node_index in _imported_nodes(file):
-        if _mirrors(file.item("nodes", node_index)):
+        if _mirrors(file.item("nodes", node_index), f"nodes[{node_index}]"):
             _name(counts, names, NEGATIVE_SCALE_NODE, _label(file.item("nodes", node_index), node_index))
     _check_expected_materials(file, options, counts, names)
 
@@ -244,13 +245,13 @@ def _imported_nodes(file: GltfFile) -> list[int]:
 
 
 # float4x4.Decompose rebuilds X from Y and Z, so a negative-determinant transform loses its mirror.
-def _mirrors(node: dict) -> bool:
+def _mirrors(node: dict, where: str) -> bool:
     matrix = node.get("matrix")
     if isinstance(matrix, list):
-        m = [float(value) for value in matrix]
+        m = [_narrowable(value, f"{where}.matrix[{at}]") for at, value in enumerate(matrix)]
         return m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0
     scale = node.get("scale")
-    return isinstance(scale, list) and math.prod(float(value) for value in scale) < 0
+    return isinstance(scale, list) and math.prod(_narrowable(value, f"{where}.scale[{at}]") for at, value in enumerate(scale)) < 0
 
 
 def _texture_of(material: dict, slot: str) -> dict | None:
@@ -370,30 +371,36 @@ def _drawn_materials(file: GltfFile) -> list[int]:
 
 
 # ModelImportSettings.PBS reads only base and emissive colours and maps texture slots by type.
-def _check_material(file: GltfFile, material: dict, counts: dict[str, int]) -> None:
+def _check_material(file: GltfFile, index: int, counts: dict[str, int]) -> None:
+    material = file.item("materials", index)
+    where = f"materials[{index}]"
     pbr = _child(material, "pbrMetallicRoughness")
     extensions = _child(material, "extensions")
     unlit = isinstance(extensions, dict) and UNLIT_EXTENSION in extensions
-    textures = list(_texture_infos(material))
-    samplers = [file.item("samplers", texture["sampler"]) for texture in
-                (file.item("textures", info["index"]) for info in textures) if "sampler" in texture]
+    textures = list(_texture_infos(material, where))
+    samplers = [(file.item("samplers", texture["sampler"]), f"samplers[{texture['sampler']}]") for texture in
+                (file.item("textures", info["index"]) for _, info in textures) if "sampler" in texture]
+    metallic = _number(pbr, "metallicFactor", 1, f"{where}.pbrMetallicRoughness")
+    roughness = _number(pbr, "roughnessFactor", 1, f"{where}.pbrMetallicRoughness")
+    uv_sets = [_number(info, "texCoord", 0, path) for path, info in textures]
+    modes = [(_number(sampler, "wrapS", REPEAT_WRAP, at), _number(sampler, "wrapT", REPEAT_WRAP, at),
+              _number(sampler, "magFilter", 0, at)) for sampler, at in samplers]
     findings = {
-        METALLIC_ROUGHNESS_FACTORS_IGNORED: not unlit and (_number(pbr, "metallicFactor", 1) != ENGINE_METALLIC
-                                                           or _number(pbr, "roughnessFactor", 1) != ENGINE_ROUGHNESS),
+        METALLIC_ROUGHNESS_FACTORS_IGNORED: not unlit and (metallic != ENGINE_METALLIC or roughness != ENGINE_ROUGHNESS),
         METALLIC_ROUGHNESS_TEXTURE_MISREAD: _child(pbr, "metallicRoughnessTexture") is not None,
         OCCLUSION_TEXTURE_IGNORED: _child(material, "occlusionTexture") is not None,
         ALPHA_MODE_IGNORED: _child(material, "alphaMode") in ("BLEND", "MASK"),
         DOUBLE_SIDED_IGNORED: _child(material, "doubleSided") is True,
         UNLIT_IGNORED: unlit,
-        NORMAL_SCALE_IGNORED: _number(_child(material, "normalTexture"), "scale", 1) != 1,
-        TEXTURE_TRANSFORM_IGNORED: any(_child(_child(info, "extensions"), TEXTURE_TRANSFORM_EXTENSION) is not None for info in textures),
-        TEXTURE_UV_SET_IGNORED: any(_number(info, "texCoord", 0) > 0 for info in textures),
-        EMISSIVE_STRENGTH_IGNORED: _number(_child(extensions, EMISSIVE_STRENGTH_EXTENSION), "emissiveStrength", 1) != 1,
+        NORMAL_SCALE_IGNORED: _number(_child(material, "normalTexture"), "scale", 1, f"{where}.normalTexture") != 1,
+        TEXTURE_TRANSFORM_IGNORED: any(_child(_child(info, "extensions"), TEXTURE_TRANSFORM_EXTENSION) is not None for _, info in textures),
+        TEXTURE_UV_SET_IGNORED: any(uv_set > 0 for uv_set in uv_sets),
+        EMISSIVE_STRENGTH_IGNORED: _number(_child(extensions, EMISSIVE_STRENGTH_EXTENSION), "emissiveStrength", 1,
+                                           f"{where}.extensions.{EMISSIVE_STRENGTH_EXTENSION}") != 1,
         MATERIAL_EXTENSION_IGNORED: isinstance(extensions, dict)
         and any(name not in (UNLIT_EXTENSION, EMISSIVE_STRENGTH_EXTENSION) for name in extensions),
-        SAMPLER_WRAP_MODE_LOST: any(_number(sampler, "wrapS", REPEAT_WRAP) != REPEAT_WRAP
-                                    or _number(sampler, "wrapT", REPEAT_WRAP) != REPEAT_WRAP for sampler in samplers),
-        SAMPLER_FILTER_IGNORED: any(_number(sampler, "magFilter", 0) == NEAREST_FILTER for sampler in samplers),
+        SAMPLER_WRAP_MODE_LOST: any(wrap_s != REPEAT_WRAP or wrap_t != REPEAT_WRAP for wrap_s, wrap_t, _ in modes),
+        SAMPLER_FILTER_IGNORED: any(mag_filter == NEAREST_FILTER for _, _, mag_filter in modes),
     }
     for finding_id, found in findings.items():
         counts[finding_id] += bool(found)
@@ -404,19 +411,35 @@ def _child(parent, name: str):
 
 
 # Compared in single precision, as Assimp hands the engine a float.
-def _number(parent, name: str, fallback: float) -> np.float32:
+def _number(parent, name: str, fallback: float, where: str) -> np.float32:
     value = _child(parent, name)
-    return np.float32(value if _is_number(value) else fallback)
+    if not _is_number(value):
+        return np.float32(fallback)
+    return np.float32(_narrowable(value, f"{where}.{name}"))
+
+
+def _narrowable(value, where: str) -> float:
+    text = getattr(value, "text", str(value))
+    try:
+        number = float(value)
+    except OverflowError:
+        number = math.inf
+    with np.errstate(over="ignore", under="ignore"):
+        narrowed = np.float32(number)
+    nonzero = any(digit in "123456789" for digit in text.lower().split("e")[0])
+    if np.isfinite(narrowed) and (narrowed != 0 or not nonzero):
+        return number
+    raise AssetFormatError(f"{where} is {text}, which does not fit a 32-bit float.")
 
 
 # Any depth, so the textures of material extensions count too.
-def _texture_infos(element):
+def _texture_infos(element, path: str):
     if not isinstance(element, dict):
         return
     for name, value in element.items():
         if name.endswith("Texture") and isinstance(value, dict) and "index" in value:
-            yield value
-        yield from _texture_infos(value)
+            yield f"{path}.{name}", value
+        yield from _texture_infos(value, f"{path}.{name}")
 
 
 def _check_mesh(file: GltfFile, mesh_index: int, options: ImportCheckOptions, counts: dict[str, int],
@@ -428,7 +451,8 @@ def _check_mesh(file: GltfFile, mesh_index: int, options: ImportCheckOptions, co
         if options.import_vertex_colours and "COLOR_0" in attributes:
             counts[VERTEX_COLOURS_LINEARISED_TWICE] += vertices
         counts[NEUTRAL_BONE_VERTICES] += _neutral_bone_weighted_vertices(file, _neutral_joints(file, mesh_index), attributes)
-    counts[MORPH_TARGET_WEIGHTS_IGNORED] += sum(weight != 0 for weight in mesh_element.get("weights", []))
+    counts[MORPH_TARGET_WEIGHTS_IGNORED] += sum(
+        (_narrowable(weight, f"meshes[{mesh_index}].weights[{at}]") if _is_number(weight) else weight) != 0 for at, weight in enumerate(mesh_element.get("weights", [])))
 
     conversion = to_mesh.convert(file, GltfMeshOptions(mesh_index=mesh_index, allowed_losses=to_mesh.LOSS_NAMES))
     counts[BONE_INFLUENCES_OVER_4] += next((loss.count for loss in conversion.losses if loss.name == to_mesh.BONE_INFLUENCES_OVER_4), 0)
@@ -484,8 +508,11 @@ def _largest_delta(mesh: Mesh, shape: BlendShape) -> np.float32:
     return largest
 
 
+# Order matters for a NaN, as in the engine, and a NaN never becomes the largest.
 def _largest_component(deltas: np.ndarray) -> np.float32:
-    return np.float32(np.abs(deltas).max()) if deltas.size else np.float32(0)
+    x, y, z = np.abs(deltas).reshape(-1, 3).T
+    rows = np.where(y > x, np.where(y > z, y, z), np.where(x > z, x, z))
+    return np.float32(np.fmax.reduce(rows, initial=0))
 
 
 # float3.Normalized keeps zero and scales the rest by 1 / sqrt(x*x + y*y + z*z), left to right.

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .binary import AssetFormatError
 from .meshes import normalized_weights
 
 SLOT_COUNT = 4
@@ -44,6 +45,11 @@ def engine_bindings(influences: list[list[tuple[int, float]]], renormalize_trimm
     for vertex, vertex_influences in enumerate(influences):
         indices[vertex], weights[vertex] = _engine_binding(vertex_influences)
     if renormalize_trimmed:
+        with np.errstate(over="ignore"):
+            totals = ((weights[:, 0] + weights[:, 1]) + weights[:, 2]) + weights[:, 3]
+        refused = np.flatnonzero(trimmed & (totals == np.inf))
+        if len(refused):
+            raise AssetFormatError(f"Vertex {refused[0]} has kept weights summing to infinity, so they cannot be renormalised.")
         weights[trimmed] = normalized_weights(weights[trimmed])
     unbound = np.all(indices < 0, axis=1)
     indices[unbound, 0] = 0

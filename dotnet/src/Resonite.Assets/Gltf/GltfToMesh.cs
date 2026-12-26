@@ -161,7 +161,7 @@ public static class GltfToMesh
         private readonly List<Float4?> tangents = [];
         private readonly List<Color?> colors = [];
         private readonly List<List<Float2?>> uvChannels = [];
-        private readonly List<List<(int Joint, float Weight)>> influences = [];
+        private readonly List<List<(long Joint, float Weight)>> influences = [];
         private readonly List<Submesh> submeshes = [];
         private readonly List<TargetData> targets = [];
         private readonly Dictionary<string, int> sharedVertexBase = [];
@@ -309,18 +309,17 @@ public static class GltfToMesh
         }
 
         // Assimp adds every positive influence in joint order, and BoneBinding.AddBone keeps four.
-        private static List<(int Joint, float Weight)> Influences(List<(uint[] Joints, float[] Weights)> skinSets, int vertex)
+        private static List<(long Joint, float Weight)> Influences(List<(uint[] Joints, float[] Weights)> skinSets, int vertex)
         {
-            var found = new List<(int Joint, float Weight)>();
+            var found = new List<(long Joint, float Weight)>();
             foreach ((uint[] joints, float[] weights) in skinSets)
                 for (int slot = 0; slot < SlotCount; slot++)
                 {
                     float weight = weights[vertex * SlotCount + slot];
                     if (!float.IsFinite(weight))
                         throw new InvalidDataException($"Vertex {vertex} has a weight of {weight}; weights must be finite.");
-                    // A joint past int.MaxValue becomes int.MaxValue, which AddSkin then refuses as missing from the skin.
                     if (weight > 0f)
-                        found.Add(((int)Math.Min(joints[vertex * SlotCount + slot], int.MaxValue), weight));
+                        found.Add((joints[vertex * SlotCount + slot], weight));
                 }
             return [.. found.OrderBy(influence => influence.Joint)];
         }
@@ -402,13 +401,13 @@ public static class GltfToMesh
             var bindings = new BoneBinding[positions.Count];
             for (int vertex = 0; vertex < positions.Count; vertex++)
             {
-                List<(int Joint, float Weight)> vertexInfluences = influences[vertex];
-                if (vertexInfluences.Any(influence => influence.Joint >= joints.Length))
-                    throw new InvalidDataException($"Vertex {vertex} names joint {vertexInfluences.Max(influence => influence.Joint)}; the skin has {joints.Length}.");
+                if (influences[vertex].Any(influence => influence.Joint >= joints.Length))
+                    throw new InvalidDataException($"Vertex {vertex} names joint {influences[vertex].Max(influence => influence.Joint)}; the skin has {joints.Length}.");
+                List<(int Joint, float Weight)> vertexInfluences = [.. influences[vertex].Select(influence => ((int)influence.Joint, influence.Weight))];
                 bool trimmed = vertexInfluences.Count > SlotCount;
                 if (trimmed)
                     ledger.Add(BoneInfluencesOver4);
-                bindings[vertex] = EngineImport.Binding(vertexInfluences, normalize: trimmed && influenceTrim == BoneInfluenceTrim.Renormalize);
+                bindings[vertex] = EngineImport.Binding(vertexInfluences, normalize: trimmed && influenceTrim == BoneInfluenceTrim.Renormalize, vertex);
             }
             mesh.BoneBindings = bindings;
         }

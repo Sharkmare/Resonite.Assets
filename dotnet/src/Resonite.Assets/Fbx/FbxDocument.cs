@@ -362,7 +362,8 @@ public sealed class FbxDocument
             long.TryParse(word, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long value) ? value : throw Error($"'{word}' is out of range");
 
         private double ParseDouble(string word) =>
-            IsDecimal(word) && double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? value : throw Error($"'{word}' is not a number");
+            !IsDecimal(word) || !double.TryParse(word, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) ? throw Error($"'{word}' is not a number")
+            : double.IsFinite(value) && (value != 0 || word.Split('e', 'E')[0].AsSpan().IndexOfAnyInRange('1', '9') < 0) ? value : throw Error($"'{word}' is out of range");
 
         // An optional sign, digits with at most one point and an optional exponent, so no NaN or Infinity.
         private static bool IsDecimal(string word)

@@ -165,7 +165,7 @@ impl BoneBinding {
     // Elements.Assets.BoneBinding.Normalize multiplies by the reciprocal, which rounds unlike dividing.
     pub fn normalized(self) -> Self {
         let total = self.weights[0] + self.weights[1] + self.weights[2] + self.weights[3];
-        if total <= 0.0 {
+        if total.is_nan() || total <= 0.0 {
             return self;
         }
         let scale = 1.0 / total;
@@ -198,7 +198,8 @@ impl BlendShape {
     fn validate(&self, vertex_count: usize) -> Result<()> {
         self.frames
             .iter()
-            .try_for_each(|frame| frame.validate(self, vertex_count))
+            .enumerate()
+            .try_for_each(|(index, frame)| frame.validate(self, index, vertex_count))
     }
 }
 
@@ -241,7 +242,7 @@ impl BlendShapeFrame {
         dense
     }
 
-    fn validate(&self, shape: &BlendShape, vertex_count: usize) -> Result<()> {
+    fn validate(&self, shape: &BlendShape, frame: usize, vertex_count: usize) -> Result<()> {
         let expected = if self.ranges.is_none() {
             vertex_count
         } else {
@@ -286,11 +287,17 @@ impl BlendShapeFrame {
                 shape.storage.0
             ));
         }
-        for range in self.ranges.iter().flatten() {
-            if range.data_index + range.length > self.position_deltas.len()
-                || range.start_vertex + range.length > vertex_count
+        for (index, range) in self.ranges.iter().flatten().enumerate() {
+            let outside = |start: usize, held: usize| {
+                start.checked_add(range.length).is_none_or(|end| end > held)
+            };
+            if outside(range.data_index, self.position_deltas.len())
+                || outside(range.start_vertex, vertex_count)
             {
-                return fails("has a range outside its data or the mesh.".into());
+                return fails(format!(
+                    "has a range outside its data or the mesh: frame {frame}, range {index}, data {}, vertex {}, length {}.",
+                    range.data_index, range.start_vertex, range.length
+                ));
             }
         }
         Ok(())

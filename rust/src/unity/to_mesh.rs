@@ -7,6 +7,7 @@ use crate::meshes::{
     BlendShape, BlendShapeFrame, BlendShapeStorage, Bone, BoneBinding, ColorProfile, Mesh,
     SparseRange, Submesh, SubmeshTopology, UvChannel,
 };
+use crate::unity::mesh::{int32, number_text, whole};
 use crate::unity::mesh::{UnityMesh, UnityMeshChannel, UnityMeshShape, UnityMeshVector};
 use crate::values::{Color, Float3, Float4, Float4x4};
 
@@ -167,10 +168,14 @@ fn add_bones(
                 names.len()
             )));
         }
-        for (name, pose) in names.iter().zip(&unity_mesh.bind_poses) {
+        for (bone, (name, pose)) in names.iter().zip(&unity_mesh.bind_poses).enumerate() {
             let p: Vec<f32> = pose
                 .iter()
-                .map(|text| number(text, place))
+                .enumerate()
+                .map(|(entry, text)| {
+                    let path = format!("{place}: m_BindPose[{bone}].e{}{}", entry / 4, entry % 4);
+                    number(text, &path)
+                })
                 .collect::<Result<_>>()?;
             mesh.bones.push(Bone {
                 name: name.clone(),
@@ -218,22 +223,25 @@ fn add_bones(
     Ok(())
 }
 
-fn number(text: &str, place: &str) -> Result<f32> {
-    text.parse::<f64>()
-        .map(|value| value as f32)
-        .map_err(|_| invalid_data(format!("{place}: '{text}' is not a number.")))
+fn number(text: &str, path: &str) -> Result<f32> {
+    number_text(text, path).map(|value| value as f32)
 }
 
-fn whole(text: &str, place: &str) -> Result<i64> {
-    text.parse::<i64>()
-        .map_err(|_| invalid_data(format!("{place}: '{text}' is not a whole number.")))
+fn bounded(text: &str, path: &str, minimum: i64, maximum: i64) -> Result<i64> {
+    let value = whole(text, path)?;
+    if (minimum..=maximum).contains(&value) {
+        return Ok(value);
+    }
+    Err(invalid_data(format!(
+        "{path} is not an integer in range: '{text}'."
+    )))
 }
 
 fn add_submeshes(mesh: &mut Mesh, unity_mesh: &UnityMesh, place: &str) -> Result<()> {
     let width: i64 = if unity_mesh.index_format == 0 { 2 } else { 4 };
     for (position, sub_mesh) in unity_mesh.sub_meshes.iter().enumerate() {
         let sub_place = format!("{place}: m_SubMeshes[{position}]");
-        let topology = match whole(&sub_mesh.topology, &sub_place)? {
+        let topology = match whole(&sub_mesh.topology, &format!("{sub_place}.topology"))? {
             TRIANGLES_TOPOLOGY => SubmeshTopology::Triangles,
             POINTS_TOPOLOGY => SubmeshTopology::Points,
             other => {
@@ -242,15 +250,25 @@ fn add_submeshes(mesh: &mut Mesh, unity_mesh: &UnityMesh, place: &str) -> Result
             )))
             }
         };
-        let first_byte = whole(&sub_mesh.first_byte, &sub_place)?;
+        let first_byte = whole(&sub_mesh.first_byte, &format!("{sub_place}.firstByte"))?;
         if first_byte % width != 0 {
             return Err(invalid_data(format!(
                 "{sub_place}: firstByte {first_byte} is not a multiple of the index width {width}."
             )));
         }
         let first = (first_byte / width) as usize;
-        let count = whole(&sub_mesh.index_count, &sub_place)? as usize;
-        let base_vertex = whole(&sub_mesh.base_vertex, &sub_place)?;
+        let count = bounded(
+            &sub_mesh.index_count,
+            &format!("{sub_place}.indexCount"),
+            0,
+            i32::MAX.into(),
+        )? as usize;
+        let base_vertex = bounded(
+            &sub_mesh.base_vertex,
+            &format!("{sub_place}.baseVertex"),
+            i32::MIN.into(),
+            u32::MAX.into(),
+        )?;
         let mut indices = Vec::with_capacity(count);
         for at in 0..count {
             let vertex = i64::from(unity_mesh.indices[first + at]) + base_vertex;
@@ -267,18 +285,25 @@ fn add_submeshes(mesh: &mut Mesh, unity_mesh: &UnityMesh, place: &str) -> Result
     Ok(())
 }
 
-fn vector(value: &UnityMeshVector, place: &str) -> Result<Float3> {
+fn vector(value: &UnityMeshVector, path: &str) -> Result<Float3> {
     Ok(Float3::new(
-        number(&value.x, place)?,
-        number(&value.y, place)?,
-        number(&value.z, place)?,
+        number(&value.x, &format!("{path}.x"))?,
+        number(&value.y, &format!("{path}.y"))?,
+        number(&value.z, &format!("{path}.z"))?,
     ))
 }
 
 fn add_blend_shapes(mesh: &mut Mesh, unity_mesh: &UnityMesh, place: &str) -> Result<()> {
-    for channel in &unity_mesh.shape_channels {
-        let frame_index = whole(&channel.frame_index, place)?;
-        let frame_count = whole(&channel.frame_count, place)?;
+    for (slot, channel) in unity_mesh.shape_channels.iter().enumerate() {
+        let channel_path = format!("{place}: m_Shapes.channels[{slot}]");
+        let frame_index = i64::from(int32(
+            &channel.frame_index,
+            &format!("{channel_path}.frameIndex"),
+        )?);
+        let frame_count = i64::from(int32(
+            &channel.frame_count,
+            &format!("{channel_path}.frameCount"),
+        )?);
         let shape_place = format!("{place}: blend shape '{}'", channel.name);
         let end = frame_index + frame_count;
         if frame_index < 0
@@ -287,7 +312,7 @@ fn add_blend_shapes(mesh: &mut Mesh, unity_mesh: &UnityMesh, place: &str) -> Res
             || end > unity_mesh.full_weights.len() as i64
         {
             return Err(invalid_data(format!(
-                "{shape_place} names frames past the {} the mesh holds.",
+                "{shape_place} names frames past the {} the mesh holds: frameIndex {frame_index}, frameCount {frame_count}.",
                 unity_mesh.shapes.len()
             )));
         }
@@ -308,17 +333,18 @@ fn add_blend_shapes(mesh: &mut Mesh, unity_mesh: &UnityMesh, place: &str) -> Res
                     "{shape_place}: its frames differ in having normals or tangents."
                 )));
             }
-            let full_weight: f64 = unity_mesh.full_weights[(frame_index + frame) as usize]
-                .parse()
-                .map_err(|_| {
-                    invalid_data(format!("{shape_place}: a full weight is not a number."))
-                })?;
+            let position = (frame_index + frame) as usize;
+            let full_weight = number_text(
+                &unity_mesh.full_weights[position],
+                &format!("{place}: m_Shapes.fullWeights[{position}]"),
+            )?;
             shape.frames.push(build_frame(
                 unity_mesh,
                 source,
                 (full_weight / FULL_WEIGHTS_PER_UNIT) as f32,
                 mesh.vertex_count(),
                 &shape_place,
+                (place, position),
             )?);
         }
         mesh.blend_shapes.push(shape);
@@ -332,12 +358,20 @@ fn build_frame(
     weight: f32,
     vertex_count: usize,
     place: &str,
+    (mesh, number): (&str, usize),
 ) -> Result<BlendShapeFrame> {
-    let first = whole(&source.first_vertex, place)?;
-    let count = whole(&source.vertex_count, place)?;
+    let shape_path = format!("{mesh}: m_Shapes.shapes[{number}]");
+    let first = i64::from(int32(
+        &source.first_vertex,
+        &format!("{shape_path}.firstVertex"),
+    )?);
+    let count = i64::from(int32(
+        &source.vertex_count,
+        &format!("{shape_path}.vertexCount"),
+    )?);
     if first < 0 || count < 0 || (first + count) as usize > unity_mesh.shape_vertices.len() {
         return Err(invalid_data(format!(
-            "{place} reaches past the {} blend shape vertices the mesh holds.",
+            "{place} reaches past the {} blend shape vertices the mesh holds: firstVertex {first}, vertexCount {count}.",
             unity_mesh.shape_vertices.len()
         )));
     }
@@ -350,7 +384,8 @@ fn build_frame(
     let mut previous: i64 = -2;
     for at in 0..count as usize {
         let vertex = &unity_mesh.shape_vertices[first as usize + at];
-        let index = whole(&vertex.index, place)?;
+        let path = format!("{mesh}: m_Shapes.vertices[{}]", first as usize + at);
+        let index = whole(&vertex.index, &format!("{path}.index"))?;
         if (at > 0 && index <= previous) || index < 0 || index >= vertex_count as i64 {
             return Err(invalid_data(format!("{place}: delta {at} moves vertex {index}, which is out of order or outside the mesh.")));
         }
@@ -365,9 +400,9 @@ fn build_frame(
             last.length += 1;
         }
         previous = index;
-        positions.push(vector(&vertex.vertex, place)?);
-        normals.push(vector(&vertex.normal, place)?);
-        tangents.push(vector(&vertex.tangent, place)?);
+        positions.push(vector(&vertex.vertex, &format!("{path}.vertex"))?);
+        normals.push(vector(&vertex.normal, &format!("{path}.normal"))?);
+        tangents.push(vector(&vertex.tangent, &format!("{path}.tangent"))?);
     }
     Ok(BlendShapeFrame {
         weight,

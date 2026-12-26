@@ -2,7 +2,7 @@
 use std::path::Path;
 
 use crate::conversion::{ConversionLoss, LossLedger};
-use crate::error::{invalid_argument, invalid_data, Result};
+use crate::error::{invalid_argument, invalid_data, number_words, Result};
 use crate::gltf::file::{component_type, BINARY_CHUNK, GLB_MAGIC, JSON_CHUNK};
 use crate::gltf::to_mesh::flip_reverses;
 use crate::json::Json;
@@ -109,6 +109,16 @@ pub fn convert(mesh: &Mesh, options: &MeshGltfOptions) -> Result<MeshGltfConvers
                 mesh.bones.len()
             )));
         }
+        for (vertex, binding) in bindings.iter().enumerate() {
+            for bone in binding.bone_indices {
+                if bone < -1 || bone >= 0 && bone as usize >= mesh.bones.len() {
+                    return Err(invalid_data(format!(
+                        "Vertex {vertex} names bone {bone}; the mesh has {} bones.",
+                        mesh.bones.len()
+                    )));
+                }
+            }
+        }
         let joints: Vec<u16> = bindings
             .iter()
             .flat_map(|binding| binding.bone_indices.map(|bone| bone.max(0) as u16))
@@ -123,11 +133,18 @@ pub fn convert(mesh: &Mesh, options: &MeshGltfOptions) -> Result<MeshGltfConvers
     let targets = add_targets(mesh, &mut writer, &mut ledger)?;
 
     let mut primitives = Vec::new();
-    for submesh in &mesh.submeshes {
+    for (slot, submesh) in mesh.submeshes.iter().enumerate() {
         let Some(submesh) = submesh else {
             ledger.add(EMPTY_SUBMESH_SLOTS, 1)?;
             continue;
         };
+        for (at, &index) in submesh.indices.iter().enumerate() {
+            if usize::try_from(index).map_or(true, |index| index >= vertex_count) {
+                return Err(invalid_data(format!(
+                    "Submesh {slot} index {at} is {index}; the mesh has {vertex_count} vertices."
+                )));
+            }
+        }
         primitives.push(match submesh.topology {
             SubmeshTopology::Points => (0, writer.indices(&submesh.indices)),
             // to_mesh reverses (a, b, c) to (c, b, a), so reversing again restores the file's order.
@@ -388,11 +405,6 @@ pub(crate) fn json_float(value: f32) -> Result<String> {
 fn bounds(column: impl Iterator<Item = f32>) -> Result<(f32, f32)> {
     let mut extremes: Option<(f32, f32)> = None;
     for value in column {
-        if !value.is_finite() {
-            return Err(invalid_data(
-                "A glTF accessor's bounds cannot hold NaN or infinity.",
-            ));
-        }
         extremes = Some(match extremes {
             None => (value, value),
             Some((low, high)) => (
@@ -516,6 +528,14 @@ impl GlbWriter {
         let count = values.len() / components;
         let mut bounds_text = String::new();
         if with_bounds && count > 0 {
+            if let Some(at) = values.iter().position(|value| !value.is_finite()) {
+                return Err(invalid_data(format!(
+                    "A glTF accessor's bounds cannot hold NaN or infinity: element {} component {} is {}.",
+                    at / components,
+                    at % components,
+                    number_words(f64::from(values[at]))
+                )));
+            }
             let column = |component: usize| {
                 (0..count).map(move |element| values[element * components + component])
             };

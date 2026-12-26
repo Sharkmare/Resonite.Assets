@@ -5,7 +5,7 @@ from functools import reduce
 
 import numpy as np
 
-from ..binary import AssetFormatError, to_float32
+from ..binary import AssetFormatError, number_words, loses_its_size, overflows_float32, to_float32
 from .scene_types import FbxEngineTransform, FbxRotationOrder, FbxTransformProperties
 
 ORTHOGONALITY_TOLERANCE = 1e-6
@@ -58,6 +58,13 @@ def axis_rotation(axis: int, degrees: float) -> list[float]:
     if axis == 1:
         return [cosine, 0.0, sine, 0.0, 0.0, 1.0, 0.0, 0.0, -sine, 0.0, cosine, 0.0, 0.0, 0.0, 0.0, 1.0]
     return [cosine, -sine, 0.0, 0.0, sine, cosine, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+
+
+# A transform composes into a matrix, where one infinity or NaN spoils every part.
+def require_usable(values, what: str) -> None:
+    for value in values:
+        if not math.isfinite(value) or loses_its_size(value):
+            raise AssetFormatError(f"{what} is {number_words(value)}, and a transform takes numbers that fit a 32-bit float.")
 
 
 # The first axis the order names turns first, so XYZ is Rz * Ry * Rx.
@@ -156,6 +163,11 @@ def decompose(matrix: list[float]) -> tuple[FbxEngineTransform, bool]:
     axes = [column if lengths[index] == 0 else [component / lengths[index] for component in column] for index, column in enumerate(columns)]
     sheared = (abs(_dot(axes[0], axes[1])) > ORTHOGONALITY_TOLERANCE or abs(_dot(axes[0], axes[2])) > ORTHOGONALITY_TOLERANCE
                or abs(_dot(axes[1], axes[2])) > ORTHOGONALITY_TOLERANCE)
+    if all(math.isfinite(value) for value in matrix):
+        for part, values in (("position", (matrix[3], matrix[7], matrix[11])), ("scale", lengths)):
+            for value in values:
+                if overflows_float32(value) or not math.isfinite(value):
+                    raise AssetFormatError(f"A transform's {part} is {number_words(value)}, which does not fit a 32-bit float.")
     position = (to_float32(matrix[3]), to_float32(matrix[7]), to_float32(matrix[11]))
     scale = (to_float32(lengths[0]), to_float32(lengths[1]), to_float32(lengths[2]))
     return FbxEngineTransform(position, quaternion(axes), scale), sheared

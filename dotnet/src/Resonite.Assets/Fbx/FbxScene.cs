@@ -1,3 +1,5 @@
+using Resonite.Assets.Values;
+
 namespace Resonite.Assets.Fbx;
 
 /// <summary>The objects of an FBX document by id, with children in the order the file's connections list them.</summary>
@@ -124,12 +126,21 @@ internal sealed class FbxScene
             return null;
         return node.Properties[0].Value switch
         {
-            double[] values => values,
+            double[] values => RequireSingles(values, what),
             float[] values => [.. values.Select(value => (double)value)],
             long[] values => [.. values.Select(value => (double)value)],
             int[] values => [.. values.Select(value => (double)value)],
             _ => throw new InvalidDataException($"{what} is not a number array."),
         };
+    }
+
+    internal static bool LosesItsSize(double value) => double.IsFinite(value) && (float.IsInfinity((float)value) || (value != 0 && (float)value == 0));
+
+    // A float would hold such a number as infinity or as zero.
+    private static double[] RequireSingles(double[] values, string what)
+    {
+        int at = Array.FindIndex(values, LosesItsSize);
+        return at < 0 ? values : throw new InvalidDataException($"{what} value {at} is {NumberWords.Of(values[at])}, which does not fit a 32-bit float.");
     }
 
     public static int[]? Ints(FbxNode? node, string what)

@@ -4,7 +4,7 @@ use std::path::Path;
 
 use super::documents::{UnityDocument, UnityFile};
 use super::yaml::YamlNode;
-use crate::error::{invalid_data, Result};
+use crate::error::{invalid_data, number_words, Result};
 
 pub const MESH_CLASS_ID: i32 = 43;
 pub const STREAM_ALIGNMENT: u64 = 16;
@@ -361,10 +361,8 @@ fn packed(compressed: &YamlNode, key: &str, ranged: bool, source: &str) -> Resul
     let (mut start, mut span) = (0.0, 0.0);
     if ranged {
         let number = |name: &str| -> Result<f64> {
-            text(node, name, &place)?
-                .parse::<f64>()
-                .map(|value| f64::from(value as f32))
-                .map_err(|_| invalid_data(format!("{place}: m_Start or m_Range is not a number.")))
+            let value = number_text(&text(node, name, &place)?, &format!("{place}.{name}"))?;
+            Ok(f64::from(value as f32))
         };
         start = number("m_Start")?;
         span = number("m_Range")?;
@@ -518,11 +516,18 @@ fn decode_compressed(
                 colors.items
             )));
         }
+        let channels = packed_floats(&colors);
+        if let Some(bad) = channels.iter().position(|value| !value.is_finite()) {
+            return Err(invalid_data(format!(
+                "{place}.m_FloatColors item {bad} is {}; a colour must be finite.",
+                number_words(channels[bad])
+            )));
+        }
         decoded.push(UnityMeshChannel {
             name: "color",
             format: FORMAT_FLOAT32,
             dimension: 4,
-            values: packed_floats(&colors)
+            values: channels
                 .into_iter()
                 .map(|value| {
                     f64::from((((value * 255.0 + 0.5).floor()).clamp(0.0, 255.0) / 255.0) as f32)
@@ -559,16 +564,14 @@ fn decode_compressed(
     let width: i64 = if index_format == 0 { 2 } else { 4 };
     for (index, sub) in sub_meshes.iter().enumerate() {
         let sub_place = format!("{source}: m_SubMeshes[{index}]");
-        let first_byte = whole(&sub.first_byte, &sub_place)?;
-        let index_count = whole(&sub.index_count, &sub_place)?;
-        if first_byte < 0
-            || index_count < 0
-            || first_byte + index_count * width > indices.len() as i64 * width
-        {
-            return Err(invalid_data(format!(
-                "{sub_place} reaches past m_CompressedMesh.m_Triangles."
-            )));
-        }
+        let length = indices.len() as i64 * width;
+        require_reach(
+            sub,
+            width,
+            length,
+            &sub_place,
+            "m_CompressedMesh.m_Triangles",
+        )?;
     }
     Ok((
         vertex_count as i32,
@@ -587,15 +590,61 @@ fn text(scope: &YamlNode, key: &str, place: &str) -> Result<String> {
 }
 
 fn integer(scope: &YamlNode, key: &str, place: &str) -> Result<i32> {
-    text(scope, key, place)?
-        .parse::<i32>()
-        .map_err(|_| invalid_data(format!("{place}.{key} is not an integer.")))
+    int32(&text(scope, key, place)?, &format!("{place}.{key}"))
 }
 
-fn whole(value: &str, place: &str) -> Result<i64> {
+pub(crate) fn whole(value: &str, path: &str) -> Result<i64> {
     value
         .parse::<i64>()
-        .map_err(|_| invalid_data(format!("{place} is not an integer.")))
+        .map_err(|_| invalid_data(format!("{path} is not an integer in range: '{value}'.")))
+}
+
+pub(crate) fn int32(value: &str, path: &str) -> Result<i32> {
+    value
+        .parse::<i32>()
+        .map_err(|_| invalid_data(format!("{path} is not an integer in range: '{value}'.")))
+}
+
+// The double a float32 is rounded from: ASCII digits, and Infinity or NaN spelt out.
+pub(crate) fn number_text(text: &str, path: &str) -> Result<f64> {
+    let body = text.strip_prefix(['+', '-']).unwrap_or(text);
+    let spelt = text == "NaN" || body == "Infinity";
+    let digits = body.starts_with(|first: char| first.is_ascii_digit() || first == '.')
+        && body.bytes().all(|byte| b"0123456789.eE+-".contains(&byte));
+    let parsed = (spelt || digits)
+        .then(|| text.parse::<f64>().ok())
+        .flatten();
+    let Some(value) = parsed else {
+        return Err(invalid_data(format!("{path} is '{text}', not a number.")));
+    };
+    if (value as f32).is_infinite() && body != "Infinity" {
+        return Err(invalid_data(format!(
+            "{path} is '{text}', which does not fit a 32-bit float."
+        )));
+    }
+    Ok(value)
+}
+
+// Divides rather than multiplies, so no count can wrap past the check.
+fn require_reach(
+    sub: &UnityMeshSubMesh,
+    width: i64,
+    length: i64,
+    place: &str,
+    buffer: &str,
+) -> Result<()> {
+    let first_byte = whole(&sub.first_byte, &format!("{place}.firstByte"))?;
+    let index_count = whole(&sub.index_count, &format!("{place}.indexCount"))?;
+    if first_byte < 0
+        || index_count < 0
+        || first_byte > length
+        || index_count > (length - first_byte) / width
+    {
+        return Err(invalid_data(format!(
+            "{place} reaches past {buffer}: firstByte {first_byte}, indexCount {index_count}."
+        )));
+    }
+    Ok(())
 }
 
 fn mapping<'a>(scope: &'a YamlNode, key: &str, place: &str) -> Result<&'a YamlNode> {
@@ -707,14 +756,13 @@ fn decode_indices(
     }
     for (index, sub) in sub_meshes.iter().enumerate() {
         let place = format!("{source}: m_SubMeshes[{index}]");
-        let first_byte = whole(&sub.first_byte, &place)?;
-        let index_count = whole(&sub.index_count, &place)?;
-        if first_byte < 0
-            || index_count < 0
-            || first_byte + index_count * width as i64 > data.len() as i64
-        {
-            return Err(invalid_data(format!("{place} reaches past m_IndexBuffer.")));
-        }
+        require_reach(
+            sub,
+            width as i64,
+            data.len() as i64,
+            &place,
+            "m_IndexBuffer",
+        )?;
     }
     Ok(data
         .chunks_exact(width)
@@ -790,18 +838,26 @@ fn decode_channels(
             data.len()
         )));
     }
-    let count = usize::try_from(vertex_count)
-        .map_err(|_| invalid_data(format!("{place}.m_VertexCount is negative.")))?;
+    let count = usize::try_from(vertex_count).map_err(|_| {
+        invalid_data(format!(
+            "{place}.m_VertexCount is negative: {vertex_count}."
+        ))
+    })?;
     let mut used = Vec::new();
     for (slot, channel) in layout.iter().enumerate() {
         let channel_place = format!("{place}.m_Channels[{slot}]");
-        let stream = whole(&channel.stream, &channel_place)? as usize;
-        let offset = whole(&channel.offset, &channel_place)? as usize;
-        let format = whole(&channel.format, &channel_place)? as i32;
-        let dimension = whole(&channel.dimension, &channel_place)? as i32;
+        let stream = int32(&channel.stream, &format!("{channel_place}.stream"))?;
+        let offset = int32(&channel.offset, &format!("{channel_place}.offset"))?;
+        let format = int32(&channel.format, &format!("{channel_place}.format"))?;
+        let dimension = int32(&channel.dimension, &format!("{channel_place}.dimension"))?;
         if dimension == 0 {
             continue;
         }
+        let (Ok(stream), Ok(offset)) = (usize::try_from(stream), usize::try_from(offset)) else {
+            return Err(invalid_data(format!(
+                "{channel_place} has stream {stream} and offset {offset}, expected 0 or more."
+            )));
+        };
         if !(1..=4).contains(&dimension) {
             return Err(invalid_data(format!(
                 "{place}: the {} channel has dimension {dimension}, expected 1 to 4.",

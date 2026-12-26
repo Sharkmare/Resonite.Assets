@@ -64,14 +64,16 @@ def _matrix(owner: FbxNode, name: str) -> list[float]:
     return transforms.from_file_order(values)
 
 
-def _transform_of(properties: dict[str, FbxPropertyValue]) -> FbxTransformProperties:
+def _transform_of(properties: dict[str, FbxPropertyValue], model: str) -> FbxTransformProperties:
     def vector(name: str, fill: float) -> tuple[float, float, float]:
         if name not in properties:
             return fill, fill, fill
         value = properties[name]
         if len(value.values) < 3:
             raise AssetFormatError(f"Property '{name}' is not three numbers.")
-        return value.number(0), value.number(1), value.number(2)
+        numbers = value.number(0), value.number(1), value.number(2)
+        transforms.require_usable(numbers, f"Model '{model}' property '{name}'")
+        return numbers
 
     order = int(properties["RotationOrder"].number()) if "RotationOrder" in properties else 0
     if order < 0 or order > FbxRotationOrder.SPHERIC_XYZ:
@@ -107,7 +109,7 @@ class _SceneReader:
         for node in (node for node in scene.objects if node.name == "Model"):
             identifier = _node_id(node)
             properties = read_properties(node)
-            model = FbxModel(node, identifier, object_name(node), object_kind(node), _transform_of(properties), properties)
+            model = FbxModel(node, identifier, object_name(node), object_kind(node), _transform_of(properties, object_name(node)), properties)
             model.local_matrix = transforms.local_matrix(model.transform)
             model.geometric_matrix = transforms.geometric_matrix(model.transform)
             model.engine_transform, model.has_shear = transforms.to_engine(model.local_matrix)

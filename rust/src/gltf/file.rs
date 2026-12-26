@@ -58,8 +58,10 @@ impl GltfFile {
         } else {
             (bytes, None)
         };
-        let root = Json::parse(json)?;
+        let root = Json::parse(json)
+            .map_err(|error| invalid_data(format!("The glTF JSON cannot be read: {error}")))?;
         require_readable(&root)?;
+        require_integers(&root)?;
         let buffers = load_buffers(&root, glb_binary, base_directory)?;
         Ok(Self { root, buffers })
     }
@@ -454,6 +456,78 @@ fn split_glb(bytes: &[u8]) -> Result<(&[u8], Option<&[u8]>)> {
         json.ok_or_else(|| invalid_data("GLB has no JSON chunk."))?,
         binary,
     ))
+}
+
+// Every member read as an integer, where * stands for each entry of an array or object.
+const INTEGER_MEMBERS: [&str; 32] = [
+    "scenes.*.nodes.*",
+    "nodes.*.mesh",
+    "nodes.*.skin",
+    "nodes.*.children.*",
+    "skins.*.inverseBindMatrices",
+    "skins.*.skeleton",
+    "skins.*.joints.*",
+    "buffers.*.byteLength",
+    "bufferViews.*.buffer",
+    "bufferViews.*.byteOffset",
+    "bufferViews.*.byteLength",
+    "bufferViews.*.byteStride",
+    "accessors.*.bufferView",
+    "accessors.*.byteOffset",
+    "accessors.*.componentType",
+    "accessors.*.count",
+    "accessors.*.sparse.count",
+    "accessors.*.sparse.indices.bufferView",
+    "accessors.*.sparse.indices.byteOffset",
+    "accessors.*.sparse.indices.componentType",
+    "accessors.*.sparse.values.bufferView",
+    "accessors.*.sparse.values.byteOffset",
+    "meshes.*.primitives.*.indices",
+    "meshes.*.primitives.*.material",
+    "meshes.*.primitives.*.mode",
+    "meshes.*.primitives.*.attributes.*",
+    "meshes.*.primitives.*.targets.*.*",
+    "animations.*.channels.*.sampler",
+    "animations.*.channels.*.target.node",
+    "animations.*.samplers.*.input",
+    "animations.*.samplers.*.output",
+    "images.*.bufferView",
+];
+
+fn require_integers(root: &Json) -> Result<()> {
+    INTEGER_MEMBERS.iter().try_for_each(|member| {
+        let parts: Vec<&str> = member.split('.').collect();
+        require_member(root, &parts, "")
+    })
+}
+
+fn require_member(value: &Json, parts: &[&str], path: &str) -> Result<()> {
+    let Some((&part, rest)) = parts.split_first() else {
+        return match value {
+            Json::Number(text) if text.parse::<i32>().is_ok() => Ok(()),
+            Json::Number(text) => Err(invalid_data(format!(
+                "{path} is {text}, not a 32-bit integer."
+            ))),
+            other => Err(invalid_data(format!(
+                "{path} is a {}, not a 32-bit integer.",
+                other.kind_name()
+            ))),
+        };
+    };
+    match value {
+        Json::Array(items) if part == "*" => items
+            .iter()
+            .enumerate()
+            .try_for_each(|(index, item)| require_member(item, rest, &format!("{path}[{index}]"))),
+        Json::Object(entries) => entries
+            .iter()
+            .filter(|(name, _)| part == "*" || name == part)
+            .try_for_each(|(name, item)| {
+                let dot = if path.is_empty() { "" } else { "." };
+                require_member(item, rest, &format!("{path}{dot}{name}"))
+            }),
+        _ => Ok(()),
+    }
 }
 
 fn require_readable(root: &Json) -> Result<()> {

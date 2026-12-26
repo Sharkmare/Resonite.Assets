@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .binary import AssetFormatError, Reader, Writer, pack_flags
+from .binary import INT32_MAX, AssetFormatError, Reader, Writer, pack_flags
 from .compression import AssetEncoding, lz4_decompress, read_payload, write_payload
 from .values import ElementType
 
@@ -148,7 +148,7 @@ class Mesh:
 
 
 def _validate_blend_shape(shape: BlendShape, vertex_count: int) -> None:
-    for frame in shape.frames:
+    for number, frame in enumerate(shape.frames):
         expected = vertex_count if frame.ranges is None else len(frame.position_deltas)
         if len(frame.position_deltas) != expected:
             raise ValueError(f"Blendshape '{shape.name}' frame holds {len(frame.position_deltas)} positions, expected {expected}.")
@@ -157,9 +157,10 @@ def _validate_blend_shape(shape: BlendShape, vertex_count: int) -> None:
                 raise ValueError(f"Blendshape '{shape.name}' frame {what} do not match the shape.")
         if (shape.storage == BlendShapeStorage.Sparse) != (frame.ranges is not None):
             raise ValueError(f"Blendshape '{shape.name}' storage does not match its frame ranges.")
-        for item in frame.ranges or ():
-            if item.data_index < 0 or item.data_index + item.length > expected or item.start_vertex < 0 or item.start_vertex + item.length > vertex_count:
-                raise ValueError(f"Blendshape '{shape.name}' has a range outside its data or the mesh.")
+        for position, item in enumerate(frame.ranges or ()):
+            if min(item.data_index, item.start_vertex, item.length) < 0 or item.data_index + item.length > expected or item.start_vertex + item.length > vertex_count:
+                raise ValueError(f"Blendshape '{shape.name}' has a range outside its data or the mesh: frame {number}, range {position}, "
+                                 f"data {item.data_index}, vertex {item.start_vertex}, length {item.length}.")
 
 
 # Elements.Assets.BoneBinding.Normalize multiplies by the float32 reciprocal instead of dividing.
@@ -315,11 +316,17 @@ def _read_submesh(reader: Reader) -> Submesh | None:
     topology = SubmeshTopology[topology_name]
     element_count = reader.var_count()
     indices_per_element = 3 if topology == SubmeshTopology.Triangles else 1
-    return Submesh(topology, reader.array(np.int32, element_count * indices_per_element))
+    return Submesh(topology, reader.array(np.int32, _index_count(element_count, indices_per_element)))
+
+
+def _index_count(element_count: int, indices_per_element: int) -> int:
+    if element_count * indices_per_element > INT32_MAX:
+        raise AssetFormatError(f"Submesh of {element_count} elements is too large.")
+    return element_count * indices_per_element
 
 
 def _read_legacy_triangles(reader: Reader, mesh: Mesh, triangle_count: int, material_count: int) -> None:
-    indices = reader.array(np.int32, triangle_count * 3)
+    indices = reader.array(np.int32, _index_count(triangle_count, 3))
     if material_count == 1:
         mesh.submeshes.append(Submesh(SubmeshTopology.Triangles, indices))
         return

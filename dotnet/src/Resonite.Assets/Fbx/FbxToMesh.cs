@@ -320,12 +320,12 @@ public static class FbxToMesh
             }
             if (mesh.Bones.Count == 0)
                 return;
-            mesh.BoneBindings = [.. vertexControlPoints.Select(controlPoint =>
+            mesh.BoneBindings = [.. vertexControlPoints.Select((controlPoint, vertex) =>
             {
                 bool trimmed = influences[controlPoint].Count > EngineImport.SlotCount;
                 if (trimmed)
                     ledger.Add(BoneInfluencesOver4);
-                return EngineImport.Binding(influences[controlPoint], normalize: trimmed && influenceTrim == BoneInfluenceTrim.Renormalize);
+                return EngineImport.Binding(influences[controlPoint], normalize: trimmed && influenceTrim == BoneInfluenceTrim.Renormalize, vertex);
             })];
         }
 

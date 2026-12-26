@@ -300,7 +300,7 @@ class _AsciiTokenizer:
             return FbxProperty("L", self._integer(word))
         number = _float_or_none(word)
         if number is not None:
-            return FbxProperty("D", number)
+            return FbxProperty("D", self._finite(word, number))
         return FbxProperty("S", word)
 
     def _integer(self, word: str) -> int:
@@ -313,6 +313,11 @@ class _AsciiTokenizer:
         number = _float_or_none(word)
         if number is None:
             raise self._error(f"'{word}' is not a number")
+        return self._finite(word, number)
+
+    def _finite(self, word: str, number: float) -> float:
+        if number in (float("inf"), float("-inf")) or (number == 0 and any(digit in "123456789" for digit in word.lower().split("e")[0])):
+            raise self._error(f"'{word}' is out of range")
         return number
 
     def _word(self) -> str:

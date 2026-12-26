@@ -1,4 +1,4 @@
-use crate::error::{invalid_data, not_supported, Result};
+use crate::error::{invalid_data, not_supported, number_words, Result};
 use crate::fbx::scene_file::{FbxEngineTransform, FbxRotationOrder, FbxTransformProperties};
 use crate::values::{Float3, FloatQ};
 
@@ -215,6 +215,34 @@ pub fn decompose(matrix: &Matrix) -> (FbxEngineTransform, bool) {
         scale: Float3::new(lengths[0] as f32, lengths[1] as f32, lengths[2] as f32),
     };
     (transform, sheared)
+}
+
+// to_engine, refusing a finite transform whose position or scale no float32 holds.
+pub(crate) fn narrowed_to_engine(file_matrix: &Matrix) -> Result<(FbxEngineTransform, bool)> {
+    let (engine, sheared) = to_engine(file_matrix);
+    if file_matrix.iter().all(|value| value.is_finite()) {
+        let scale = [engine.scale.x, engine.scale.y, engine.scale.z];
+        let length = |axis: usize| {
+            (0..3)
+                .map(|row| file_matrix[row * 4 + axis] * file_matrix[row * 4 + axis])
+                .sum::<f64>()
+                .sqrt()
+        };
+        let position = [-file_matrix[3], file_matrix[7], file_matrix[11]];
+        let refused = |part: &str, value: f64| {
+            Err(invalid_data(format!(
+                "A transform's {part} is {}, which does not fit a 32-bit float.",
+                number_words(value)
+            )))
+        };
+        if let Some(&value) = position.iter().find(|value| (**value as f32).is_infinite()) {
+            return refused("position", value);
+        }
+        if let Some(axis) = scale.iter().position(|value| !value.is_finite()) {
+            return refused("scale", length(axis));
+        }
+    }
+    Ok((engine, sheared))
 }
 
 /// The quaternion of a rotation whose columns are the given unit axes.

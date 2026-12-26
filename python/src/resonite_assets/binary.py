@@ -13,6 +13,28 @@ UINT64_MASK = 0xFFFF_FFFF_FFFF_FFFF
 STRING_LENGTH_MAX_BYTES = 5
 
 
+# The smallest magnitude float32 rounds up to infinity.
+_FLOAT32_OVERFLOW = float.fromhex("0x1.ffffffp+127")
+
+
+def overflows_float32(value: float) -> bool:
+    return _FLOAT32_OVERFLOW <= abs(value) < float("inf")
+
+
+# Spells a number the same way in every language's refusal messages.
+def loses_its_size(value: float) -> bool:
+    with np.errstate(under="ignore"):
+        return overflows_float32(value) or (value != 0 and np.float32(value) == 0)
+
+
+def number_words(value: float) -> str:
+    if value != value:
+        return "NaN"
+    if value in (float("inf"), float("-inf")):
+        return "infinity" if value > 0 else "-infinity"
+    return repr(float(value))
+
+
 class AssetFormatError(ValueError):
     pass
 

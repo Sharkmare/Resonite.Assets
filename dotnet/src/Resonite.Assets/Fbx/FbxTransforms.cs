@@ -162,7 +162,12 @@ public static class FbxTransforms
         double[][] axes = [.. columns.Select((column, index) => lengths[index] == 0 ? column : [column[0] / lengths[index], column[1] / lengths[index], column[2] / lengths[index]])];
         sheared = Math.Abs(Dot(axes[0], axes[1])) > OrthogonalityTolerance || Math.Abs(Dot(axes[0], axes[2])) > OrthogonalityTolerance || Math.Abs(Dot(axes[1], axes[2])) > OrthogonalityTolerance;
         FloatQ rotation = Quaternion(axes);
-        return new FbxEngineTransform(new Float3((float)matrix[3], (float)matrix[7], (float)matrix[11]), rotation, new Float3((float)lengths[0], (float)lengths[1], (float)lengths[2]));
+        float Narrowed(double value, string part) =>
+            float.IsFinite((float)value) || !Array.TrueForAll(matrix, double.IsFinite) ? (float)value
+                : throw new InvalidDataException($"A transform's {part} is {NumberWords.Of(value)}, which does not fit a 32-bit float.");
+        var position = new Float3(Narrowed(matrix[3], "position"), Narrowed(matrix[7], "position"), Narrowed(matrix[11], "position"));
+        var scale = new Float3(Narrowed(lengths[0], "scale"), Narrowed(lengths[1], "scale"), Narrowed(lengths[2], "scale"));
+        return new FbxEngineTransform(position, rotation, scale);
     }
 
     private static double Length(double[] vector) => Math.Sqrt(Dot(vector, vector));

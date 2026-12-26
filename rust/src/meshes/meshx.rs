@@ -290,7 +290,15 @@ fn read_legacy_triangles(
     triangle_count: usize,
     material_count: usize,
 ) -> Result<()> {
-    let indices = read_array::<i32>(reader, triangle_count * 3)?;
+    let index_count = triangle_count
+        .checked_mul(3)
+        .filter(|count| *count <= i32::MAX as usize)
+        .ok_or_else(|| {
+            invalid_data(format!(
+                "Submesh of {triangle_count} elements is too large."
+            ))
+        })?;
+    let indices = read_array::<i32>(reader, index_count)?;
     if material_count == 1 {
         mesh.submeshes.push(Some(Submesh {
             topology: SubmeshTopology::Triangles,

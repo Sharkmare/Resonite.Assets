@@ -70,6 +70,13 @@ def name_of(element: dict) -> str:
     return element.get("name") or ""
 
 
+class WrittenNumber(float):
+    def __new__(cls, text: str):
+        number = super().__new__(cls, text)
+        number.text = text
+        return number
+
+
 class GltfFile:
     def __init__(self, root: dict, buffers: list[bytes]):
         self.root = root
@@ -86,10 +93,11 @@ class GltfFile:
         json_bytes, glb_binary = _split_glb(data) if data[:4] == GLB_MAGIC else (data, None)
         text = jsontext.checked_text(json_bytes)
         try:
-            root = json.loads(text)
+            root = json.loads(text, parse_constant=_refuse_constant, parse_float=WrittenNumber)
         except json.JSONDecodeError as error:
             raise AssetFormatError(f"The glTF JSON cannot be read: {error}") from error
         _require_readable(root)
+        _require_integers(root)
         return cls(root, _load_buffers(root, glb_binary, base_directory))
 
     # The bytes of one buffer as loaded: the GLB binary chunk, a data URI or a file beside the .gltf.
@@ -208,7 +216,7 @@ def _split_glb(data: bytes) -> tuple[bytes, bytes | None]:
     while position + _CHUNK_HEADER.size <= length:
         chunk_length, chunk_type = _CHUNK_HEADER.unpack_from(data, position)
         end = position + _CHUNK_HEADER.size + chunk_length
-        if end > len(data):
+        if end > length:
             raise AssetFormatError("A GLB chunk reaches past the end of the file.")
         chunk = data[position + _CHUNK_HEADER.size:end]
         if chunk_type == JSON_CHUNK and json_chunk is None:
@@ -219,6 +227,45 @@ def _split_glb(data: bytes) -> tuple[bytes, bytes | None]:
     if json_chunk is None:
         raise AssetFormatError("GLB has no JSON chunk.")
     return json_chunk, binary_chunk
+
+
+def _refuse_constant(name: str):
+    raise AssetFormatError(f"The glTF JSON cannot be read: {name} is not a JSON number.")
+
+
+# Every member read as an integer, where * stands for each entry of an array or object.
+_INTEGER_MEMBERS = (
+    "scenes.*.nodes.*", "nodes.*.mesh", "nodes.*.skin", "nodes.*.children.*",
+    "skins.*.inverseBindMatrices", "skins.*.skeleton", "skins.*.joints.*",
+    "buffers.*.byteLength", "bufferViews.*.buffer", "bufferViews.*.byteOffset", "bufferViews.*.byteLength", "bufferViews.*.byteStride",
+    "accessors.*.bufferView", "accessors.*.byteOffset", "accessors.*.componentType", "accessors.*.count", "accessors.*.sparse.count",
+    "accessors.*.sparse.indices.bufferView", "accessors.*.sparse.indices.byteOffset", "accessors.*.sparse.indices.componentType",
+    "accessors.*.sparse.values.bufferView", "accessors.*.sparse.values.byteOffset",
+    "meshes.*.primitives.*.indices", "meshes.*.primitives.*.material", "meshes.*.primitives.*.mode",
+    "meshes.*.primitives.*.attributes.*", "meshes.*.primitives.*.targets.*.*",
+    "animations.*.channels.*.sampler", "animations.*.channels.*.target.node", "animations.*.samplers.*.input", "animations.*.samplers.*.output",
+    "images.*.bufferView",
+)
+
+
+def _require_integers(root) -> None:
+    for member in _INTEGER_MEMBERS:
+        _require_member(root, member.split("."), "")
+
+
+def _require_member(value, parts: list, path: str) -> None:
+    if not parts:
+        if type(value) is not int or not -0x8000_0000 <= value <= 0x7FFF_FFFF:
+            raise AssetFormatError(f"{path} is {getattr(value, 'text', None) or json.dumps(value)}, not a 32-bit integer.")
+        return
+    part, rest = parts[0], parts[1:]
+    if part == "*" and isinstance(value, list):
+        for index, item in enumerate(value):
+            _require_member(item, rest, f"{path}[{index}]")
+    elif isinstance(value, dict):
+        for name, item in value.items():
+            if part in ("*", name):
+                _require_member(item, rest, f"{path}.{name}" if path else name)
 
 
 def _require_readable(root: dict) -> None:

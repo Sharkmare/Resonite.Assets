@@ -779,7 +779,8 @@ impl<'file> MeshBuilder<'file> {
             bindings.push(engine_binding(
                 vertex_influences,
                 trimmed && self.influence_trim == BoneInfluenceTrim::Renormalize,
-            ));
+                vertex,
+            )?);
         }
         mesh.bone_bindings = Some(bindings);
         Ok(())
@@ -822,9 +823,8 @@ fn influences(skin_sets: &[(Vec<u32>, Vec<f32>)], vertex: usize) -> Vec<(usize, 
     for (joints, weights) in skin_sets {
         for slot in 0..SLOT_COUNT {
             let weight = weights[vertex * SLOT_COUNT + slot];
-            // As in .NET a joint past i32::MAX becomes i32::MAX, which add_skin refuses.
             if weight > 0.0 {
-                let joint = joints[vertex * SLOT_COUNT + slot].min(i32::MAX as u32);
+                let joint = joints[vertex * SLOT_COUNT + slot];
                 found.push((joint as usize, weight));
             }
         }

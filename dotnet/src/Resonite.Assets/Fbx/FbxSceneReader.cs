@@ -21,7 +21,7 @@ internal sealed class FbxSceneReader(FbxDocument document)
         {
             long id = FbxScene.AsLong(node.Properties[0]) ?? throw new InvalidDataException("A Model has no id.");
             IReadOnlyDictionary<string, FbxPropertyValue> properties = Properties(node);
-            var model = new FbxModel(node, id, FbxScene.ObjectName(node), FbxScene.Kind(node), TransformOf(properties), properties);
+            var model = new FbxModel(node, id, FbxScene.ObjectName(node), FbxScene.Kind(node), TransformOf(properties, FbxScene.ObjectName(node)), properties);
             model.LocalMatrix = FbxTransforms.Local(model.Transform);
             model.GeometricMatrix = FbxTransforms.Geometric(model.Transform);
             model.EngineTransform = FbxTransforms.ToEngine(model.LocalMatrix, out bool sheared);
@@ -83,7 +83,16 @@ internal sealed class FbxSceneReader(FbxDocument document)
         return properties;
     }
 
-    private static FbxTransformProperties TransformOf(IReadOnlyDictionary<string, FbxPropertyValue> properties)
+    // A transform composes into a matrix, where one infinity or NaN spoils every part.
+    internal static double[] RequireUsable(double[] values, string what)
+    {
+        foreach (double value in values)
+            if (!double.IsFinite(value) || FbxScene.LosesItsSize(value))
+                throw new InvalidDataException($"{what} is {NumberWords.Of(value)}, and a transform takes numbers that fit a 32-bit float.");
+        return values;
+    }
+
+    private static FbxTransformProperties TransformOf(IReadOnlyDictionary<string, FbxPropertyValue> properties, string model)
     {
         double[] Vector(string name, double fill)
         {
@@ -91,7 +100,7 @@ internal sealed class FbxSceneReader(FbxDocument document)
                 return [fill, fill, fill];
             if (value.Values.Count < 3)
                 throw new InvalidDataException($"Property '{name}' is not three numbers.");
-            return [value.Number(0), value.Number(1), value.Number(2)];
+            return RequireUsable([value.Number(0), value.Number(1), value.Number(2)], $"Model '{model}' property '{name}'");
         }
         int order = properties.TryGetValue("RotationOrder", out FbxPropertyValue? rotationOrder) ? (int)rotationOrder.Number() : 0;
         if (order is < 0 or > (int)FbxRotationOrder.SphericXYZ)

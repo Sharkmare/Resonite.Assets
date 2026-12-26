@@ -34,14 +34,17 @@ A malformed file is refused before anything is read from its buffers: `InvalidDa
 - a buffer view that names a missing buffer, runs past the end of its buffer, or has a stride smaller than one element;
 - an accessor whose last element ends past its buffer view;
 - a sparse accessor that replaces more elements than it has, names an element past its count, or reads past its views;
-- a GLB chunk that runs past the end of the file.
+- a GLB chunk that runs past the end of the file or the length in the GLB header;
+- an index, count, offset or other integer member that is not written as a 32-bit integer (`3.0` is not one);
+- JSON that cannot be read, `NaN` and `Infinity` included.
 
 The converter then refuses:
 
 - a vertex attribute or morph target attribute whose count is not the `POSITION` count;
 - an attribute with the wrong number of components: `NORMAL` and target attributes 3, `TANGENT` 4, `TEXCOORD_n` 2, `COLOR_0` 3 or 4, `JOINTS_n` and `WEIGHTS_n` 4;
 - a weight that is infinite or NaN;
-- a joint index the skin does not have, counting a value past 2,147,483,647 as one;
+- a joint index the skin does not have, whatever its size;
+- kept weights that sum to infinity, so they cannot be renormalised;
 - `inverseBindMatrices` that are not `MAT4`, or fewer than the skin's joints.
 
 The `n` of `TEXCOORD_n`, `JOINTS_n` and `WEIGHTS_n` is plain ASCII digits. A name with a sign, a space or another script's digits is a custom attribute.
@@ -194,12 +197,13 @@ The writer puts one mesh in the file, with one primitive per submesh, all sharin
 
 A joint whose bind pose mirrors (its 3x3 part has a negative determinant) would be a node with a negative scale, and Resonite's model import places such a node with its X axis flipped back (`negative-scale-node`), so the mesh no longer sits on its bones. By default the writer gives that joint the frame J times diag(-1, 1, 1) instead, which does not mirror, and the matching inverse bind matrix, with row 0 negated: J times the inverse bind is unchanged, so every vertex rests where it did and the import places the joint right. Converted back, that bone's bind pose has row 0 negated. The option `BakeJointMirrors` (`bake_joint_mirrors`) set to false writes the joint as it is.
 
-JSON numbers are written as .NET's `float.ToString("R")` writes them: the shortest digits that read back as the same float, with an exact tie broken to the even digit, in fixed notation from `0.0001` up to below `1E+09` and as `1E-05` or `1E+20` outside it. Accessor bounds take the first of equal values, as `Enumerable.Min` and `Max` do, so `-0` and `0` come from the data. JSON has no NaN or infinity, so a mesh that would put one in the file is refused as invalid data. All three languages write the same bytes.
+JSON numbers are written as .NET's `float.ToString("R")` writes them: the shortest digits that read back as the same float, with an exact tie broken to the even digit, in fixed notation from `0.0001` up to below `1E+09` and as `1E-05` or `1E+20` outside it. Accessor bounds take the first of equal values, as `Enumerable.Min` and `Max` do, so `-0` and `0` come from the data. JSON has no NaN or infinity, so a mesh that would put one in the file is refused as invalid data, as are a bone index that names no bone and a submesh index that names no vertex. All three languages write the same bytes.
 
 ## What the import check measures
 
 - Assimp makes bones only from a node's skin, so a mesh that no skinned node places imports rigid, whatever its `JOINTS_0` names. The `neutral_bone` check looks up its joint index in the skin of each node that places the mesh.
 - Empty blendshapes are found the way `MeshX.StripEmptyBlendshapes` finds them, on the deltas `ModelImporter.ImportMesh` computes: the morphed position minus the base position, and the difference of the two normals each normalized. Assimp drops `TANGENT` targets, so tangents never count.
+- A JSON number the check reads into a float (a material factor, a sampler mode, a texture coordinate set, a node matrix or scale, a morph target weight) is refused with its path when a 32-bit float would hold it as infinity or zero. `extras` are not read.
 
 ## Tests
 

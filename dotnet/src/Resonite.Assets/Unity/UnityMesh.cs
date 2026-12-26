@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.Globalization;
 
+using Resonite.Assets.Values;
+
 namespace Resonite.Assets.Unity;
 
 /// <summary>Three numbers kept as written.</summary>
@@ -128,6 +130,8 @@ public sealed class UnityMesh
         if (compression == "0")
         {
             vertexCount = Integer(vertexData, "m_VertexCount", vertexWhere);
+            if (vertexCount < 0)
+                throw new InvalidDataException($"{vertexWhere}.m_VertexCount is negative: {vertexCount}.");
             indices = DecodeIndices(Text(fields, "m_IndexBuffer", source), indexFormat, subMeshes, source);
             channels = DecodeChannels(vertexData, layout, vertexCount, source);
         }
@@ -193,11 +197,8 @@ public sealed class UnityMesh
         double start = 0, span = 0;
         if (ranged)
         {
-            if (!double.TryParse(Text(node, "m_Start", where), NumberStyles.Float, CultureInfo.InvariantCulture, out double startText)
-                || !double.TryParse(Text(node, "m_Range", where), NumberStyles.Float, CultureInfo.InvariantCulture, out double spanText))
-                throw new InvalidDataException($"{where}: m_Start or m_Range is not a number.");
-            start = (float)startText;
-            span = (float)spanText;
+            start = UnityText.Single(Text(node, "m_Start", where), $"{where}.m_Start");
+            span = UnityText.Single(Text(node, "m_Range", where), $"{where}.m_Range");
         }
         return new PackedBitVector(items, bitSize, start, span, data);
     }
@@ -278,8 +279,12 @@ public sealed class UnityMesh
         {
             if (colors.Items != vertexCount * 4)
                 throw new InvalidDataException($"{where}.m_FloatColors holds {colors.Items} items for {vertexCount} vertices, expected four each.");
+            List<double> channels = PackedFloats(colors);
+            int bad = channels.FindIndex(value => !double.IsFinite(value));
+            if (bad >= 0)
+                throw new InvalidDataException($"{where}.m_FloatColors item {bad} is {NumberWords.Of(channels[bad])}; a colour must be finite.");
             decoded.Add(new("color", FormatFloat32, 4,
-                [.. PackedFloats(colors).Select(value => (double)(float)(Math.Min(255, Math.Max(0, Math.Floor(value * 255 + 0.5))) / 255))]));
+                [.. channels.Select(value => (double)(float)(Math.Min(255, Math.Max(0, Math.Floor(value * 255 + 0.5))) / 255))]));
         }
         PackedBitVector uv = Packed(compressed, "m_UV", true, source);
         int uvInfo = Integer(compressed, "m_UVInfo", where);
@@ -297,10 +302,7 @@ public sealed class UnityMesh
         int width = indexFormat == 0 ? 2 : 4;
         for (int position = 0; position < subMeshes.Length; position++)
         {
-            long first = long.Parse(subMeshes[position].FirstByte, CultureInfo.InvariantCulture);
-            long count = long.Parse(subMeshes[position].IndexCount, CultureInfo.InvariantCulture);
-            if (first < 0 || count < 0 || first + count * width > indices.Count * (long)width)
-                throw new InvalidDataException($"{source}: m_SubMeshes[{position}] reaches past m_CompressedMesh.m_Triangles.");
+            RequireReach(subMeshes[position], width, indices.Count * (long)width, $"{source}: m_SubMeshes[{position}]", "m_CompressedMesh.m_Triangles");
         }
         return (vertexCount, indices, decoded);
     }
@@ -313,9 +315,7 @@ public sealed class UnityMesh
         _ => throw new InvalidDataException($"{where}.{key} is not a scalar."),
     };
 
-    private static int Integer(UnityYamlNode scope, string key, string where) =>
-        int.TryParse(Text(scope, key, where), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int value)
-            ? value : throw new InvalidDataException($"{where}.{key} is not an integer.");
+    private static int Integer(UnityYamlNode scope, string key, string where) => UnityText.Int32(Text(scope, key, where), $"{where}.{key}");
 
     private static UnityYamlNode Mapping(UnityYamlNode scope, string key, string where) =>
         scope[key] is UnityYamlMapping mapping ? mapping : throw new InvalidDataException($"{where}.{key} is not a mapping.");
@@ -362,6 +362,15 @@ public sealed class UnityMesh
         }
     }
 
+    // Divides rather than multiplies, so no count can wrap past the check.
+    private static void RequireReach(UnityMeshSubMesh subMesh, int width, long length, string where, string buffer)
+    {
+        long firstByte = UnityText.Whole(subMesh.FirstByte, $"{where}.firstByte");
+        long indexCount = UnityText.Whole(subMesh.IndexCount, $"{where}.indexCount");
+        if (firstByte < 0 || indexCount < 0 || firstByte > length || indexCount > (length - firstByte) / width)
+            throw new InvalidDataException($"{where} reaches past {buffer}: firstByte {firstByte}, indexCount {indexCount}.");
+    }
+
     private static long[] DecodeIndices(string text, int indexFormat, UnityMeshSubMesh[] subMeshes, string source)
     {
         byte[] data = HexBytes(text, "m_IndexBuffer", source);
@@ -370,10 +379,7 @@ public sealed class UnityMesh
             throw new InvalidDataException($"{source}: m_IndexBuffer holds {data.Length} bytes, not a multiple of {width}.");
         for (int index = 0; index < subMeshes.Length; index++)
         {
-            long firstByte = long.Parse(subMeshes[index].FirstByte, CultureInfo.InvariantCulture);
-            long indexCount = long.Parse(subMeshes[index].IndexCount, CultureInfo.InvariantCulture);
-            if (firstByte < 0 || indexCount < 0 || firstByte + indexCount * width > data.Length)
-                throw new InvalidDataException($"{source}: m_SubMeshes[{index}] reaches past m_IndexBuffer.");
+            RequireReach(subMeshes[index], width, data.Length, $"{source}: m_SubMeshes[{index}]", "m_IndexBuffer");
         }
         long[] indices = new long[data.Length / width];
         for (int index = 0; index < indices.Length; index++)
@@ -416,28 +422,31 @@ public sealed class UnityMesh
         List<(int Slot, int Stream, int Offset, int Format, int Dimension)> used = [];
         for (int slot = 0; slot < layout.Length; slot++)
         {
-            int stream = int.Parse(layout[slot].Stream, CultureInfo.InvariantCulture);
-            int offset = int.Parse(layout[slot].Offset, CultureInfo.InvariantCulture);
-            int format = int.Parse(layout[slot].Format, CultureInfo.InvariantCulture);
-            int dimension = int.Parse(layout[slot].Dimension, CultureInfo.InvariantCulture);
+            string channel = $"{where}.m_Channels[{slot}]";
+            int stream = UnityText.Int32(layout[slot].Stream, $"{channel}.stream");
+            int offset = UnityText.Int32(layout[slot].Offset, $"{channel}.offset");
+            int format = UnityText.Int32(layout[slot].Format, $"{channel}.format");
+            int dimension = UnityText.Int32(layout[slot].Dimension, $"{channel}.dimension");
             if (dimension == 0)
                 continue;
+            if (stream < 0 || offset < 0)
+                throw new InvalidDataException($"{channel} has stream {stream} and offset {offset}, expected 0 or more.");
             if (dimension is < 1 or > 4)
                 throw new InvalidDataException($"{where}: the {ChannelNames[slot]} channel has dimension {dimension}, expected 1 to 4.");
             if (FormatSize(format) == 0)
                 throw new InvalidDataException($"{where}: the {ChannelNames[slot]} channel uses vertex format {format}, which is not a known format.");
             used.Add((slot, stream, offset, format, dimension));
         }
-        SortedDictionary<int, int> strides = [];
+        SortedDictionary<int, long> strides = [];
         foreach ((int _, int stream, int offset, int format, int dimension) in used)
-            strides[stream] = Math.Max(strides.GetValueOrDefault(stream), offset + FormatSize(format) * dimension);
+            strides[stream] = Math.Max(strides.GetValueOrDefault(stream), (long)offset + FormatSize(format) * dimension);
         Dictionary<int, long> starts = [];
         long position = 0;
-        foreach ((int stream, int stride) in strides)
+        foreach ((int stream, long stride) in strides)
         {
             position = (position + StreamAlignment - 1) / StreamAlignment * StreamAlignment;
             starts[stream] = position;
-            position += (long)stride * vertexCount;
+            position += stride * vertexCount;
         }
         if (position != data.Length)
             throw new InvalidDataException($"{where}: its streams need {position} bytes, but _typelessdata holds {data.Length}.");
@@ -449,7 +458,7 @@ public sealed class UnityMesh
             {
                 for (int component = 0; component < dimension; component++)
                 {
-                    int at = (int)(starts[stream] + (long)vertex * strides[stream] + offset + component * FormatSize(format));
+                    int at = (int)(starts[stream] + vertex * strides[stream] + offset + component * FormatSize(format));
                     values[vertex * dimension + component] = DecodeComponent(data.AsSpan(at), format);
                 }
             }

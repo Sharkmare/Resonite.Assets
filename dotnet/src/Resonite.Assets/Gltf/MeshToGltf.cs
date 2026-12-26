@@ -61,19 +61,27 @@ public static class MeshToGltf
         {
             if (mesh.Bones.Count > MaxJointsInUnsignedShort)
                 throw new InvalidDataException($"{mesh.Bones.Count} bones; glTF joint indices stop at {MaxJointsInUnsignedShort}.");
+            for (int vertex = 0; vertex < bindings.Length; vertex++)
+                foreach (int bone in (int[])[bindings[vertex].BoneIndex0, bindings[vertex].BoneIndex1, bindings[vertex].BoneIndex2, bindings[vertex].BoneIndex3])
+                    if (bone < -1 || bone >= mesh.Bones.Count)
+                        throw new InvalidDataException($"Vertex {vertex} names bone {bone}; the mesh has {mesh.Bones.Count} bones.");
             attributes["JOINTS_0"] = writer.UnsignedShorts([.. bindings.SelectMany(binding => new[] { binding.BoneIndex0, binding.BoneIndex1, binding.BoneIndex2, binding.BoneIndex3 }).Select(bone => (ushort)Math.Max(bone, 0))]);
             attributes["WEIGHTS_0"] = writer.Floats([.. bindings.SelectMany(binding => new[] { binding.Weight0, binding.Weight1, binding.Weight2, binding.Weight3 })], "VEC4");
         }
         List<Dictionary<string, int>> targets = AddTargets(mesh, writer, ledger);
 
         var primitives = new List<(int Mode, int Indices)>();
-        foreach (Submesh? submesh in mesh.Submeshes)
+        for (int slot = 0; slot < mesh.Submeshes.Count; slot++)
         {
+            Submesh? submesh = mesh.Submeshes[slot];
             if (submesh is null)
             {
                 ledger.Add(EmptySubmeshSlots);
                 continue;
             }
+            for (int at = 0; at < submesh.Indices.Length; at++)
+                if (submesh.Indices[at] < 0 || submesh.Indices[at] >= vertexCount)
+                    throw new InvalidDataException($"Submesh {slot} index {at} is {submesh.Indices[at]}; the mesh has {vertexCount} vertices.");
             primitives.Add(submesh.Topology == SubmeshTopology.Points
                 ? (0, writer.Indices(submesh.Indices))
                 : (4, writer.Indices(GltfTriangles(submesh.Indices))));
@@ -208,11 +216,19 @@ public static class MeshToGltf
             string bounds = "";
             if (withBounds && values.Length > 0)
             {
+                RequireFinite(values, components);
                 float[] min = [.. Enumerable.Range(0, components).Select(component => Enumerable.Range(0, values.Length / components).Min(element => values[element * components + component]))];
                 float[] max = [.. Enumerable.Range(0, components).Select(component => Enumerable.Range(0, values.Length / components).Max(element => values[element * components + component]))];
                 bounds = $",\"min\":{Json.Floats(min)},\"max\":{Json.Floats(max)}";
             }
             return Accessor($"{{\"bufferView\":{view},\"componentType\":{GltfFile.ComponentType.Float},\"count\":{values.Length / components},\"type\":\"{type}\"{bounds}}}");
+        }
+
+        private static void RequireFinite(float[] values, int components)
+        {
+            int at = Array.FindIndex(values, value => !float.IsFinite(value));
+            if (at >= 0)
+                throw new InvalidDataException($"A glTF accessor's bounds cannot hold NaN or infinity: element {at / components} component {at % components} is {NumberWords.Of(values[at])}.");
         }
 
         public int UnsignedShorts(ushort[] values)

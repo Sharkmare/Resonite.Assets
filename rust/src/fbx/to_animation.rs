@@ -5,6 +5,7 @@ use crate::conversion::{ConversionLoss, LossLedger};
 use crate::error::{invalid_argument, invalid_data, invalid_operation, not_supported, Result};
 use crate::fbx::document::{FbxNode, FbxProperty};
 use crate::fbx::scene_file::{FbxEngineTransform, FbxModel, FbxSceneFile, FbxTransformProperties};
+use crate::fbx::scene_reader::require_usable;
 use crate::fbx::scene_reader::{node_id, properties_of, TICKS_PER_SECOND};
 use crate::fbx::to_mesh::{as_integer, doubles, integers, kind, object_name, text_of, Scene};
 use crate::fbx::transforms;
@@ -207,12 +208,16 @@ impl<'file> Converter<'file> {
         let mut curves: HashMap<i64, Components> = HashMap::new();
         for entry in &entries {
             let components = if entry.property == BLEND_SHAPE_WEIGHT_PROPERTY {
-                [self.component(entry.id, "d|DeformPercent")?, None, None]
+                [
+                    self.component(entry.id, "d|DeformPercent", false)?,
+                    None,
+                    None,
+                ]
             } else {
                 [
-                    self.component(entry.id, "d|X")?,
-                    self.component(entry.id, "d|Y")?,
-                    self.component(entry.id, "d|Z")?,
+                    self.component(entry.id, "d|X", true)?,
+                    self.component(entry.id, "d|Y", true)?,
+                    self.component(entry.id, "d|Z", true)?,
                 ]
             };
             for curve in components.iter().flatten() {
@@ -356,7 +361,12 @@ impl<'file> Converter<'file> {
         Ok((None, None))
     }
 
-    fn component(&mut self, curve_node_id: i64, component: &str) -> Result<Option<Curve>> {
+    fn component(
+        &mut self,
+        curve_node_id: i64,
+        component: &str,
+        transform: bool,
+    ) -> Result<Option<Curve>> {
         for connection in self.connections() {
             if connection.name != "C"
                 || connection.properties.len() < 4
@@ -370,14 +380,14 @@ impl<'file> Converter<'file> {
                 .ok_or_else(|| invalid_data("A connection names no curve."))?;
             if let Some(node) = self.scene.find(child) {
                 if node.name == "AnimationCurve" {
-                    return self.read_curve(node).map(Some);
+                    return self.read_curve(node, transform).map(Some);
                 }
             }
         }
         Ok(None)
     }
 
-    fn read_curve(&mut self, node: &FbxNode) -> Result<Curve> {
+    fn read_curve(&mut self, node: &FbxNode, transform: bool) -> Result<Curve> {
         let ticks: Vec<i64> = match node
             .child("KeyTime")
             .and_then(|child| child.properties.first())
@@ -397,6 +407,12 @@ impl<'file> Converter<'file> {
                 ticks.len(),
                 values.len()
             )));
+        }
+        for (index, &value) in values.iter().enumerate().filter(|_| transform) {
+            require_usable(
+                &[value],
+                &format!("Curve '{}' key {index}", object_name(node)),
+            )?;
         }
         if ticks.windows(2).any(|pair| pair[1] < pair[0]) {
             return Err(invalid_data(format!(
@@ -773,6 +789,10 @@ fn defaults_of(curve_node: &FbxNode, model: &FbxModel, property: &str) -> Result
             defaults[axis] = value.number(0)?;
         }
     }
+    require_usable(
+        &defaults,
+        &format!("The '{property}' default of model '{}'", model.name),
+    )?;
     Ok(defaults)
 }
 
@@ -799,7 +819,7 @@ fn with_curves(
 }
 
 fn engine_local(transform: &FbxTransformProperties) -> Result<(FbxEngineTransform, bool)> {
-    Ok(transforms::to_engine(&transforms::local(transform)?))
+    transforms::narrowed_to_engine(&transforms::local(transform)?)
 }
 
 fn share<T>(track: &mut CurveTrack<T>, interpolations: &[KeyframeInterpolation]) {

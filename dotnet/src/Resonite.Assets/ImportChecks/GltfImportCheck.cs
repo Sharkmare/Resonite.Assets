@@ -154,11 +154,11 @@ public static class GltfImportCheck
             CheckMesh(file, mesh, options, counts, names);
         foreach (int material in DrawnMaterials(file))
         {
-            CheckMaterial(file, file.Item("materials", material), counts);
+            CheckMaterial(file, material, counts);
             foreach (string slot in TextureSlots.Where(slot => TextureOf(file.Item("materials", material), slot) is JsonElement info && !HasImage(file, info)))
                 Name(counts, names, TextureWithoutImage, $"{MaterialLabel(file, material)}/{slot}");
         }
-        foreach (int node in ImportedNodes(file).Where(node => Mirrors(file.Item("nodes", node))))
+        foreach (int node in ImportedNodes(file).Where(node => Mirrors(file.Item("nodes", node), $"nodes[{node}]")))
             Name(counts, names, NegativeScaleNode, Label(file.Item("nodes", node), node));
         CheckExpectedMaterials(file, options, counts, names);
 
@@ -234,14 +234,14 @@ public static class GltfImportCheck
         array is { ValueKind: JsonValueKind.Array } items ? items.EnumerateArray().Select(item => item.GetInt32()) : [];
 
     // float4x4.Decompose rebuilds X from Y and Z, so a 3x3 part with negative determinant loses a mirror.
-    private static bool Mirrors(JsonElement node)
+    private static bool Mirrors(JsonElement node, string where)
     {
         if (Child(node, "matrix") is { ValueKind: JsonValueKind.Array } matrix)
         {
-            double[] m = [.. matrix.EnumerateArray().Select(value => value.GetDouble())];
+            double[] m = [.. matrix.EnumerateArray().Select((value, at) => Narrowable(value, $"{where}.matrix[{at}]"))];
             return m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) + m[8] * (m[1] * m[6] - m[2] * m[5]) < 0;
         }
-        return Child(node, "scale") is { ValueKind: JsonValueKind.Array } scale && scale.EnumerateArray().Aggregate(1.0, (product, value) => product * value.GetDouble()) < 0;
+        return Child(node, "scale") is { ValueKind: JsonValueKind.Array } scale && scale.EnumerateArray().Select((value, at) => Narrowable(value, $"{where}.scale[{at}]")).Aggregate(1.0, (product, value) => product * value) < 0;
     }
 
     private static JsonElement? TextureOf(JsonElement material, string slot)
@@ -385,32 +385,38 @@ public static class GltfImportCheck
     }
 
     // ModelImportSettings.PBS reads only a glTF material's base and emissive colours and texture slots.
-    private static void CheckMaterial(GltfFile file, JsonElement material, Dictionary<string, int> counts)
+    private static void CheckMaterial(GltfFile file, int index, Dictionary<string, int> counts)
     {
+        JsonElement material = file.Item("materials", index);
+        string where = $"materials[{index}]";
         JsonElement? pbr = Child(material, "pbrMetallicRoughness");
         JsonElement? extensions = Child(material, "extensions");
         bool unlit = extensions is { } present && present.TryGetProperty(UnlitExtension, out _);
-        JsonElement[] textures = [.. TextureInfos(material)];
+        (string Path, JsonElement Info)[] textures = [.. TextureInfos(material, where)];
         int[] samplers = [.. textures
-            .Select(texture => file.Item("textures", texture.GetProperty("index").GetInt32()))
+            .Select(texture => file.Item("textures", texture.Info.GetProperty("index").GetInt32()))
             .Where(texture => texture.TryGetProperty("sampler", out _))
             .Select(texture => texture.GetProperty("sampler").GetInt32())];
 
-        Count(counts, MetallicRoughnessFactorsIgnored, !unlit
-            && (Number(pbr, "metallicFactor", 1) != EngineMetallic || Number(pbr, "roughnessFactor", 1) != EngineRoughness));
+        float metallic = Number(pbr, "metallicFactor", 1, $"{where}.pbrMetallicRoughness");
+        float roughness = Number(pbr, "roughnessFactor", 1, $"{where}.pbrMetallicRoughness");
+        Count(counts, MetallicRoughnessFactorsIgnored, !unlit && (metallic != EngineMetallic || roughness != EngineRoughness));
         Count(counts, MetallicRoughnessTextureMisread, Child(pbr, "metallicRoughnessTexture") is not null);
         Count(counts, OcclusionTextureIgnored, Child(material, "occlusionTexture") is not null);
         Count(counts, AlphaModeIgnored, Child(material, "alphaMode")?.GetString() is "BLEND" or "MASK");
         Count(counts, DoubleSidedIgnored, Child(material, "doubleSided")?.ValueKind == JsonValueKind.True);
         Count(counts, UnlitIgnored, unlit);
-        Count(counts, NormalScaleIgnored, Number(Child(material, "normalTexture"), "scale", 1) != 1);
-        Count(counts, TextureTransformIgnored, textures.Any(texture => Child(Child(texture, "extensions"), TextureTransformExtension) is not null));
-        Count(counts, TextureUvSetIgnored, textures.Any(texture => Number(texture, "texCoord", 0) > 0));
-        Count(counts, EmissiveStrengthIgnored, Number(Child(extensions, EmissiveStrengthExtension), "emissiveStrength", 1) != 1);
+        Count(counts, NormalScaleIgnored, Number(Child(material, "normalTexture"), "scale", 1, $"{where}.normalTexture") != 1);
+        Count(counts, TextureTransformIgnored, textures.Any(texture => Child(Child(texture.Info, "extensions"), TextureTransformExtension) is not null));
+        Count(counts, TextureUvSetIgnored, textures.Count(texture => Number(texture.Info, "texCoord", 0, texture.Path) > 0) > 0);
+        Count(counts, EmissiveStrengthIgnored, Number(Child(extensions, EmissiveStrengthExtension), "emissiveStrength", 1, $"{where}.extensions.{EmissiveStrengthExtension}") != 1);
         Count(counts, MaterialExtensionIgnored, extensions?.EnumerateObject().Any(extension => extension.Name is not (UnlitExtension or EmissiveStrengthExtension)) == true);
-        Count(counts, SamplerWrapModeLost, samplers.Any(sampler =>
-            Number(file.Item("samplers", sampler), "wrapS", RepeatWrap) != RepeatWrap || Number(file.Item("samplers", sampler), "wrapT", RepeatWrap) != RepeatWrap));
-        Count(counts, SamplerFilterIgnored, samplers.Any(sampler => Number(file.Item("samplers", sampler), "magFilter", 0) == NearestFilter));
+        (float WrapS, float WrapT, float Filter)[] modes = [.. samplers.Select(sampler => (
+            Number(file.Item("samplers", sampler), "wrapS", RepeatWrap, $"samplers[{sampler}]"),
+            Number(file.Item("samplers", sampler), "wrapT", RepeatWrap, $"samplers[{sampler}]"),
+            Number(file.Item("samplers", sampler), "magFilter", 0, $"samplers[{sampler}]")))];
+        Count(counts, SamplerWrapModeLost, modes.Any(mode => mode.WrapS != RepeatWrap || mode.WrapT != RepeatWrap));
+        Count(counts, SamplerFilterIgnored, modes.Any(mode => mode.Filter == NearestFilter));
     }
 
     private static void Count(Dictionary<string, int> counts, string id, bool found)
@@ -423,11 +429,20 @@ public static class GltfImportCheck
         parent is { ValueKind: JsonValueKind.Object } element && element.TryGetProperty(name, out JsonElement child) ? child : null;
 
     // Compared in single precision, as Assimp hands the engine a float.
-    private static float Number(JsonElement? parent, string name, float fallback) =>
-        Child(parent, name) is { ValueKind: JsonValueKind.Number } number ? (float)number.GetDouble() : fallback;
+    private static float Number(JsonElement? parent, string name, float fallback, string where) =>
+        Child(parent, name) is { ValueKind: JsonValueKind.Number } number ? (float)Narrowable(number, $"{where}.{name}") : fallback;
+
+    private static double Narrowable(JsonElement number, string where)
+    {
+        double value = number.GetDouble();
+        float narrowed = (float)value;
+        if (float.IsFinite(narrowed) && (narrowed != 0 || number.GetRawText().Split('e', 'E')[0].AsSpan().IndexOfAnyInRange('1', '9') < 0))
+            return value;
+        throw new InvalidDataException($"{where} is {number.GetRawText()}, which does not fit a 32-bit float.");
+    }
 
     // Texture references at any depth under keys ending in "Texture", so material extensions count too.
-    private static IEnumerable<JsonElement> TextureInfos(JsonElement element)
+    private static IEnumerable<(string Path, JsonElement Info)> TextureInfos(JsonElement element, string path)
     {
         if (element.ValueKind != JsonValueKind.Object)
             yield break;
@@ -435,8 +450,8 @@ public static class GltfImportCheck
         {
             if (property.Name.EndsWith("Texture", StringComparison.Ordinal) && property.Value.ValueKind == JsonValueKind.Object
                 && property.Value.TryGetProperty("index", out _))
-                yield return property.Value;
-            foreach (JsonElement nested in TextureInfos(property.Value))
+                yield return ($"{path}.{property.Name}", property.Value);
+            foreach ((string, JsonElement) nested in TextureInfos(property.Value, $"{path}.{property.Name}"))
                 yield return nested;
         }
     }
@@ -453,7 +468,9 @@ public static class GltfImportCheck
             counts[NeutralBoneVertices] += NeutralBoneWeightedVertices(file, NeutralJoints(file, meshIndex), attributes);
         }
         if (mesh.TryGetProperty("weights", out JsonElement weights))
-            counts[MorphTargetWeightsIgnored] += weights.EnumerateArray().Count(weight => weight.GetDouble() != 0);
+            counts[MorphTargetWeightsIgnored] += weights.EnumerateArray()
+                .Select((weight, at) => Narrowable(weight, $"meshes[{meshIndex}].weights[{at}]"))
+                .Count(weight => weight != 0);
 
         GltfMeshConversion conversion = GltfToMesh.Convert(file, new GltfMeshOptions { MeshIndex = meshIndex, AllowedLosses = GltfToMesh.LossNames });
         counts[BoneInfluencesOver4] += conversion.Losses.FirstOrDefault(loss => loss.Name == GltfToMesh.BoneInfluencesOver4)?.Count ?? 0;
@@ -513,19 +530,26 @@ public static class GltfImportCheck
             for (int vertex = 0; vertex < mesh.VertexCount; vertex++)
             {
                 Float3 basePosition = mesh.Positions[vertex];
-                largest = MathF.Max(largest, LargestComponent(Subtract(Add(basePosition, positions[vertex]), basePosition)));
+                largest = Larger(largest, LargestComponent(Subtract(Add(basePosition, positions[vertex]), basePosition)));
                 if (normals is not null && mesh.Normals is not null)
                 {
                     Float3 baseNormal = mesh.Normals[vertex];
-                    largest = MathF.Max(largest, LargestComponent(Subtract(Normalized(Add(baseNormal, normals[vertex])), Normalized(baseNormal))));
+                    largest = Larger(largest, LargestComponent(Subtract(Normalized(Add(baseNormal, normals[vertex])), Normalized(baseNormal))));
                 }
             }
         }
         return largest;
     }
 
-    private static float LargestComponent(Float3 delta) =>
-        MathF.Max(MathF.Max(MathF.Abs(delta.X), MathF.Abs(delta.Y)), MathF.Abs(delta.Z));
+    // A NaN never reaches the engine's threshold, so it never becomes the largest.
+    private static float Larger(float largest, float value) => value > largest ? value : largest;
+
+    // MathX.Max of three values, whose answer for a NaN depends on which axis holds it.
+    private static float LargestComponent(Float3 delta)
+    {
+        float x = MathF.Abs(delta.X), y = MathF.Abs(delta.Y), z = MathF.Abs(delta.Z);
+        return y > x ? (y > z ? y : z) : (x > z ? x : z);
+    }
 
     private static Float3 Add(Float3 left, Float3 right) => new(left.X + right.X, left.Y + right.Y, left.Z + right.Z);
 
