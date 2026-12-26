@@ -134,3 +134,26 @@ def test_compare_bytes_reports_any_difference(tmp_path, change):
     produced.write_bytes(original[:-1] if change == "truncated" else original[:-1] + bytes([original[-1] ^ 0xFF]))
 
     assert conformance.compare_bytes(produced, expected) is not None
+
+
+# The planted fault: a language that copies its input accepts every refusal and writes wrong bytes.
+def test_copying_language_fails_every_number_edge(tmp_path):
+    fixtures = tmp_path / "fixtures"
+    folder = fixtures / "number_edges" / "planted"
+    folder.mkdir(parents=True)
+    (folder / "in.bin").write_bytes(b"in")
+    (folder / "golden.bin").write_bytes(b"out")
+    (folder / "cases.json").write_text('''{"cases": [
+        {"name": "refused", "args": ["convert", "{case}/in.bin", "{out}/a.bin"], "exit": 1, "stderr": ["byte 0"]},
+        {"name": "written", "args": ["convert", "{case}/in.bin", "{out}/a.bin"], "exit": 0, "outputs": {"a.bin": "golden.bin"}}]}''', encoding="utf-8")
+
+    report = conformance.check_number_edges(COPYING_LANGUAGE, fixtures, tmp_path / "scratch")
+
+    assert len(report.failures) == 2 and not report.passed
+
+
+def test_number_edge_cases_name_files_that_exist():
+    for folder, case in conformance.number_edge_cases(FIXTURES):
+        named = [argument.replace("{case}/", "") for argument in case["args"] if argument.startswith("{case}/")]
+        assert all((folder / name).is_file() for name in [*named, *case.get("outputs", {}).values()]), case["name"]
+        assert case["exit"] == 0 or case.get("stderr") or case["exit"] == 2, f"{case['name']}: a refusal names what it refuses"

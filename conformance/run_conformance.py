@@ -830,6 +830,37 @@ def check_misuse(language: Language, fixtures: Path, scratch: Path) -> Report:
     return report
 
 
+# Each area's cases.json: the arguments ({case} is its folder, {out} a scratch one), the exit code, what stderr
+# has to name for a refusal, and for a success the golden bytes of each file written.
+def number_edge_cases(fixtures: Path) -> list[tuple[Path, dict]]:
+    return [(manifest.parent, case) for manifest in sorted((fixtures / "number_edges").glob("*/cases.json")) for case in _json(manifest)["cases"]]
+
+
+def check_number_edges(language: Language, fixtures: Path, scratch: Path) -> Report:
+    report = Report()
+    for index, (folder, case) in enumerate(number_edge_cases(fixtures)):
+        out = scratch / f"number_edges{index}"
+        out.mkdir(parents=True, exist_ok=True)
+        completed = run_cli(language, [argument.replace("{case}", folder.as_posix()).replace("{out}", out.as_posix()) for argument in case["args"]])
+        report.record(f"number edges {language.name}", _number_edge_failure(folder, case, out, completed))
+    return report
+
+
+def _number_edge_failure(folder: Path, case: dict, out: Path, completed: subprocess.CompletedProcess) -> str | None:
+    label = f"{folder.name}/{case['name']}"
+    if completed.returncode != case["exit"]:
+        return f"{label}: exit {completed.returncode}, expected {case['exit']}: {completed.stderr.strip()[:200]}"
+    missing = [text for text in case.get("stderr", []) if text not in completed.stderr]
+    if missing:
+        return f"{label}: the message does not name {missing}: {completed.stderr.strip()[:200]}"
+    if case["exit"] == 0:
+        if "stdout" in case and completed.stdout.strip() != (folder / case["stdout"]).read_text(encoding="utf-8").strip():
+            return f"{label}: printed {completed.stdout.strip()[:200]!r}"
+        return next((failure for name, golden in case.get("outputs", {}).items()
+                     if (failure := _compared(f"{label}/{name}", out / name, folder / golden))), None)
+    return f"{label}: the refusal left {left.name} behind" if (left := next(out.iterdir(), None)) else None
+
+
 def _ran_then_compared(label: str, run_failure: str | None, produced: Path, expected: Path) -> str | None:
     if run_failure:
         return f"{label}: {run_failure}"
@@ -882,6 +913,7 @@ def run_all(languages: list[Language], fixtures: Path, keep_folder: Path | None)
             report.merge(check_unity_mesh_conversion(language, fixtures, scratch, written / "unity_mesh_conversion"))
             report.merge(check_misuse(language, fixtures, scratch))
             report.merge(check_base64(language, fixtures, scratch))
+            report.merge(check_number_edges(language, fixtures, scratch))
             return report
 
         report = Report()

@@ -108,6 +108,8 @@ Key order is kept. Implementations read and write trees at least 256 levels deep
 5. **Bad arguments.** A fixed list of bad commands has to return the exit codes above.
 6. **Base64.** For each payload in `fixtures/base64/cases.json`, each language reads its base64 text as a typed JSON `$binary` (`convert` to `.bson`) and as the data URI buffer of a `.gltf` made from the case's model (`check`). The text is given canonical, with each of space, tab, CR and LF inside and at the end, with each of VT, FF and NBSP inside and at the end, and with stray bits in its last symbol. The four skipped whitespace bytes have to give the canonical text's result; the rest have to exit 1, as .NET's base64 readers refuse them.
 
+Number edges (NaN, infinity, overflow, out of range) live in `fixtures/number_edges/<area>/cases.json`: every language has to give the same exit code and bytes, and a refusal's message has to name the position and the value.
+
 ## Running it
 
 ```powershell
