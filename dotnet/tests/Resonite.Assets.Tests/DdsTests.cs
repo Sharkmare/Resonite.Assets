@@ -225,4 +225,23 @@ public class DdsTests
             Assert.Throws<ArgumentException>(() => MipChain.Build(image, new ChainSettings { LevelFilters = new Dictionary<int, MipFilter> { [level] = MipFilter.Nearest } }));
         Assert.Throws<ArgumentException>(() => MipChain.Build(image, new ChainSettings { AlphaCutoff = 1f }));
     }
+
+    [Theory]
+    [InlineData(ColourSpace.Srgb, MipFilter.Box, 0, -4f, "channel R is -4")]
+    [InlineData(ColourSpace.Srgb, MipFilter.Box, 2, float.NegativeInfinity, "channel B is -infinity")]
+    [InlineData(ColourSpace.Linear, MipFilter.Lanczos, 1, float.PositiveInfinity, "channel G is infinity")]
+    [InlineData(ColourSpace.Linear, MipFilter.Mitchell, 3, float.NegativeInfinity, "channel A is -infinity")]
+    [InlineData(ColourSpace.Linear, MipFilter.Box, 0, -4f, null)]
+    [InlineData(ColourSpace.Srgb, MipFilter.Nearest, 0, -4f, null)]
+    [InlineData(ColourSpace.Linear, MipFilter.Box, 1, float.PositiveInfinity, null)]
+    [InlineData(ColourSpace.Srgb, MipFilter.Lanczos, 0, float.NaN, null)]
+    public void A_value_mip_generation_would_change_is_refused_by_texel_and_channel(ColourSpace space, MipFilter filter, int channel, float value, string? named)
+    {
+        var image = new RgbaImage(4, 4);
+        image.Pixels[5 * RgbaImage.Channels + channel] = value;
+        var settings = new ChainSettings { ColourSpace = space, Filter = filter };
+
+        if (named is null) Assert.Equal(3, MipChain.Build(image, settings).Count);
+        else Assert.Contains($"texel (1, 1) {named}", Assert.Throws<ArgumentException>(() => MipChain.Build(image, settings)).Message);
+    }
 }

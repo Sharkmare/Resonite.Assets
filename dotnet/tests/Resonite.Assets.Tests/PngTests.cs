@@ -312,4 +312,16 @@ public class PngTests
         Assert.Equal(0x1234 / 65535f, floats[0, 0, 0]);
         Assert.Equal(1f, floats[0, 0, 3]);
     }
+
+    [Theory]
+    [InlineData(64 << 20, false)]
+    [InlineData((64 << 20) + 1, true)]
+    public void An_icc_profile_is_inflated_only_to_its_limit(int length, bool refused)
+    {
+        var info = new PngInfo { ColourType = PngColourType.Gray, BitDepth = 8, IccProfile = new byte[length] };
+        byte[] file = PngFormat.Write(new PixelImage(1, 1, PixelLayout.Gray, 8), new PngWriteOptions { Metadata = info });
+
+        if (refused) Assert.Contains("iCCP profile inflates past", Assert.Throws<InvalidDataException>(() => PngFormat.Read(file)).Message);
+        else Assert.Equal(length, PngFormat.Read(file).Info.IccProfile!.Length);
+    }
 }

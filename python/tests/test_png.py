@@ -259,3 +259,14 @@ def test_sixteen_bit_samples_keep_their_low_byte_in_rgba_floats():
     floats = png.read(png.write(image)).pixels.to_rgba_image()
     assert floats[0, 0, 0] == float(np.float32(0x1234) / np.float32(65535))
     assert floats[0, 0, 3] == 1.0
+
+
+@pytest.mark.parametrize(("length", "refused"), [(64 << 20, False), ((64 << 20) + 1, True)])
+def test_an_icc_profile_is_inflated_only_to_its_limit(length, refused):
+    info = PngInfo(colour_type=PngColourType.GRAY, bit_depth=8, icc_profile=bytes(length))
+    file = png.write(PixelImage(1, 1, PixelLayout.GRAY, 8), PngWriteOptions(metadata=info))
+    if not refused:
+        assert len(png.read(file).info.icc_profile) == length
+        return
+    with pytest.raises(AssetFormatError, match="iCCP profile inflates past"):
+        png.read(file)

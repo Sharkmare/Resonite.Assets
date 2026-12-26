@@ -1,0 +1,402 @@
+{
+ "cases": [
+  {
+   "name": "gif screen past one array",
+   "args": [
+    "image",
+    "decode",
+    "{case}/gif_screen.gif"
+   ],
+   "exit": 1,
+   "stderr": [
+    "byte 6",
+    "32768x32768"
+   ]
+  },
+  {
+   "name": "webp canvas past one array",
+   "args": [
+    "image",
+    "decode",
+    "{case}/webp_canvas.webp"
+   ],
+   "exit": 1,
+   "stderr": [
+    "byte 24",
+    "32768x32768"
+   ]
+  },
+  {
+   "name": "jpeg dc past 16 bits",
+   "args": [
+    "image",
+    "decode",
+    "{case}/jpeg_dc_sum.jpg"
+   ],
+   "exit": 1,
+   "stderr": [
+    "component 1",
+    "block 16",
+    "coefficient 34799"
+   ]
+  },
+  {
+   "name": "jpeg shifted ac past 16 bits",
+   "args": [
+    "image",
+    "decode",
+    "{case}/jpeg_ac_shift.jpg"
+   ],
+   "exit": 1,
+   "stderr": [
+    "component 1",
+    "block 0",
+    "coefficient 57344"
+   ]
+  },
+  {
+   "name": "png data too short for its size",
+   "args": [
+    "image",
+    "decode",
+    "{case}/png_short_data.png"
+   ],
+   "exit": 1,
+   "stderr": [
+    "IDAT",
+    "40000x40000"
+   ]
+  },
+  {
+   "name": "png past one array",
+   "args": [
+    "image",
+    "decode",
+    "{case}/png_one_wide_row.png"
+   ],
+   "exit": 1,
+   "stderr": [
+    "2147483647x1"
+   ]
+  },
+  {
+   "name": "apng delays past 64 bits",
+   "args": [
+    "image",
+    "atlas",
+    "{case}/apng_delays.png"
+   ],
+   "exit": 1,
+   "stderr": [
+    "frame 3",
+    "1/65479"
+   ]
+  },
+  {
+   "name": "dds mip count past the chain",
+   "args": [
+    "image",
+    "decode",
+    "{case}/dds_mip_count.dds"
+   ],
+   "exit": 1,
+   "stderr": [
+    "byte 28",
+    "200"
+   ]
+  },
+  {
+   "name": "dds cubemap",
+   "args": [
+    "image",
+    "decode",
+    "{case}/dds_cubemap.dds"
+   ],
+   "exit": 1,
+   "stderr": [
+    "byte 112",
+    "0xfe00"
+   ]
+  },
+  {
+   "name": "dds volume",
+   "args": [
+    "image",
+    "decode",
+    "{case}/dds_volume.dds"
+   ],
+   "exit": 1,
+   "stderr": [
+    "byte 24",
+    "volume"
+   ]
+  },
+  {
+   "name": "to-dds applies the key of trns_rgb",
+   "args": [
+    "image",
+    "to-dds",
+    "{case}/trns_rgb.png",
+    "{out}/out.dds"
+   ],
+   "exit": 0,
+   "outputs": {
+    "out.dds": "trns_rgb.dds"
+   }
+  },
+  {
+   "name": "to-dds applies the key of trns_gray4",
+   "args": [
+    "image",
+    "to-dds",
+    "{case}/trns_gray4.png",
+    "{out}/out.dds"
+   ],
+   "exit": 0,
+   "outputs": {
+    "out.dds": "trns_gray4.dds"
+   }
+  },
+  {
+   "name": "alpha cutoff with an exponent",
+   "args": [
+    "image",
+    "to-dds",
+    "{case}/trns_rgb.png",
+    "{out}/out.dds",
+    "--alpha-cutoff",
+    "+5E-1"
+   ],
+   "exit": 0,
+   "outputs": {
+    "out.dds": "trns_cutoff.dds"
+   }
+  },
+  {
+   "name": "alpha cutoff one",
+   "args": [
+    "image",
+    "to-dds",
+    "{case}/trns_rgb.png",
+    "{out}/out.dds",
+    "--alpha-cutoff",
+    "1"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--alpha-cutoff"
+   ]
+  },
+  {
+   "name": "alpha cutoff rounding to one",
+   "args": [
+    "image",
+    "to-dds",
+    "{case}/trns_rgb.png",
+    "{out}/out.dds",
+    "--alpha-cutoff",
+    "1.0000000001"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--alpha-cutoff"
+   ]
+  },
+  {
+   "name": "alpha cutoff rounding to zero",
+   "args": [
+    "image",
+    "to-dds",
+    "{case}/trns_rgb.png",
+    "{out}/out.dds",
+    "--alpha-cutoff",
+    "1e-50"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--alpha-cutoff"
+   ]
+  },
+  {
+   "name": "alpha cutoff with a space",
+   "args": [
+    "image",
+    "to-dds",
+    "{case}/trns_rgb.png",
+    "{out}/out.dds",
+    "--alpha-cutoff",
+    " 0.5"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--alpha-cutoff"
+   ]
+  },
+  {
+   "name": "alpha cutoff with a newline",
+   "args": [
+    "image",
+    "to-dds",
+    "{case}/trns_rgb.png",
+    "{out}/out.dds",
+    "--alpha-cutoff",
+    "0.5\n"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--alpha-cutoff"
+   ]
+  },
+  {
+   "name": "alpha cutoff with an underscore",
+   "args": [
+    "image",
+    "to-dds",
+    "{case}/trns_rgb.png",
+    "{out}/out.dds",
+    "--alpha-cutoff",
+    "0.000_5"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--alpha-cutoff"
+   ]
+  },
+  {
+   "name": "alpha cutoff infinite",
+   "args": [
+    "image",
+    "to-dds",
+    "{case}/trns_rgb.png",
+    "{out}/out.dds",
+    "--alpha-cutoff",
+    "1e39"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--alpha-cutoff"
+   ]
+  },
+  {
+   "name": "alpha cutoff nan",
+   "args": [
+    "image",
+    "to-dds",
+    "{case}/trns_rgb.png",
+    "{out}/out.dds",
+    "--alpha-cutoff",
+    "nan"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--alpha-cutoff"
+   ]
+  },
+  {
+   "name": "alpha cutoff in other digits",
+   "args": [
+    "image",
+    "to-dds",
+    "{case}/trns_rgb.png",
+    "{out}/out.dds",
+    "--alpha-cutoff",
+    "0.\u0665"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--alpha-cutoff"
+   ]
+  },
+  {
+   "name": "strip distance with spaces",
+   "args": [
+    "check",
+    "{case}/empty.glb",
+    "--accept-strips-below",
+    " 0.5 "
+   ],
+   "exit": 2,
+   "stderr": [
+    "--accept-strips-below"
+   ]
+  },
+  {
+   "name": "strip distance with a tab",
+   "args": [
+    "check",
+    "{case}/empty.glb",
+    "--accept-strips-below",
+    "0.5\t"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--accept-strips-below"
+   ]
+  },
+  {
+   "name": "strip distance with an underscore",
+   "args": [
+    "check",
+    "{case}/empty.glb",
+    "--accept-strips-below",
+    "1_0"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--accept-strips-below"
+   ]
+  },
+  {
+   "name": "strip distance in other digits",
+   "args": [
+    "check",
+    "{case}/empty.glb",
+    "--accept-strips-below",
+    "\u0661"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--accept-strips-below"
+   ]
+  },
+  {
+   "name": "strip distance with a hard space",
+   "args": [
+    "check",
+    "{case}/empty.glb",
+    "--accept-strips-below",
+    "0.5\u00a0"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--accept-strips-below"
+   ]
+  },
+  {
+   "name": "strip distance past float",
+   "args": [
+    "check",
+    "{case}/empty.glb",
+    "--accept-strips-below",
+    "1e39"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--accept-strips-below"
+   ]
+  },
+  {
+   "name": "strip distance negative",
+   "args": [
+    "check",
+    "{case}/empty.glb",
+    "--accept-strips-below",
+    "-1"
+   ],
+   "exit": 2,
+   "stderr": [
+    "--accept-strips-below"
+   ]
+  }
+ ]
+}

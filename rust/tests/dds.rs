@@ -338,3 +338,54 @@ fn a_bad_supplied_level_or_level_filter_is_refused() {
         Err(Error::InvalidArgument(_))
     ));
 }
+
+#[test]
+fn a_value_mip_generation_would_change_is_refused_by_texel_and_channel() {
+    use ColourSpace::{Linear, Srgb};
+    use MipFilter::{Box as BoxFilter, Lanczos, Mitchell, Nearest};
+    let cases = [
+        (Srgb, BoxFilter, 0, -4.0, Some("channel R is -4")),
+        (
+            Srgb,
+            BoxFilter,
+            2,
+            f32::NEG_INFINITY,
+            Some("channel B is -infinity"),
+        ),
+        (
+            Linear,
+            Lanczos,
+            1,
+            f32::INFINITY,
+            Some("channel G is infinity"),
+        ),
+        (
+            Linear,
+            Mitchell,
+            3,
+            f32::NEG_INFINITY,
+            Some("channel A is -infinity"),
+        ),
+        (Linear, BoxFilter, 0, -4.0, None),
+        (Srgb, Nearest, 0, -4.0, None),
+        (Linear, BoxFilter, 1, f32::INFINITY, None),
+        (Srgb, Lanczos, 0, f32::NAN, None),
+    ];
+    for (colour_space, filter, channel, value, named) in cases {
+        let mut source = RgbaImage::new(4, 4).unwrap();
+        source.pixels[5 * 4 + channel] = value;
+        let settings = ChainSettings {
+            colour_space,
+            filter,
+            ..Default::default()
+        };
+        match (mip_chain::build(&source, &settings), named) {
+            (Ok(chain), None) => assert_eq!(3, chain.len()),
+            (Err(error), Some(named)) => assert!(
+                error.to_string().contains(&format!("texel (1, 1) {named}")),
+                "{error}"
+            ),
+            (outcome, _) => panic!("{filter:?} {value}: {:?}", outcome.map(|chain| chain.len())),
+        }
+    }
+}

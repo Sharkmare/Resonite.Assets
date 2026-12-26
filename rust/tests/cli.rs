@@ -569,3 +569,15 @@ fn image_misuse_and_failure_exit_codes_match_the_contract() {
     let corrupt = path_text(&fixture("pngsuite/xcsn0g01.png"));
     assert_exit(FAILED, &["image", "decode", &corrupt]);
 }
+
+#[test]
+fn image_to_png_applies_the_transparent_colour() {
+    let out = scratch("cli_image_to_png_keyed");
+    for (name, layout) in [("trns_rgb.png", "rgba"), ("trns_gray4.png", "gray-alpha")] {
+        let target = path_text(&out.join(name));
+        let source = path_text(&fixture(&format!("number_edges/images/{name}")));
+        assert_exit(SUCCEEDED, &["image", "to-png", &source, &target]);
+        let described = image_json(&["image", "decode", &target]);
+        assert_eq!(layout, json_text(&described, "layout"));
+    }
+}

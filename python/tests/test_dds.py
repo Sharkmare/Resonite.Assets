@@ -166,3 +166,25 @@ def test_a_bad_supplied_level_or_level_filter_is_refused():
             mip_chain.build(source, ChainSettings(level_filters={level: MipFilter.NEAREST}))
     with pytest.raises(ValueError):
         mip_chain.build(source, ChainSettings(alpha_cutoff=1.0))
+
+
+@pytest.mark.parametrize(("space", "mip_filter", "channel", "value", "named"), [
+    (ColourSpace.SRGB, MipFilter.BOX, 0, -4.0, "channel R is -4"),
+    (ColourSpace.SRGB, MipFilter.BOX, 2, -np.inf, "channel B is -infinity"),
+    (ColourSpace.LINEAR, MipFilter.LANCZOS, 1, np.inf, "channel G is infinity"),
+    (ColourSpace.LINEAR, MipFilter.MITCHELL, 3, -np.inf, "channel A is -infinity"),
+    (ColourSpace.LINEAR, MipFilter.BOX, 0, -4.0, None),
+    (ColourSpace.SRGB, MipFilter.NEAREST, 0, -4.0, None),
+    (ColourSpace.LINEAR, MipFilter.BOX, 1, np.inf, None),
+    (ColourSpace.SRGB, MipFilter.LANCZOS, 0, np.nan, None),
+])
+def test_a_value_mip_generation_would_change_is_refused_by_texel_and_channel(space, mip_filter, channel, value, named):
+    source = np.zeros((4, 4, 4), np.float32)
+    source[1, 1, channel] = value
+    settings = ChainSettings(colour_space=space, filter=mip_filter)
+    if named is None:
+        assert len(mip_chain.build(source, settings)) == 3
+        return
+    with pytest.raises(ValueError) as refusal:
+        mip_chain.build(source, settings)
+    assert f"texel (1, 1) {named}" in str(refusal.value)

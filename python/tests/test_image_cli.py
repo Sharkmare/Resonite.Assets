@@ -8,6 +8,7 @@ from conftest import fixture_bytes, fixture_path
 from resonite_assets import cli
 from resonite_assets.textures import png
 from resonite_assets.textures.image_file import decode_frames
+from resonite_assets.textures.pixel_image import PixelLayout
 
 GOLDEN = json.loads(fixture_path("image_decode/golden.json").read_text())
 REFUSED = [name for name, entry in GOLDEN.items() if entry.get("refused")]
@@ -112,3 +113,13 @@ def test_misuse_exits_with_the_usage_code(args):
     code, output, errors = run(*args)
     assert (code, output) == (cli.MISUSED, "")
     assert "image takes" in errors
+
+
+@pytest.mark.parametrize(("name", "layout"), [("trns_rgb.png", PixelLayout.RGBA), ("trns_gray4.png", PixelLayout.GRAY_ALPHA)])
+def test_to_png_applies_the_transparent_colour(tmp_path, name, layout):
+    target = tmp_path / "keyed.png"
+    code, _, errors = run("image", "to-png", fixture_path(f"number_edges/images/{name}"), target)
+    assert code == cli.SUCCEEDED, errors
+    written = png.read(target.read_bytes()).pixels
+    assert written.layout == layout
+    assert 0 in bytes(written.samples)[int(layout) - 1::int(layout)]

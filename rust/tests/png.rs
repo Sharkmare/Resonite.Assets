@@ -436,3 +436,26 @@ fn sixteen_bit_samples_keep_their_low_byte_in_rgba_floats() {
     assert_eq!(0x1234 as f32 / 65535f32, floats.pixels[0]);
     assert_eq!(1f32, floats.pixels[3]);
 }
+
+#[test]
+fn an_icc_profile_is_inflated_only_to_its_limit() {
+    for (length, refused) in [(64usize << 20, false), ((64 << 20) + 1, true)] {
+        let mut info = png::PngInfo::new(png::PngColourType::Gray, 8);
+        info.icc_profile = Some(vec![0; length]);
+        let options = png::PngWriteOptions {
+            metadata: Some(info),
+            ..Default::default()
+        };
+        let image = PixelImage::new(1, 1, PixelLayout::Gray, 8).unwrap();
+        let file = png::write(&image, &options).unwrap();
+        match png::read(&file) {
+            Ok(read) => assert_eq!(
+                (false, Some(length)),
+                (refused, read.info.icc_profile.map(|profile| profile.len()))
+            ),
+            Err(error) => {
+                assert!(refused && error.to_string().contains("iCCP profile inflates past"))
+            }
+        }
+    }
+}

@@ -165,4 +165,18 @@ public sealed class CommandLineTests : IDisposable
     private static int Run(params string[] args) => CommandLine.Run(args, TextWriter.Null, TextWriter.Null);
 
     private static string Fixture(string relativePath) => Path.Combine(FixtureFiles.Root, relativePath);
+
+    [Theory]
+    [InlineData("trns_rgb.png", PixelLayout.Rgba)]
+    [InlineData("trns_gray4.png", PixelLayout.GrayAlpha)]
+    public void Image_to_png_applies_the_transparent_colour(string name, PixelLayout layout)
+    {
+        string target = Path.Combine(_folder, "keyed.png");
+
+        Assert.Equal(CommandLine.Succeeded, Run("image", "to-png", Fixture($"number_edges/images/{name}"), target));
+
+        PixelImage written = PngFormat.Read(File.ReadAllBytes(target)).Pixels;
+        Assert.Equal(layout, written.Layout);
+        Assert.Contains((byte)0, written.Samples.Where((_, at) => at % written.Channels == written.Channels - 1));
+    }
 }
