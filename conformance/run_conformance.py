@@ -830,8 +830,7 @@ def check_misuse(language: Language, fixtures: Path, scratch: Path) -> Report:
     return report
 
 
-# Each area's cases.json: the arguments ({case} is its folder, {out} a scratch one), the exit code, what stderr
-# has to name for a refusal, and for a success the golden bytes of each file written.
+# Each case states its arguments, exit code, stderr texts and golden outputs.
 def number_edge_cases(fixtures: Path) -> list[tuple[Path, dict]]:
     return [(manifest.parent, case) for manifest in sorted((fixtures / "number_edges").glob("*/cases.json")) for case in _json(manifest)["cases"]]
 
