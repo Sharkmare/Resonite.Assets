@@ -1,0 +1,11 @@
+{
+  "command": ["dotnet", "test", "{root}/dotnet/tests/Resonite.Assets.Tests/Resonite.Assets.Tests.csproj", "--filter", "FullyQualifiedName~ValueMathTests|FullyQualifiedName~AnimationTests"],
+  "mutations": [
+    {"name": "extreme vectors are squared as they are", "file": "dotnet/src/Resonite.Assets/Values/ValueMath.cs",
+     "find": "        if (double.IsNormal(square))\n            return this * (1 / Math.Sqrt(square));", "replace": "        if (double.IsNormal(square) || square >= 0)\n            return this * (1 / Math.Sqrt(square));"},
+    {"name": "only a zero determinant is balanced", "file": "dotnet/src/Resonite.Assets/Values/ValueMath.cs",
+     "find": "        if (!double.IsNormal(determinant))\n            return TryBalancedInverse(out inverse);", "replace": "        if (determinant == 0.0)\n            return TryBalancedInverse(out inverse);"},
+    {"name": "an inverse that is not finite is returned", "file": "dotnet/src/Resonite.Assets/Values/ValueMath.cs",
+     "find": "if (!double.IsFinite(matrix[row, column]))", "replace": "if (row > 3)"}
+  ]
+}

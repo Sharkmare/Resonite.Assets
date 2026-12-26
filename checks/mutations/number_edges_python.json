@@ -1,0 +1,11 @@
+{
+  "command": ["python", "-m", "pytest", "{root}/python/tests/test_animations.py", "{root}/python/tests/test_meshes.py", "{root}/python/tests/test_datatrees.py", "-q", "-p", "no:cacheprovider"],
+  "mutations": [
+    {"name": "signalling NaN float32 is quieted", "file": "python/src/resonite_assets/binary.py",
+     "find": "        if all(value == value for value in values):\n            return packed\n", "replace": "        if True:\n            return packed\n"},
+    {"name": "any NaN goes into typed JSON", "file": "python/src/resonite_assets/datatrees.py",
+     "find": "_F64.pack(node) != _F64.pack(_NAN)", "replace": "False"},
+    {"name": "a NaN duration wins the longest track", "file": "python/src/resonite_assets/animations.py",
+     "find": "(duration for duration in durations if duration == duration)", "replace": "durations"}
+  ]
+}
