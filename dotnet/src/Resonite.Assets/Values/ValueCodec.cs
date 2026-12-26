@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -24,16 +26,24 @@ internal static class ValueCodecs
     {
         var codecs = new Dictionary<Type, object>();
         codecs[typeof(bool)] = Primitive(reader => reader.ReadBoolean(), (writer, value) => writer.Write(value), json => json.GetBoolean(), (json, value) => json.WriteBooleanValue(value));
-        codecs[typeof(byte)] = Primitive(reader => reader.ReadByte(), (writer, value) => writer.Write(value), json => json.GetByte(), (json, value) => json.WriteNumberValue(value));
-        codecs[typeof(ushort)] = Primitive(reader => reader.ReadUInt16(), (writer, value) => writer.Write(value), json => json.GetUInt16(), (json, value) => json.WriteNumberValue(value));
-        codecs[typeof(uint)] = Primitive(reader => reader.ReadUInt32(), (writer, value) => writer.Write(value), json => json.GetUInt32(), (json, value) => json.WriteNumberValue(value));
-        codecs[typeof(ulong)] = Primitive(reader => reader.ReadUInt64(), (writer, value) => writer.Write(value), json => json.GetUInt64(), (json, value) => json.WriteNumberValue(value));
-        codecs[typeof(sbyte)] = Primitive(reader => reader.ReadSByte(), (writer, value) => writer.Write(value), json => json.GetSByte(), (json, value) => json.WriteNumberValue(value));
-        codecs[typeof(short)] = Primitive(reader => reader.ReadInt16(), (writer, value) => writer.Write(value), json => json.GetInt16(), (json, value) => json.WriteNumberValue(value));
-        codecs[typeof(int)] = Primitive(reader => reader.ReadInt32(), (writer, value) => writer.Write(value), json => json.GetInt32(), (json, value) => json.WriteNumberValue(value));
-        codecs[typeof(long)] = Primitive(reader => reader.ReadInt64(), (writer, value) => writer.Write(value), json => json.GetInt64(), (json, value) => json.WriteNumberValue(value));
-        codecs[typeof(float)] = Primitive(reader => reader.ReadSingle(), (writer, value) => writer.Write(value), json => json.GetSingle(), (json, value) => json.WriteNumberValue(value));
-        codecs[typeof(double)] = Primitive(reader => reader.ReadDouble(), (writer, value) => writer.Write(value), json => json.GetDouble(), (json, value) => json.WriteNumberValue(value));
+        codecs[typeof(byte)] = Primitive(reader => reader.ReadByte(), (writer, value) => writer.Write(value), Integer<byte>, (json, value) => json.WriteNumberValue(value));
+        codecs[typeof(ushort)] = Primitive(reader => reader.ReadUInt16(), (writer, value) => writer.Write(value), Integer<ushort>, (json, value) => json.WriteNumberValue(value));
+        codecs[typeof(uint)] = Primitive(reader => reader.ReadUInt32(), (writer, value) => writer.Write(value), Integer<uint>, (json, value) => json.WriteNumberValue(value));
+        codecs[typeof(ulong)] = Primitive(reader => reader.ReadUInt64(), (writer, value) => writer.Write(value), Integer<ulong>, (json, value) => json.WriteNumberValue(value));
+        codecs[typeof(sbyte)] = Primitive(reader => reader.ReadSByte(), (writer, value) => writer.Write(value), Integer<sbyte>, (json, value) => json.WriteNumberValue(value));
+        codecs[typeof(short)] = Primitive(reader => reader.ReadInt16(), (writer, value) => writer.Write(value), Integer<short>, (json, value) => json.WriteNumberValue(value));
+        codecs[typeof(int)] = Primitive(reader => reader.ReadInt32(), (writer, value) => writer.Write(value), Integer<int>, (json, value) => json.WriteNumberValue(value));
+        codecs[typeof(long)] = Primitive(reader => reader.ReadInt64(), (writer, value) => writer.Write(value), Integer<long>, (json, value) => json.WriteNumberValue(value));
+        codecs[typeof(float)] = Primitive(reader => reader.ReadSingle(), (writer, value) => writer.Write(value), Single, (json, value) =>
+        {
+            RequireWritable(value);
+            json.WriteNumberValue(value);
+        });
+        codecs[typeof(double)] = Primitive(reader => reader.ReadDouble(), (writer, value) => writer.Write(value), Double, (json, value) =>
+        {
+            RequireWritable(value);
+            json.WriteNumberValue(value);
+        });
         codecs[typeof(string)] = Primitive(reader => reader.ReadString(), (writer, value) => writer.Write(value ?? throw new InvalidOperationException("A null string cannot be stored; BinaryWriter refuses it in the engine too.")), json => json.GetString()!, (json, value) => json.WriteStringValue(value));
         codecs[typeof(Bool2)] = Composite<Bool2, bool>(codecs);
         codecs[typeof(Bool3)] = Composite<Bool3, bool>(codecs);
@@ -83,6 +93,50 @@ internal static class ValueCodecs
     public static ValueCodec<T> Resolve<T>() => Codecs.TryGetValue(typeof(T), out object? codec)
         ? (ValueCodec<T>)codec
         : throw new NotSupportedException($"{typeof(T).Name} is not a Resonite asset value type.");
+
+    private static T Integer<T>(JsonElement json) where T : struct, IBinaryInteger<T>, IMinMaxValue<T>
+    {
+        if (json.ValueKind != JsonValueKind.Number)
+            throw new InvalidDataException($"Expected an integer, found {json.ValueKind}.");
+        string text = json.GetRawText();
+        if (text.AsSpan().IndexOfAny('.', 'e', 'E') >= 0)
+            throw new InvalidDataException($"{text} is not an integer.");
+        // Int128 reads -0 as zero, which GetByte and the other unsigned readers refuse.
+        if (!Int128.TryParse(text, CultureInfo.InvariantCulture, out Int128 wide)
+            || wide < Int128.CreateChecked(T.MinValue) || wide > Int128.CreateChecked(T.MaxValue))
+            throw new InvalidDataException($"{text} does not fit {ElementTypes.Of<T>().EngineName()}.");
+        return T.CreateChecked(wide);
+    }
+
+    private static float Single(JsonElement json)
+    {
+        float value = json.GetSingle();
+        return float.IsFinite(value) ? value : throw new InvalidDataException($"{json.GetRawText()} is not a finite float.");
+    }
+
+    private static double Double(JsonElement json)
+    {
+        double value = json.GetDouble();
+        return double.IsFinite(value) ? value : throw new InvalidDataException($"{json.GetRawText()} is not a finite double.");
+    }
+
+    private static void RequireWritable(double value)
+    {
+        if (!double.IsFinite(value))
+            throw new NotSupportedException($"{value.ToString(CultureInfo.InvariantCulture)} cannot be written to AnimJ.");
+    }
+
+    private static T Named<T>(string name, Func<T> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (InvalidDataException error)
+        {
+            throw new InvalidDataException($"{name}: {error.Message}", error);
+        }
+    }
 
     private static ValueCodec<T> Primitive<T>(
         Func<BinaryReader, T> read, Action<BinaryWriter, T> write,
@@ -148,7 +202,7 @@ internal static class ValueCodecs
                 for (int index = 0; index < count; index++)
                 {
                     if (json.TryGetProperty(names[index], out JsonElement part))
-                        parts[index] = component.FromJson(part);
+                        parts[index] = Named(names[index], () => component.FromJson(part));
                     else if (index == opaqueAlphaIndex)
                         parts[index] = OpaqueAlpha<TComponent>();
                 }

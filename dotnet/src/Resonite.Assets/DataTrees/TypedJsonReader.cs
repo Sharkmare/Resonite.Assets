@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Resonite.Assets.DataTrees;
 
@@ -9,6 +10,11 @@ internal static class TypedJsonReader
     public const int DefaultBufferBytes = 1 << 16;
 
     private static readonly JsonReaderOptions Options = new() { MaxDepth = DataTreeJson.MaxDepth };
+
+    // A date, an optional time with optional seconds and fraction, and after a time an optional zone.
+    private static readonly Regex IsoTime = new(
+        @"\A([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]{1,7}))?)?(?:Z|([+-])([0-9]{2}):([0-9]{2}))?)?\z",
+        RegexOptions.CultureInvariant);
 
     private interface ITokenSink
     {
@@ -183,8 +189,34 @@ internal static class TypedJsonReader
                 case JsonTokenType.Null:
                     return DataTreeValue.Null;
                 default:
-                    return reader.ValueSpan.IndexOfAny(".eE"u8) >= 0 ? _leaves.Of(reader.GetDouble()) : _leaves.Of(reader.GetInt64());
+                    return Number(ref reader);
             }
+        }
+
+        private DataTreeValue Number(ref Utf8JsonReader reader)
+        {
+            if (reader.ValueSpan.IndexOfAny(".eE"u8) >= 0)
+            {
+                double number = reader.GetDouble();
+                return double.IsFinite(number) ? _leaves.Of(number) : throw Refused($"{Raw(ref reader)} is not a finite double.");
+            }
+            return reader.TryGetInt64(out long integer) ? _leaves.Of(integer) : throw Refused($"{Raw(ref reader)} does not fit a 64-bit integer.");
+        }
+
+        private static string Raw(ref Utf8JsonReader reader) => System.Text.Encoding.UTF8.GetString(reader.ValueSpan);
+
+        // The path of the value in hand, from the containers still open around it.
+        private InvalidDataException Refused(string reason)
+        {
+            var path = new System.Text.StringBuilder("$");
+            foreach (Frame frame in _frames.Take(_depth))
+            {
+                if (frame.IsList)
+                    path.Append('[').Append(frame.List!.Children.Count).Append(']');
+                else
+                    path.Append('.').Append(frame.Name);
+            }
+            return new InvalidDataException($"{path}: {reason}");
         }
 
         private static bool IsTag(string name) => name is DataTreeJson.Int32Tag or DataTreeJson.DateTag or DataTreeJson.BinaryTag or DataTreeJson.DoubleTag;
@@ -199,21 +231,48 @@ internal static class TypedJsonReader
                     return value switch
                     {
                         long integer when integer is >= int.MinValue and <= int.MaxValue => _leaves.Of((int)integer),
-                        long or double => throw new FormatException("$int32 does not hold a 32-bit integer."),
-                        _ => throw new InvalidOperationException("$int32 does not hold a number."),
+                        long integer => throw Refused($"{integer} does not fit a 32-bit integer."),
+                        _ => throw Refused("$int32 does not hold an integer."),
                     };
                 case DataTreeJson.DateTag:
-                    return new DataTreeValue(DateTime.Parse(Text(tag, value)!, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal));
+                    return new DataTreeValue(Date(Text(tag, value)));
                 case DataTreeJson.BinaryTag:
                     if (value is not string)
-                        throw new InvalidOperationException("$binary does not hold a string.");
-                    return new DataTreeValue(bytes ?? throw new FormatException("$binary is not base64."));
+                        throw Refused("$binary does not hold a string.");
+                    return new DataTreeValue(bytes ?? throw Refused("$binary is not base64."));
                 default:
-                    return _leaves.Of(double.Parse(Text(tag, value)!, CultureInfo.InvariantCulture));
+                    return _leaves.Of(Double(Text(tag, value)));
             }
         }
 
-        private static string? Text(string tag, object? value) =>
-            value is null or string ? (string?)value : throw new InvalidOperationException($"{tag} does not hold a string.");
+        private string Text(string tag, object? value) =>
+            value as string ?? throw Refused($"{tag} does not hold a string.");
+
+        // Only the named values, which have no digits, may be NaN or an infinity.
+        private double Double(string text)
+        {
+            if (!double.TryParse(text, CultureInfo.InvariantCulture, out double number))
+                throw Refused($"'{text}' is not a double.");
+            return double.IsFinite(number) || !text.Any(char.IsAsciiDigit) ? number : throw Refused($"'{text}' is not a finite double.");
+        }
+
+        private DateTime Date(string text)
+        {
+            Match match = IsoTime.Match(text);
+            if (!match.Success)
+                throw Refused($"'{text}' is not an ISO 8601 date and time.");
+            int Part(int group) => match.Groups[group].Success ? int.Parse(match.Groups[group].ValueSpan, CultureInfo.InvariantCulture) : 0;
+            int year = Part(1), month = Part(2), day = Part(3), hour = Part(4), minute = Part(5), second = Part(6);
+            int offsetHours = Part(9), offsetMinutes = Part(10);
+            if (year < 1 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month)
+                || hour > 23 || minute > 59 || second > 59 || offsetHours > 14 || offsetMinutes > 59)
+                throw Refused($"'{text}' is not an ISO 8601 date and time.");
+            long fraction = long.Parse(match.Groups[7].Value.PadRight(7, '0'), CultureInfo.InvariantCulture);
+            long offset = (offsetHours * TimeSpan.TicksPerHour + offsetMinutes * TimeSpan.TicksPerMinute) * (match.Groups[8].Value == "-" ? -1 : 1);
+            long ticks = new DateTime(year, month, day, hour, minute, second, DateTimeKind.Utc).Ticks + fraction - offset;
+            return ticks >= 0 && ticks <= DateTime.MaxValue.Ticks
+                ? new DateTime(ticks, DateTimeKind.Utc)
+                : throw Refused($"'{text}' is outside the range of DateTime.");
+        }
     }
 }

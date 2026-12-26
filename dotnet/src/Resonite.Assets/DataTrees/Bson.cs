@@ -36,6 +36,9 @@ public static class Bson
         return root;
     }
 
+    private static readonly long MinUnixMilliseconds = (DateTime.MinValue - DateTime.UnixEpoch).Ticks / TimeSpan.TicksPerMillisecond;
+    private static readonly long MaxUnixMilliseconds = (DateTime.MaxValue - DateTime.UnixEpoch).Ticks / TimeSpan.TicksPerMillisecond;
+
     public static byte[] Write(DataTreeNode root)
     {
         if (root is not (DataTreeDictionary or DataTreeList))
@@ -89,7 +92,9 @@ public static class Bson
                 return leaves.Of(number);
             case ElementKind.String:
                 int byteLength = ReadInt32(bson, ref position);
-                if (byteLength < 1 || bson[position + byteLength - 1] != 0)
+                if (byteLength < 1 || byteLength > bson.Length - position)
+                    throw new InvalidDataException($"BSON string at byte {position - 4} claims {byteLength} bytes.");
+                if (bson[position + byteLength - 1] != 0)
                     throw new InvalidDataException("BSON string is not null terminated.");
                 string text = StrictUtf8.GetString(bson.Slice(position, byteLength - 1));
                 position += byteLength;
@@ -105,6 +110,8 @@ public static class Bson
             case ElementKind.Binary:
                 int binaryLength = ReadInt32(bson, ref position);
                 position++;
+                if (binaryLength < 0 || binaryLength > bson.Length - position)
+                    throw new InvalidDataException($"BSON binary at byte {position - 5} claims {binaryLength} bytes.");
                 byte[] bytes = bson.Slice(position, binaryLength).ToArray();
                 position += binaryLength;
                 return new DataTreeValue(bytes);
@@ -112,6 +119,8 @@ public static class Bson
                 return SharedLeaves.Of(bson[position++] != 0);
             case ElementKind.DateTime:
                 long milliseconds = BinaryPrimitives.ReadInt64LittleEndian(bson[position..]);
+                if (milliseconds < MinUnixMilliseconds || milliseconds > MaxUnixMilliseconds)
+                    throw new InvalidDataException($"BSON date {milliseconds} ms at byte {position} is outside the range of DateTime.");
                 position += 8;
                 return new DataTreeValue(DateTime.UnixEpoch.AddMilliseconds(milliseconds));
             case ElementKind.Null:
@@ -193,7 +202,7 @@ public static class Bson
                 break;
             case DateTime time:
                 WriteHeader(ref output, ElementKind.DateTime, key);
-                output.WriteInt64((long)(time.ToUniversalTime() - DateTime.UnixEpoch).TotalMilliseconds);
+                output.WriteInt64(UnixMilliseconds(time.ToUniversalTime() - DateTime.UnixEpoch));
                 break;
             case byte[] bytes:
                 WriteHeader(ref output, ElementKind.Binary, key);
@@ -202,6 +211,13 @@ public static class Bson
                 output.Write(bytes);
                 break;
         }
+    }
+
+    // The engine's double division rounds the last tick of year 9999 up into a date nothing reads.
+    private static long UnixMilliseconds(TimeSpan since)
+    {
+        long rounded = (long)since.TotalMilliseconds;
+        return rounded <= MaxUnixMilliseconds ? rounded : since.Ticks / TimeSpan.TicksPerMillisecond;
     }
 
     private static void WriteHeader(ref Output output, ElementKind kind, ReadOnlySpan<char> key)

@@ -22,7 +22,8 @@ pub fn parse(utf8_json: &[u8]) -> Result<Animation> {
         global_duration: root
             .get("globalDuration")
             .map(f32::from_json)
-            .transpose()?
+            .transpose()
+            .map_err(|error| error.within("globalDuration"))?
             .unwrap_or(0.0),
         tracks: Vec::new(),
     };
@@ -31,8 +32,9 @@ pub fn parse(utf8_json: &[u8]) -> Result<Animation> {
     if let Some(Json::Array(tracks)) = root.get("tracks") {
         for track_json in tracks {
             let (kind, element_type, data) = read_track_envelope(track_json)?;
+            let index = animation.tracks.len();
             let (track, track_duration) =
-                crate::with_element_type!(element_type, T => read_track::<T>(kind, data))?;
+                crate::with_element_type!(element_type, T => read_track::<T>(index, kind, data))?;
             animation.tracks.push(track);
             longest_track = longest_track.max(track_duration);
         }
@@ -51,13 +53,17 @@ pub fn to_json(animation: &Animation) -> Result<Json> {
     let tracks = animation
         .tracks
         .iter()
-        .map(|track| crate::with_element_type!(track.element_type(), T => write_track::<T>(track.as_ref())))
+        .enumerate()
+        .map(|(index, track)| crate::with_element_type!(track.element_type(), T => write_track::<T>(index, track.as_ref())))
         .collect::<Result<Vec<_>>>()?;
     Ok(Json::Object(vec![
         ("name".into(), Json::string(animation.name.as_str())),
         (
             "globalDuration".into(),
-            Json::float32(animation.global_duration)?,
+            animation
+                .global_duration
+                .to_json()
+                .map_err(|error| error.within("globalDuration"))?,
         ),
         ("tracks".into(), Json::Array(tracks)),
     ]))
@@ -131,7 +137,11 @@ fn read_track_envelope(track: &Json) -> Result<(TrackKind, ElementType, &Json)> 
     Ok((kind, element_type, &properties[2].1))
 }
 
-fn read_track<T: Element>(kind: TrackKind, data: &Json) -> Result<(Box<dyn AnimationTrack>, f32)> {
+fn read_track<T: Element>(
+    track_index: usize,
+    kind: TrackKind,
+    data: &Json,
+) -> Result<(Box<dyn AnimationTrack>, f32)> {
     require_object(data)?;
     let text_member = |name: &str| -> Result<String> {
         Ok(data
@@ -155,16 +165,22 @@ fn read_track<T: Element>(kind: TrackKind, data: &Json) -> Result<(Box<dyn Anima
         }
     };
 
+    let here = format!("track {track_index} ({node}.{property})");
     match kind {
         TrackKind::Raw => {
             let interval = data
                 .get("interval")
                 .map(f32::from_json)
-                .transpose()?
+                .transpose()
+                .map_err(|error| error.within(format!("{here}, interval")))?
                 .unwrap_or(0.0);
             let frames = keyframes
                 .iter()
-                .map(T::from_json)
+                .enumerate()
+                .map(|(index, frame)| {
+                    T::from_json(frame)
+                        .map_err(|error| error.within(format!("{here}, keyframe {index}, value")))
+                })
                 .collect::<Result<Vec<_>>>()?;
             // RawAnimationTrackData.AddTo reports its interval as the track's duration.
             Ok((
@@ -183,9 +199,13 @@ fn read_track<T: Element>(kind: TrackKind, data: &Json) -> Result<(Box<dyn Anima
                 property,
                 ..DiscreteTrack::default()
             };
-            for keyframe in keyframes {
+            for (index, keyframe) in keyframes.iter().enumerate() {
                 require_object(keyframe)?;
-                track.insert(time_of(keyframe)?, value_of(keyframe, "value")?)?;
+                let at = format!("{here}, keyframe {index}");
+                let time = time_of(keyframe, &at)?;
+                track
+                    .insert(time, value_of(keyframe, &at, "value")?)
+                    .map_err(|error| error.within(format!("{at}, time")))?;
             }
             let duration = track.duration();
             Ok((Box::new(track), duration))
@@ -196,15 +216,22 @@ fn read_track<T: Element>(kind: TrackKind, data: &Json) -> Result<(Box<dyn Anima
                 property,
                 ..CurveTrack::default()
             };
-            for keyframe in keyframes {
+            for (index, keyframe) in keyframes.iter().enumerate() {
                 require_object(keyframe)?;
-                track.insert(
-                    time_of(keyframe)?,
-                    value_of(keyframe, "value")?,
-                    interpolation_of(keyframe)?,
-                    value_of(keyframe, "leftTangent")?,
-                    value_of(keyframe, "rightTangent")?,
-                )?;
+                let at = format!("{here}, keyframe {index}");
+                let time = time_of(keyframe, &at)?;
+                let value = value_of(keyframe, &at, "value")?;
+                let interpolation = interpolation_of(keyframe)
+                    .map_err(|error| error.within(format!("{at}, interpolation")))?;
+                track
+                    .insert(
+                        time,
+                        value,
+                        interpolation,
+                        value_of(keyframe, &at, "leftTangent")?,
+                        value_of(keyframe, &at, "rightTangent")?,
+                    )
+                    .map_err(|error| error.within(format!("{at}, time")))?;
             }
             let duration = track.duration();
             Ok((Box::new(track), duration))
@@ -212,18 +239,19 @@ fn read_track<T: Element>(kind: TrackKind, data: &Json) -> Result<(Box<dyn Anima
     }
 }
 
-fn time_of(keyframe: &Json) -> Result<f32> {
+fn time_of(keyframe: &Json, at: &str) -> Result<f32> {
     Ok(keyframe
         .get("time")
         .map(f32::from_json)
-        .transpose()?
+        .transpose()
+        .map_err(|error| error.within(format!("{at}, time")))?
         .unwrap_or(0.0))
 }
 
-fn value_of<T: Element>(keyframe: &Json, name: &str) -> Result<T> {
+fn value_of<T: Element>(keyframe: &Json, at: &str, name: &str) -> Result<T> {
     match keyframe.get(name) {
         None | Some(Json::Null) => Ok(T::default()),
-        Some(value) => T::from_json(value),
+        Some(value) => T::from_json(value).map_err(|error| error.within(format!("{at}, {name}"))),
     }
 }
 
@@ -242,7 +270,7 @@ fn interpolation_of(keyframe: &Json) -> Result<KeyframeInterpolation> {
         .ok_or_else(|| invalid_data(format!("'{name}' is not a keyframe interpolation.")))
 }
 
-fn write_track<T: Element>(track: &dyn AnimationTrack) -> Result<Json> {
+fn write_track<T: Element>(track_index: usize, track: &dyn AnimationTrack) -> Result<Json> {
     if !T::HAS_JSON_FORM {
         return Err(not_supported(format!(
             "Track {}.{} holds {}, which AnimJ cannot carry.",
@@ -255,28 +283,57 @@ fn write_track<T: Element>(track: &dyn AnimationTrack) -> Result<Json> {
         ("node".to_owned(), Json::string(track.node())),
         ("property".to_owned(), Json::string(track.property())),
     ];
+    let here = format!(
+        "track {track_index} ({}.{})",
+        track.node(),
+        track.property()
+    );
     let any = track.as_any();
     let keyframes = if let Some(raw) = any.downcast_ref::<RawTrack<T>>() {
-        data.push(("interval".into(), Json::float32(raw.interval)?));
+        data.push((
+            "interval".into(),
+            raw.interval
+                .to_json()
+                .map_err(|error| error.within(format!("{here}, interval")))?,
+        ));
         raw.frames
             .iter()
-            .map(Element::to_json)
+            .enumerate()
+            .map(|(index, frame)| {
+                frame
+                    .to_json()
+                    .map_err(|error| error.within(format!("{here}, keyframe {index}, value")))
+            })
             .collect::<Result<Vec<_>>>()?
     } else if let Some(discrete) = any.downcast_ref::<DiscreteTrack<T>>() {
-        let keyframe_json = |keyframe: &crate::animations::Keyframe<T>| {
+        let keyframe_json = |(index, keyframe): (usize, &crate::animations::Keyframe<T>)| {
+            let at = format!("{here}, keyframe {index}");
             Ok(Json::Object(vec![
-                ("time".into(), Json::float32(keyframe.time)?),
-                ("value".into(), keyframe.value.to_json()?),
+                (
+                    "time".into(),
+                    keyframe
+                        .time
+                        .to_json()
+                        .map_err(|error| error.within(format!("{at}, time")))?,
+                ),
+                (
+                    "value".into(),
+                    keyframe
+                        .value
+                        .to_json()
+                        .map_err(|error| error.within(format!("{at}, value")))?,
+                ),
             ]))
         };
         discrete
             .keyframes
             .iter()
+            .enumerate()
             .map(keyframe_json)
             .collect::<Result<Vec<_>>>()?
     } else if let Some(curve) = any.downcast_ref::<CurveTrack<T>>() {
         (0..curve.keyframes.len())
-            .map(|index| curve_keyframe_json(curve, index))
+            .map(|index| curve_keyframe_json(curve, index, &format!("{here}, keyframe {index}")))
             .collect::<Result<Vec<_>>>()?
     } else {
         return Err(not_supported(format!(
@@ -297,19 +354,27 @@ fn write_track<T: Element>(track: &dyn AnimationTrack) -> Result<Json> {
     ]))
 }
 
-fn curve_keyframe_json<T: Element>(curve: &CurveTrack<T>, index: usize) -> Result<Json> {
+fn curve_keyframe_json<T: Element>(curve: &CurveTrack<T>, index: usize, at: &str) -> Result<Json> {
     let keyframe = &curve.keyframes[index];
+    let member = |name: &str, value: Result<Json>| {
+        value.map_err(|error| error.within(format!("{at}, {name}")))
+    };
     let mut properties = vec![
-        ("time".to_owned(), Json::float32(keyframe.time)?),
-        ("value".to_owned(), keyframe.value.to_json()?),
+        ("time".to_owned(), member("time", keyframe.time.to_json())?),
+        (
+            "value".to_owned(),
+            member("value", keyframe.value.to_json())?,
+        ),
         (
             "interpolation".to_owned(),
             Json::string(curve.interpolation_at(index).name()),
         ),
     ];
     if let Some(tangents) = &curve.tangents {
-        properties.push(("leftTangent".into(), tangents[index].left.to_json()?));
-        properties.push(("rightTangent".into(), tangents[index].right.to_json()?));
+        let left = member("leftTangent", tangents[index].left.to_json())?;
+        let right = member("rightTangent", tangents[index].right.to_json())?;
+        properties.push(("leftTangent".into(), left));
+        properties.push(("rightTangent".into(), right));
     }
     Ok(Json::Object(properties))
 }

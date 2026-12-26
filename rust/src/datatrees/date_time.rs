@@ -45,7 +45,14 @@ impl UtcDateTime {
 
     // TimeSpan.TotalMilliseconds divides ticks as a double, so far dates round as the engine's do.
     pub fn to_unix_milliseconds(self) -> i64 {
-        ((self.ticks - UNIX_EPOCH_TICKS) as f64 / TICKS_PER_MILLISECOND as f64) as i64
+        let since = self.ticks - UNIX_EPOCH_TICKS;
+        let rounded = (since as f64 / TICKS_PER_MILLISECOND as f64) as i64;
+        // The double rounds the last tick of year 9999 up into a date nothing reads.
+        if rounded <= (MAX_TICKS - UNIX_EPOCH_TICKS) / TICKS_PER_MILLISECOND {
+            rounded
+        } else {
+            since.div_euclid(TICKS_PER_MILLISECOND)
+        }
     }
 
     pub fn from_civil(
@@ -63,10 +70,10 @@ impl UtcDateTime {
         Self::from_ticks(ticks)
     }
 
-    // A text without an offset or Z is taken as UTC, where .NET would take it as local time.
+    // A date, an optional time, and after a time an optional zone. A time with no zone is UTC.
     pub fn parse_iso8601(text: &str) -> Result<Self> {
         let failure = || invalid_data(format!("'{text}' is not an ISO 8601 date and time."));
-        let bytes = text.trim().as_bytes();
+        let bytes = text.as_bytes();
         let digits = |range: std::ops::Range<usize>| -> Option<i64> {
             let slice = bytes.get(range)?;
             slice.iter().all(u8::is_ascii_digit).then(|| {
@@ -75,12 +82,12 @@ impl UtcDateTime {
                     .fold(0, |value, digit| value * 10 + i64::from(digit - b'0'))
             })
         };
-        let separators_hold = bytes.len() >= 19
+        let has_time = bytes.len() > 10;
+        let has_seconds = bytes.get(16) == Some(&b':');
+        let separators_hold = bytes.len() >= 10
             && bytes[4] == b'-'
             && bytes[7] == b'-'
-            && matches!(bytes[10], b'T' | b't' | b' ')
-            && bytes[13] == b':'
-            && bytes[16] == b':';
+            && (!has_time || (bytes.len() >= 16 && bytes[10] == b'T' && bytes[13] == b':'));
         if !separators_hold {
             return Err(failure());
         }
@@ -89,10 +96,17 @@ impl UtcDateTime {
             digits(5..7).ok_or_else(failure)?,
             digits(8..10).ok_or_else(failure)?,
         );
+        let time_part = |present: bool, range: std::ops::Range<usize>| {
+            if present {
+                digits(range).ok_or_else(failure)
+            } else {
+                Ok(0)
+            }
+        };
         let (hour, minute, second) = (
-            digits(11..13).ok_or_else(failure)?,
-            digits(14..16).ok_or_else(failure)?,
-            digits(17..19).ok_or_else(failure)?,
+            time_part(has_time, 11..13)?,
+            time_part(has_time, 14..16)?,
+            time_part(has_seconds, 17..19)?,
         );
         if !(1..=12).contains(&month)
             || day < 1
@@ -104,9 +118,13 @@ impl UtcDateTime {
             return Err(failure());
         }
 
-        let mut position = 19;
+        let mut position = match (has_time, has_seconds) {
+            (false, _) => 10,
+            (true, false) => 16,
+            (true, true) => 19,
+        };
         let mut fraction_ticks = 0;
-        if bytes.get(position) == Some(&b'.') {
+        if has_seconds && bytes.get(position) == Some(&b'.') {
             let start = position + 1;
             let end = start
                 + bytes[start..]
@@ -122,8 +140,9 @@ impl UtcDateTime {
         }
 
         let offset_seconds = match &bytes[position..] {
-            [] | [b'Z' | b'z'] => 0,
-            [sign @ (b'+' | b'-'), rest @ ..] if rest.len() == 5 && rest[2] == b':' => {
+            [] => 0,
+            [b'Z'] if has_time => 0,
+            [sign @ (b'+' | b'-'), rest @ ..] if has_time && rest.len() == 5 && rest[2] == b':' => {
                 let offset_start = position + 1;
                 let hours = digits(offset_start..offset_start + 2).ok_or_else(failure)?;
                 let minutes = digits(offset_start + 3..offset_start + 5).ok_or_else(failure)?;
@@ -139,6 +158,9 @@ impl UtcDateTime {
             }
             _ => return Err(failure()),
         };
+        if year < 1 {
+            return Err(failure());
+        }
         Self::from_civil(
             year,
             month,
@@ -146,6 +168,7 @@ impl UtcDateTime {
             hour * 3600 + minute * 60 + second - offset_seconds,
             fraction_ticks,
         )
+        .map_err(|_| invalid_data(format!("'{text}' is outside the range of DateTime.")))
     }
 }
 
@@ -241,7 +264,9 @@ mod tests {
             "2026-02-29T00:00:00Z",
             "2026-13-01T00:00:00Z",
             "2026-01-01T00:00:00.12345678Z",
-            "2026-01-01",
+            "2026-01-01 00:00:00",
+            "2026-01-01Z",
+            "0001-01-01T00:00:00+01:00",
         ] {
             assert!(UtcDateTime::parse_iso8601(text).is_err(), "{text}");
         }

@@ -117,7 +117,7 @@ def insertion_index(keyframes: list[Keyframe], time: float) -> int:
 
 def _require_non_negative(time: float) -> None:
     if time < 0:
-        raise ValueError(f"Keyframe time {time} is negative.")
+        raise ValueError(f"Keyframe time {time:.9g} is negative.")
 
 
 @dataclass
@@ -181,7 +181,8 @@ class CurveTrack(AnimationTrack):
         _require_non_negative(time)
         time = to_float32(time)
         default = self.codec.default
-        if interpolation.requires_tangents and self.tangents is None:
+        # An interpolation the enum does not name is kept, as AnimX stores the byte.
+        if interpolation in (KeyframeInterpolation.Tangent, KeyframeInterpolation.CubicBezier) and self.tangents is None:
             self.tangents = [Tangents(default, default) for _ in self.keyframes]
         if self.interpolations is None and interpolation != self.shared_interpolation:
             if not self.keyframes:

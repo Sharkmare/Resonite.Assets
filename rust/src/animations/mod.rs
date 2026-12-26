@@ -301,7 +301,12 @@ impl<T: Element> CurveTrack<T> {
         right_tangent: T,
     ) -> Result<usize> {
         require_non_negative(time)?;
-        if interpolation.requires_tangents()? && self.tangents.is_none() {
+        // An interpolation the enum does not name is kept, as AnimX stores the byte.
+        let needs_tangents = matches!(
+            interpolation,
+            KeyframeInterpolation::TANGENT | KeyframeInterpolation::CUBIC_BEZIER
+        );
+        if needs_tangents && self.tangents.is_none() {
             self.tangents = Some(vec![Tangents::default(); self.keyframes.len()]);
         }
         if self.interpolations.is_none() && interpolation != self.shared_interpolation {
@@ -478,8 +483,9 @@ mod tests {
             track.interpolations
         );
         assert_eq!(2, track.tangents.as_ref().unwrap().len());
-        assert!(track
+        track
             .insert(2.0, zero(), KeyframeInterpolation(9), zero(), zero())
-            .is_err());
+            .unwrap();
+        assert_eq!(KeyframeInterpolation(9), track.interpolation_at(2));
     }
 }

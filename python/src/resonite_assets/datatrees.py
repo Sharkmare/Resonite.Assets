@@ -9,6 +9,7 @@ import mmap
 import os
 import re
 import struct
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -62,7 +63,11 @@ class Timestamp:
     # Newtonsoft's BSON writer turns ticks into a double before dividing, then truncates toward zero.
     @property
     def unix_milliseconds(self) -> int:
-        return int(float(self.ticks - _UNIX_EPOCH_TICKS) / _TICKS_PER_MILLISECOND)
+        since = self.ticks - _UNIX_EPOCH_TICKS
+        rounded = int(float(since) / _TICKS_PER_MILLISECOND)
+        # The double rounds the last tick of year 9999 up into a date nothing reads.
+        latest = (_MAX_TICKS - _UNIX_EPOCH_TICKS) // _TICKS_PER_MILLISECOND
+        return rounded if rounded <= latest else since // _TICKS_PER_MILLISECOND
 
     # DateTime.ToString("O") for a UTC time.
     def isoformat(self) -> str:
@@ -70,25 +75,30 @@ class Timestamp:
         moment = dt.datetime(1, 1, 1) + dt.timedelta(seconds=seconds)
         return f"{moment:%Y-%m-%dT%H:%M:%S}.{fraction:07d}Z"
 
-    # DateTime.Parse with AssumeUniversal and AdjustToUniversal reads a time with no zone as UTC.
+    # A time with no zone is UTC.
     @classmethod
     def parse(cls, text: str) -> Timestamp:
-        match = _ISO_TIME.fullmatch(text.strip())
+        refusal = f"'{text}' is not an ISO 8601 date and time."
+        match = _ISO_TIME.fullmatch(text)
         if not match:
-            raise AssetFormatError(f"'{text}' is not a date.")
-        year, month, day, hour, minute, second, fraction, zone = match.groups()
-        moment = dt.datetime(int(year), int(month), int(day), int(hour or 0), int(minute or 0), int(second or 0))
-        fraction_ticks = round(int((fraction or "0").ljust(8, "0")[:8]) / 10)
-        if zone is None or zone == "Z":
-            offset = dt.timedelta()
-        else:
-            sign = -1 if zone[0] == "-" else 1
-            offset = sign * dt.timedelta(hours=int(zone[1:3]), minutes=int(zone[-2:]))
-        local_ticks = (moment - dt.datetime(1, 1, 1)) // dt.timedelta(microseconds=1) * 10 + fraction_ticks
-        return cls(local_ticks - offset // dt.timedelta(microseconds=1) * 10)
+            raise AssetFormatError(refusal)
+        year, month, day, hour, minute, second, fraction, sign, offset_hours, offset_minutes = match.groups()
+        try:
+            moment = dt.datetime(int(year), int(month), int(day), int(hour or 0), int(minute or 0), int(second or 0))
+        except ValueError as error:
+            raise AssetFormatError(refusal) from error
+        offset_hours, offset_minutes = int(offset_hours or 0), int(offset_minutes or 0)
+        if offset_hours > 14 or offset_minutes > 59:
+            raise AssetFormatError(refusal)
+        offset = (offset_hours * 3600 + offset_minutes * 60) * _TICKS_PER_SECOND * (-1 if sign == "-" else 1)
+        local = (moment - dt.datetime(1, 1, 1)) // dt.timedelta(microseconds=1) * 10 + int((fraction or "").ljust(7, "0"))
+        if not 0 <= local - offset <= _MAX_TICKS:
+            raise AssetFormatError(f"'{text}' is outside the range of DateTime.")
+        return cls(local - offset)
 
 
-_ISO_TIME = re.compile(r"(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?(Z|[+-]\d{2}:?\d{2})?")
+# A date, an optional time with optional seconds and fraction, and after a time an optional zone.
+_ISO_TIME = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})(?:T([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]{1,7}))?)?(?:Z|([+-])([0-9]{2}):([0-9]{2}))?)?")
 
 
 class DataTreeCompression(enum.IntEnum):
@@ -206,7 +216,9 @@ def _read_element(data: bytes, position: int, kind: int, leaves: _SharedLeaves):
     if kind == _Kind.STRING:
         byte_length = _I32.unpack_from(data, position)[0]
         position += 4
-        if byte_length < 1 or position + byte_length > len(data) or data[position + byte_length - 1] != 0:
+        if byte_length < 1 or position + byte_length > len(data):
+            raise AssetFormatError(f"BSON string at byte {position - 4} claims {byte_length} bytes.")
+        if data[position + byte_length - 1] != 0:
             raise AssetFormatError("BSON string is not null terminated.")
         return _strict_utf8(data[position:position + byte_length - 1]), position + byte_length
     if kind == _Kind.DOCUMENT:
@@ -217,7 +229,7 @@ def _read_element(data: bytes, position: int, kind: int, leaves: _SharedLeaves):
         binary_length = _I32.unpack_from(data, position)[0]
         position += 5
         if binary_length < 0 or position + binary_length > len(data):
-            raise AssetFormatError("BSON binary is cut short.")
+            raise AssetFormatError(f"BSON binary at byte {position - 5} claims {binary_length} bytes.")
         return bytes(data[position:position + binary_length]), position + binary_length
     if kind == _Kind.BOOLEAN:
         return data[position] != 0, position + 1
@@ -226,7 +238,7 @@ def _read_element(data: bytes, position: int, kind: int, leaves: _SharedLeaves):
         try:
             return Timestamp.from_unix_milliseconds(milliseconds), position + 8
         except ValueError as error:
-            raise AssetFormatError(str(error)) from error
+            raise AssetFormatError(f"BSON date {milliseconds} ms at byte {position} is outside the range of DateTime.") from error
     if kind == _Kind.NULL:
         return None, position
     if kind == _Kind.INT64:
@@ -403,8 +415,21 @@ def json_dumps(node, indented: bool = True) -> str:
     return "".join(parts)
 
 
+def _require_canonical_nans(node, path: str, depth: int = 0) -> None:
+    if isinstance(node, dict) and depth <= JSON_MAX_DEPTH:
+        for key, child in node.items():
+            _require_canonical_nans(child, f"{path}.{key}", depth + 1)
+    elif isinstance(node, list) and depth <= JSON_MAX_DEPTH:
+        for index, child in enumerate(node):
+            _require_canonical_nans(child, f"{path}[{index}]", depth + 1)
+    elif isinstance(node, float) and node != node and _F64.pack(node) != _F64.pack(_NAN):
+        bits = int.from_bytes(_F64.pack(node), "little")
+        raise AssetFormatError(f"{path}: typed JSON holds no NaN but the engine's FFF8000000000000, and this one has the bits {bits:016X}.")
+
+
 def json_write(node, append, indented: bool = True) -> None:
     with jsontext.recursion_allowance(JSON_MAX_DEPTH):
+        _require_canonical_nans(node, "$")
         jsontext.dump(node, append, indented, convert=_to_json)
 
 
@@ -506,8 +531,30 @@ def _parse_typed_json(text: str, from_latin1: bool):
             raise AssetFormatError(f"Invalid JSON: {error}") from error
         except AssetFormatError:
             # A syntax error further on is reported first.
-            jsontext.loads(text)
-            raise
+            path = _failing_path(jsontext.loads(text), "$")
+            if path is None:
+                raise
+            raise AssetFormatError(f"{path}: {sys.exc_info()[1]}") from None
+
+
+# Where the first value typed JSON cannot hold sits, in the order the builder met them.
+def _failing_path(value, path: str) -> str | None:
+    builder = _TypedJsonBuilder(from_latin1=False)
+    try:
+        if isinstance(value, jsontext.JsonNumber):
+            (builder.double if not value.is_integer_literal else builder.integer)(str(value))
+        elif isinstance(value, jsontext.JsonObject) and len(value) == 1 and value[0][0] in _TAGS:
+            content = value[0][1]
+            if isinstance(content, jsontext.JsonNumber):
+                content = (builder.double if not content.is_integer_literal else builder.integer)(str(content))
+            builder.tagged(value[0][0], content)
+        elif isinstance(value, jsontext.JsonObject):
+            return next((found for key, child in value if (found := _failing_path(child, f"{path}.{key}"))), None)
+        elif isinstance(value, list):
+            return next((found for index, child in enumerate(value) if (found := _failing_path(child, f"{path}[{index}]"))), None)
+    except AssetFormatError:
+        return path
+    return None
 
 
 class _TypedJsonBuilder:
@@ -522,13 +569,16 @@ class _TypedJsonBuilder:
         if value is None:
             value = int(text)
             if not INT64_MIN <= value <= INT64_MAX:
-                raise AssetFormatError(f"{text} is outside {INT64_MIN}..{INT64_MAX}.")
+                raise AssetFormatError(f"{text} does not fit a 64-bit integer.")
             if len(self.integers) < _SHARE_LIMIT:
                 self.integers[text] = value
         return value
 
     def double(self, text: str) -> float:
-        return _shared(self.doubles, text, float)
+        value = _shared(self.doubles, text, float)
+        if not math.isfinite(value):
+            raise AssetFormatError(f"{text} is not a finite double.")
+        return value
 
     def constant(self, name: str):
         raise AssetFormatError(f"'{name}' is not valid JSON.")
@@ -562,7 +612,7 @@ class _TypedJsonBuilder:
             if type(content) is not int:
                 raise AssetFormatError(f"{_INT32_TAG} does not hold an integer.")
             if not -(1 << 31) <= content < 1 << 31:
-                raise AssetFormatError(f"{content} is outside {-(1 << 31)}..{(1 << 31) - 1}.")
+                raise AssetFormatError(f"{content} does not fit a 32-bit integer.")
             return _shared(self.leaves.int32, content, Int32)
         if tag == _DATE_TAG:
             return Timestamp.parse(jsontext.require_kind(content, str, "a date string"))
@@ -579,8 +629,12 @@ class _TypedJsonBuilder:
             number = _DOUBLE_TEXT.fullmatch(text)
             if number is None:
                 raise AssetFormatError(f"'{text}' is not a double.")
-            return float(number[1].replace(",", ""))
+            parsed = float(number[1].replace(",", ""))
+            if not math.isfinite(parsed):
+                raise AssetFormatError(f"'{text}' is not a finite double.")
+            return parsed
         return _NOT_TAGGED
 
 
 _NOT_TAGGED = object()
+_TAGS = (_INT32_TAG, _DATE_TAG, _BINARY_TAG, _DOUBLE_TAG)

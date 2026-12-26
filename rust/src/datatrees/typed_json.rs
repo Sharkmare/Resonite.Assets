@@ -2,7 +2,7 @@ use std::fmt;
 use std::io::{self, Write as _};
 
 use crate::datatrees::{DataTreeDictionary, DataTreeNode, UtcDateTime};
-use crate::error::{invalid_data, Result};
+use crate::error::{invalid_data, Error, Result};
 use crate::json::{read_document, write_container, write_name, write_string, Build, Chunks, Json};
 
 const INT32_TAG: &str = "$int32";
@@ -12,7 +12,51 @@ const DOUBLE_TAG: &str = "$double";
 
 pub fn parse(utf8_json: &[u8]) -> Result<DataTreeNode> {
     read_document(utf8_json, &mut SyntaxCheck)?;
-    read_document(utf8_json, &mut Tree)
+    read_document(utf8_json, &mut Tree).map_err(|error| placed(error, utf8_json))
+}
+
+// Names where the refused value sits, read again once the tree has failed.
+fn placed(error: Error, utf8_json: &[u8]) -> Error {
+    match Json::parse(utf8_json)
+        .ok()
+        .and_then(|json| failing_path(&json, "$"))
+    {
+        Some(path) => error.within(path),
+        None => error,
+    }
+}
+
+fn is_tag(name: &str) -> bool {
+    matches!(name, INT32_TAG | DATE_TAG | BINARY_TAG | DOUBLE_TAG)
+}
+
+fn failing_path(json: &Json, path: &str) -> Option<String> {
+    match json {
+        Json::Number(text) => Tree.number(text).is_err().then(|| path.to_owned()),
+        Json::Array(items) => items
+            .iter()
+            .enumerate()
+            .find_map(|(index, child)| failing_path(child, &format!("{path}[{index}]"))),
+        Json::Object(members) => match &members[..] {
+            [(tag, content)] if is_tag(tag) => {
+                let node = match content {
+                    Json::String(text) => Ok(DataTreeNode::String(text.clone())),
+                    Json::Number(text) => Tree.number(text),
+                    Json::Bool(flag) => Ok(DataTreeNode::Bool(*flag)),
+                    Json::Null => Ok(DataTreeNode::Null),
+                    Json::Array(_) => Ok(DataTreeNode::List(Vec::new())),
+                    Json::Object(_) => Ok(DataTreeNode::Dictionary(DataTreeDictionary::new())),
+                };
+                node.and_then(|node| from_tag(tag, node))
+                    .is_err()
+                    .then(|| path.to_owned())
+            }
+            _ => members
+                .iter()
+                .find_map(|(key, child)| failing_path(child, &format!("{path}.{key}"))),
+        },
+        _ => None,
+    }
 }
 
 // What parse gives, holding a small part of the text at a time.
@@ -27,7 +71,14 @@ fn read_chunked<R: io::Read + io::Seek>(mut input: R, chunk: usize) -> Result<Da
     let start = input.stream_position()?;
     read_document(Chunks::new(&mut input, chunk), &mut SyntaxCheck)?;
     input.seek(io::SeekFrom::Start(start))?;
-    read_document(Chunks::new(input, chunk), &mut Tree)
+    let tree = read_document(Chunks::new(&mut input, chunk), &mut Tree);
+    let Err(error) = tree else {
+        return tree;
+    };
+    input.seek(io::SeekFrom::Start(start))?;
+    let mut text = Vec::new();
+    input.read_to_end(&mut text)?;
+    Err(placed(error, &text))
 }
 
 struct SyntaxCheck;
@@ -118,11 +169,7 @@ impl Build for Tree {
             object.dictionary.add(tag, first)?;
         }
         object.properties += 1;
-        let tag = matches!(
-            name.as_str(),
-            INT32_TAG | DATE_TAG | BINARY_TAG | DOUBLE_TAG
-        );
-        if tag && object.properties == 1 {
+        if is_tag(&name) && object.properties == 1 {
             object.held = Some((name, value));
             return Ok(());
         }
@@ -182,6 +229,7 @@ pub fn to_text(node: &DataTreeNode, indented: bool) -> String {
 
 // The text to_text gives, written as it is made.
 pub fn write<W: io::Write>(output: W, node: &DataTreeNode, indented: bool) -> Result<()> {
+    require_canonical_nans(node, "$")?;
     write_through(output, |text| write_node(text, node, indented, 0))
 }
 
@@ -190,7 +238,30 @@ pub fn write_dictionary<W: io::Write>(
     dictionary: &DataTreeDictionary,
     indented: bool,
 ) -> Result<()> {
+    for (key, child) in dictionary.children.iter() {
+        require_canonical_nans(child, &format!("$.{key}"))?;
+    }
     write_through(output, |text| write_members(text, dictionary, indented, 0))
+}
+
+fn require_canonical_nans(node: &DataTreeNode, path: &str) -> Result<()> {
+    match node {
+        DataTreeNode::Dictionary(dictionary) => {
+            dictionary.children.iter().try_for_each(|(key, child)| {
+                require_canonical_nans(child, &format!("{path}.{key}"))
+            })
+        }
+        DataTreeNode::List(list) => list.iter().enumerate().try_for_each(|(index, child)| {
+            require_canonical_nans(child, &format!("{path}[{index}]"))
+        }),
+        DataTreeNode::Double(number) if number.is_nan() && number.to_bits() != DOTNET_NAN => {
+            Err(invalid_data(format!(
+                "{path}: typed JSON holds no NaN but the engine's FFF8000000000000, and this one has the bits {:016X}.",
+                number.to_bits()
+            )))
+        }
+        _ => Ok(()),
+    }
 }
 
 struct TextSink<W> {
@@ -379,10 +450,14 @@ fn parse_double_name(text: &str) -> Result<f64> {
     {
         return Err(invalid_data(format!("'{text}' is not a double.")));
     }
-    number
+    let parsed: f64 = number
         .replace(',', "")
         .parse()
-        .map_err(|_| invalid_data(format!("'{text}' is not a double.")))
+        .map_err(|_| invalid_data(format!("'{text}' is not a double.")))?;
+    if !parsed.is_finite() {
+        return Err(invalid_data(format!("'{text}' is not a finite double.")));
+    }
+    Ok(parsed)
 }
 
 #[cfg(test)]
@@ -396,7 +471,7 @@ mod tests {
         assert_eq!(node, parse(br#"{"$binary": "AAEC+/8="}"#).unwrap());
         match parse(br#"{"$binary": "AAEC-_8="}"#) {
             Err(crate::error::Error::InvalidData(message)) => assert_eq!(
-                "$binary is not base64: symbol '-' at position 4 is not in the base64 alphabet.",
+                "$: $binary is not base64: symbol '-' at position 4 is not in the base64 alphabet.",
                 message
             ),
             other => panic!("expected InvalidData, got {other:?}"),

@@ -15,6 +15,17 @@ pub enum Error {
     LossRefused(Vec<ConversionLoss>),
 }
 
+impl Error {
+    // Names where a refused value sits, keeping the kind of the failure.
+    pub(crate) fn within(self, place: impl Display) -> Self {
+        match self {
+            Error::InvalidData(message) => Error::InvalidData(format!("{place}: {message}")),
+            Error::NotSupported(message) => Error::NotSupported(format!("{place}: {message}")),
+            other => other,
+        }
+    }
+}
+
 impl Display for Error {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

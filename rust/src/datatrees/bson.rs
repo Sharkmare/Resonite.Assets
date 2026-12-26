@@ -72,12 +72,6 @@ impl<'a> BsonReader<'a> {
         Ok(i64::from_le_bytes(self.take_array()?))
     }
 
-    fn read_length(&mut self) -> Result<usize> {
-        let length = self.read_i32()?;
-        usize::try_from(length)
-            .map_err(|_| invalid_data(format!("BSON length {length} is negative.")))
-    }
-
     fn read_document(
         &mut self,
         mut add: impl FnMut(&str, DataTreeNode) -> Result<()>,
@@ -120,8 +114,11 @@ impl<'a> BsonReader<'a> {
             DOUBLE => DataTreeNode::Double(f64::from_le_bytes(self.take_array()?)),
             STRING => {
                 let byte_length = self.read_i32()?;
-                if byte_length < 1 {
-                    return Err(invalid_data("BSON string is not null terminated."));
+                if byte_length < 1 || byte_length as usize > self.bson.len() - self.position {
+                    return Err(invalid_data(format!(
+                        "BSON string at byte {} claims {byte_length} bytes.",
+                        self.position - 4
+                    )));
                 }
                 let bytes = self.take(byte_length as usize)?;
                 let (terminator, text) = bytes.split_last().expect("length is at least one");
@@ -144,13 +141,30 @@ impl<'a> BsonReader<'a> {
                 DataTreeNode::List(list)
             }
             BINARY => {
-                let length = self.read_length()?;
+                let stated = self.read_i32()?;
                 self.take(1)?;
+                let length = usize::try_from(stated)
+                    .ok()
+                    .filter(|&length| length <= self.bson.len() - self.position)
+                    .ok_or_else(|| {
+                        invalid_data(format!(
+                            "BSON binary at byte {} claims {stated} bytes.",
+                            self.position - 5
+                        ))
+                    })?;
                 DataTreeNode::Binary(self.take(length)?.to_vec())
             }
             BOOLEAN => DataTreeNode::Bool(self.take_array::<1>()?[0] != 0),
             DATE_TIME => {
-                DataTreeNode::DateTime(UtcDateTime::from_unix_milliseconds(self.read_i64()?)?)
+                let position = self.position;
+                let milliseconds = self.read_i64()?;
+                DataTreeNode::DateTime(UtcDateTime::from_unix_milliseconds(milliseconds).map_err(
+                    |_| {
+                        invalid_data(format!(
+                            "BSON date {milliseconds} ms at byte {position} is outside the range of DateTime."
+                        ))
+                    },
+                )?)
             }
             NULL => DataTreeNode::Null,
             INT32 => DataTreeNode::Int32(self.read_i32()?),

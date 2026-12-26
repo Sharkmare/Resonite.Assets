@@ -14,8 +14,12 @@ public static class DataTreeJson
     public const int MaxDepth = 1024;
     private const int FlushBytes = 1 << 16;
 
+    // The engine's double.NaN, the only NaN the name in typed JSON reads back as.
+    private const long CanonicalNaNBits = unchecked((long)0xFFF8000000000000);
+
     public static void Write(Stream output, DataTreeNode node, bool indented = true)
     {
+        RequireCanonicalNaNs(node, "$");
         using var json = new Utf8JsonWriter(output, new JsonWriterOptions { MaxDepth = MaxDepth, Indented = indented, NewLine = "\n", Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
         WriteNode(json, node);
     }
@@ -41,6 +45,23 @@ public static class DataTreeJson
     {
         using FileStream file = File.OpenRead(path);
         return TypedJsonReader.Read(file);
+    }
+
+    private static void RequireCanonicalNaNs(DataTreeNode node, string path)
+    {
+        switch (node)
+        {
+            case DataTreeDictionary dictionary:
+                foreach ((string key, DataTreeNode child) in dictionary.Children)
+                    RequireCanonicalNaNs(child, $"{path}.{key}");
+                break;
+            case DataTreeList list:
+                for (int index = 0; index < list.Children.Count; index++)
+                    RequireCanonicalNaNs(list.Children[index], $"{path}[{index}]");
+                break;
+            case DataTreeValue { Value: double number } when double.IsNaN(number) && BitConverter.DoubleToInt64Bits(number) != CanonicalNaNBits:
+                throw new InvalidDataException($"{path}: typed JSON holds no NaN but the engine's FFF8000000000000, and this one has the bits {BitConverter.DoubleToInt64Bits(number):X16}.");
+        }
     }
 
     private static void WriteNode(Utf8JsonWriter json, DataTreeNode node)

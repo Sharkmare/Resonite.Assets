@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import enum
+import math
 import struct
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -117,15 +118,33 @@ _NUMBERS = {
 }
 
 
-def _number_codec(number: _Number) -> ValueCodec:
+def _number_codec(element: ElementType, number: _Number) -> ValueCodec:
     layout = struct.Struct("<" + number.layout)
-    if number.layout == "f":
-        from_json, to_json, default = jsontext.single, jsontext.format_single, 0.0
-    elif number.layout == "d":
-        from_json, to_json, default = jsontext.double, jsontext.format_double, 0.0
+    if number.layout in ("f", "d"):
+        name = "float" if number.layout == "f" else "double"
+        read_text = jsontext.single if number.layout == "f" else jsontext.double
+        format_text = jsontext.format_single if number.layout == "f" else jsontext.format_double
+
+        def from_json(value):
+            parsed = read_text(value)
+            if not math.isfinite(parsed):
+                raise AssetFormatError(f"{value} is not a finite {name}.")
+            return parsed
+
+        def to_json(value):
+            if not math.isfinite(value):
+                shown = "NaN" if math.isnan(value) else "Infinity" if value > 0 else "-Infinity"
+                raise ValueError(f"{shown} cannot be written to AnimJ.")
+            return format_text(value)
+        default = 0.0
     else:
-        def from_json(value, low=number.minimum, high=number.maximum):
-            return jsontext.integer(value, low, high)
+        def from_json(value, low=number.minimum, high=number.maximum, name=element.engine_name):
+            jsontext.require_kind(value, jsontext.JsonNumber, "a number")
+            if not value.is_integer_literal:
+                raise AssetFormatError(f"{value} is not an integer.")
+            if not low <= int(value) <= high:
+                raise AssetFormatError(f"{value} does not fit {name}.")
+            return int(value)
         to_json, default = int, 0
     return ValueCodec(lambda reader: reader.unpack(layout)[0], lambda writer, value: writer.pack(layout, value),
                       from_json, to_json, default)
@@ -237,7 +256,10 @@ def _composite_codec(element: ElementType, composite: _Composite, component: Val
         parts = []
         for index, name in enumerate(composite.names):
             if name in value:
-                parts.append(component.from_json(value.get(name)))
+                try:
+                    parts.append(component.from_json(value.get(name)))
+                except AssetFormatError as error:
+                    raise AssetFormatError(f"{name}: {error}") from error
             elif opaque_alpha is not None and index == count - 1:
                 parts.append(opaque_alpha)
             else:
@@ -253,7 +275,7 @@ def _composite_codec(element: ElementType, composite: _Composite, component: Val
 
 def _build_codecs() -> dict[ElementType, ValueCodec]:
     codecs = {ElementType.BOOL: _BOOL, ElementType.STRING: _STRING}
-    codecs.update({element: _number_codec(number) for element, number in _NUMBERS.items()})
+    codecs.update({element: _number_codec(element, number) for element, number in _NUMBERS.items()})
     for element, composite in _COMPOSITES.items():
         codecs[element] = _composite_codec(element, composite, codecs[composite.component])
     return codecs

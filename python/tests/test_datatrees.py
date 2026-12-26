@@ -43,10 +43,12 @@ def test_uncompressed_data_tree_is_refused_like_the_engine_does():
 
 
 def test_non_finite_doubles_are_wrapped():
-    text = datatrees.json_dumps({"Nan": math.nan, "Up": math.inf, "Down": -math.inf}, indented=False)
+    text = datatrees.json_dumps({"Nan": -math.nan, "Up": math.inf, "Down": -math.inf}, indented=False)
     assert text == '{"Nan":{"$double":"NaN"},"Up":{"$double":"Infinity"},"Down":{"$double":"-Infinity"}}'
     read = datatrees.json_loads(text)
     assert math.isnan(read["Nan"]) and read["Up"] == math.inf and read["Down"] == -math.inf
+    with pytest.raises(AssetFormatError, match="7FF8000000000000"):
+        datatrees.json_dumps({"Nan": math.nan})
 
 
 def test_an_object_with_one_unknown_tag_or_two_properties_stays_a_dictionary():

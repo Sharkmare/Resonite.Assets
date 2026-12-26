@@ -1,3 +1,4 @@
+using System.Globalization;
 using Resonite.Assets.Values;
 
 namespace Resonite.Assets.Animations;
@@ -93,7 +94,7 @@ public sealed class RawTrack<T> : AnimationTrack<T>
     internal override void ReadFrames(BinaryReader reader, int count)
     {
         Interval = reader.ReadSingle();
-        Frames.Capacity = count;
+        Frames.Capacity = KeyframeOrder.Capacity(reader, count);
         for (int index = 0; index < count; index++)
             Frames.Add(NullableCodec.Read(reader));
     }
@@ -110,7 +111,7 @@ public sealed class DiscreteTrack<T> : AnimationTrack<T>
     // Inserts where DiscreteAnimationTrack.InsertKeyFrame does, so keyframe order matches the engine.
     public int Insert(float time, T value)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(time);
+        KeyframeOrder.RequireNonNegative(time);
         int index = KeyframeOrder.InsertionIndex(Keyframes.Count, index => Keyframes[index].Time, time);
         Keyframes.Insert(index, new Keyframe<T>(time, value));
         return index;
@@ -127,7 +128,7 @@ public sealed class DiscreteTrack<T> : AnimationTrack<T>
 
     internal override void ReadFrames(BinaryReader reader, int count)
     {
-        Keyframes.Capacity = count;
+        Keyframes.Capacity = KeyframeOrder.Capacity(reader, count);
         for (int index = 0; index < count; index++)
         {
             float time = reader.ReadSingle();
@@ -155,8 +156,9 @@ public sealed class CurveTrack<T> : AnimationTrack<T>
     // Follows CurveAnimationTrack.InsertKeyFrame and its EnsureArrays (docs/formats/animx.md).
     public int Insert(float time, T value, KeyframeInterpolation interpolation = KeyframeInterpolation.Linear, T? leftTangent = default, T? rightTangent = default)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(time);
-        if (interpolation.RequiresTangents() && Tangents is null)
+        KeyframeOrder.RequireNonNegative(time);
+        // An interpolation the enum does not name is kept, as AnimX stores the byte.
+        if (interpolation is KeyframeInterpolation.Tangent or KeyframeInterpolation.CubicBezier && Tangents is null)
             Tangents = [.. Enumerable.Repeat(default(Tangents<T>), Keyframes.Count)];
         if (Interpolations is null && interpolation != SharedInterpolation)
         {
@@ -202,7 +204,7 @@ public sealed class CurveTrack<T> : AnimationTrack<T>
         byte flags = reader.ReadByte();
         if ((flags & PerKeyframeInterpolationFlag) != 0)
         {
-            Interpolations = new List<KeyframeInterpolation>(count);
+            Interpolations = new List<KeyframeInterpolation>(KeyframeOrder.Capacity(reader, count));
             for (int index = 0; index < count; index++)
                 Interpolations.Add((KeyframeInterpolation)reader.ReadByte());
         }
@@ -210,7 +212,7 @@ public sealed class CurveTrack<T> : AnimationTrack<T>
         {
             SharedInterpolation = (KeyframeInterpolation)reader.ReadByte();
         }
-        Keyframes.Capacity = count;
+        Keyframes.Capacity = KeyframeOrder.Capacity(reader, count);
         for (int index = 0; index < count; index++)
         {
             T value = Codec.Read(reader);
@@ -218,7 +220,7 @@ public sealed class CurveTrack<T> : AnimationTrack<T>
         }
         if ((flags & TangentsFlag) == 0)
             return;
-        Tangents = new List<Tangents<T>>(count);
+        Tangents = new List<Tangents<T>>(KeyframeOrder.Capacity(reader, count));
         for (int index = 0; index < count; index++)
         {
             T left = Codec.Read(reader);
@@ -237,6 +239,17 @@ public sealed class CurveTrack<T> : AnimationTrack<T>
 
 internal static class KeyframeOrder
 {
+    // Negative zero is a time of zero, so only an ordered comparison refuses.
+    public static void RequireNonNegative(float time)
+    {
+        if (time < 0)
+            throw new ArgumentOutOfRangeException(nameof(time), $"Keyframe time {time.ToString(CultureInfo.InvariantCulture)} is negative.");
+    }
+
+    // The count is untrusted, and every entry takes at least one byte of what is left.
+    public static int Capacity(BinaryReader reader, int count)
+        => (int)Math.Min(count, reader.BaseStream.Length - reader.BaseStream.Position);
+
     public static int InsertionIndex(int count, Func<int, float> timeAt, float time)
     {
         if (count == 0 || time >= timeAt(count - 1))

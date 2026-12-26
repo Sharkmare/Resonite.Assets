@@ -57,8 +57,8 @@ macro_rules! integer_elements {
             }
 
             fn from_json(json: &Json) -> Result<Self> {
-                let wide = json_integer(json)?;
-                <$type>::try_from(wide).map_err(|_| invalid_data(format!("{wide} does not fit {}.", stringify!($type))))
+                let (wide, text) = json_integer(json, Self::ELEMENT_TYPE)?;
+                <$type>::try_from(wide).map_err(|_| does_not_fit(text, Self::ELEMENT_TYPE))
             }
 
             fn to_json(&self) -> Result<Json> {
@@ -84,16 +84,22 @@ impl Component for u8 {
 }
 
 // Utf8JsonReader's GetInt32 and kin: integer text only, no fraction or exponent.
-fn json_integer(json: &Json) -> Result<i128> {
+fn json_integer(json: &Json, element: ElementType) -> Result<(i128, &str)> {
     match json {
         Json::Number(text) if !text.contains(['.', 'e', 'E']) => text
             .parse::<i128>()
-            .map_err(|_| invalid_data(format!("{text} is not an integer this format can hold."))),
+            .map(|wide| (wide, text.as_str()))
+            .map_err(|_| does_not_fit(text, element)),
+        Json::Number(text) => Err(invalid_data(format!("{text} is not an integer."))),
         other => Err(invalid_data(format!(
             "Expected an integer, found {}.",
             describe(other)
         ))),
     }
+}
+
+fn does_not_fit(text: &str, element: ElementType) -> crate::error::Error {
+    invalid_data(format!("{text} does not fit {}.", element.engine_name()))
 }
 
 macro_rules! float_elements {
@@ -117,12 +123,16 @@ macro_rules! float_elements {
                         .parse::<$type>()
                         .ok()
                         .filter(|value| value.is_finite())
-                        .ok_or_else(|| invalid_data(format!("{text} is not a finite {}.", stringify!($type)))),
+                        .ok_or_else(|| invalid_data(format!("{text} is not a finite {}.", Self::ELEMENT_TYPE.engine_name()))),
                     other => Err(invalid_data(format!("Expected a number, found {}.", describe(other)))),
                 }
             }
 
             fn to_json(&self) -> Result<Json> {
+                if !self.is_finite() {
+                    let shown = if self.is_nan() { "NaN" } else if *self > 0.0 { "Infinity" } else { "-Infinity" };
+                    return Err(not_supported(format!("{shown} cannot be written to AnimJ.")));
+                }
                 Json::$to_json(*self)
             }
         }
@@ -318,7 +328,7 @@ pub(crate) fn composite_from_json<C: Composite>(json: &Json) -> Result<C> {
     }
     let names = C::LAYOUT.names;
     C::try_from_parts(|index| match json.get(names[index]) {
-        Some(part) => C::Part::from_json(part),
+        Some(part) => C::Part::from_json(part).map_err(|error| error.within(names[index])),
         None if C::LAYOUT.opaque_alpha && index == names.len() - 1 => Ok(C::Part::opaque()),
         None => Ok(C::Part::default()),
     })
