@@ -11,6 +11,9 @@ namespace Resonite.Assets.Tests;
 // The golden file every language's scene read is held to.
 public class FbxSceneGoldenTests
 {
+    // Windows and Linux round sine and cosine differently in the last digit.
+    private const double TrigonometryRounding = 1e-14;
+
     private static readonly string[] Files =
     [
         "scene_transforms", "scene_transform_parts", "scene_animation", "scene_blendshape", "scene_cubic_key", "scene_two_stacks", "scene_negative_time",
@@ -186,6 +189,27 @@ public class FbxSceneGoldenTests
         return new JsonObject { ["scenes"] = scenes, ["animations"] = animations };
     }
 
+    private static string? FirstDifference(JsonNode? expected, JsonNode? actual, string path)
+    {
+        if (expected is JsonObject expectedObject && actual is JsonObject actualObject)
+        {
+            string expectedNames = string.Join(',', expectedObject.Select(member => member.Key)), actualNames = string.Join(',', actualObject.Select(member => member.Key));
+            if (expectedNames != actualNames) return $"{path}: expected members {expectedNames}, got {actualNames}";
+            return expectedObject.Select(member => FirstDifference(member.Value, actualObject[member.Key], $"{path}.{member.Key}")).FirstOrDefault(difference => difference is not null);
+        }
+        if (expected is JsonArray expectedItems && actual is JsonArray actualItems)
+        {
+            if (expectedItems.Count != actualItems.Count) return $"{path}: expected {expectedItems.Count} items, got {actualItems.Count}";
+            return expectedItems.Select((item, index) => FirstDifference(item, actualItems[index], $"{path}[{index}]")).FirstOrDefault(difference => difference is not null);
+        }
+        if (expected?.GetValueKind() == JsonValueKind.Number && actual?.GetValueKind() == JsonValueKind.Number)
+        {
+            double wanted = expected.GetValue<double>(), got = actual.GetValue<double>();
+            return Math.Abs(wanted - got) <= TrigonometryRounding * Math.Max(1, Math.Abs(wanted)) ? null : $"{path}: expected {wanted:R}, got {got:R}";
+        }
+        return JsonNode.DeepEquals(expected, actual) ? null : $"{path}: expected {expected?.ToJsonString()}, got {actual?.ToJsonString()}";
+    }
+
     [Fact]
     public void The_scene_reading_matches_the_golden_file_every_language_is_held_to()
     {
@@ -193,6 +217,6 @@ public class FbxSceneGoldenTests
         string text = Build().ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
         if (Environment.GetEnvironmentVariable(FixtureFiles.WriteVariable) == "1")
             File.WriteAllText(path, text);
-        Assert.Equal(JsonNode.Parse(File.ReadAllText(path))!.ToJsonString(), JsonNode.Parse(text)!.ToJsonString());
+        Assert.Null(FirstDifference(JsonNode.Parse(File.ReadAllText(path)), JsonNode.Parse(text), "$"));
     }
 }
