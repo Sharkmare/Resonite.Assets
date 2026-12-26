@@ -31,8 +31,35 @@ public readonly partial record struct Double3
 
     // Methods, not properties: a property would show up in ToString and in the JSON form of the value.
     public double SqrMagnitude() => X * X + Y * Y + Z * Z;
-    public double Magnitude() => Math.Sqrt(SqrMagnitude());
-    public Double3 Normalized() => Magnitude() is var length && length > 0 ? this * (1 / length) : Zero;
+    public double Magnitude()
+    {
+        double square = SqrMagnitude();
+        double largest = Largest();
+        // Squares that overflow or underflow are taken of the vector scaled into range.
+        return double.IsNormal(square) || !(largest > 0 && double.IsFinite(largest))
+            ? Math.Sqrt(square)
+            : largest * Math.Sqrt(Over(largest).SqrMagnitude());
+    }
+
+    public Double3 Normalized()
+    {
+        double square = SqrMagnitude();
+        if (double.IsNormal(square))
+            return this * (1 / Math.Sqrt(square));
+        if (this == Zero)
+            return Zero;
+        double largest = Largest();
+        if (!double.IsFinite(largest))
+            return this * (1 / largest);
+        Double3 scaled = Over(largest);
+        return scaled * (1 / Math.Sqrt(scaled.SqrMagnitude()));
+    }
+
+    // Itself, or its direction where its length cannot be squared.
+    internal Double3 InRange() => double.IsNormal(SqrMagnitude()) || this == Zero ? this : Normalized();
+
+    private double Largest() => Math.Max(Math.Abs(X), Math.Max(Math.Abs(Y), Math.Abs(Z)));
+    private Double3 Over(double divisor) => new(X / divisor, Y / divisor, Z / divisor);
     public Double3 MirrorX() => new(0.0 - X, Y, Z);
 
     public static double Dot(Double3 a, Double3 b) => a.X * b.X + a.Y * b.Y + a.Z * b.Z;
@@ -49,7 +76,11 @@ public readonly partial record struct DoubleQ
 
     public DoubleQ Normalized()
     {
-        double length = Math.Sqrt(X * X + Y * Y + Z * Z + W * W);
+        double square = X * X + Y * Y + Z * Z + W * W;
+        double largest = Math.Max(Math.Max(Math.Abs(X), Math.Abs(Y)), Math.Max(Math.Abs(Z), Math.Abs(W)));
+        if (!double.IsNormal(square) && largest > 0 && double.IsFinite(largest))
+            return new DoubleQ(X / largest, Y / largest, Z / largest, W / largest).Normalized();
+        double length = Math.Sqrt(square);
         return new(X / length, Y / length, Z / length, W / length);
     }
 
@@ -89,6 +120,8 @@ public readonly partial record struct DoubleQ
     {
         if (forward == Double3.Zero)
             return Identity;
+        forward = forward.InRange();
+        up = up.InRange();
         Double3 look = forward.Normalized();
         Double3 side = Double3.Cross(up, look);
         if (IsApproximatelyZero(side.SqrMagnitude()))
@@ -128,9 +161,11 @@ public readonly partial record struct DoubleQ
     // floatQ.FromToRotation for directions.
     public static DoubleQ FromToRotation(Double3 from, Double3 to)
     {
-        double dot = Double3.Dot(from, to);
         if (from == to || from == Double3.Zero || to == Double3.Zero)
             return Identity;
+        if (!double.IsNormal(from.SqrMagnitude() * to.SqrMagnitude()))
+            (from, to) = (from.Normalized(), to.Normalized());
+        double dot = Double3.Dot(from, to);
         Double3 cross = Double3.Cross(from, to);
         if (cross.SqrMagnitude() <= 1e-8 && dot < 0)
         {
@@ -232,17 +267,25 @@ public readonly partial record struct Double4x4
     public void Decompose(out Double3 position, out DoubleQ rotation, out Double3 scale, out double shear)
     {
         position = Translation();
-        var lengths = new Double3(Math.Sqrt(M00 * M00 + M10 * M10 + M20 * M20), Math.Sqrt(M01 * M01 + M11 * M11 + M21 * M21), Math.Sqrt(M02 * M02 + M12 * M12 + M22 * M22));
-        Double3 x = new Double3(M00, M10, M20) * (1 / lengths.X);
-        Double3 a = new Double3(M01, M11, M21) * (1 / lengths.Y);
-        Double3 b = new Double3(M02, M12, M22) * (1 / lengths.Z);
+        Double3 columnX = new(M00, M10, M20), columnY = new(M01, M11, M21), columnZ = new(M02, M12, M22);
+        var lengths = new Double3(columnX.Magnitude(), columnY.Magnitude(), columnZ.Magnitude());
+        Double3 x = Axis(columnX, lengths.X);
+        Double3 a = Axis(columnY, lengths.Y);
+        Double3 b = Axis(columnZ, lengths.Z);
         rotation = FromAxes(a, b);
         // A flattened axis reads as infinite shear, so that no limit lets it through.
         shear = lengths.X == 0 || lengths.Y == 0 || lengths.Z == 0
             ? double.PositiveInfinity
             : Math.Max(Math.Abs(Double3.Dot(x, a)), Math.Max(Math.Abs(Double3.Dot(x, b)), Math.Abs(Double3.Dot(a, b))));
-        scale = Determinant3x3() < 0 ? lengths with { X = -lengths.X } : lengths;
+        double determinant = Determinant3x3();
+        if (!double.IsNormal(determinant))
+            determinant = Double3.Dot(x, Double3.Cross(a, b));
+        scale = determinant < 0 ? lengths with { X = -lengths.X } : lengths;
     }
+
+    // A flattened axis keeps the engine's NaN.
+    private static Double3 Axis(Double3 column, double length)
+        => double.IsNormal(column.SqrMagnitude()) || length == 0 ? column * (1 / length) : column.Normalized();
 
     // The engine takes X from Y cross Z, so the X column never turns the rotation.
     private static DoubleQ FromAxes(Double3 a, Double3 b)
@@ -278,11 +321,8 @@ public readonly partial record struct Double4x4
     public bool TryAffineInverseFast(out Double4x4 inverse)
     {
         double determinant = Determinant3x3();
-        if (determinant == 0.0)
-        {
-            inverse = default;
-            return false;
-        }
+        if (!double.IsNormal(determinant))
+            return TryBalancedAffineInverse(out inverse);
         determinant = 1.0 / determinant;
         double r00 = (M11 * M22 - M12 * M21) * determinant;
         double r01 = (M02 * M21 - M22 * M01) * determinant;
@@ -298,7 +338,7 @@ public readonly partial record struct Double4x4
             r10, r11, r12, 0.0 - (r10 * M03 + r11 * M13 + r12 * M23),
             r20, r21, r22, 0.0 - (r20 * M03 + r21 * M13 + r22 * M23),
             0.0, 0.0, 0.0, 1.0);
-        return true;
+        return IsFinite(ref inverse);
     }
 
     // False where double4x4.Inverse returns a zero matrix.
@@ -311,11 +351,8 @@ public readonly partial record struct Double4x4
         double c02 = M10 * (0.0 - s4) + M11 * s2 + M13 * s0;
         double c03 = M10 * s3 + M11 * (0.0 - s1) + M12 * s0;
         double determinant = M00 * c00 - M01 * c01 + M02 * c02 - M03 * c03;
-        if (determinant == 0.0)
-        {
-            inverse = default;
-            return false;
-        }
+        if (!double.IsNormal(determinant))
+            return TryBalancedInverse(out inverse);
         double d = 1.0 / determinant;
         double t0 = M00 * M11 - M01 * M10, t1 = M00 * M12 - M02 * M10, t2 = M03 * M10 - M00 * M13;
         double t3 = M01 * M12 - M02 * M11, t4 = M03 * M11 - M01 * M13, t5 = M02 * M13 - M03 * M12;
@@ -336,6 +373,109 @@ public readonly partial record struct Double4x4
             (0.0 - c01) * d, c11 * d, (0.0 - c21) * d, c31 * d,
             c02 * d, (0.0 - c12) * d, c22 * d, (0.0 - c32) * d,
             (0.0 - c03) * d, c13 * d, (0.0 - c23) * d, c33 * d);
+        return IsFinite(ref inverse);
+    }
+
+    private static bool IsFinite(ref Double4x4 matrix)
+    {
+        for (int row = 0; row < 4; row++)
+        {
+            for (int column = 0; column < 4; column++)
+            {
+                if (!double.IsFinite(matrix[row, column]))
+                {
+                    matrix = default;
+                    return false;
+                }
+            }
+        }
         return true;
+    }
+
+    // inverse(R M C) is inverse(C) inverse(M) inverse(R), and powers of two scale without rounding.
+    private bool TryBalancedInverse(out Double4x4 inverse)
+    {
+        inverse = default;
+        Span<int> rows = stackalloc int[4], columns = stackalloc int[4];
+        Span<double> balanced = stackalloc double[16];
+        if (!TryBalance(4, balanced, rows, columns))
+            return false;
+        var scaled = new Double4x4(
+            balanced[0], balanced[1], balanced[2], balanced[3], balanced[4], balanced[5], balanced[6], balanced[7],
+            balanced[8], balanced[9], balanced[10], balanced[11], balanced[12], balanced[13], balanced[14], balanced[15]);
+        if (!double.IsNormal(scaled.Determinant()) || !scaled.TryInvert(out Double4x4 found))
+            return false;
+        Span<double> values = stackalloc double[16];
+        for (int row = 0; row < 4; row++)
+        {
+            for (int column = 0; column < 4; column++)
+                values[row * 4 + column] = Math.ScaleB(found[row, column], columns[row] + rows[column]);
+        }
+        inverse = new(
+            values[0], values[1], values[2], values[3], values[4], values[5], values[6], values[7],
+            values[8], values[9], values[10], values[11], values[12], values[13], values[14], values[15]);
+        return IsFinite(ref inverse);
+    }
+
+    private bool TryBalancedAffineInverse(out Double4x4 inverse)
+    {
+        inverse = default;
+        Span<int> rows = stackalloc int[3], columns = stackalloc int[3];
+        Span<double> balanced = stackalloc double[9];
+        if (!TryBalance(3, balanced, rows, columns))
+            return false;
+        var scaled = new Double4x4(
+            balanced[0], balanced[1], balanced[2], 0, balanced[3], balanced[4], balanced[5], 0,
+            balanced[6], balanced[7], balanced[8], 0, 0, 0, 0, 1);
+        if (!double.IsNormal(scaled.Determinant3x3()) || !scaled.TryAffineInverseFast(out Double4x4 found))
+            return false;
+        Span<double> r = stackalloc double[9];
+        for (int row = 0; row < 3; row++)
+        {
+            for (int column = 0; column < 3; column++)
+                r[row * 3 + column] = Math.ScaleB(found[row, column], columns[row] + rows[column]);
+        }
+        inverse = new(
+            r[0], r[1], r[2], 0.0 - (r[0] * M03 + r[1] * M13 + r[2] * M23),
+            r[3], r[4], r[5], 0.0 - (r[3] * M03 + r[4] * M13 + r[5] * M23),
+            r[6], r[7], r[8], 0.0 - (r[6] * M03 + r[7] * M13 + r[8] * M23),
+            0.0, 0.0, 0.0, 1.0);
+        return IsFinite(ref inverse);
+    }
+
+    // False for a matrix holding a zero row or column, a NaN or an infinity.
+    private bool TryBalance(int size, Span<double> balanced, Span<int> rows, Span<int> columns)
+    {
+        for (int row = 0; row < size; row++)
+        {
+            double largest = 0;
+            for (int column = 0; column < size; column++)
+                largest = Math.Max(largest, Math.Abs(balanced[row * size + column] = this[row, column]));
+            if (!(largest > 0 && double.IsFinite(largest)))
+                return false;
+            rows[row] = -Math.ILogB(largest);
+            for (int column = 0; column < size; column++)
+                balanced[row * size + column] = Math.ScaleB(balanced[row * size + column], rows[row]);
+        }
+        for (int column = 0; column < size; column++)
+        {
+            double largest = 0;
+            for (int row = 0; row < size; row++)
+                largest = Math.Max(largest, Math.Abs(balanced[row * size + column]));
+            if (largest == 0)
+                return false;
+            columns[column] = -Math.ILogB(largest);
+            for (int row = 0; row < size; row++)
+                balanced[row * size + column] = Math.ScaleB(balanced[row * size + column], columns[column]);
+        }
+        return true;
+    }
+
+    private double Determinant()
+    {
+        double s0 = M20 * M31 - M21 * M30, s1 = M20 * M32 - M22 * M30, s2 = M23 * M30 - M20 * M33;
+        double s3 = M21 * M32 - M22 * M31, s4 = M23 * M31 - M21 * M33, s5 = M22 * M33 - M23 * M32;
+        return M00 * (M11 * s5 + M12 * s4 + M13 * s3) - M01 * (M10 * s5 + M12 * s2 + M13 * s1)
+            + M02 * (M10 * (0.0 - s4) + M11 * s2 + M13 * s0) - M03 * (M10 * s3 + M11 * (0.0 - s1) + M12 * s0);
     }
 }

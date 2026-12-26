@@ -100,4 +100,57 @@ public class ValueMathTests
         Assert.Equal("Double3 { X = 1, Y = 2, Z = 3 }", new Double3(1, 2, 3).ToString());
         Assert.Equal("DoubleQ { X = 0, Y = 0, Z = 0, W = 1 }", DoubleQ.Identity.ToString());
     }
+
+    [Theory]
+    [InlineData(1e200)]
+    [InlineData(1e-200)]
+    [InlineData(5e-324)]
+    public void Extreme_magnitudes_keep_their_direction_and_their_inverse(double size)
+    {
+        var diagonal = new Double3(size, size, 0);
+        double half = Math.Sqrt(0.5);
+        Assert.Equal(half, diagonal.Normalized().X, 1e-12);
+        Assert.Equal(half, new DoubleQ(size, 0, 0, size).Normalized().W, 1e-12);
+        Assert.Equal(1, DoubleQ.AxisAngleRadians(new Double3(size, 0, 0), Math.PI).X, 1e-12);
+        Assert.Equal(Turned(Double3.Right, Double3.Up), Turned(new Double3(size, 0, 0), new Double3(0, size, 0)));
+        Assert.Equal(DoubleQ.LookRotation(Double3.Right, Double3.Up), DoubleQ.LookRotation(new Double3(size, 0, 0), new Double3(0, size, 0)));
+
+        if (size < 1e-300)
+            return;
+        Double4x4 scaled = Double4x4.Trs(Double3.Zero, DoubleQ.Identity, new Double3(size, size, size));
+        Assert.True(scaled.TryInvert(out Double4x4 inverse));
+        Assert.Equal(1 / size, inverse.M00, (1 / size) * 1e-12);
+        Assert.True(scaled.TryAffineInverseFast(out Double4x4 affine));
+        Assert.Equal(1 / size, affine.M11, (1 / size) * 1e-12);
+        scaled.Decompose(out _, out DoubleQ rotation, out Double3 scale, out _);
+        Assert.Equal(size, scale.X, size * 1e-12);
+        Assert.Equal(1, Math.Abs(rotation.W), 1e-12);
+
+        static DoubleQ Turned(Double3 from, Double3 to) => DoubleQ.FromToRotation(from, to);
+    }
+
+    [Theory]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public void Numbers_that_are_not_finite_never_turn_into_numbers_that_are(double value)
+    {
+        Double3 normal = new Double3(value, 1, 0).Normalized();
+        Assert.True(double.IsNaN(normal.X));
+        Assert.True(double.IsNaN(new DoubleQ(value, 0, 0, 1).Normalized().X));
+        Double4x4 broken = Double4x4.Identity with { M01 = value };
+        Assert.False(broken.TryInvert(out _));
+        Assert.False(broken.TryAffineInverseFast(out _));
+        Assert.False((Double4x4.Identity with { M03 = value }).TryAffineInverseFast(out _));
+    }
+
+    [Fact]
+    public void Zero_and_singular_input_keeps_the_engine_answer()
+    {
+        Assert.Equal(Double3.Zero, Double3.Zero.Normalized());
+        Assert.True(double.IsNaN(new DoubleQ(0, 0, 0, 0).Normalized().W));
+        Double4x4 flat = Double4x4.Trs(Double3.Zero, DoubleQ.Identity, new Double3(0, 1, 1));
+        Assert.False(flat.TryInvert(out _));
+        Assert.False(flat.TryAffineInverseFast(out _));
+    }
 }
