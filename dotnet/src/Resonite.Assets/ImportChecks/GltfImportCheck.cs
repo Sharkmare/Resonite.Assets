@@ -372,7 +372,7 @@ public static class GltfImportCheck
         return materials;
     }
 
-    // The engine builds a mesh and its materials only for a node of the imported tree (ModelImporter.ImportNode).
+    // ModelImporter.ImportNode builds only what an imported node places.
     private static SortedSet<int> DrawnMeshes(GltfFile file)
     {
         var meshes = new SortedSet<int>();
@@ -510,7 +510,7 @@ public static class GltfImportCheck
         return found;
     }
 
-    // Joint indices of neutral_bone in the skins of the imported nodes placing this mesh (docs/formats/gltf.md).
+    // neutral_bone's joint indices in the skins that place this mesh (docs/formats/gltf.md).
     private static HashSet<int> NeutralJoints(GltfFile file, int meshIndex)
     {
         var found = new HashSet<int>();

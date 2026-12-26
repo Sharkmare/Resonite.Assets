@@ -772,7 +772,7 @@ fn label(element: &Json, index: usize) -> String {
     }
 }
 
-// The engine builds a mesh and its materials only for a node of the imported tree (ModelImporter.ImportNode).
+// ModelImporter.ImportNode builds only what an imported node places.
 fn drawn_meshes(file: &GltfFile) -> Result<BTreeSet<usize>> {
     let mut meshes = BTreeSet::new();
     for node_index in imported_nodes(file)? {
@@ -1488,7 +1488,7 @@ pub fn check_fbx(
     for material in fbx_drawn_materials(&scene)? {
         check_fbx_material(&scene, material, &mut counts, &mut names);
     }
-    check_fbx_expected_materials(&scene, options, &mut counts, &mut names);
+    check_fbx_expected_materials(&scene, options, &mut counts, &mut names)?;
     Ok(ImportCheckReport {
         findings: FBX_CHECK_FINDING_IDS
             .iter()
