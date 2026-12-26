@@ -24,13 +24,13 @@ internal static class ImageCommands
                 output.WriteLine((DdsFormat.IsDds(bytes) ? DescribeDds(bytes) : DescribeFrames(Decode(bytes))).ToJsonString());
                 return CommandLine.Succeeded;
             case ["to-png", var input, var target]:
-                StagedFile.Write(target, staged => PngFormat.Write(staged, Decode(File.ReadAllBytes(input)).Frames[0].Canvas));
+                StagedFile.Write(target, staged => PngFormat.Write(staged, FirstPicture(input)));
                 return CommandLine.Succeeded;
             case ["to-dds", var input, var target, .. var options]:
                 ToDdsOptions dds = ParseToDds(options);
                 StagedFile.Write(target, staged =>
                 {
-                    DdsImage image = MipChain.BuildDds(FirstImage(input), dds.Chain, dds.Storage);
+                    DdsImage image = MipChain.BuildDds(FirstPicture(input).ToRgbaImage(), dds.Chain, dds.Storage);
                     DdsFormat.Write(staged, image.Storage, image.Levels);
                 });
                 return CommandLine.Succeeded;
@@ -65,7 +65,14 @@ internal static class ImageCommands
         throw new InvalidDataException("The file is not a PNG, JPEG, GIF or WebP image.");
     }
 
-    private static RgbaImage FirstImage(string input) => Decode(File.ReadAllBytes(input)).Frames[0].Canvas.ToRgbaImage();
+    // A still PNG keeps its tRNS colour apart from the pixels, so a converted picture has to apply it.
+    private static PixelImage FirstPicture(string input)
+    {
+        byte[] file = File.ReadAllBytes(input);
+        return PngFormat.IsPng(file) && !PngFormat.IsAnimated(file)
+            ? PngFormat.Read(file).WithTransparentColourAsAlpha()
+            : Decode(file).Frames[0].Canvas;
+    }
 
     private static ToDdsOptions ParseToDds(string[] options)
     {
@@ -116,10 +123,16 @@ internal static class ImageCommands
         throw new UsageException($"{option} takes one of {string.Join(", ", choices.Select(choice => choice.Name))}, not '{text}'.");
     }
 
+    // An ASCII decimal with no spaces or separators, rounded to float before any range check.
+    internal static float? Decimal(string text) =>
+        float.TryParse(text, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent, CultureInfo.InvariantCulture, out float value) && float.IsFinite(value)
+            ? value
+            : null;
+
     private static float ParseAlphaCutoff(string text) =>
-        float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float cutoff) && cutoff > 0 && cutoff <= 1
+        Decimal(text) is { } cutoff && cutoff > 0 && cutoff < 1
             ? cutoff
-            : throw new UsageException($"--alpha-cutoff takes a number above 0 and at most 1, not '{text}'.");
+            : throw new UsageException($"--alpha-cutoff takes a number above 0 and below 1, not '{text}'.");
 
     private static JsonObject DescribeDds(byte[] file)
     {

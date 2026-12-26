@@ -5,6 +5,8 @@ import enum
 import numpy as np
 
 RGBA_CHANNELS = 4
+# .NET's Array.MaxLength, the largest image any of the three libraries holds.
+MAX_ARRAY_BYTES = 0x7FFF_FFC7
 ALLOWED_BIT_DEPTHS = (8, 16)
 
 

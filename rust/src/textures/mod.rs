@@ -14,6 +14,9 @@ mod webp_lossless;
 mod webp_lossy;
 mod webp_tables;
 
+// .NET's Array.MaxLength, the largest image any of the three libraries holds.
+pub(crate) const MAX_ARRAY_BYTES: u64 = 0x7FFF_FFC7;
+
 pub(crate) fn read_uint24(bytes: &[u8]) -> usize {
     bytes[0] as usize | (bytes[1] as usize) << 8 | (bytes[2] as usize) << 16
 }

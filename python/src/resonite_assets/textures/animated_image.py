@@ -106,5 +106,9 @@ class AnimatedImage:
         start = FrameDelay.zero()
         for index, frame in enumerate(self.frames):
             timings.append(FrameTiming(index, start, frame.delay))
-            start = start + frame.delay
+            try:
+                start = start + frame.delay
+            except OverflowError:
+                raise OverflowError(f"The delays do not fit 64 bits from frame {index}, "
+                                    f"whose delay is {frame.delay.numerator}/{frame.delay.denominator}.") from None
         return FrameTimingTable(timings, start)

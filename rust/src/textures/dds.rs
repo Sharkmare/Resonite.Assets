@@ -10,6 +10,12 @@ const HEADER_SIZE: u32 = 124;
 const PIXEL_FORMAT_SIZE: u32 = 32;
 const FILE_HEADER_LENGTH: usize = 4 + HEADER_SIZE as usize;
 const PIXEL_FORMAT_OFFSET: usize = 4 + 72;
+const DDSD_DEPTH: u32 = 0x80_0000;
+const DDS_CAPS2_CUBEMAP: u32 = 0x200;
+const DDS_CAPS2_VOLUME: u32 = 0x20_0000;
+const DEPTH_OFFSET: usize = 24;
+const MIP_COUNT_OFFSET: usize = 28;
+const CAPS2_OFFSET: usize = 112;
 const DDSD_CAPS: u32 = 0x1;
 const DDSD_HEIGHT: u32 = 0x2;
 const DDSD_WIDTH: u32 = 0x4;
@@ -26,7 +32,6 @@ const BGRA8_MASKS: [u32; 4] = [0x00FF_0000, 0x0000_FF00, 0x0000_00FF, 0xFF00_000
 const FOUR_CC_RGBA16F: u32 = 113;
 const FOUR_CC_RGBA32F: u32 = 116;
 const BGRA8_BIT_COUNT: u32 = 32;
-const MAXIMUM_LEVELS: u32 = 64;
 
 // Top row first, four floats a texel in the stored encoding (sRGB-encoded 0 to 1 for 8-bit colour).
 #[derive(Clone, Debug, PartialEq)]
@@ -348,13 +353,30 @@ pub fn level_payloads(file: &[u8]) -> Result<DdsPayloads<'_>> {
     if width == 0 || width > i32::MAX as u32 || height == 0 || height > i32::MAX as u32 {
         return Err(invalid_data(format!("DDS size {width}x{height}.")));
     }
+    let (depth, caps2) = (u32_at(file, DEPTH_OFFSET), u32_at(file, CAPS2_OFFSET));
+    if caps2 & (DDS_CAPS2_CUBEMAP | DDS_CAPS2_VOLUME) != 0 {
+        return Err(not_supported(format!(
+            "DDS caps2 at byte {CAPS2_OFFSET} is 0x{caps2:x}: cubemaps and volume textures are not supported."
+        )));
+    }
+    if u32_at(file, 8) & DDSD_DEPTH != 0 && depth > 1 {
+        return Err(not_supported(format!(
+            "DDS depth at byte {DEPTH_OFFSET} is {depth}: volume textures are not supported."
+        )));
+    }
+    let full_chain = mip_sizes(width as usize, height as usize)?.len();
+    if mip_count as usize > full_chain {
+        return Err(invalid_data(format!(
+            "DDS mipmap count at byte {MIP_COUNT_OFFSET} is {mip_count}, but a {width}x{height} image has at most {full_chain} levels."
+        )));
+    }
     let storage = read_storage(file)?;
     let bytes_per_texel = CHANNELS * storage.bytes_per_channel();
     let mut offset = FILE_HEADER_LENGTH;
     let mut levels = Vec::new();
     for (level_width, level_height) in mip_sizes(width as usize, height as usize)?
         .into_iter()
-        .take(mip_count.clamp(1, MAXIMUM_LEVELS) as usize)
+        .take(mip_count.max(1) as usize)
     {
         let length = level_width
             .checked_mul(level_height)

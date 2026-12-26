@@ -14,7 +14,8 @@ const CHUNK_HEADER_BYTES: usize = 8;
 const CHUNK_CRC_BYTES: usize = 4;
 const MAX_CHUNK_LENGTH: u32 = i32::MAX as u32;
 const MAX_ICC_NAME_BYTES: usize = 79;
-const MAX_OUTPUT_BYTES: u64 = i32::MAX as u64;
+const MAX_ICC_PROFILE_BYTES: u64 = 64 << 20;
+const MAX_DEFLATE_RATIO: u64 = 1032;
 const ANIMATION_CONTROL_BYTES: usize = 8;
 const FRAME_CONTROL_BYTES: usize = 26;
 const SEQUENCE_NUMBER_BYTES: usize = 4;
@@ -648,7 +649,7 @@ fn parse_header(data: &[u8]) -> Result<Header> {
     };
     let output_bytes =
         width as u64 * height as u64 * output_channels as u64 * if bit_depth == 16 { 2 } else { 1 };
-    if output_bytes > MAX_OUTPUT_BYTES {
+    if output_bytes > super::MAX_ARRAY_BYTES {
         return Err(invalid_data(format!(
             "A {width}x{height} image does not fit in one array."
         )));
@@ -682,8 +683,14 @@ fn parse_icc(data: &[u8]) -> Result<(String, Vec<u8>)> {
         .collect();
     let mut profile = Vec::new();
     ZlibDecoder::new(&data[terminator + 2..])
+        .take(MAX_ICC_PROFILE_BYTES + 1)
         .read_to_end(&mut profile)
         .map_err(|error| invalid_data(error.to_string()))?;
+    if profile.len() as u64 > MAX_ICC_PROFILE_BYTES {
+        return Err(invalid_data(format!(
+            "The iCCP profile inflates past {MAX_ICC_PROFILE_BYTES} bytes."
+        )));
+    }
     Ok((name, profile))
 }
 
@@ -722,6 +729,14 @@ fn reconstruct(
             }
         }
     };
+    let compressed_bytes: u64 = ranges.iter().map(|&(_, length)| length as u64).sum();
+    let pixel_bits = header.width as u64 * header.height as u64 * header.bits_per_pixel() as u64;
+    if compressed_bytes * MAX_DEFLATE_RATIO < pixel_bits / 8 {
+        return Err(invalid_data(format!(
+            "The IDAT data is {compressed_bytes} bytes, too few to fill a {}x{} image.",
+            header.width, header.height
+        )));
+    }
     let mut image = PixelImage::new(
         header.width,
         header.height,

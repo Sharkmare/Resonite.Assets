@@ -301,6 +301,28 @@ public static class MipChain
         }
     }
 
+    private static void RefuseChangedValues(RgbaImage levelZero, ChainSettings settings, int levelCount)
+    {
+        MipFilter[] filters = [.. Enumerable.Range(1, levelCount - 1).Where(index => !settings.SuppliedLevels.ContainsKey(index)).Select(settings.FilterFor)];
+        if (filters.Length == 0) return;
+        bool decodesSrgb = !settings.NormalMap && settings.ColourSpace == ColourSpace.Srgb && filters.Any(filter => filter != MipFilter.Nearest);
+        bool rings = filters.Any(filter => filter is MipFilter.CatmullRom or MipFilter.Mitchell or MipFilter.Kaiser or MipFilter.Lanczos);
+        float[] pixels = levelZero.Pixels;
+        for (int index = 0; index < pixels.Length; index++)
+        {
+            float value = pixels[index];
+            int channel = index % RgbaImage.Channels;
+            string? reason =
+                decodesSrgb && channel < 3 && value < 0f ? "negative colour has no sRGB value"
+                : rings && float.IsInfinity(value) ? "this filter has negative weights, which make NaN of infinity"
+                : null;
+            if (reason is null) continue;
+            int texel = index / RgbaImage.Channels;
+            string shown = float.IsPositiveInfinity(value) ? "infinity" : float.IsNegativeInfinity(value) ? "-infinity" : value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            throw new ArgumentException($"Level 0 texel ({texel % levelZero.Width}, {texel / levelZero.Width}) channel {"RGBA"[channel]} is {shown}: {reason}.", nameof(levelZero));
+        }
+    }
+
     // Each generated level is resampled from level 0, so a supplied level changes only the level it names.
     public static IReadOnlyList<RgbaImage> Build(RgbaImage levelZero, ChainSettings settings)
     {
@@ -321,6 +343,7 @@ public static class MipChain
             if (index < 0 || index >= sizes.Count)
                 throw new ArgumentException($"Filter for level {index}: a {sizes[0]} chain has levels 0 to {sizes.Count - 1}.", nameof(settings));
         }
+        RefuseChangedValues(levelZero, settings, sizes.Count);
         PreparedSource? source = null;
         var chain = new List<RgbaImage> { levelZero };
         for (int index = 1; index < sizes.Count; index++)

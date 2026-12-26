@@ -202,6 +202,8 @@ class _Decoder:
         self._padded_bytes = 0
         self._at_marker = False
         self._end_of_band_run = 0
+        self._scan_start = 0
+        self._block = (0, 0)
 
     def read_markers(self) -> None:
         file = self._file
@@ -514,6 +516,7 @@ class _Decoder:
         self._scans += 1
 
     def _decode_scan(self, scan_components: list[_Component], start: int, end: int, high: int, low: int) -> None:
+        self._scan_start = self._position
         self._reset_bits()
         self._end_of_band_run = 0
         single = len(scan_components) == 1
@@ -564,6 +567,7 @@ class _Decoder:
 
     def _decode_block(self, component: _Component, block_index: int, start: int, end: int, high: int, low: int) -> None:
         base = block_index * BLOCK_SIZE
+        self._block = (component.id, block_index)
         if not self._progressive:
             self._decode_sequential(component, base)
         elif start == 0:
@@ -584,7 +588,7 @@ class _Decoder:
         if size > MAX_DC_SIZE:
             raise AssetFormatError(f"A DC difference of {size} bits is too large for 8-bit samples.")
         component.dc_predictor += self._read_signed(size)
-        coefficients[base] = to_int16(component.dc_predictor)
+        coefficients[base] = self._coefficient(component.dc_predictor)
         index = 1
         while index < BLOCK_SIZE:
             symbol = self._decode(ac_table)
@@ -605,7 +609,7 @@ class _Decoder:
         if size > MAX_DC_SIZE:
             raise AssetFormatError(f"A DC difference of {size} bits is too large for 8-bit samples.")
         component.dc_predictor += self._read_signed(size)
-        component.coefficients[base] = to_int16(component.dc_predictor * (1 << low))
+        component.coefficients[base] = self._coefficient(component.dc_predictor * (1 << low))
 
     def _decode_ac_first(self, component: _Component, base: int, start: int, end: int, low: int) -> None:
         if self._end_of_band_run > 0:
@@ -625,7 +629,7 @@ class _Decoder:
             index += run
             if index > end:
                 raise AssetFormatError("An AC coefficient runs past the end of its spectral band.")
-            component.coefficients[base + ZIGZAG[index]] = to_int16(self._read_signed(magnitude) * (1 << low))
+            component.coefficients[base + ZIGZAG[index]] = self._coefficient(self._read_signed(magnitude) * (1 << low))
             index += 1
 
     def _decode_ac_refine(self, component: _Component, base: int, start: int, end: int, low: int) -> None:
@@ -672,7 +676,14 @@ class _Decoder:
         if self._read_bits(1) == 0 or (coefficients[position] & plus) != 0:
             return
         value = coefficients[position]
-        coefficients[position] = to_int16(value + plus if value >= 0 else value + minus)
+        coefficients[position] = self._coefficient(value + plus if value >= 0 else value + minus)
+
+    def _coefficient(self, value: int) -> int:
+        if -0x8000 <= value <= 0x7FFF:
+            return value
+        component_id, block_index = self._block
+        raise AssetFormatError(f"The scan at byte {self._scan_start} gives component {component_id} block {block_index} "
+                               f"the coefficient {value}, which does not fit 16 bits.")
 
     def _reconstruct(self, transform: JpegColourTransform) -> PixelImage:
         planes = [self._inverse_transform(component) for component in self._components]

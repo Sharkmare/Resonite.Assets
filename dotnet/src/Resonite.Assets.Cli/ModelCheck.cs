@@ -143,7 +143,7 @@ internal static class ModelCheck
     }
 
     private static float Distance(string text) =>
-        float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float distance) && float.IsFinite(distance) && distance >= 0f
+        ImageCommands.Decimal(text) is { } distance && distance >= 0f
             ? distance
             : throw new UsageException($"--accept-strips-below takes a distance in mesh units, zero or more, not '{text}'.");
 

@@ -56,6 +56,8 @@ public static partial class GifFormat
         int width = BinaryPrimitives.ReadUInt16LittleEndian(screen), height = BinaryPrimitives.ReadUInt16LittleEndian(screen[2..]);
         byte packed = screen[4];
         if (width == 0 || height == 0) throw new InvalidDataException($"The logical screen is {width}x{height}.");
+        if ((long)width * height * RgbaBytes > Array.MaxLength)
+            throw new InvalidDataException($"The logical screen at byte {HeaderBytes} is {width}x{height}, too large for one RGBA canvas.");
         byte[]? globalPalette = (packed & 0x80) != 0 ? reader.Take(RgbBytes << ((packed & 7) + 1), "the global colour table").ToArray() : null;
 
         var comments = new List<string>();

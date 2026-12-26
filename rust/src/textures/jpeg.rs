@@ -260,6 +260,8 @@ struct Decoder<'a> {
     padded_bytes: i32,
     at_marker: bool,
     end_of_band_run: i32,
+    scan_start: usize,
+    block: (u8, usize),
 }
 
 impl<'a> Decoder<'a> {
@@ -292,6 +294,8 @@ impl<'a> Decoder<'a> {
             padded_bytes: 0,
             at_marker: false,
             end_of_band_run: 0,
+            scan_start: 0,
+            block: (0, 0),
         }
     }
 
@@ -538,7 +542,7 @@ impl<'a> Decoder<'a> {
             let blocks_per_column = self.mcus_high * component.vertical;
             let coefficients =
                 component.blocks_per_line as u64 * blocks_per_column as u64 * BLOCK_SIZE as u64;
-            if coefficients > i32::MAX as u64 {
+            if coefficients > super::MAX_ARRAY_BYTES {
                 return Err(invalid_data(format!(
                     "A {}x{} image does not fit in one array.",
                     self.width, self.height
@@ -921,6 +925,7 @@ impl<'a> Decoder<'a> {
         high: i32,
         low: i32,
     ) -> Result<()> {
+        self.scan_start = self.position;
         self.reset_bits();
         self.end_of_band_run = 0;
         let single = scan_components.len() == 1;
@@ -1030,6 +1035,7 @@ impl<'a> Decoder<'a> {
         high: i32,
         low: i32,
     ) -> Result<()> {
+        self.block = (self.components[component_index].id, block_index);
         let from = block_index * BLOCK_SIZE;
         let mut block = [0i16; BLOCK_SIZE];
         block.copy_from_slice(
@@ -1095,7 +1101,8 @@ impl<'a> Decoder<'a> {
         let difference = self.take_signed(size);
         let component = &mut self.components[component_index];
         component.dc_predictor += difference;
-        block[0] = component.dc_predictor as i16;
+        let predictor = component.dc_predictor;
+        block[0] = self.coefficient(i64::from(predictor))?;
         let mut index = 1usize;
         while index < BLOCK_SIZE {
             self.refill();
@@ -1175,7 +1182,8 @@ impl<'a> Decoder<'a> {
         let difference = self.signed(size);
         let component = &mut self.components[component_index];
         component.dc_predictor += difference;
-        block[0] = (component.dc_predictor * (1 << low)) as i16;
+        let predictor = component.dc_predictor;
+        block[0] = self.coefficient(i64::from(predictor) << low)?;
         Ok(())
     }
 
@@ -1212,7 +1220,8 @@ impl<'a> Decoder<'a> {
                         "An AC coefficient runs past the end of its spectral band.",
                     ));
                 }
-                block[ZIGZAG[index] as usize] = (decoder.signed(magnitude) * (1 << low)) as i16;
+                let value = i64::from(decoder.signed(magnitude)) << low;
+                block[ZIGZAG[index] as usize] = decoder.coefficient(value)?;
                 index += 1;
             }
             Ok(())
@@ -1253,7 +1262,7 @@ impl<'a> Decoder<'a> {
                     while index <= end {
                         let position = ZIGZAG[index] as usize;
                         if block[position] != 0 {
-                            decoder.refine(block, position, plus, minus);
+                            decoder.refine(block, position, plus, minus)?;
                         } else {
                             if run == 0 {
                                 break;
@@ -1277,7 +1286,7 @@ impl<'a> Decoder<'a> {
                 while index <= end {
                     let position = ZIGZAG[index] as usize;
                     if block[position] != 0 {
-                        decoder.refine(block, position, plus, minus);
+                        decoder.refine(block, position, plus, minus)?;
                     }
                     index += 1;
                 }
@@ -1287,16 +1296,30 @@ impl<'a> Decoder<'a> {
         })
     }
 
-    fn refine(&mut self, block: &mut [i16; BLOCK_SIZE], position: usize, plus: i32, minus: i32) {
+    fn refine(
+        &mut self,
+        block: &mut [i16; BLOCK_SIZE],
+        position: usize,
+        plus: i32,
+        minus: i32,
+    ) -> Result<()> {
         if self.bit() == 0 || (block[position] as i32 & plus) != 0 {
-            return;
+            return Ok(());
         }
         let current = block[position] as i32;
-        block[position] = if current >= 0 {
-            current + plus
-        } else {
-            current + minus
-        } as i16;
+        let refined = current + if current >= 0 { plus } else { minus };
+        block[position] = self.coefficient(i64::from(refined))?;
+        Ok(())
+    }
+
+    fn coefficient(&self, value: i64) -> Result<i16> {
+        i16::try_from(value).map_err(|_| {
+            let (component, block) = self.block;
+            invalid_data(format!(
+                "The scan at byte {} gives component {component} block {block} the coefficient {value}, which does not fit 16 bits.",
+                self.scan_start
+            ))
+        })
     }
 
     fn reconstruct(&self, transform: JpegColourTransform) -> Result<PixelImage> {

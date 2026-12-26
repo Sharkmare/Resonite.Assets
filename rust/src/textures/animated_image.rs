@@ -167,7 +167,12 @@ impl AnimatedImage {
                 start,
                 delay: frame.delay,
             });
-            start = start.plus(frame.delay)?;
+            start = start.plus(frame.delay).map_err(|_| {
+                invalid_operation(format!(
+                    "The delays do not fit 64 bits from frame {index}, whose delay is {}/{}.",
+                    frame.delay.numerator, frame.delay.denominator
+                ))
+            })?;
         }
         Ok(FrameTimingTable {
             frames: timings,

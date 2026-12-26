@@ -17,12 +17,13 @@ PIXEL_FORMAT_SIZE = 32
 FILE_HEADER_LENGTH = 4 + HEADER_SIZE
 PIXEL_FORMAT_OFFSET = 4 + 72
 DDSD_CAPS, DDSD_HEIGHT, DDSD_WIDTH, DDSD_PITCH, DDSD_PIXEL_FORMAT, DDSD_MIP_MAP_COUNT = 0x1, 0x2, 0x4, 0x8, 0x1000, 0x20000
+DDSD_DEPTH, DDS_CAPS2_CUBEMAP, DDS_CAPS2_VOLUME = 0x800000, 0x200, 0x200000
+DEPTH_OFFSET, MIP_COUNT_OFFSET, CAPS2_OFFSET = 24, 28, 112
 DDS_CAPS_COMPLEX, DDS_CAPS_TEXTURE, DDS_CAPS_MIP_MAP = 0x8, 0x1000, 0x400000
 DDPF_ALPHA_PIXELS, DDPF_FOUR_CC, DDPF_RGB = 0x1, 0x4, 0x40
 BGRA8_MASKS = (0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000)
 FOUR_CC_RGBA16F, FOUR_CC_RGBA32F = 113, 116
 BGRA8_BIT_COUNT = 32
-MAXIMUM_LEVELS = 64
 
 
 # Legacy header only, because the engine's Pfim refuses the DX10 header for half floats.
@@ -215,11 +216,19 @@ def level_payloads(data: bytes) -> DdsPayloads:
     (mip_count,) = struct.unpack_from("<I", data, 28)
     if not 0 < width <= 0x7FFFFFFF or not 0 < height <= 0x7FFFFFFF:
         raise AssetFormatError(f"DDS size {width}x{height}.")
+    (flags,), (depth,), (caps2,) = (struct.unpack_from("<I", data, offset) for offset in (8, DEPTH_OFFSET, CAPS2_OFFSET))
+    if caps2 & (DDS_CAPS2_CUBEMAP | DDS_CAPS2_VOLUME):
+        raise NotImplementedError(f"DDS caps2 at byte {CAPS2_OFFSET} is 0x{caps2:x}: cubemaps and volume textures are not supported.")
+    if flags & DDSD_DEPTH and depth > 1:
+        raise NotImplementedError(f"DDS depth at byte {DEPTH_OFFSET} is {depth}: volume textures are not supported.")
+    full_chain = len(mip_sizes(width, height))
+    if mip_count > full_chain:
+        raise AssetFormatError(f"DDS mipmap count at byte {MIP_COUNT_OFFSET} is {mip_count}, but a {width}x{height} image has at most {full_chain} levels.")
     storage = _read_storage(data)
     bytes_per_texel = CHANNELS * storage.bytes_per_channel
     offset = FILE_HEADER_LENGTH
     payloads = []
-    for level_width, level_height in mip_sizes(width, height)[: min(max(mip_count, 1), MAXIMUM_LEVELS)]:
+    for level_width, level_height in mip_sizes(width, height)[: max(mip_count, 1)]:
         length = level_width * level_height * bytes_per_texel
         if offset + length > len(data):
             raise AssetFormatError("The DDS file ends inside its mip chain.")

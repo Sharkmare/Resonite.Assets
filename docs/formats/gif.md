@@ -20,7 +20,7 @@ GIF87a and GIF89a, with global and local colour tables of 2 to 256 entries, inte
 - **Metadata:** `GifInfo` holds the version, the screen size, the global colour table, the pixel aspect byte, the comments, and the loop extension's raw count. `GifFrameControl` holds each frame's position, size, interlace flag, raw delay, raw dispose value, transparent index, user-input flag and whether it had its own table. Plain text extensions and unknown extensions are skipped, and the text of a plain text extension is not rendered.
 - A file that ends between blocks without its trailer still reads, which writers that were interrupted leave behind.
 
-A broken file is refused with `InvalidDataException` naming the cause and the numbers: a signature other than `GIF87a` or `GIF89a`, a logical screen of size 0, a frame of size 0 or outside the screen, no colour table for a frame, an LZW minimum code size outside 2 to 8, a code the table does not hold yet, image data for fewer pixels than the frame has, a colour index past its table, a file that ends inside a block, a byte that starts no block, and a file with no image. Nothing is guessed to fill in missing pixels.
+A broken file is refused with `InvalidDataException` naming the cause and the numbers: a signature other than `GIF87a` or `GIF89a`, a logical screen of size 0 or one whose RGBA canvas passes 2,147,483,591 bytes, a frame of size 0 or outside the screen, no colour table for a frame, an LZW minimum code size outside 2 to 8, a code the table does not hold yet, image data for fewer pixels than the frame has, a colour index past its table, a file that ends inside a block, a byte that starts no block, and a file with no image. Nothing is guessed to fill in missing pixels.
 
 ## Tests
 

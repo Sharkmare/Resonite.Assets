@@ -9,7 +9,7 @@ import numpy as np
 
 from ..binary import AssetFormatError
 from .animated_image import AnimatedImage, AnimationFrame, FrameDelay, ImageFileFormat
-from .pixel_image import PixelImage, PixelLayout
+from .pixel_image import MAX_ARRAY_BYTES, PixelImage, PixelLayout
 
 HEADER_BYTES = 6
 SCREEN_DESCRIPTOR_BYTES = 7
@@ -139,6 +139,8 @@ def read(file: bytes) -> GifImage:
     packed = screen[4]
     if width == 0 or height == 0:
         raise AssetFormatError(f"The logical screen is {width}x{height}.")
+    if width * height * RGBA_BYTES > MAX_ARRAY_BYTES:
+        raise AssetFormatError(f"The logical screen at byte {HEADER_BYTES} is {width}x{height}, too large for one RGBA canvas.")
     global_palette = reader.take(RGB_BYTES << ((packed & 7) + 1), "the global colour table") if packed & 0x80 else None
 
     comments: list[str] = []

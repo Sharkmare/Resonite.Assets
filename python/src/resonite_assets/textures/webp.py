@@ -10,7 +10,7 @@ import numpy as np
 from ..binary import AssetFormatError, divide_up, to_int16
 from . import webp_tables as tables
 from .animated_image import AnimatedImage, AnimationFrame, FrameDelay, ImageFileFormat
-from .pixel_image import PixelImage, PixelLayout
+from .pixel_image import MAX_ARRAY_BYTES, PixelImage, PixelLayout
 
 RIFF_HEADER_BYTES = 12
 CHUNK_HEADER_BYTES = 8
@@ -20,7 +20,7 @@ FRAME_HEADER_BYTES = 16
 RGBA_BYTES = 4
 ALPHA_FLAG = 0x10
 ANIMATION_FLAG = 0x02
-MAX_CANVAS_PIXELS = 1 << 30
+EXTENDED_SIZE_OFFSET = 4
 MASK_32 = 0xFFFF_FFFF
 
 LOSSLESS_SIGNATURE = 0x2F
@@ -154,8 +154,8 @@ def read(file: bytes) -> WebPImage:
     header = file[extended.start:extended.start + EXTENDED_HEADER_BYTES]
     flags = header[0]
     canvas_width, canvas_height = _read_uint24(header[4:]) + 1, _read_uint24(header[7:]) + 1
-    if canvas_width * canvas_height >= MAX_CANVAS_PIXELS:
-        raise AssetFormatError(f"The canvas is {canvas_width}x{canvas_height}, which is too large.")
+    if canvas_width * canvas_height * RGBA_BYTES > MAX_ARRAY_BYTES:
+        raise AssetFormatError(f"The canvas at byte {extended.start + EXTENDED_SIZE_OFFSET} is {canvas_width}x{canvas_height}, too large for one RGBA canvas.")
 
     def payload(tag: str) -> bytes | None:
         found = next((chunk for chunk in chunks if chunk.tag == tag), None)

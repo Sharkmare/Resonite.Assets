@@ -268,6 +268,28 @@ class _PreparedSource:
         return pixels
 
 
+def _refuse_changed_values(level_zero: np.ndarray, settings: ChainSettings, level_count: int) -> None:
+    filters = {settings.filter_for(index) for index in range(1, level_count) if index not in settings.supplied_levels}
+    if not filters:
+        return
+    decodes_srgb = not settings.normal_map and settings.colour_space is ColourSpace.SRGB and bool(filters - {MipFilter.NEAREST})
+    rings = bool(filters & {MipFilter.CATMULL_ROM, MipFilter.MITCHELL, MipFilter.KAISER, MipFilter.LANCZOS})
+    colour = np.arange(CHANNELS) < 3
+    rules = [
+        (decodes_srgb, lambda: (level_zero < 0) & colour, "negative colour has no sRGB value"),
+        (rings, lambda: np.isinf(level_zero), "this filter has negative weights, which make NaN of infinity"),
+    ]
+    offences = [(int(np.argmax(found)), order, reason)
+                for order, (applies, find, reason) in enumerate(rules) if applies and (found := find()).any()]
+    if not offences:
+        return
+    position, _, reason = min(offences)
+    row, column, channel = np.unravel_index(position, level_zero.shape)
+    value = level_zero[row, column, channel]
+    shown = ("infinity" if value > 0 else "-infinity") if np.isinf(value) else np.format_float_positional(value, trim="-")
+    raise ValueError(f"Level 0 texel ({column}, {row}) channel {'RGBA'[channel]} is {shown}: {reason}.")
+
+
 # Each level is resampled from level 0, so a supplied level changes exactly the level it names.
 def build(level_zero: np.ndarray, settings: ChainSettings | None = None) -> list[np.ndarray]:
     settings = settings or ChainSettings()
@@ -289,6 +311,7 @@ def build(level_zero: np.ndarray, settings: ChainSettings | None = None) -> list
             raise ValueError("Level 0 is the source image; it has no filter.")
         if not 0 < index < len(sizes):
             raise ValueError(f"Filter for level {index}: a {width}x{height} chain has levels 0 to {len(sizes) - 1}.")
+    _refuse_changed_values(level_zero, settings, len(sizes))
     source = None
     chain = [level_zero]
     for index in range(1, len(sizes)):

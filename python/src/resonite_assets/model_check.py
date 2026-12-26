@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO
+
+import numpy as np
 
 from . import import_checks
 from .import_checks import BlendCheckOptions, ImportCheckOptions
@@ -15,6 +18,7 @@ REFUSED = 3
 FLAGGED = 4
 
 GLTF, FBX, BLEND = "gltf", "fbx", "blend"
+DECIMAL = re.compile(r"[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?")
 
 
 class UsageError(Exception):
@@ -105,12 +109,18 @@ def parse_arguments(arguments: list[str], kind: str) -> CheckArguments:
     return parsed
 
 
+# An ASCII decimal with no spaces or separators, rounded to float32 before any range check.
+def parse_decimal(text: str) -> float | None:
+    if not DECIMAL.fullmatch(text):
+        return None
+    with np.errstate(over="ignore"):
+        value = float(np.float32(float(text)))
+    return value if math.isfinite(value) else None
+
+
 def _distance(text: str) -> float:
-    try:
-        distance = float(text)
-    except ValueError:
-        distance = -1.0
-    if not math.isfinite(distance) or distance < 0:
+    distance = parse_decimal(text)
+    if distance is None or distance < 0:
         raise UsageError(f"--accept-strips-below takes a distance in mesh units, zero or more, not '{text}'.")
     return distance
 

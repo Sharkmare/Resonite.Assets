@@ -76,6 +76,8 @@ public static partial class PngFormat
     private const int ChunkCrcBytes = 4;
     private const int MaxChunkLength = int.MaxValue;
     private const int MaxIccNameBytes = 79;
+    private const int MaxIccProfileBytes = 64 << 20;
+    private const int MaxDeflateRatio = 1032;
 
     public static bool IsPng(ReadOnlySpan<byte> bytes) => bytes.StartsWith(Signature);
 

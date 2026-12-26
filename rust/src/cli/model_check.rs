@@ -113,9 +113,14 @@ pub fn run(model: &str, arguments: &[&str], output: &mut dyn Write) -> Result<i3
     })
 }
 
+// An ASCII decimal with no spaces or separators, rounded to f32 before any range check.
+pub(super) fn decimal(text: &str) -> Option<f32> {
+    text.parse::<f32>().ok().filter(|value| value.is_finite())
+}
+
 fn distance(text: &str) -> Result<f32, CliError> {
-    match text.parse::<f32>() {
-        Ok(distance) if distance.is_finite() && distance >= 0.0 => Ok(distance),
+    match decimal(text) {
+        Some(distance) if distance >= 0.0 => Ok(distance),
         _ => Err(CliError::Usage(format!(
             "--accept-strips-below takes a distance in mesh units, zero or more, not '{text}'."
         ))),

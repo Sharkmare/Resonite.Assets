@@ -67,6 +67,7 @@ public static partial class JpegFormat
         /// <summary>The entropy-coded data ended at a marker, _position on its first 0xFF, or at the end of the file.</summary>
         private bool _atMarker;
         private int _endOfBandRun;
+        private int _scanStart, _componentId, _blockIndex;
 
         private void ResetBits()
         {
@@ -211,6 +212,7 @@ public static partial class JpegFormat
 
         private void DecodeScan(Component[] scanComponents, int start, int end, int high, int low)
         {
+            _scanStart = _position;
             ResetBits();
             _endOfBandRun = 0;
             bool single = scanComponents.Length == 1;
@@ -274,6 +276,7 @@ public static partial class JpegFormat
         private void DecodeBlock(Component component, int blockIndex, int start, int end, int high, int low)
         {
             Span<short> block = component.Coefficients.AsSpan(blockIndex * BlockSize, BlockSize);
+            (_componentId, _blockIndex) = (component.Id, blockIndex);
             if (!_progressive)
             {
                 DecodeSequential(component, block);
@@ -303,7 +306,7 @@ public static partial class JpegFormat
             int size = DecodeLocal(dc, ref buffer, ref count);
             if (size > 11) throw new InvalidDataException($"A DC difference of {size} bits is too large for 8-bit samples.");
             component.DcPredictor += TakeSigned(size, ref buffer, ref count);
-            block[0] = (short)component.DcPredictor;
+            block[0] = Coefficient(component.DcPredictor);
             ref short first = ref MemoryMarshal.GetReference(block);
             for (int index = 1; index < BlockSize;)
             {
@@ -389,7 +392,7 @@ public static partial class JpegFormat
             int size = Decode(_dcTables[component.DcTable]!);
             if (size > 11) throw new InvalidDataException($"A DC difference of {size} bits is too large for 8-bit samples.");
             component.DcPredictor += Signed(size);
-            block[0] = (short)(component.DcPredictor * (1 << low));
+            block[0] = Coefficient((long)component.DcPredictor << low);
         }
 
         private void DecodeAcFirst(Component component, Span<short> block, int start, int end, int low)
@@ -416,7 +419,7 @@ public static partial class JpegFormat
                 }
                 index += run;
                 if (index > end) throw new InvalidDataException("An AC coefficient runs past the end of its spectral band.");
-                block[ZigZag[index]] = (short)(Signed(magnitude) * (1 << low));
+                block[ZigZag[index]] = Coefficient(Signed(magnitude) * (1 << low));
             }
         }
 
@@ -478,7 +481,11 @@ public static partial class JpegFormat
         private void Refine(Span<short> block, int position, int plus, int minus)
         {
             if (Bit() == 0 || (block[position] & plus) != 0) return;
-            block[position] = (short)(block[position] >= 0 ? block[position] + plus : block[position] + minus);
+            block[position] = Coefficient(block[position] >= 0 ? block[position] + plus : block[position] + minus);
         }
+
+        private short Coefficient(long value) => value is >= short.MinValue and <= short.MaxValue
+            ? (short)value
+            : throw new InvalidDataException($"The scan at byte {_scanStart} gives component {_componentId} block {_blockIndex} the coefficient {value}, which does not fit 16 bits.");
     }
 }

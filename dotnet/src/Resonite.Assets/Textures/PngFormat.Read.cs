@@ -235,7 +235,12 @@ public static partial class PngFormat
         using var input = new MemoryStream(data[(terminator + 2)..].ToArray());
         using var zlib = new ZLibStream(input, CompressionMode.Decompress);
         using var profile = new MemoryStream();
-        zlib.CopyTo(profile);
+        var block = new byte[1 << 16];
+        for (int read; (read = zlib.Read(block)) > 0;)
+        {
+            if (profile.Length + read > MaxIccProfileBytes) throw new InvalidDataException($"The iCCP profile inflates past {MaxIccProfileBytes} bytes.");
+            profile.Write(block, 0, read);
+        }
         return (name, profile.ToArray());
     }
 
@@ -273,6 +278,9 @@ public static partial class PngFormat
             PngColourType.Rgba => PixelLayout.Rgba,
             _ => paletteAlpha != null ? PixelLayout.Rgba : PixelLayout.Rgb,
         };
+        long compressedBytes = ranges.Sum(range => (long)range.Length);
+        if (compressedBytes * MaxDeflateRatio < (long)header.Width * header.Height * header.BitsPerPixel / 8)
+            throw new InvalidDataException($"The IDAT data is {compressedBytes} bytes, too few to fill a {header.Width}x{header.Height} image.");
         var image = new PixelImage(header.Width, header.Height, layout, header.BitDepth == 16 ? 16 : 8);
         int pixelBytes = image.Channels * image.BytesPerSample;
         byte[] paletteTable = header.ColourType == PngColourType.Palette ? PaletteTable(palette, paletteAlpha, pixelBytes) : [];

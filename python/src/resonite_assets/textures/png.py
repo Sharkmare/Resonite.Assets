@@ -10,7 +10,7 @@ import numpy as np
 
 from ..binary import AssetFormatError
 from .animated_image import AnimatedImage, AnimationFrame, FrameDelay, ImageFileFormat
-from .pixel_image import PixelImage, PixelLayout, UnsupportedImageError
+from .pixel_image import MAX_ARRAY_BYTES, PixelImage, PixelLayout, UnsupportedImageError
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CHUNK_HEADER_BYTES = 8
@@ -24,7 +24,9 @@ ANIMATION_CONTROL_BYTES = 8
 FRAME_CONTROL_BYTES = 26
 SEQUENCE_NUMBER_BYTES = 4
 IMPLICIT_DELAY_DENOMINATOR = 100
-MAX_ARRAY_BYTES = 0x7FFF_FFC7
+MAX_ICC_PROFILE_BYTES = 64 << 20
+MAX_DEFLATE_RATIO = 1032
+INFLATE_BLOCK_BYTES = 1 << 16
 ANIMATION_CHUNK_NAMES = ("acTL", "fcTL", "fdAT")
 
 # First column, first row, column step and row step of each Adam7 pass.
@@ -211,11 +213,18 @@ def read(file: bytes) -> PngImage:
     return PngImage(pixels, parsed.info)
 
 
-def _inflate(data: bytes, what: str) -> bytes:
+def _inflate(data: bytes, what: str, limit: int) -> bytes:
     """A stream cut short gives the bytes it held, as .NET does."""
     decompressor = zlib.decompressobj()
     try:
-        output = decompressor.decompress(data)
+        output = decompressor.decompress(data, limit)
+        # The rest is inflated in blocks and dropped, so damage there still refuses.
+        rest = decompressor.unconsumed_tail
+        while not decompressor.eof:
+            dropped = decompressor.decompress(rest, INFLATE_BLOCK_BYTES)
+            rest = decompressor.unconsumed_tail
+            if not dropped and not rest:
+                break
     except zlib.error as error:
         raise AssetFormatError(f"The {what} does not inflate: {error}.") from None
     return output
@@ -376,7 +385,10 @@ def _parse_icc(data: bytes) -> tuple[str, bytes]:
         raise AssetFormatError("iCCP ends after its name.")
     if data[terminator + 1] != 0:
         raise AssetFormatError(f"iCCP gives compression method {data[terminator + 1]}; PNG defines only 0.")
-    return data[:terminator].decode("latin-1"), _inflate(data[terminator + 2:], "iCCP profile")
+    profile = _inflate(data[terminator + 2:], "iCCP profile", MAX_ICC_PROFILE_BYTES + 1)
+    if len(profile) > MAX_ICC_PROFILE_BYTES:
+        raise AssetFormatError(f"The iCCP profile inflates past {MAX_ICC_PROFILE_BYTES} bytes.")
+    return data[:terminator].decode("latin-1"), profile
 
 
 def _passes(header: _Header) -> list[tuple[int, int, int]]:
@@ -424,7 +436,10 @@ def _reconstruct(header: _Header, file: bytes, ranges: list[tuple[int, int]], pa
     palette_entries = len(palette) // 3
     filter_step = header.filter_step
 
-    raw = _inflate(b"".join(file[offset:offset + length] for offset, length in ranges), "IDAT data")
+    compressed_bytes = sum(length for _, length in ranges)
+    if compressed_bytes * MAX_DEFLATE_RATIO < header.width * header.height * header.bits_per_pixel // 8:
+        raise AssetFormatError(f"The IDAT data is {compressed_bytes} bytes, too few to fill a {header.width}x{header.height} image.")
+    raw = _inflate(b"".join(file[offset:offset + length] for offset, length in ranges), "IDAT data", _raw_size(header))
     pixels = np.zeros((header.height, header.width, pixel_bytes), dtype=np.uint8)
     position = 0
     for width, height, pass_index in _passes(header):

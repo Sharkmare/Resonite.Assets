@@ -34,7 +34,7 @@ Refused with `NotSupportedException`, each by name; `JpegFormat.Unsupported` lis
 - a frame height given later by a DNL marker
 - sampling factors that do not divide the largest one
 
-A damaged file is refused with `InvalidDataException`: a cut-off scan, a missing Huffman or quantisation table, a code no table holds, a restart marker out of sequence.
+A damaged file is refused with `InvalidDataException`: a cut-off scan, a missing Huffman or quantisation table, a code no table holds, a DCT coefficient that does not fit 16 bits (named with its component, block and value), a restart marker out of sequence.
 
 ## How it decodes
 

@@ -15,7 +15,8 @@ Resonite imports `.dds` textures in `Elements.Assets.TextureDecoder.FromDDS`, wh
 - A file holds the whole chain. Each level halves both sides with floor, never below 1, down to 1x1, as `Bitmap2DBase.MipmapLevels` does. The writer refuses anything shorter: a partial chain fails in `FromDDS` and the engine falls back to FreeImage, which keeps only the first level.
 - When no storage is given, the smallest one that holds level 0 and every supplied level exactly is used. A requested storage may be larger, never smaller.
 - A storage holds a value when it reads back with the same bits. `bgra8` writes a NaN as 0 and -0 as +0, so it holds neither. Half floats convert as .NET's `Half` does: a NaN keeps its sign and top payload bits and is made quiet each way, so a signalling NaN needs `rgba32f`.
-- A header whose level sizes would overflow is refused as invalid data, the same as a file that ends inside its mip chain.
+- A header whose level sizes would overflow is refused as invalid data, the same as a file that ends inside its mip chain. So is a mipmap count longer than the full chain.
+- A cubemap or volume texture is refused as not supported.
 
 ## In Resonite
 
@@ -49,6 +50,7 @@ Each generated level is resampled from level 0, never from the level above, so a
 
 - Kernels with negative lobes are clamped to level 0's range per channel. A renormalised normal is not clamped.
 - `nearest` copies source texels, so it averages nothing and skips the colour space conversion.
+- Level 0 values the chain would change without saying so are refused, naming the texel, channel and value: negative colour when a filter averages in sRGB, and infinity with `catmull-rom`, `mitchell`, `kaiser` or `lanczos`. NaN passes through.
 
 ## Command line
 
@@ -58,8 +60,8 @@ resonite-assets image to-dds <input> <output.dds> [--storage bgra8|rgba16f|rgba3
 ```
 
 - `image decode` prints the file's storage, engine format, size and, for every level, its size and the SHA-256 of its bytes. A block-compressed or DX10 file exits 1.
-- `image to-dds` reads a PNG, JPEG, GIF or WebP (the first frame of an animation) and writes its level 0 and a built chain. The options are the settings above; `--filter` takes the filter names in the table. Without `--storage` the smallest holding level 0 exactly is used, so an 8-bit image gives `bgra8` and a 16-bit image `rgba32f`.
-- A storage too small for the image, or an input that is no image, exits 1 and writes no file. An unknown option or option value exits 2.
+- `image to-dds` reads a PNG, JPEG, GIF or WebP (the first frame of an animation) and writes its level 0 and a built chain. A still PNG's colour key becomes alpha, as in `image to-png`. The options are the settings above; `--filter` takes the filter names in the table. Without `--storage` the smallest holding level 0 exactly is used, so an 8-bit image gives `bgra8` and a 16-bit image `rgba32f`.
+- A storage too small for the image, or an input that is no image, exits 1 and writes no file. An unknown option or option value exits 2. `--alpha-cutoff` is a plain ASCII decimal strictly between 0 and 1 once rounded to a 32-bit float.
 - Conformance runs both commands in every language on `fixtures/image_decode/`, and each must write the same bytes.
 
 ## Tests

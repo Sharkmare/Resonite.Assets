@@ -5,10 +5,8 @@ import json
 from pathlib import Path
 from typing import Callable, TextIO
 
-import numpy as np
-
 from .binary import AssetFormatError
-from .model_check import UsageError
+from .model_check import UsageError, parse_decimal
 from .textures import dds, mip_chain, png
 from .textures.animated_image import AnimatedImage, ImageFileFormat
 from .textures.animation_atlas import AnimationAtlas
@@ -28,11 +26,11 @@ def run(arguments: list[str], output: TextIO, write_whole: Callable) -> int:
             description = describe_dds(content) if dds.is_dds(content) else describe_frames(decode_frames(content))
             output.write(_json(description) + "\n")
         case ["to-png", source, target]:
-            first = decode_frames(Path(source).read_bytes()).frames[0].canvas
+            first = _first_picture(source)
             write_whole(target, lambda staged: png.write_file(staged, first))
         case ["to-dds", source, target, *options]:
             storage, settings = _parse_to_dds(options)
-            level_zero = decode_frames(Path(source).read_bytes()).frames[0].canvas.to_rgba_image()
+            level_zero = _first_picture(source).to_rgba_image()
             image = mip_chain.build_dds(level_zero.pixels.reshape(level_zero.height, level_zero.width, dds.CHANNELS), settings, storage)
             write_whole(target, lambda staged: dds.write_file(staged, image.storage, image.levels))
         case ["atlas", file]:
@@ -40,6 +38,14 @@ def run(arguments: list[str], output: TextIO, write_whole: Callable) -> int:
         case _:
             raise UsageError(USAGE)
     return 0
+
+
+# A still PNG keeps its tRNS colour apart from the pixels, so a converted picture has to apply it.
+def _first_picture(source: str) -> PixelImage:
+    content = Path(source).read_bytes()
+    if png.is_png(content) and not png.is_animated(content):
+        return png.read(content).with_transparent_colour_as_alpha()
+    return decode_frames(content).frames[0].canvas
 
 
 def _parse_to_dds(options: list[str]) -> tuple[dds.DdsStorage | None, ChainSettings]:
@@ -76,13 +82,10 @@ def _choose(text: str, option: str, choices: dict):
 
 
 def _alpha_cutoff(text: str) -> float:
-    try:
-        cutoff = float(text)
-    except ValueError:
-        cutoff = 0.0
-    if not 0 < cutoff <= 1:
-        raise UsageError(f"--alpha-cutoff takes a number above 0 and at most 1, not '{text}'.")
-    return float(np.float32(cutoff))
+    cutoff = parse_decimal(text)
+    if cutoff is None or not 0 < cutoff < 1:
+        raise UsageError(f"--alpha-cutoff takes a number above 0 and below 1, not '{text}'.")
+    return cutoff
 
 
 def _json(document: dict) -> str:

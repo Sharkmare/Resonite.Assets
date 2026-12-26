@@ -1,9 +1,9 @@
 use super::animated_image::{AnimatedImage, AnimationFrame, FrameDelay};
 use super::image_file::ImageFileFormat;
 use super::pixel_image::{PixelImage, PixelLayout};
-use super::read_uint24;
 use super::webp_lossless::{decode_lossless, decode_lossless_image, LosslessBits};
 use super::webp_lossy::decode_lossy;
+use super::{read_uint24, MAX_ARRAY_BYTES};
 use crate::error::{invalid_data, Result};
 
 const RIFF_HEADER_BYTES: usize = 12;
@@ -14,7 +14,7 @@ const FRAME_HEADER_BYTES: usize = 16;
 const RGBA_BYTES: usize = 4;
 const ALPHA_FLAG: u8 = 0x10;
 const ANIMATION_FLAG: u8 = 0x02;
-const MAX_CANVAS_PIXELS: u64 = 1 << 30;
+const EXTENDED_SIZE_OFFSET: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WebPCompression {
@@ -112,9 +112,10 @@ pub fn read(file: &[u8]) -> Result<WebPImage> {
     let flags = header[0];
     let canvas_width = read_uint24(&header[4..]) + 1;
     let canvas_height = read_uint24(&header[7..]) + 1;
-    if canvas_width as u64 * canvas_height as u64 >= MAX_CANVAS_PIXELS {
+    if canvas_width as u64 * canvas_height as u64 * RGBA_BYTES as u64 > MAX_ARRAY_BYTES {
         return Err(invalid_data(format!(
-            "The canvas is {canvas_width}x{canvas_height}, which is too large."
+            "The canvas at byte {} is {canvas_width}x{canvas_height}, too large for one RGBA canvas.",
+            extended.start + EXTENDED_SIZE_OFFSET
         )));
     }
     let payload = |tag: &[u8; 4]| {

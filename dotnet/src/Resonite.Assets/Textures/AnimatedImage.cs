@@ -83,7 +83,15 @@ public sealed class AnimatedImage
         for (int index = 0; index < Frames.Count; index++)
         {
             timings[index] = new FrameTiming(index, start, Frames[index].Delay);
-            start += Frames[index].Delay;
+            try
+            {
+                start += Frames[index].Delay;
+            }
+            catch (OverflowException)
+            {
+                FrameDelay delay = Frames[index].Delay;
+                throw new OverflowException($"The delays do not fit 64 bits from frame {index}, whose delay is {delay.Numerator}/{delay.Denominator}.");
+            }
         }
         return new FrameTimingTable(timings, start);
     }

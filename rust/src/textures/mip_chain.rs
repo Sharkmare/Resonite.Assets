@@ -479,6 +479,52 @@ impl<'a> PreparedSource<'a> {
     }
 }
 
+fn refuse_changed_values(
+    level_zero: &RgbaImage,
+    settings: &ChainSettings,
+    level_count: usize,
+) -> Result<()> {
+    let filters: Vec<MipFilter> = (1..level_count)
+        .filter(|index| !settings.supplied_levels.contains_key(index))
+        .map(|index| settings.filter_for(index))
+        .collect();
+    if filters.is_empty() {
+        return Ok(());
+    }
+    let decodes_srgb = !settings.normal_map
+        && settings.colour_space == ColourSpace::Srgb
+        && filters.iter().any(|&filter| filter != MipFilter::Nearest);
+    let rings = filters.iter().any(|filter| {
+        matches!(
+            filter,
+            MipFilter::CatmullRom | MipFilter::Mitchell | MipFilter::Kaiser | MipFilter::Lanczos
+        )
+    });
+    for (index, &value) in level_zero.pixels.iter().enumerate() {
+        let channel = index % CHANNELS;
+        let reason = if decodes_srgb && channel < 3 && value < 0.0 {
+            "negative colour has no sRGB value"
+        } else if rings && value.is_infinite() {
+            "this filter has negative weights, which make NaN of infinity"
+        } else {
+            continue;
+        };
+        let texel = index / CHANNELS;
+        let shown = match value {
+            f32::INFINITY => "infinity".to_owned(),
+            f32::NEG_INFINITY => "-infinity".to_owned(),
+            _ => value.to_string(),
+        };
+        return Err(invalid_argument(format!(
+            "Level 0 texel ({}, {}) channel {} is {shown}: {reason}.",
+            texel % level_zero.width,
+            texel / level_zero.width,
+            &"RGBA"[channel..=channel]
+        )));
+    }
+    Ok(())
+}
+
 // Each level is resampled from level 0, so a supplied level changes only the level it names.
 pub fn build(level_zero: &RgbaImage, settings: &ChainSettings) -> Result<Vec<RgbaImage>> {
     if let Some(cutoff) = settings.alpha_cutoff {
@@ -522,6 +568,7 @@ pub fn build(level_zero: &RgbaImage, settings: &ChainSettings) -> Result<Vec<Rgb
             )));
         }
     }
+    refuse_changed_values(level_zero, settings, sizes.len())?;
     let mut source: Option<PreparedSource> = None;
     let mut chain = vec![level_zero.clone()];
     for (index, (width, height)) in sizes.iter().enumerate().skip(1) {

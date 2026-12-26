@@ -19,9 +19,9 @@ Every colour type and bit depth the specification allows: gray at 1, 2, 4, 8 and
 - **Nothing is narrowed.** A 16-bit file decodes to a 16-bit `PixelImage` (samples big-endian, as in the file). A gray file below 8 bits is widened to 8 by repeating its bits, so 1 becomes 255, 2-bit 2 becomes 170 and 4-bit 7 becomes 119.
 - **Palette** images expand to RGB, or to RGBA when the file has a `tRNS` chunk. Entries past the end of `tRNS` are opaque. An index past the end of the palette is refused.
 - **A colour key** (`tRNS` on a gray or RGB image) is kept in `PngInfo.TransparentColour` and not applied. `PngImage.WithTransparentColourAsAlpha()` adds the alpha channel it defines.
-- **Metadata only:** `gAMA`, `sRGB` and `iCCP` (name and inflated profile) are read into `PngInfo`. The samples are not converted by them.
+- **Metadata only:** `gAMA`, `sRGB` and `iCCP` (name and inflated profile) are read into `PngInfo`. The samples are not converted by them. A profile that inflates past 64 MiB refuses the file.
 - Every chunk's CRC is checked. A damaged critical chunk (`IHDR`, `PLTE`, `IDAT`, `IEND`) refuses the file. A damaged ancillary chunk is dropped and named in `PngInfo.DamagedChunks`, as libpng does. An unknown ancillary chunk is skipped and named in `SkippedChunks`. An APNG's animation chunks are ancillary, so `Read` returns an APNG's default image and names the chunks in `SkippedChunks`; `ReadAnimated` reads the animation.
-- The zlib stream is read to its end, so its Adler-32 is checked. A stream that inflates to fewer bytes than the image needs is refused.
+- The zlib stream is read to its end, so its Adler-32 is checked. A stream that inflates to fewer bytes than the image needs is refused, before the image is allocated when the compressed data is too short to fill it at all. Bytes past the image are inflated and dropped.
 
 A broken file is refused with `InvalidDataException` naming the cause: a bad signature, an `IHDR` with an impossible colour type, bit depth, size, compression, filter or interlace method, chunks out of order or repeated, a `tRNS` or `PLTE` that does not fit the image, a filter type past 4, and missing `IDAT`, `PLTE` or `IEND`. A file this reader does not handle is refused with `NotSupportedException`: an unknown critical chunk, and Apple's `CgBI` variant, which is not PNG (raw deflate, BGRA, premultiplied alpha).
 

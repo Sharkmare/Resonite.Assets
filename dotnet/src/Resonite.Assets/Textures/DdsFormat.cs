@@ -101,6 +101,8 @@ public static class DdsFormat
     private const int FileHeaderLength = 4 + HeaderSize;
     private const int PixelFormatOffset = 4 + 72;
     private const uint DdsdCaps = 0x1, DdsdHeight = 0x2, DdsdWidth = 0x4, DdsdPitch = 0x8, DdsdPixelFormat = 0x1000, DdsdMipMapCount = 0x20000;
+    private const uint DdsdDepth = 0x800000, DdsCaps2Cubemap = 0x200, DdsCaps2Volume = 0x200000;
+    private const int DepthOffset = 24, MipCountOffset = 28, Caps2Offset = 112;
     private const uint DdsCapsComplex = 0x8, DdsCapsTexture = 0x1000, DdsCapsMipMap = 0x400000;
     private const uint DdpfAlphaPixels = 0x1, DdpfFourCC = 0x4, DdpfRgb = 0x40;
     private static readonly uint[] Bgra8Masks = [0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000];
@@ -244,11 +246,19 @@ public static class DdsFormat
         if (size != HeaderSize) throw new InvalidDataException($"DDS header size {size}, expected {HeaderSize}.");
         uint height = ReadUInt32(span, 12), width = ReadUInt32(span, 16), mipCount = ReadUInt32(span, 28);
         if (width is 0 or > int.MaxValue || height is 0 or > int.MaxValue) throw new InvalidDataException($"DDS size {width}x{height}.");
+        uint caps2 = ReadUInt32(span, Caps2Offset), depth = ReadUInt32(span, DepthOffset);
+        if ((caps2 & (DdsCaps2Cubemap | DdsCaps2Volume)) != 0)
+            throw new NotSupportedException($"DDS caps2 at byte {Caps2Offset} is 0x{caps2:x}: cubemaps and volume textures are not supported.");
+        if ((ReadUInt32(span, 8) & DdsdDepth) != 0 && depth > 1)
+            throw new NotSupportedException($"DDS depth at byte {DepthOffset} is {depth}: volume textures are not supported.");
+        int fullChain = MipSizes((int)width, (int)height).Count;
+        if (mipCount > fullChain)
+            throw new InvalidDataException($"DDS mipmap count at byte {MipCountOffset} is {mipCount}, but a {width}x{height} image has at most {fullChain} levels.");
         DdsStorage storage = ReadStorage(span);
         long bytesPerTexel = RgbaImage.Channels * storage.BytesPerChannel();
         long offset = FileHeaderLength;
         var payloads = new List<DdsLevelPayload>();
-        foreach (MipSize level in MipSizes((int)width, (int)height).Take((int)Math.Clamp(mipCount, 1u, 64u)))
+        foreach (MipSize level in MipSizes((int)width, (int)height).Take((int)Math.Max(mipCount, 1u)))
         {
             Int128 length = (Int128)level.Width * level.Height * bytesPerTexel;
             if (offset + length > file.Length) throw new InvalidDataException("The DDS file ends inside its mip chain.");

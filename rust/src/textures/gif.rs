@@ -1,6 +1,7 @@
 use super::animated_image::{AnimatedImage, AnimationFrame, FrameDelay};
 use super::image_file::ImageFileFormat;
 use super::pixel_image::{PixelImage, PixelLayout};
+use super::MAX_ARRAY_BYTES;
 use crate::error::{invalid_data, Result};
 
 const HEADER_BYTES: usize = 6;
@@ -160,6 +161,11 @@ pub fn read(file: &[u8]) -> Result<GifImage> {
     if width == 0 || height == 0 {
         return Err(invalid_data(format!(
             "The logical screen is {width}x{height}."
+        )));
+    }
+    if width as u64 * height as u64 * RGBA_BYTES as u64 > MAX_ARRAY_BYTES {
+        return Err(invalid_data(format!(
+            "The logical screen at byte {HEADER_BYTES} is {width}x{height}, too large for one RGBA canvas."
         )));
     }
     let global_palette = if packed & 0x80 != 0 {

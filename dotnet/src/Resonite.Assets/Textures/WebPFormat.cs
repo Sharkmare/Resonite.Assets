@@ -28,7 +28,7 @@ public static partial class WebPFormat
     private const int FrameHeaderBytes = 16;
     private const int RgbaBytes = 4;
     private const byte IccFlag = 0x20, AlphaFlag = 0x10, ExifFlag = 0x08, XmpFlag = 0x04, AnimationFlag = 0x02;
-    private const int MaxCanvasPixels = 1 << 30;
+    private const int ExtendedSizeOffset = 4;
 
     public static bool IsWebP(ReadOnlySpan<byte> bytes) => bytes.Length >= RiffHeaderBytes && bytes.StartsWith("RIFF"u8) && bytes[8..12].SequenceEqual("WEBP"u8);
 
@@ -49,7 +49,8 @@ public static partial class WebPFormat
         ReadOnlySpan<byte> header = file.AsSpan(extended.Start, ExtendedHeaderBytes);
         byte flags = header[0];
         int canvasWidth = ReadUInt24(header[4..]) + 1, canvasHeight = ReadUInt24(header[7..]) + 1;
-        if ((long)canvasWidth * canvasHeight >= MaxCanvasPixels) throw new InvalidDataException($"The canvas is {canvasWidth}x{canvasHeight}, which is too large.");
+        if ((long)canvasWidth * canvasHeight * RgbaBytes > Array.MaxLength)
+            throw new InvalidDataException($"The canvas at byte {extended.Start + ExtendedSizeOffset} is {canvasWidth}x{canvasHeight}, too large for one RGBA canvas.");
         byte[]? Payload(string tag) => chunks.FirstOrDefault(chunk => chunk.Tag == tag) is { } found ? file.AsSpan(found.Start, found.Length).ToArray() : null;
         byte[]? icc = Payload("ICCP"), exif = Payload("EXIF"), xmp = Payload("XMP ");
         bool animated = (flags & AnimationFlag) != 0;

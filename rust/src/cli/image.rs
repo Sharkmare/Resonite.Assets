@@ -39,8 +39,7 @@ pub fn run(arguments: &[&str], output: &mut dyn Write) -> Result<(), CliError> {
         }
         ["to-dds", input, target, options @ ..] => {
             let (storage, settings) = parse_to_dds(options)?;
-            let decoded = decode(&std::fs::read(input)?)?;
-            let level_zero = decoded.frames[0].canvas.to_rgba_image()?;
+            let level_zero = first_picture(input)?.to_rgba_image()?;
             let image = mip_chain::build_dds(&level_zero, &settings, storage)?;
             write_whole(target, |staged| {
                 dds::write_file(staged, image.storage, &image.levels)?;
@@ -48,9 +47,9 @@ pub fn run(arguments: &[&str], output: &mut dyn Write) -> Result<(), CliError> {
             })
         }
         ["to-png", input, target] => {
-            let decoded = decode(&std::fs::read(input)?)?;
+            let picture = first_picture(input)?;
             write_whole(target, |staged| {
-                let bytes = png::write(&decoded.frames[0].canvas, &PngWriteOptions::default())?;
+                let bytes = png::write(&picture, &PngWriteOptions::default())?;
                 std::fs::write(staged, bytes)?;
                 Ok(())
             })
@@ -61,6 +60,15 @@ pub fn run(arguments: &[&str], output: &mut dyn Write) -> Result<(), CliError> {
         }
         _ => Err(CliError::Usage(USAGE.into())),
     }
+}
+
+// A still PNG keeps its tRNS colour apart from the pixels, so a converted picture has to apply it.
+fn first_picture(input: &str) -> Result<PixelImage, Error> {
+    let file = std::fs::read(input)?;
+    if png::is_png(&file) && !png::is_animated(&file)? {
+        return png::read(&file)?.with_transparent_colour_as_alpha();
+    }
+    Ok(decode(&file)?.frames.swap_remove(0).canvas)
 }
 
 fn parse_to_dds(options: &[&str]) -> Result<(Option<DdsStorage>, ChainSettings), CliError> {
@@ -125,10 +133,10 @@ fn choose<T: Copy>(text: &str, option: &str, choices: &[(&str, T)]) -> Result<T,
 }
 
 fn alpha_cutoff(text: &str) -> Result<f32, CliError> {
-    match text.parse::<f32>() {
-        Ok(cutoff) if cutoff > 0.0 && cutoff <= 1.0 => Ok(cutoff),
+    match super::model_check::decimal(text) {
+        Some(cutoff) if cutoff > 0.0 && cutoff < 1.0 => Ok(cutoff),
         _ => Err(CliError::Usage(format!(
-            "--alpha-cutoff takes a number above 0 and at most 1, not '{text}'."
+            "--alpha-cutoff takes a number above 0 and below 1, not '{text}'."
         ))),
     }
 }
