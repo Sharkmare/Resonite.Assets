@@ -855,3 +855,48 @@ fn the_animation_conversions_match_the_golden_file() {
         assert_animation_case(case);
     }
 }
+
+fn number_edge(operation: &str, path: &std::path::Path) -> Result<(), Error> {
+    use resonite_assets::fbx::{to_animation, to_mesh};
+    use resonite_assets::gltf::from_mesh;
+    match operation {
+        "gltf-export" => {
+            let mesh = resonite_assets::meshes::meshx::read_file(path)?;
+            let options = from_mesh::MeshGltfOptions {
+                allowed_losses: from_mesh::LOSS_NAMES.map(String::from).into(),
+                ..Default::default()
+            };
+            from_mesh::convert(&mesh, &options).map(drop)
+        }
+        "fbx-mesh" => {
+            let options = FbxMeshOptions {
+                allowed_losses: to_mesh::LOSS_NAMES.map(String::from).into(),
+                ..Default::default()
+            };
+            to_mesh::convert_file(path, &options).map(drop)
+        }
+        _ => {
+            let options = FbxAnimationOptions {
+                allowed_losses: ANIMATION_LOSS_NAMES.map(String::from).into(),
+                ..Default::default()
+            };
+            to_animation::convert(&FbxSceneFile::read_file(path)?, &options).map(drop)
+        }
+    }
+}
+
+#[test]
+fn number_edges_that_no_command_reaches_are_refused() {
+    let manifest = common::read_fixture("number_edges/geometry/library_cases.json");
+    for case in items(Json::parse(&manifest).unwrap().get("cases").unwrap()) {
+        let text = |value: &Json| value.as_str().unwrap().to_owned();
+        let path = fixture("number_edges/geometry").join(text(case.get("input").unwrap()));
+        let operation = text(case.get("operation").unwrap());
+        let refusal = number_edge(&operation, &path)
+            .expect_err(&operation)
+            .to_string();
+        for part in items(case.get("stderr").unwrap()) {
+            assert!(refusal.contains(part.as_str().unwrap()), "{refusal}");
+        }
+    }
+}

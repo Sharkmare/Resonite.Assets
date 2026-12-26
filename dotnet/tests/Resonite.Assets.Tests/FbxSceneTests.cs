@@ -176,4 +176,27 @@ public class FbxSceneTests
 
         Assert.Contains("fbx-animation-layers", refused.Message);
     }
+
+    [Fact]
+    public void Number_edges_that_no_command_reaches_are_refused()
+    {
+        string folder = FixtureFiles.PathOf("number_edges/geometry");
+        foreach (System.Text.Json.Nodes.JsonNode? entry in System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "library_cases.json")))!["cases"]!.AsArray())
+        {
+            string path = Path.Combine(folder, entry!["input"]!.GetValue<string>());
+            InvalidDataException refusal = Assert.Throws<InvalidDataException>(() => NumberEdge(entry["operation"]!.GetValue<string>(), path));
+            foreach (System.Text.Json.Nodes.JsonNode? part in entry["stderr"]!.AsArray())
+                Assert.Contains(part!.GetValue<string>(), refusal.Message);
+        }
+    }
+
+    private static void NumberEdge(string operation, string path)
+    {
+        if (operation == "gltf-export")
+            Gltf.MeshToGltf.Convert(Meshes.MeshXFormat.Read(path), new Gltf.MeshGltfOptions { AllowedLosses = Gltf.MeshToGltf.LossNames });
+        else if (operation == "fbx-mesh")
+            FbxToMesh.Convert(path, new FbxMeshOptions { AllowedLosses = FbxToMesh.LossNames });
+        else
+            FbxSceneFile.Read(path).ConvertAnimation(new FbxAnimationOptions { AllowedLosses = FbxSceneFile.AnimationLossNames });
+    }
 }

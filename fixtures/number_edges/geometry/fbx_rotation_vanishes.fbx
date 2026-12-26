@@ -1,0 +1,262 @@
+; FBX 7.4.0 project file
+; One stack: linear and constant translation, Euler rotation with unequal key times, and scale, on a chain and on a plain model.
+FBXHeaderExtension:  {
+	FBXHeaderVersion: 1003
+	FBXVersion: 7400
+}
+GlobalSettings:  {
+	Version: 1000
+	Properties70:  {
+		P: "UpAxis", "int", "Integer", "",1
+		P: "UpAxisSign", "int", "Integer", "",1
+		P: "FrontAxis", "int", "Integer", "",2
+		P: "FrontAxisSign", "int", "Integer", "",1
+		P: "CoordAxis", "int", "Integer", "",0
+		P: "CoordAxisSign", "int", "Integer", "",1
+		P: "UnitScaleFactor", "double", "Number", "",1
+	}
+}
+Objects:  {
+	Model: 2000, "Model::Arm", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",1.0,2.0,3.0
+			P: "PreRotation", "Vector3D", "", "",0.0,20.0,0.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",1e-50,0.0,0.0
+			P: "RotationOrder", "enum", "", "",4
+		}
+	}
+	Model: 2001, "Model::Hand", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",0.0,1.0,0.0
+		}
+	}
+	AnimationStack: 3000, "AnimStack::Wave", "" {
+		Properties70:  {
+			P: "LocalStart", "KTime", "Time", "",0
+			P: "LocalStop", "KTime", "Time", "",92372316000
+		}
+	}
+	AnimationLayer: 3001, "AnimLayer::BaseLayer", "" {
+	}
+	AnimationCurveNode: 3100, "AnimCurveNode::T", "" {
+		Properties70:  {
+			P: "d|X", "Number", "", "A",1.0
+			P: "d|Y", "Number", "", "A",2.0
+			P: "d|Z", "Number", "", "A",3.0
+		}
+	}
+	AnimationCurve: 3101, "AnimCurve::TX", "" {
+		Default: 0
+		KeyVer: 4009
+		KeyTime: *3 {
+			a: 0,46186158000,92372316000
+		}
+		KeyValueFloat: *3 {
+			a: 1.0,4.0,4.0
+		}
+		KeyAttrFlags: *2 {
+			a: 4,2
+		}
+		KeyAttrDataFloat: *8 {
+			a: 0,0,0,0,0,0,0,0
+		}
+		KeyAttrRefCount: *2 {
+			a: 2,1
+		}
+	}
+	AnimationCurve: 3102, "AnimCurve::TZ", "" {
+		Default: 0
+		KeyVer: 4009
+		KeyTime: *3 {
+			a: 0,23093079000,92372316000
+		}
+		KeyValueFloat: *3 {
+			a: 3.0,3.0,-3.0
+		}
+		KeyAttrFlags: *1 {
+			a: 4
+		}
+		KeyAttrDataFloat: *4 {
+			a: 0,0,0,0
+		}
+		KeyAttrRefCount: *1 {
+			a: 3
+		}
+	}
+	AnimationCurveNode: 3200, "AnimCurveNode::R", "" {
+		Properties70:  {
+			P: "d|X", "Number", "", "A",10.0
+			P: "d|Y", "Number", "", "A",0.0
+			P: "d|Z", "Number", "", "A",0.0
+		}
+	}
+	AnimationCurve: 3201, "AnimCurve::RX", "" {
+		Default: 0
+		KeyVer: 4009
+		KeyTime: *3 {
+			a: 0,46186158000,92372316000
+		}
+		KeyValueFloat: *3 {
+			a: 10.0,100.0,-80.0
+		}
+		KeyAttrFlags: *1 {
+			a: 4
+		}
+		KeyAttrDataFloat: *4 {
+			a: 0,0,0,0
+		}
+		KeyAttrRefCount: *1 {
+			a: 3
+		}
+	}
+	AnimationCurve: 3202, "AnimCurve::RY", "" {
+		Default: 0
+		KeyVer: 4009
+		KeyTime: *2 {
+			a: 0,92372316000
+		}
+		KeyValueFloat: *2 {
+			a: 0.0,30.0
+		}
+		KeyAttrFlags: *1 {
+			a: 4
+		}
+		KeyAttrDataFloat: *4 {
+			a: 0,0,0,0
+		}
+		KeyAttrRefCount: *1 {
+			a: 2
+		}
+	}
+	AnimationCurveNode: 3300, "AnimCurveNode::S", "" {
+		Properties70:  {
+			P: "d|X", "Number", "", "A",1.0
+			P: "d|Y", "Number", "", "A",1.0
+			P: "d|Z", "Number", "", "A",1.0
+		}
+	}
+	AnimationCurve: 3301, "AnimCurve::SY", "" {
+		Default: 0
+		KeyVer: 4009
+		KeyTime: *2 {
+			a: 0,46186158000
+		}
+		KeyValueFloat: *2 {
+			a: 1.0,2.0
+		}
+		KeyAttrFlags: *1 {
+			a: 4
+		}
+		KeyAttrDataFloat: *4 {
+			a: 0,0,0,0
+		}
+		KeyAttrRefCount: *1 {
+			a: 2
+		}
+	}
+	Model: 2100, "Model::Bone", "LimbNode" {
+		Version: 232
+		Properties70:  {
+			P: "Lcl Translation", "Lcl Translation", "", "A",0.5,0.0,-1.0
+			P: "Lcl Rotation", "Lcl Rotation", "", "A",0.0,0.0,0.0
+			P: "RotationOrder", "enum", "", "",3
+		}
+	}
+	AnimationCurveNode: 3400, "AnimCurveNode::T", "" {
+		Properties70:  {
+			P: "d|X", "Number", "", "A",0.5
+			P: "d|Y", "Number", "", "A",0.0
+			P: "d|Z", "Number", "", "A",-1.0
+		}
+	}
+	AnimationCurve: 3401, "AnimCurve::TY", "" {
+		Default: 0
+		KeyVer: 4009
+		KeyTime: *2 {
+			a: 0,69279237000
+		}
+		KeyValueFloat: *2 {
+			a: 0.0,3.0
+		}
+		KeyAttrFlags: *1 {
+			a: 4
+		}
+		KeyAttrDataFloat: *4 {
+			a: 0,0,0,0
+		}
+		KeyAttrRefCount: *1 {
+			a: 2
+		}
+	}
+	AnimationCurveNode: 3500, "AnimCurveNode::R", "" {
+		Properties70:  {
+			P: "d|X", "Number", "", "A",0.0
+			P: "d|Y", "Number", "", "A",0.0
+			P: "d|Z", "Number", "", "A",0.0
+		}
+	}
+	AnimationCurve: 3501, "AnimCurve::RX", "" {
+		Default: 0
+		KeyVer: 4009
+		KeyTime: *3 {
+			a: 0,23093079000,69279237000
+		}
+		KeyValueFloat: *3 {
+			a: 0.0,60.0,20.0
+		}
+		KeyAttrFlags: *1 {
+			a: 4
+		}
+		KeyAttrDataFloat: *4 {
+			a: 0,0,0,0
+		}
+		KeyAttrRefCount: *1 {
+			a: 3
+		}
+	}
+	AnimationCurve: 3502, "AnimCurve::RZ", "" {
+		Default: 0
+		KeyVer: 4009
+		KeyTime: *2 {
+			a: 0,46186158000
+		}
+		KeyValueFloat: *2 {
+			a: 0.0,-45.0
+		}
+		KeyAttrFlags: *1 {
+			a: 4
+		}
+		KeyAttrDataFloat: *4 {
+			a: 0,0,0,0
+		}
+		KeyAttrRefCount: *1 {
+			a: 2
+		}
+	}
+}
+Connections:  {
+	C: "OO", 2000, 0
+	C: "OO", 2001, 2000
+	C: "OO", 3001, 3000
+	C: "OO", 3100, 3001
+	C: "OP", 3100, 2000, "Lcl Translation"
+	C: "OP", 3101, 3100, "d|X"
+	C: "OP", 3102, 3100, "d|Z"
+	C: "OO", 3200, 3001
+	C: "OP", 3200, 2000, "Lcl Rotation"
+	C: "OP", 3201, 3200, "d|X"
+	C: "OP", 3202, 3200, "d|Y"
+	C: "OO", 3300, 3001
+	C: "OP", 3300, 2001, "Lcl Scaling"
+	C: "OP", 3301, 3300, "d|Y"
+	C: "OO", 2100, 0
+	C: "OO", 3400, 3001
+	C: "OP", 3400, 2100, "Lcl Translation"
+	C: "OP", 3401, 3400, "d|Y"
+	C: "OO", 3500, 3001
+	C: "OP", 3500, 2100, "Lcl Rotation"
+	C: "OP", 3501, 3500, "d|X"
+	C: "OP", 3502, 3500, "d|Z"
+}

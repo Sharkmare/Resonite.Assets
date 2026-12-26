@@ -4,10 +4,12 @@ import math
 import pytest
 from conftest import fixture_path
 
+from resonite_assets import meshes
 from resonite_assets.animations import CurveTrack, Keyframe, KeyframeInterpolation
 from resonite_assets.binary import AssetFormatError
 from resonite_assets.conversion import ConversionLoss, LossRefusedError
-from resonite_assets.fbx import FbxAnimationOptions, FbxAnimationProperty, FbxDocument, FbxSceneFile
+from resonite_assets.fbx import FbxAnimationOptions, FbxAnimationProperty, FbxDocument, FbxMeshOptions, FbxSceneFile, to_mesh
+from resonite_assets.gltf import from_mesh
 
 DOUBLE_TOLERANCE = 1e-9
 FLOAT_TOLERANCE = 1e-6
@@ -299,3 +301,21 @@ def test_scene_reads_the_same_from_a_document_and_from_a_path():
     from_document = FbxSceneFile.read(FbxDocument.read_file(path))
 
     assert [model.local_matrix for model in from_path.models] == [model.local_matrix for model in from_document.models]
+
+
+def _number_edge(operation: str, path):
+    if operation == "gltf-export":
+        from_mesh.convert(meshes.read_file(path), from_mesh.MeshGltfOptions(allowed_losses=from_mesh.LOSS_NAMES))
+    elif operation == "fbx-mesh":
+        to_mesh.convert_file(path, FbxMeshOptions(allowed_losses=to_mesh.LOSS_NAMES))
+    else:
+        FbxSceneFile.read_file(path).convert_animation(FbxAnimationOptions(allowed_losses=ALL_LOSSES))
+
+
+def test_number_edges_that_no_command_reaches():
+    folder = fixture_path("number_edges/geometry")
+    for case in json.loads((folder / "library_cases.json").read_text(encoding="utf-8"))["cases"]:
+        with pytest.raises(AssetFormatError) as refusal:
+            _number_edge(case["operation"], folder / case["input"])
+        for part in case["stderr"]:
+            assert part in str(refusal.value), case["name"]

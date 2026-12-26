@@ -1,0 +1,11 @@
+{
+  "imports": true,
+  "findings": {
+    "empty-blendshape-stripped": 1
+  },
+  "names": {
+    "empty-blendshape-stripped": [
+      "0/Smile"
+    ]
+  }
+}

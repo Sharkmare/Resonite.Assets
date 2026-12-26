@@ -1,0 +1,110 @@
+{
+ "cases": [
+  {
+   "name": "bone_index_past_bones",
+   "operation": "gltf-export",
+   "input": "bone_index_past_bones.meshx",
+   "stderr": [
+    "Vertex 1 names bone 70000",
+    "1 bones"
+   ]
+  },
+  {
+   "name": "submesh_index_negative",
+   "operation": "gltf-export",
+   "input": "submesh_index_negative.meshx",
+   "stderr": [
+    "Submesh 0 index",
+    "is -1",
+    "3 vertices"
+   ]
+  },
+  {
+   "name": "position_nan",
+   "operation": "gltf-export",
+   "input": "position_nan.meshx",
+   "stderr": [
+    "bounds cannot hold NaN or infinity",
+    "element 1 component 1 is NaN"
+   ]
+  },
+  {
+   "name": "fbx_vertex_overflows",
+   "operation": "fbx-mesh",
+   "input": "fbx_vertex_overflows.fbx",
+   "stderr": [
+    "Vertices value 0 is",
+    "does not fit a 32-bit float"
+   ]
+  },
+  {
+   "name": "fbx_vertex_vanishes",
+   "operation": "fbx-mesh",
+   "input": "fbx_vertex_vanishes.fbx",
+   "stderr": [
+    "Vertices value 0 is",
+    "does not fit a 32-bit float"
+   ]
+  },
+  {
+   "name": "fbx_rotation_vanishes",
+   "operation": "fbx-animation",
+   "input": "fbx_rotation_vanishes.fbx",
+   "stderr": [
+    "Model 'Arm' property 'Lcl Rotation' is",
+    "fit a 32-bit float"
+   ]
+  },
+  {
+   "name": "fbx_text_number_below_double",
+   "operation": "fbx-mesh",
+   "input": "fbx_text_number_below_double.fbx",
+   "stderr": [
+    "'1e-400' is out of range"
+   ]
+  },
+  {
+   "name": "fbx_text_number_infinite",
+   "operation": "fbx-mesh",
+   "input": "fbx_text_number_infinite.fbx",
+   "stderr": [
+    "'1e999' is out of range"
+   ]
+  },
+  {
+   "name": "fbx_rotation_overflows",
+   "operation": "fbx-animation",
+   "input": "fbx_rotation_overflows.fbx",
+   "stderr": [
+    "Model 'Arm' property 'Lcl Rotation' is",
+    "fit a 32-bit float"
+   ]
+  },
+  {
+   "name": "fbx_curve_key_overflows",
+   "operation": "fbx-animation",
+   "input": "fbx_curve_key_overflows.fbx",
+   "stderr": [
+    "value 1 is",
+    "does not fit a 32-bit float"
+   ]
+  },
+  {
+   "name": "fbx_translation_sum_overflows",
+   "operation": "fbx-animation",
+   "input": "fbx_translation_sum_overflows.fbx",
+   "stderr": [
+    "A transform's position is",
+    "does not fit a 32-bit float"
+   ]
+  },
+  {
+   "name": "fbx_rotation_infinite",
+   "operation": "fbx-animation",
+   "input": "fbx_rotation_infinite.fbx",
+   "stderr": [
+    "Model 'Arm' property 'Lcl Rotation' is infinity"
+   ]
+  }
+ ]
+}

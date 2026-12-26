@@ -1,0 +1,343 @@
+{
+ "cases": [
+  {
+   "name": "unity_index_count_huge",
+   "args": [
+    "unity",
+    "mesh-to-meshx",
+    "{case}/unity_index_count_huge.asset",
+    "{out}/out.meshx",
+    "--bone-names",
+    "{case}/bones.txt"
+   ],
+   "exit": 1,
+   "stderr": [
+    "m_SubMeshes[0] reaches past m_IndexBuffer",
+    "indexCount 9223372036854775807"
+   ]
+  },
+  {
+   "name": "unity_first_byte_huge",
+   "args": [
+    "unity",
+    "mesh-to-meshx",
+    "{case}/unity_first_byte_huge.asset",
+    "{out}/out.meshx",
+    "--bone-names",
+    "{case}/bones.txt"
+   ],
+   "exit": 1,
+   "stderr": [
+    "m_SubMeshes[0] reaches past m_IndexBuffer",
+    "firstByte 9223372036854775806"
+   ]
+  },
+  {
+   "name": "unity_index_count_underscore",
+   "args": [
+    "unity",
+    "mesh-to-meshx",
+    "{case}/unity_index_count_underscore.asset",
+    "{out}/out.meshx",
+    "--bone-names",
+    "{case}/bones.txt"
+   ],
+   "exit": 1,
+   "stderr": [
+    "m_SubMeshes[0].indexCount is not an integer",
+    "'0_3'"
+   ]
+  },
+  {
+   "name": "unity_channel_dimension_wide",
+   "args": [
+    "unity",
+    "mesh-to-meshx",
+    "{case}/unity_channel_dimension_wide.asset",
+    "{out}/out.meshx",
+    "--bone-names",
+    "{case}/bones.txt"
+   ],
+   "exit": 1,
+   "stderr": [
+    "m_Channels[0].dimension is not an integer",
+    "4294967299"
+   ]
+  },
+  {
+   "name": "unity_channel_offset_negative",
+   "args": [
+    "unity",
+    "mesh-to-meshx",
+    "{case}/unity_channel_offset_negative.asset",
+    "{out}/out.meshx",
+    "--bone-names",
+    "{case}/bones.txt"
+   ],
+   "exit": 1,
+   "stderr": [
+    "m_Channels[1]",
+    "offset -12"
+   ]
+  },
+  {
+   "name": "unity_vertex_count_negative",
+   "args": [
+    "unity",
+    "mesh-to-meshx",
+    "{case}/unity_vertex_count_negative.asset",
+    "{out}/out.meshx",
+    "--bone-names",
+    "{case}/bones.txt"
+   ],
+   "exit": 1,
+   "stderr": [
+    "m_VertexCount is negative: -3"
+   ]
+  },
+  {
+   "name": "unity_shape_index_fullwidth",
+   "args": [
+    "unity",
+    "mesh-to-meshx",
+    "{case}/unity_shape_index_fullwidth.asset",
+    "{out}/out.meshx",
+    "--bone-names",
+    "{case}/bones.txt"
+   ],
+   "exit": 1,
+   "stderr": [
+    "m_Shapes.vertices[0].index is not an integer"
+   ]
+  },
+  {
+   "name": "unity_delta_overflows",
+   "args": [
+    "unity",
+    "mesh-to-meshx",
+    "{case}/unity_delta_overflows.asset",
+    "{out}/out.meshx",
+    "--bone-names",
+    "{case}/bones.txt"
+   ],
+   "exit": 1,
+   "stderr": [
+    "m_Shapes.vertices[0].vertex.z is '1e39'",
+    "does not fit a 32-bit float"
+   ]
+  },
+  {
+   "name": "unity_bind_pose_inf",
+   "args": [
+    "unity",
+    "mesh-to-meshx",
+    "{case}/unity_bind_pose_inf.asset",
+    "{out}/out.meshx",
+    "--bone-names",
+    "{case}/bones.txt"
+   ],
+   "exit": 1,
+   "stderr": [
+    "m_BindPose[0].e00 is 'inf', not a number"
+   ]
+  },
+  {
+   "name": "unity_full_weight_underscore",
+   "args": [
+    "unity",
+    "mesh-to-meshx",
+    "{case}/unity_full_weight_underscore.asset",
+    "{out}/out.meshx",
+    "--bone-names",
+    "{case}/bones.txt"
+   ],
+   "exit": 1,
+   "stderr": [
+    "m_Shapes.fullWeights[0] is '1_0', not a number"
+   ]
+  },
+  {
+   "name": "unity_frame_count_wraps",
+   "args": [
+    "unity",
+    "mesh-to-meshx",
+    "{case}/unity_frame_count_wraps.asset",
+    "{out}/out.meshx",
+    "--bone-names",
+    "{case}/bones.txt"
+   ],
+   "exit": 1,
+   "stderr": [
+    "names frames past",
+    "frameIndex 1, frameCount 2147483647"
+   ]
+  },
+  {
+   "name": "unity_nan_and_infinity",
+   "args": [
+    "unity",
+    "mesh-to-meshx",
+    "{case}/unity_nan_and_infinity.asset",
+    "{out}/out.meshx",
+    "--bone-names",
+    "{case}/bones.txt"
+   ],
+   "exit": 0,
+   "outputs": {
+    "out.meshx": "unity_nan_and_infinity.meshx"
+   }
+  },
+  {
+   "name": "unity_float_colour_nan",
+   "args": [
+    "unity",
+    "mesh-to-meshx",
+    "{case}/unity_float_colour_nan.asset",
+    "{out}/out.meshx"
+   ],
+   "exit": 1,
+   "stderr": [
+    "m_CompressedMesh.m_FloatColors item 0 is NaN; a colour must be finite"
+   ]
+  },
+  {
+   "name": "submesh_count_huge",
+   "args": [
+    "convert",
+    "{case}/submesh_count_huge.meshx",
+    "{out}/out.meshx"
+   ],
+   "exit": 1,
+   "stderr": [
+    "Submesh of 1431655766 elements is too large"
+   ]
+  },
+  {
+   "name": "sparse_range_wraps",
+   "args": [
+    "convert",
+    "{case}/sparse_range_wraps.meshx",
+    "{out}/out.meshx"
+   ],
+   "exit": 1,
+   "stderr": [
+    "Blendshape 'Smile' has a range outside its data or the mesh",
+    "frame 0, range 0",
+    "length 2147483647"
+   ]
+  },
+  {
+   "name": "version_4_nan_weight",
+   "args": [
+    "convert",
+    "{case}/version_4_nan_weight.meshx",
+    "{out}/out.meshx",
+    "--encoding",
+    "plain"
+   ],
+   "exit": 0,
+   "outputs": {
+    "out.meshx": "version_4_nan_weight.converted.meshx"
+   }
+  },
+  {
+   "name": "gltf_count_fraction",
+   "args": [
+    "check",
+    "{case}/gltf_count_fraction.gltf"
+   ],
+   "exit": 1,
+   "stderr": [
+    "accessors[0].count is 3.0, not a 32-bit integer"
+   ]
+  },
+  {
+   "name": "gltf_nan_literal",
+   "args": [
+    "check",
+    "{case}/gltf_nan_literal.gltf"
+   ],
+   "exit": 1,
+   "stderr": [
+    "The glTF JSON cannot be read"
+   ]
+  },
+  {
+   "name": "gltf_joint_past_int",
+   "args": [
+    "check",
+    "{case}/gltf_joint_past_int.gltf"
+   ],
+   "exit": 1,
+   "stderr": [
+    "names joint 4294967295",
+    "the skin has 8"
+   ]
+  },
+  {
+   "name": "gltf_weight_sum_overflows",
+   "args": [
+    "check",
+    "{case}/gltf_weight_sum_overflows.gltf"
+   ],
+   "exit": 1,
+   "stderr": [
+    "Vertex 0 has kept weights summing to infinity"
+   ]
+  },
+  {
+   "name": "glb_chunk_past_length",
+   "args": [
+    "check",
+    "{case}/glb_chunk_past_length.glb"
+   ],
+   "exit": 1,
+   "stderr": [
+    "A GLB chunk",
+    "past the end of the file"
+   ]
+  },
+  {
+   "name": "check_blendshape_nan",
+   "args": [
+    "check",
+    "{case}/check_blendshape_nan.gltf"
+   ],
+   "exit": 0,
+   "stdout": "check_blendshape_nan.txt"
+  },
+  {
+   "name": "check_factor_past_float",
+   "args": [
+    "check",
+    "{case}/check_factor_past_float.gltf"
+   ],
+   "exit": 1,
+   "stderr": [
+    "materials[0].pbrMetallicRoughness.metallicFactor is 1e39, which does not fit a 32-bit float"
+   ]
+  },
+  {
+   "name": "check_factor_huge_integer",
+   "args": [
+    "check",
+    "{case}/check_factor_huge_integer.gltf"
+   ],
+   "exit": 1,
+   "stderr": [
+    "materials[0].pbrMetallicRoughness.roughnessFactor is 10000000000000000000000000000000000000000, which does not fit a 32-bit float"
+   ]
+  },
+  {
+   "name": "check_scale_vanishes",
+   "args": [
+    "check",
+    "{case}/check_scale_vanishes.gltf"
+   ],
+   "exit": 1,
+   "stderr": [
+    "nodes[0].scale[1] is 1e-50, which does not fit a 32-bit float"
+   ]
+  }
+ ]
+}
