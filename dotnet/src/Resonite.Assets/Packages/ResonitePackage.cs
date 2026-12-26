@@ -125,7 +125,7 @@ public sealed class ResonitePackage : IDisposable
         if (declared >= Array.MaxLength)
             throw new InvalidDataException($"Entry {entry.FullName} declares {declared} bytes, more than one buffer holds.");
         string refusal = $"Entry {entry.FullName} does not hold the {declared} bytes the central directory says.";
-        // ZipArchive cuts a deflated entry at its declared length, so one byte more is asked for to see an overrun.
+        // ZipArchive cuts at the declared length, so one more byte shows an overrun.
         UncompressedSize(entry) = declared + 1;
         try
         {

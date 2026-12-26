@@ -70,7 +70,7 @@ impl UtcDateTime {
         Self::from_ticks(ticks)
     }
 
-    // A date, an optional time, and after a time an optional zone. A time with no zone is UTC.
+    // A time with no zone is UTC.
     pub fn parse_iso8601(text: &str) -> Result<Self> {
         let failure = || invalid_data(format!("'{text}' is not an ISO 8601 date and time."));
         let bytes = text.as_bytes();

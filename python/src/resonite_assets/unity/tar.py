@@ -1,4 +1,3 @@
-# A forward-only ustar, GNU and PAX tar reader: tarfile takes a damaged header for the archive's end.
 from __future__ import annotations
 
 from dataclasses import dataclass
