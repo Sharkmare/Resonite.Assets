@@ -329,6 +329,56 @@
    ]
   },
   {
+   "name": "check_sampler_past_int",
+   "args": [
+    "check",
+    "{case}/check_sampler_past_int.gltf"
+   ],
+   "exit": 1,
+   "stderr": [
+    "textures[0].sampler is 1e99, not a 32-bit integer"
+   ]
+  },
+  {
+   "name": "check_texture_index_string",
+   "args": [
+    "check",
+    "{case}/check_texture_index_string.gltf"
+   ],
+   "exit": 1,
+   "stderr": [
+    "materials[0].pbrMetallicRoughness.baseColorTexture.index",
+    "not a 32-bit integer"
+   ]
+  },
+  {
+   "name": "check_texture_integers_as_floats",
+   "args": [
+    "check",
+    "{case}/check_texture_integers_as_floats.gltf"
+   ],
+   "exit": 0
+  },
+  {
+   "name": "check_repeated_key_beside_float",
+   "args": [
+    "check",
+    "{case}/check_repeated_key_beside_float.gltf"
+   ],
+   "exit": 0
+  },
+  {
+   "name": "gltf_version_1",
+   "args": [
+    "check",
+    "{case}/gltf_version_1.gltf"
+   ],
+   "exit": 1,
+   "stderr": [
+    "glTF version 1.0; only 2 is read"
+   ]
+  },
+  {
    "name": "check_scale_rounds_to_zero",
    "args": [
     "check",

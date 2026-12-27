@@ -81,7 +81,7 @@ def node_doubles(node: FbxNode | None, what: str) -> np.ndarray | None:
     if not isinstance(values, np.ndarray) or values.dtype == np.bool_:
         raise AssetFormatError(f"{what} is not a number array.")
     values = values.astype(np.float64)
-    # A float would hold such a number as infinity or as zero.
+    # A float would hold such a number as infinity.
     refused = np.flatnonzero([overflows_float32(value) for value in values.tolist()])
     if len(refused):
         raise AssetFormatError(f"{what} value {refused[0]} is {number_words(float(values[refused[0]]))}, which does not fit a 32-bit float.")

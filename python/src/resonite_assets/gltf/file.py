@@ -96,6 +96,7 @@ class GltfFile:
             root = json.loads(text, parse_constant=_refuse_constant, parse_float=WrittenNumber)
         except json.JSONDecodeError as error:
             raise AssetFormatError(f"The glTF JSON cannot be read: {error}") from error
+        _require_version(root)
         _require_readable(root)
         _require_integers(root)
         return cls(root, _load_buffers(root, glb_binary, base_directory))
@@ -253,13 +254,17 @@ def _require_integers(root) -> None:
         _require_member(root, member.split("."), "")
 
 
+def int32_of(value, path: str) -> int:
+    whole = type(value) is int or (isinstance(value, float) and value.is_integer())
+    if not whole or not -0x8000_0000 <= value <= 0x7FFF_FFFF:
+        raise AssetFormatError(f"{path} is {getattr(value, 'text', None) or json.dumps(value)}, not a 32-bit integer.")
+    return int(value)
+
+
 # 3.0 and 3e0 are the integer 3, and are stored back as one for the readers.
 def _require_member(value, parts: list, path: str):
     if not parts:
-        whole = type(value) is int or (isinstance(value, float) and value.is_integer())
-        if not whole or not -0x8000_0000 <= value <= 0x7FFF_FFFF:
-            raise AssetFormatError(f"{path} is {getattr(value, 'text', None) or json.dumps(value)}, not a 32-bit integer.")
-        return int(value)
+        return int32_of(value, path)
     part, rest = parts[0], parts[1:]
     if part == "*" and isinstance(value, list):
         for index, item in enumerate(value):
@@ -269,6 +274,13 @@ def _require_member(value, parts: list, path: str):
             if part in ("*", name):
                 value[name] = _require_member(item, rest, f"{path}.{name}" if path else name)
     return value
+
+
+def _require_version(root) -> None:
+    asset = root.get("asset") if isinstance(root, dict) else None
+    version = asset.get("version") if isinstance(asset, dict) else None
+    if isinstance(version, str) and version.split(".")[0] == "1":
+        raise NotImplementedError(f"glTF version {version}; only 2 is read.")
 
 
 def _require_readable(root: dict) -> None:

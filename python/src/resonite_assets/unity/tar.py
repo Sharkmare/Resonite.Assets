@@ -74,7 +74,6 @@ def _decimal(digits: bytes) -> int | None:
 
 
 def _pax_records(records: bytes, offset: int) -> tuple[str | None, int | None]:
-    """The `path` and `size` records of a PAX header, each record prefixed by its whole length."""
     path = size = None
     position = 0
     while position < len(records):
@@ -191,7 +190,6 @@ class TarReader:
             return TarMember(name, kind, data_size)
 
     def read(self, count: int = -1) -> bytes:
-        """Reads the current member's data."""
         if count < 0:
             data = self._exactly(self._left)
         else:

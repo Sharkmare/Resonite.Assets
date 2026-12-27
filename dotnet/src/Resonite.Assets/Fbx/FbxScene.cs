@@ -136,7 +136,7 @@ internal sealed class FbxScene
 
     internal static bool OverflowsFloat(double value) => double.IsFinite(value) && float.IsInfinity((float)value);
 
-    // A float would hold such a number as infinity or as zero.
+    // A float would hold such a number as infinity.
     private static double[] RequireSingles(double[] values, string what)
     {
         int at = Array.FindIndex(values, OverflowsFloat);

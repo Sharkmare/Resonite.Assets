@@ -13,7 +13,7 @@ use crate::fbx::to_mesh::{
 };
 use crate::fbx::FbxDocument;
 use crate::fbx::{FbxBlendShapeLayout, FbxMeshOptions, FbxNode, FbxProperty};
-use crate::gltf::file::integer_of;
+use crate::gltf::file::{index_at, integer_of};
 use crate::gltf::{to_mesh, GltfFile, GltfMeshOptions};
 use crate::json::Json;
 use crate::meshes::{BlendShape, Mesh};
@@ -810,13 +810,14 @@ fn check_material(file: &GltfFile, index: usize, counts: &mut BTreeMap<&str, usi
     let at = format!("materials[{index}]");
     texture_infos(material, &at, &mut textures);
     let mut samplers = Vec::new();
-    for (_, info) in &textures {
-        let texture = file.item(
-            "textures",
-            index_of(info.get("index").unwrap_or(&Json::Null), "index")?,
+    for (path, info) in &textures {
+        let texture_index = index_at(
+            info.get("index").unwrap_or(&Json::Null),
+            &format!("{path}.index"),
         )?;
+        let texture = file.item("textures", texture_index)?;
         if let Some(sampler) = texture.get("sampler") {
-            let chosen = index_of(sampler, "sampler")?;
+            let chosen = index_at(sampler, &format!("textures[{texture_index}].sampler"))?;
             samplers.push((
                 file.item("samplers", chosen)?,
                 format!("samplers[{chosen}]"),

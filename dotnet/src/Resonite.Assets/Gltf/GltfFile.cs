@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 
 namespace Resonite.Assets.Gltf;
 
@@ -58,6 +57,7 @@ public sealed class GltfFile : IDisposable
         JsonDocument document = Parse(json);
         try
         {
+            RequireVersion(document.RootElement);
             RequireReadable(document.RootElement);
             if (RequireIntegers(document.RootElement))
             {
@@ -278,40 +278,51 @@ public sealed class GltfFile : IDisposable
         return rewritten;
     }
 
+    // Written member by member, as a JsonNode tree refuses a repeated key.
     private static byte[] WithPlainIntegers(JsonElement root)
     {
-        JsonNode tree = JsonObject.Create(root)!;
-        foreach (string member in IntegerMembers)
-            MakePlain(tree, member.Split('.'), 0);
-        return Encoding.UTF8.GetBytes(tree.ToJsonString());
+        using var output = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(output))
+            WritePlain(writer, root, [.. IntegerMembers.Select(member => member.Split('.'))], 0);
+        return output.ToArray();
     }
 
-    private static void MakePlain(JsonNode? node, string[] parts, int depth)
+    private static void WritePlain(Utf8JsonWriter writer, JsonElement element, string[][] members, int depth)
     {
-        string part = parts[depth];
-        (object Key, JsonNode? Value)[] children = node switch
+        if (members.Any(parts => parts.Length == depth))
+            writer.WriteNumberValue((int)element.GetDouble());
+        else if (element.ValueKind == JsonValueKind.Object)
         {
-            JsonArray array when part == "*" => [.. array.Select((value, index) => ((object)index, value))],
-            JsonObject members => [.. members.Where(entry => part == "*" || entry.Key == part).Select(entry => ((object)entry.Key, entry.Value))],
-            _ => [],
-        };
-        foreach ((object key, JsonNode? child) in children)
-        {
-            if (depth + 1 < parts.Length)
-                MakePlain(child, parts, depth + 1);
-            else if (key is int index)
-                node![index] = (int)child!.GetValue<double>();
-            else
-                node![(string)key] = (int)child!.GetValue<double>();
+            writer.WriteStartObject();
+            foreach (JsonProperty entry in element.EnumerateObject())
+            {
+                writer.WritePropertyName(entry.Name);
+                WritePlain(writer, entry.Value, [.. members.Where(parts => parts[depth] == "*" || entry.NameEquals(parts[depth]))], depth + 1);
+            }
+            writer.WriteEndObject();
         }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            string[][] inside = [.. members.Where(parts => parts[depth] == "*")];
+            writer.WriteStartArray();
+            foreach (JsonElement entry in element.EnumerateArray())
+                WritePlain(writer, entry, inside, depth + 1);
+            writer.WriteEndArray();
+        }
+        else
+            element.WriteTo(writer);
     }
+
+    internal static int Int32Of(JsonElement element, string path) =>
+        element.ValueKind == JsonValueKind.Number && element.TryGetDouble(out double value) && value == Math.Floor(value) && value >= int.MinValue && value <= int.MaxValue
+            ? (int)value
+            : throw new InvalidDataException($"{path} is {element.GetRawText()}, not a 32-bit integer.");
 
     private static void RequireIntegers(JsonElement element, string[] parts, int depth, string path, ref bool rewritten)
     {
         if (depth == parts.Length)
         {
-            if (element.ValueKind != JsonValueKind.Number || !element.TryGetDouble(out double value) || value != Math.Floor(value) || value < int.MinValue || value > int.MaxValue)
-                throw new InvalidDataException($"{path} is {element.GetRawText()}, not a 32-bit integer.");
+            Int32Of(element, path);
             rewritten |= !int.TryParse(element.GetRawText(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _);
             return;
         }
@@ -328,6 +339,14 @@ public sealed class GltfFile : IDisposable
                 if (part == "*" || entry.NameEquals(part))
                     RequireIntegers(entry.Value, parts, depth + 1, path.Length == 0 ? entry.Name : $"{path}.{entry.Name}", ref rewritten);
         }
+    }
+
+    private static void RequireVersion(JsonElement root)
+    {
+        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("asset", out JsonElement asset) && asset.ValueKind == JsonValueKind.Object
+            && asset.TryGetProperty("version", out JsonElement version) && version.ValueKind == JsonValueKind.String
+            && version.GetString()!.Split('.')[0] == "1")
+            throw new NotSupportedException($"glTF version {version.GetString()}; only 2 is read.");
     }
 
     private static void RequireReadable(JsonElement root)

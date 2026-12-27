@@ -254,7 +254,7 @@ public static class GltfImportCheck
 
     // A texture with no source leaves the import nothing to load, which glTF allows only via an extension.
     private static bool HasImage(GltfFile file, JsonElement info) =>
-        info.TryGetProperty("index", out JsonElement index) && file.Item("textures", index.GetInt32()).TryGetProperty("source", out _);
+        info.TryGetProperty("index", out JsonElement index) && file.Item("textures", (int)index.GetDouble()).TryGetProperty("source", out _);
 
     private static string MaterialLabel(GltfFile file, int material) => Label(file.Item("materials", material), material);
 
@@ -401,10 +401,13 @@ public static class GltfImportCheck
         JsonElement? extensions = Child(material, "extensions");
         bool unlit = extensions is { } present && present.TryGetProperty(UnlitExtension, out _);
         (string Path, JsonElement Info)[] textures = [.. TextureInfos(material, where)];
-        int[] samplers = [.. textures
-            .Select(texture => file.Item("textures", texture.Info.GetProperty("index").GetInt32()))
-            .Where(texture => texture.TryGetProperty("sampler", out _))
-            .Select(texture => texture.GetProperty("sampler").GetInt32())];
+        List<int> samplers = [];
+        foreach ((string path, JsonElement info) in textures)
+        {
+            int texture = GltfFile.Int32Of(info.GetProperty("index"), $"{path}.index");
+            if (file.Item("textures", texture).TryGetProperty("sampler", out JsonElement sampler))
+                samplers.Add(GltfFile.Int32Of(sampler, $"textures[{texture}].sampler"));
+        }
 
         float metallic = unlit ? EngineMetallic : Number(pbr, "metallicFactor", 1, $"{where}.pbrMetallicRoughness");
         float roughness = unlit ? EngineRoughness : Number(pbr, "roughnessFactor", 1, $"{where}.pbrMetallicRoughness");

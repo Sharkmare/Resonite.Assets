@@ -60,6 +60,7 @@ impl GltfFile {
         };
         let root = Json::parse(json)
             .map_err(|error| invalid_data(format!("The glTF JSON cannot be read: {error}")))?;
+        require_version(&root)?;
         require_readable(&root)?;
         require_integers(&root)?;
         let buffers = load_buffers(&root, glb_binary, base_directory)?;
@@ -456,6 +457,23 @@ fn split_glb(bytes: &[u8]) -> Result<(&[u8], Option<&[u8]>)> {
         json.ok_or_else(|| invalid_data("GLB has no JSON chunk."))?,
         binary,
     ))
+}
+
+fn require_version(root: &Json) -> Result<()> {
+    let version = root.get("asset").and_then(|asset| asset.get("version"));
+    match version.and_then(Json::as_str) {
+        Some(version) if version.split('.').next() == Some("1") => Err(not_supported(format!(
+            "glTF version {version}; only 2 is read."
+        ))),
+        _ => Ok(()),
+    }
+}
+
+// For an integer the loader leaves unread, as only the import check reads it.
+pub(crate) fn index_at(value: &Json, path: &str) -> Result<usize> {
+    require_member(value, &[], path)?;
+    let number = integer_of(value, path)?;
+    usize::try_from(number).map_err(|_| invalid_data(format!("{path} is {number}, not an index.")))
 }
 
 // Every member read as an integer, where * stands for each entry of an array or object.

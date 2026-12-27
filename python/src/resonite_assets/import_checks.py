@@ -19,6 +19,7 @@ from .fbx import to_mesh as fbx_to_mesh
 from .fbx.scene import FbxScene, as_integer, as_text, object_kind, imported_shape_name, node_ints, node_text, number_property, object_name, vector3_property
 from .fbx.to_mesh import FbxBlendShapeLayout, FbxMeshOptions
 from .gltf import GltfFile, GltfMeshOptions, to_mesh
+from .gltf.file import int32_of
 from .meshes import BlendShape, Mesh
 
 
@@ -262,7 +263,7 @@ def _texture_of(material: dict, slot: str) -> dict | None:
 
 # A texture with no source leaves the import nothing to load.
 def _has_image(file: GltfFile, info: dict) -> bool:
-    return "index" in info and "source" in file.item("textures", info["index"])
+    return "index" in info and "source" in file.item("textures", int(info["index"]))
 
 
 def _label(element: dict, index: int) -> str:
@@ -382,8 +383,13 @@ def _check_material(file: GltfFile, index: int, counts: dict[str, int]) -> None:
     extensions = _child(material, "extensions")
     unlit = isinstance(extensions, dict) and UNLIT_EXTENSION in extensions
     textures = list(_texture_infos(material, where))
-    samplers = [(file.item("samplers", texture["sampler"]), f"samplers[{texture['sampler']}]") for texture in
-                (file.item("textures", info["index"]) for _, info in textures) if "sampler" in texture]
+    samplers = []
+    for path, info in textures:
+        texture_index = int32_of(info["index"], f"{path}.index")
+        texture = file.item("textures", texture_index)
+        if "sampler" in texture:
+            sampler_index = int32_of(texture["sampler"], f"textures[{texture_index}].sampler")
+            samplers.append((file.item("samplers", sampler_index), f"samplers[{sampler_index}]"))
     metallic = _number(pbr, "metallicFactor", 1, f"{where}.pbrMetallicRoughness")
     roughness = _number(pbr, "roughnessFactor", 1, f"{where}.pbrMetallicRoughness")
     uv_sets = [_number(info, "texCoord", 0, path) for path, info in textures]

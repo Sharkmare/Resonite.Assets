@@ -204,6 +204,23 @@ def gltf():
         write(f"{name}.gltf", document)
         refusal(name, ["check", f"{{case}}/{name}.gltf"], f"{message}, which does not fit a 32-bit float")
 
+    def textured(sampler="0", index="0"):
+        document = gltf_document()
+        document["materials"] = [{"name": "Skin", "pbrMetallicRoughness": {"baseColorTexture": {"index": "@I"}}}]
+        document["meshes"][0]["primitives"][0]["material"] = 0
+        document.update(textures=[{"sampler": "@S", "source": 0}], samplers=[{}], images=[{"uri": "data:image/png;base64,AAAA"}])
+        return json.dumps(document).replace('"@I"', index).replace('"@S"', sampler)
+
+    at = "materials[0].pbrMetallicRoughness.baseColorTexture.index"
+    case("check_sampler_past_int", textured(sampler="1e99"), "textures[0].sampler is 1e99, not a 32-bit integer")
+    case("check_texture_index_string", textured(index='"a"'), at, "not a 32-bit integer")
+    write("check_texture_integers_as_floats.gltf", textured(sampler="0.0", index="0e0"))
+    repeated = replaced(textured(), '"name": "Body"', '"name": "Body", "name": "Other"')
+    write("check_repeated_key_beside_float.gltf", replaced(repeated, '"count": 3', '"count": 3.0'))
+    for name in ("check_texture_integers_as_floats", "check_repeated_key_beside_float"):
+        CASES.append({"name": name, "args": ["check", f"{{case}}/{name}.gltf"], "exit": 0})
+    case("gltf_version_1", replaced(json.dumps(gltf_document()), '"version": "2.0"', '"version": "1.0"'), "glTF version 1.0; only 2 is read")
+
     body = json.dumps(gltf_document())
     unread = json.loads(body)
     unread["extras"] = {"limit": "HUGE"}
