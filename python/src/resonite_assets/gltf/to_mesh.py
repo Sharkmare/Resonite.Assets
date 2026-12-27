@@ -70,7 +70,8 @@ def convert(file: GltfFile, options: GltfMeshOptions | None = None) -> GltfMeshC
     ledger = LossLedger(LOSS_NAMES, options.allowed_losses)
     mesh_index = _select_mesh(file, options)
     mesh_element = file.item("meshes", mesh_index)
-    skin, skins_disagree = _find_skin(file, mesh_index)
+    placement = file._placement(mesh_index)
+    skin, skins_disagree = placement.skin, placement.skins_disagree
 
     builder = _MeshBuilder(file, skin, ledger, options.influence_trim)
     for primitive in mesh_element["primitives"]:
@@ -103,21 +104,11 @@ def _select_mesh(file: GltfFile, options: GltfMeshOptions) -> int:
     raise ValueError(f"The file has {count} meshes ({listed}); choose one by index or name.")
 
 
-def _find_skin(file: GltfFile, mesh_index: int) -> tuple[int | None, bool]:
-    skins = [node.get("skin") for node in file.root.get("nodes", ()) if node.get("mesh") == mesh_index]
-    return next((skin for skin in skins if skin is not None), None), len(set(skins)) > 1
-
-
 def target_names(mesh: dict) -> list[str]:
     extras = mesh.get("extras")
     if not isinstance(extras, dict) or "targetNames" not in extras:
         return []
     return [name or "" for name in extras["targetNames"]]
-
-
-# A node that only places this mesh at the origin adds nothing a MeshX leaves out.
-def _is_bare_holder(node: dict, mesh_index: int) -> bool:
-    return node.get("mesh") == mesh_index and not any(key in node for key in ("children", "matrix", "translation", "rotation", "scale"))
 
 
 def _scene_warnings(file: GltfFile, mesh_index: int, mesh: dict, skins_disagree: bool) -> list[str]:
@@ -132,7 +123,7 @@ def _scene_warnings(file: GltfFile, mesh_index: int, mesh: dict, skins_disagree:
     count(file.count("animations"), "animation", "animations")
     count(file.count("meshes") - 1, "other mesh", "other meshes")
     count(file.count("cameras"), "camera", "cameras")
-    count(sum(not _is_bare_holder(node, mesh_index) for node in file.root.get("nodes", ())), "node with its transform", "nodes with their transforms")
+    count(file.count("nodes") - file._placement(mesh_index).bare_holders, "node with its transform", "nodes with their transforms")
     lights = file.root.get("extensions", {}).get("KHR_lights_punctual", {}).get("lights")
     if lights is not None:
         count(len(lights), "light", "lights")

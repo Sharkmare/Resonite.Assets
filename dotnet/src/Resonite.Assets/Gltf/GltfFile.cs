@@ -26,6 +26,8 @@ public sealed class GltfFile : IDisposable
     // JsonElement indexes an array of objects by walking it, so each collection is listed once.
     private readonly ConcurrentDictionary<string, JsonElement[]> collections = new(StringComparer.Ordinal);
 
+    private Dictionary<int, MeshPlacement>? placements;
+
     private GltfFile(JsonDocument document, byte[][] buffers)
     {
         this.document = document;
@@ -86,6 +88,10 @@ public sealed class GltfFile : IDisposable
             throw new InvalidDataException($"{collection}[{index}] does not exist.");
         return items[index];
     }
+
+    // Read from the nodes once, so converting every mesh of a file stays linear.
+    internal MeshPlacement PlacementOf(int meshIndex) =>
+        LazyInitializer.EnsureInitialized(ref placements, () => MeshPlacement.ByMesh(this)).GetValueOrDefault(meshIndex);
 
     public int AccessorCount(int accessor) => Item("accessors", accessor).GetProperty("count").GetInt32();
 

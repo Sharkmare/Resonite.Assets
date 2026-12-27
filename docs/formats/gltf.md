@@ -24,6 +24,8 @@ let result = to_mesh::convert_file("model.glb", &GltfMeshOptions { mesh_name: So
 meshx::write_file("body.meshx", &result.mesh, AssetEncoding::Lz4)?;
 ```
 
+Several threads may convert meshes from one loaded `GltfFile` at once. In .NET, dispose it only after the last conversion returns.
+
 A file with one mesh needs no choice. With several, pass the mesh name or index; otherwise the converter stops and lists them.
 
 A `.gltf` file finds its buffers beside it or in base64 `data:` URIs. A file that requires an extension the reader does not handle, such as Draco compression, is refused by name.

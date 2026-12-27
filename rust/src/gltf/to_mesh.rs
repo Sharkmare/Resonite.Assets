@@ -1,7 +1,7 @@
 //! One glTF mesh as the MeshX Resonite's model import makes of it.
 use super::file::name_of;
 use crate::engine_import::unique_name;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::path::Path;
 
 use crate::conversion::{ConversionLoss, LossLedger};
@@ -85,7 +85,8 @@ pub fn convert(file: &GltfFile, options: &GltfMeshOptions) -> Result<GltfMeshCon
     let mut ledger = LossLedger::new(&LOSS_NAMES, &options.allowed_losses)?;
     let mesh_index = select_mesh(file, options)?;
     let mesh_element = file.item("meshes", mesh_index)?;
-    let (skin, skins_disagree) = find_skin(file, mesh_index)?;
+    let placement = file.placement(mesh_index)?;
+    let (skin, skins_disagree) = (placement.first_skin()?, placement.skins_disagree);
 
     let mut builder = MeshBuilder::new(file, skin, options.influence_trim);
     let Some(Json::Array(primitives)) = mesh_element.get("primitives") else {
@@ -147,15 +148,50 @@ fn select_mesh(file: &GltfFile, options: &GltfMeshOptions) -> Result<usize> {
     }
 }
 
-fn find_skin(file: &GltfFile, mesh_index: usize) -> Result<(Option<usize>, bool)> {
-    let mut skins = Vec::new();
-    for node in file.items("nodes") {
-        if optional_index(node, "mesh")? == Some(mesh_index) {
-            skins.push(optional_index(node, "skin")?);
+// The nodes that place one mesh: their first skin, whether skins differ and how many only hold it.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct MeshPlacement {
+    first_node_skin: Option<i64>,
+    skin: Option<i64>,
+    // Refused only when this mesh is converted, not when another one is.
+    negative_skin: Option<i64>,
+    skins_disagree: bool,
+    bare_holders: usize,
+}
+
+impl MeshPlacement {
+    pub(crate) fn by_mesh(nodes: &[Json]) -> Result<HashMap<usize, MeshPlacement>> {
+        let mut placements = HashMap::new();
+        for node in nodes {
+            let Some(mesh_index) = optional_index(node, "mesh")? else {
+                continue;
+            };
+            let skin = optional_integer(node, "skin")?;
+            let found = placements.entry(mesh_index).or_insert(MeshPlacement {
+                first_node_skin: skin,
+                ..Default::default()
+            });
+            found.skin = found.skin.or(skin);
+            found.negative_skin = found.negative_skin.or(skin.filter(|&value| value < 0));
+            found.skins_disagree |= skin != found.first_node_skin;
+            found.bare_holders += usize::from(is_bare(node));
+        }
+        Ok(placements)
+    }
+
+    fn first_skin(&self) -> Result<Option<usize>> {
+        match self.negative_skin {
+            Some(value) => Err(invalid_data(format!("'skin' is {value}, not an index."))),
+            None => Ok(self.skin.map(|value| value as usize)),
         }
     }
-    let distinct: BTreeSet<Option<usize>> = skins.iter().copied().collect();
-    Ok((skins.into_iter().flatten().next(), distinct.len() > 1))
+}
+
+// A node that only places a mesh at the origin adds nothing a MeshX leaves out.
+fn is_bare(node: &Json) -> bool {
+    ["children", "matrix", "translation", "rotation", "scale"]
+        .iter()
+        .all(|key| node.get(key).is_none())
 }
 
 pub(crate) fn target_names(mesh: &Json) -> Vec<String> {
@@ -169,14 +205,6 @@ pub(crate) fn target_names(mesh: &Json) -> Vec<String> {
             .collect(),
         _ => Vec::new(),
     }
-}
-
-// A node that only places this mesh at the origin adds nothing a MeshX leaves out.
-fn is_bare_holder(node: &Json, mesh_index: usize) -> Result<bool> {
-    Ok(optional_index(node, "mesh")? == Some(mesh_index)
-        && ["children", "matrix", "translation", "rotation", "scale"]
-            .iter()
-            .all(|key| node.get(key).is_none()))
 }
 
 fn array_length(value: Option<&Json>) -> Option<usize> {
@@ -210,14 +238,8 @@ fn scene_warnings(
         "other meshes",
     );
     count(file.count("cameras"), "camera", "cameras");
-    let mut placed = 0;
-    for node in file.items("nodes") {
-        if !is_bare_holder(node, mesh_index)? {
-            placed += 1;
-        }
-    }
     count(
-        placed,
+        file.count("nodes") - file.placement(mesh_index)?.bare_holders,
         "node with its transform",
         "nodes with their transforms",
     );

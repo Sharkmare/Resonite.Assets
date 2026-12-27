@@ -1,6 +1,8 @@
 import dataclasses
 import json
 import math
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 
 import numpy as np
 import pytest
@@ -61,6 +63,24 @@ def test_a_malformed_file_is_refused_as_invalid_data(case):
 def test_attribute_numbers_are_plain_ascii_digits(case):
     conversion = to_mesh.convert_file(fixture_path(f"gltf/{case['input']}"), GltfMeshOptions(allowed_losses=case["allow"]))
     assert {loss.name: loss.count for loss in conversion.losses} == case["losses"]
+
+
+# Non-bare nodes, first bone and whether skins differ, per mesh of gltf_placements/placements.gltf.
+PLACEMENTS = [(8, None, False), (7, "first", True), (8, None, False), (7, "second", True), (9, None, False)]
+
+
+def test_threads_converting_from_one_file_get_each_meshs_placement():
+    def check(loaded, mesh_index):
+        nodes, bone, differ = PLACEMENTS[mesh_index]
+        result = to_mesh.convert(loaded, GltfMeshOptions(mesh_index=mesh_index, allowed_losses=to_mesh.LOSS_NAMES))
+        assert (result.mesh.bones[0].name if result.mesh.bones else None) == bone
+        assert len(result.warnings) == (2 if differ else 1)
+        assert f"4 other meshes, {nodes} nodes with their transforms are" in result.warnings[0]
+
+    with ThreadPoolExecutor(7) as pool:
+        for _ in range(20):
+            loaded = GltfFile.read_file(fixture_path("gltf_placements/placements.gltf"))
+            list(pool.map(partial(check, loaded), list(range(len(PLACEMENTS))) * 4))
 
 
 # The binary chunk cut by hand past the header, the JSON chunk and BIN's own 8-byte header.

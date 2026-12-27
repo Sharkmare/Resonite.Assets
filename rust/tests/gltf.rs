@@ -13,6 +13,64 @@ use resonite_assets::json::Json;
 use resonite_assets::meshes::{meshx, BoneBinding, ColorProfile, Mesh, SubmeshTopology};
 use resonite_assets::values::{Float3, Float4, Float4x4};
 
+#[test]
+fn threads_converting_from_one_file_get_each_meshs_placement() {
+    // Non-bare nodes, first bone and whether skins differ, per mesh of the fixture.
+    let placements = [
+        (8, None, false),
+        (7, Some("first"), true),
+        (8, None, false),
+        (7, Some("second"), true),
+        (9, None, false),
+    ];
+    for _ in 0..50 {
+        let file = GltfFile::read_file(fixture("gltf_placements/placements.gltf")).unwrap();
+        std::thread::scope(|scope| {
+            for thread in 0..7 {
+                let file = &file;
+                scope.spawn(move || {
+                    let mesh = thread % placements.len();
+                    let (nodes, bone, differ) = placements[mesh];
+                    let options = GltfMeshOptions {
+                        mesh_index: Some(mesh),
+                        allowed_losses: to_mesh::LOSS_NAMES.map(str::to_owned).to_vec(),
+                        ..Default::default()
+                    };
+                    let result = to_mesh::convert(file, &options).unwrap();
+                    assert_eq!(
+                        bone,
+                        result.mesh.bones.first().map(|bone| bone.name.as_str())
+                    );
+                    assert_eq!(if differ { 2 } else { 1 }, result.warnings.len());
+                    let listed = format!("4 other meshes, {nodes} nodes with their transforms are");
+                    assert!(
+                        result.warnings[0].contains(&listed),
+                        "{}",
+                        result.warnings[0]
+                    );
+                });
+            }
+        });
+    }
+}
+
+#[test]
+fn a_negative_skin_refuses_only_the_mesh_its_node_places() {
+    let json = br#"{"asset":{"version":"2.0"},"meshes":[{"primitives":[]},{"primitives":[]}],
+        "nodes":[{"mesh":1,"skin":-1}]}"#;
+    let file = GltfFile::read(json, None).unwrap();
+    let convert = |mesh| {
+        let options = GltfMeshOptions {
+            mesh_index: Some(mesh),
+            ..Default::default()
+        };
+        to_mesh::convert(&file, &options)
+    };
+
+    assert!(convert(0).is_ok());
+    assert!(convert(1).is_err());
+}
+
 // Header, JSON chunk header and JSON, then BIN's own 8-byte header.
 #[test]
 fn a_buffer_is_the_glb_binary_chunk() {

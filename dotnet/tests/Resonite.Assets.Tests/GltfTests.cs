@@ -36,6 +36,28 @@ public class GltfTests
         Assert.Throws<InvalidDataException>(() => file.Item("meshes", 0));
     }
 
+    // Non-bare nodes, first bone and whether skins differ, per mesh of gltf_placements/placements.gltf.
+    private static readonly (int Nodes, string? Bone, bool Differ)[] Placements =
+        [(8, null, false), (7, "first", true), (8, null, false), (7, "second", true), (9, null, false)];
+
+    [Fact]
+    public void Threads_converting_from_one_file_get_each_meshs_placement()
+    {
+        for (int round = 0; round < 50; round++)
+        {
+            using GltfFile file = GltfFile.Read(FixtureFiles.PathOf("gltf_placements/placements.gltf"));
+            Parallel.For(0, 8 * Placements.Length, at =>
+            {
+                int mesh = at % Placements.Length;
+                (int nodes, string? bone, bool differ) = Placements[mesh];
+                GltfMeshConversion result = GltfToMesh.Convert(file, new GltfMeshOptions { MeshIndex = mesh, AllowedLosses = GltfToMesh.LossNames });
+                Assert.Equal(bone, result.Mesh.Bones.FirstOrDefault()?.Name);
+                Assert.Equal(differ ? 2 : 1, result.Warnings.Count);
+                Assert.Contains($"4 other meshes, {nodes} nodes with their transforms are", result.Warnings[0]);
+            });
+        }
+    }
+
     // Cut by hand: header, JSON chunk header and JSON, then BIN's own 8-byte header.
     [Fact]
     public void A_buffer_is_the_glb_binary_chunk()

@@ -28,6 +28,36 @@ public sealed class GltfMeshOptions
     public ColorProfile VertexColourProfile { get; init; } = ColorProfile.Linear;
 }
 
+// The nodes that place one mesh: their first skin, whether skins differ and how many only hold it.
+internal readonly record struct MeshPlacement(int? FirstNodeSkin, int? Skin, bool SkinsDisagree, int BareHolders)
+{
+    public static Dictionary<int, MeshPlacement> ByMesh(GltfFile file)
+    {
+        var placements = new Dictionary<int, MeshPlacement>();
+        for (int index = 0; index < file.Count("nodes"); index++)
+        {
+            JsonElement node = file.Item("nodes", index);
+            if (!node.TryGetProperty("mesh", out JsonElement mesh))
+                continue;
+            int meshIndex = mesh.GetInt32();
+            int? skin = node.TryGetProperty("skin", out JsonElement named) ? named.GetInt32() : null;
+            MeshPlacement found = placements.TryGetValue(meshIndex, out MeshPlacement earlier) ? earlier : new MeshPlacement(skin, null, false, 0);
+            placements[meshIndex] = found with
+            {
+                Skin = found.Skin ?? skin,
+                SkinsDisagree = found.SkinsDisagree || skin != found.FirstNodeSkin,
+                BareHolders = found.BareHolders + (IsBare(node) ? 1 : 0),
+            };
+        }
+        return placements;
+    }
+
+    // A node that only places a mesh at the origin adds nothing a MeshX leaves out.
+    private static bool IsBare(JsonElement node) =>
+        !node.TryGetProperty("children", out _) && !node.TryGetProperty("matrix", out _)
+        && !node.TryGetProperty("translation", out _) && !node.TryGetProperty("rotation", out _) && !node.TryGetProperty("scale", out _);
+}
+
 public sealed record GltfMeshConversion(Mesh Mesh, IReadOnlyList<ConversionLoss> Losses, IReadOnlyList<string> Warnings);
 
 /// <summary>One glTF mesh as the MeshX Resonite's model import makes, keeping what the import would change.</summary>
@@ -65,7 +95,11 @@ public static class GltfToMesh
         int meshIndex = SelectMesh(file, options);
         JsonElement meshElement = file.Item("meshes", meshIndex);
         bool skinsDisagree = false;
-        int? skin = options.SkinIndex is int chosen ? ChosenSkin(file, chosen) : FindSkin(file, meshIndex, out skinsDisagree);
+        int? skin;
+        if (options.SkinIndex is int chosen)
+            skin = ChosenSkin(file, chosen);
+        else
+            (_, skin, skinsDisagree, _) = file.PlacementOf(meshIndex);
 
         var builder = new MeshBuilder(file, skin, ledger, options.InfluenceTrim);
         foreach (JsonElement primitive in meshElement.GetProperty("primitives").EnumerateArray())
@@ -105,26 +139,10 @@ public static class GltfToMesh
         return chosen >= 0 && chosen < count ? chosen : throw new ArgumentException($"Skin {chosen} does not exist; the file has {count}.");
     }
 
-    private static int? FindSkin(GltfFile file, int meshIndex, out bool skinsDisagree)
-    {
-        int?[] skins = [.. Enumerable.Range(0, file.Count("nodes"))
-            .Select(node => file.Item("nodes", node))
-            .Where(node => node.TryGetProperty("mesh", out JsonElement mesh) && mesh.GetInt32() == meshIndex)
-            .Select(node => node.TryGetProperty("skin", out JsonElement skin) ? skin.GetInt32() : (int?)null)];
-        skinsDisagree = skins.Distinct().Count() > 1;
-        return skins.FirstOrDefault(skin => skin is not null);
-    }
-
     internal static string[] TargetNames(JsonElement mesh) =>
         mesh.TryGetProperty("extras", out JsonElement extras) && extras.ValueKind == JsonValueKind.Object && extras.TryGetProperty("targetNames", out JsonElement names)
             ? [.. names.EnumerateArray().Select(name => name.GetString() ?? "")]
             : [];
-
-    // A node that only places this mesh at the origin adds nothing a MeshX leaves out.
-    private static bool IsBareHolder(JsonElement node, int meshIndex) =>
-        node.TryGetProperty("mesh", out JsonElement mesh) && mesh.GetInt32() == meshIndex
-        && !node.TryGetProperty("children", out _) && !node.TryGetProperty("matrix", out _)
-        && !node.TryGetProperty("translation", out _) && !node.TryGetProperty("rotation", out _) && !node.TryGetProperty("scale", out _);
 
     internal static string NameOf(JsonElement element) => element.TryGetProperty("name", out JsonElement name) ? name.GetString() ?? "" : "";
 
@@ -141,7 +159,7 @@ public static class GltfToMesh
         Count(file.Count("animations"), "animation", "animations");
         Count(file.Count("meshes") - 1, "other mesh", "other meshes");
         Count(file.Count("cameras"), "camera", "cameras");
-        Count(Enumerable.Range(0, file.Count("nodes")).Count(node => !IsBareHolder(file.Item("nodes", node), meshIndex)), "node with its transform", "nodes with their transforms");
+        Count(file.Count("nodes") - file.PlacementOf(meshIndex).BareHolders, "node with its transform", "nodes with their transforms");
         if (file.Root.TryGetProperty("extensions", out JsonElement extensions) && extensions.TryGetProperty("KHR_lights_punctual", out JsonElement lights) && lights.TryGetProperty("lights", out JsonElement lightList))
             Count(lightList.GetArrayLength(), "light", "lights");
         if (mesh.TryGetProperty("weights", out JsonElement weights))

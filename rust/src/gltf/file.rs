@@ -1,7 +1,10 @@
 //! A glTF 2.0 asset from a .glb, or a .gltf with buffers beside it or embedded as data URIs.
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 use crate::error::{invalid_data, not_supported, Result};
+use crate::gltf::to_mesh::MeshPlacement;
 use crate::json::Json;
 
 pub const GLB_MAGIC: u32 = 0x4654_6C67;
@@ -39,6 +42,7 @@ pub mod component_type {
 pub struct GltfFile {
     root: Json,
     buffers: Vec<Vec<u8>>,
+    placements: OnceLock<HashMap<usize, MeshPlacement>>,
 }
 
 impl GltfFile {
@@ -64,7 +68,23 @@ impl GltfFile {
         require_readable(&root)?;
         require_integers(&root)?;
         let buffers = load_buffers(&root, glb_binary, base_directory)?;
-        Ok(Self { root, buffers })
+        Ok(Self {
+            root,
+            buffers,
+            placements: OnceLock::new(),
+        })
+    }
+
+    // Read from the nodes once, so converting every mesh of a file stays linear.
+    pub(crate) fn placement(&self, mesh_index: usize) -> Result<MeshPlacement> {
+        let placements = match self.placements.get() {
+            Some(placements) => placements,
+            None => {
+                let built = MeshPlacement::by_mesh(self.items("nodes"))?;
+                self.placements.get_or_init(|| built)
+            }
+        };
+        Ok(placements.get(&mesh_index).copied().unwrap_or_default())
     }
 
     pub fn root(&self) -> &Json {

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import struct
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -77,10 +78,38 @@ class WrittenNumber(float):
         return number
 
 
+# The nodes that place one mesh: their first skin, whether skins differ and how many only hold it.
+@dataclass
+class MeshPlacement:
+    first_node_skin: int | None = None
+    skin: int | None = None
+    skins_disagree: bool = False
+    bare_holders: int = 0
+
+
+def _place_meshes(nodes: list[dict]) -> dict[int, MeshPlacement]:
+    placements: dict[int, MeshPlacement] = {}
+    for node in nodes:
+        mesh_index = node.get("mesh")
+        if mesh_index is None:
+            continue
+        skin = node.get("skin")
+        found = placements.get(mesh_index)
+        if found is None:
+            found = placements[mesh_index] = MeshPlacement(first_node_skin=skin)
+        if found.skin is None:
+            found.skin = skin
+        found.skins_disagree |= skin != found.first_node_skin
+        # A node that only places a mesh at the origin adds nothing a MeshX leaves out.
+        found.bare_holders += not any(key in node for key in ("children", "matrix", "translation", "rotation", "scale"))
+    return placements
+
+
 class GltfFile:
     def __init__(self, root: dict, buffers: list[bytes]):
         self.root = root
         self._buffers = buffers
+        self._placements: dict[int, MeshPlacement] | None = None
 
     @classmethod
     def read_file(cls, path: str | Path) -> GltfFile:
@@ -115,6 +144,13 @@ class GltfFile:
         if not isinstance(index, int) or not 0 <= index < len(items):
             raise AssetFormatError(f"{collection}[{index}] does not exist.")
         return items[index]
+
+    # Read from the nodes once, so converting every mesh of a file stays linear.
+    def _placement(self, mesh_index: int) -> MeshPlacement:
+        placements = self._placements
+        if placements is None:
+            placements = self._placements = _place_meshes(self.root.get("nodes", ()))
+        return placements.get(mesh_index, MeshPlacement())
 
     def accessor_count(self, accessor: int) -> int:
         return self.item("accessors", accessor)["count"]
