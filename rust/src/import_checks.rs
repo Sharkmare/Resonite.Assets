@@ -1,6 +1,6 @@
 //! What Resonite's model import does to a glTF, glb or FBX file (catalog/import_findings.json).
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -227,17 +227,28 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
     let mut names: BTreeMap<&str, Vec<String>> =
         FINDING_IDS.iter().map(|id| (*id, Vec::new())).collect();
     *counts.get_mut(NO_SCENE).unwrap() = usize::from(default_scene(file).is_none());
-    check_texcoords(file, &mut counts, &mut names)?;
+    let imported = imported_nodes(file)?;
+    check_texcoords(file, &imported, &mut counts, &mut names)?;
     *counts.get_mut(SKIN_WITHOUT_INVERSE_BIND_MATRICES).unwrap() = file
         .items("skins")
         .iter()
         .filter(|skin| skin.get("inverseBindMatrices").is_none())
         .count();
     check_accessor_data(file, &mut counts, &mut names)?;
-    for mesh_index in drawn_meshes(file)? {
-        check_mesh(file, mesh_index, options, &mut counts, &mut names)?;
+    let meshes = drawn_meshes(file, &imported)?;
+    let mut neutral = NeutralBones::new(file, &imported)?;
+    for &mesh_index in &meshes {
+        check_mesh(
+            file,
+            mesh_index,
+            &mut neutral,
+            options,
+            &mut counts,
+            &mut names,
+        )?;
     }
-    for material_index in drawn_materials(file)? {
+    let materials = drawn_materials(file, &meshes)?;
+    for &material_index in &materials {
         let material = file.item("materials", material_index)?;
         check_material(file, material_index, &mut counts)?;
         for slot in TEXTURE_SLOTS {
@@ -249,7 +260,7 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
             }
         }
     }
-    for node_index in imported_nodes(file)? {
+    for &node_index in &imported {
         let node = file.item("nodes", node_index)?;
         if mirrors(node, &format!("nodes[{node_index}]"))? {
             name(
@@ -260,7 +271,7 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
             );
         }
     }
-    check_expected_materials(file, options, &mut counts, &mut names)?;
+    check_expected_materials(file, &materials, options, &mut counts, &mut names)?;
 
     let fixed: HashSet<&str> = options.fixed_findings.iter().map(String::as_str).collect();
     Ok(ImportCheckReport {
@@ -431,10 +442,11 @@ fn accessor_uses(file: &GltfFile) -> Result<Vec<(usize, String)>> {
 // Assimp reads texCoord only in these places, and refuses the file for anything but a uint there.
 fn check_texcoords<'a>(
     file: &GltfFile,
+    imported: &BTreeSet<usize>,
     counts: &mut BTreeMap<&'a str, usize>,
     names: &mut BTreeMap<&'a str, Vec<String>>,
 ) -> Result<()> {
-    for material_index in materials_assimp_reads(file)? {
+    for material_index in materials_assimp_reads(file, imported)? {
         let material = file.item("materials", material_index)?;
         for (slot, info) in read_texture_infos(file, material) {
             let Some(coordinate) = info.get("texCoord") else {
@@ -486,8 +498,8 @@ fn read_texture_infos<'a>(file: &GltfFile, material: &'a Json) -> Vec<(String, &
 }
 
 // Assimp reads the default scene, every skin's joints and every animated node, with their children.
-fn materials_assimp_reads(file: &GltfFile) -> Result<BTreeSet<usize>> {
-    let mut pending: Vec<usize> = imported_nodes(file)?.into_iter().collect();
+fn materials_assimp_reads(file: &GltfFile, imported: &BTreeSet<usize>) -> Result<BTreeSet<usize>> {
+    let mut pending: Vec<usize> = imported.iter().copied().collect();
     for skin in file.items("skins") {
         pending.extend(indices(skin.get("joints"), "joints")?);
     }
@@ -713,13 +725,14 @@ fn check_fbx_expected_materials(
 
 fn check_expected_materials(
     file: &GltfFile,
+    materials: &BTreeSet<usize>,
     options: &ImportCheckOptions,
     counts: &mut BTreeMap<&str, usize>,
     names: &mut BTreeMap<&str, Vec<String>>,
 ) -> Result<()> {
-    let drawn = drawn_materials(file)?
-        .into_iter()
-        .map(|index| file.item("materials", index))
+    let drawn = materials
+        .iter()
+        .map(|&index| file.item("materials", index))
         .collect::<Result<Vec<_>>>()?;
     for (expected, slots) in &options.expected_materials {
         let found = drawn.iter().find(|material| {
@@ -773,9 +786,9 @@ fn label(element: &Json, index: usize) -> String {
 }
 
 // ModelImporter.ImportNode builds only what an imported node places.
-fn drawn_meshes(file: &GltfFile) -> Result<BTreeSet<usize>> {
+fn drawn_meshes(file: &GltfFile, imported: &BTreeSet<usize>) -> Result<BTreeSet<usize>> {
     let mut meshes = BTreeSet::new();
-    for node_index in imported_nodes(file)? {
+    for &node_index in imported {
         if let Some(mesh) = file.item("nodes", node_index)?.get("mesh") {
             meshes.insert(index_of(mesh, "mesh")?);
         }
@@ -783,9 +796,9 @@ fn drawn_meshes(file: &GltfFile) -> Result<BTreeSet<usize>> {
     Ok(meshes)
 }
 
-fn drawn_materials(file: &GltfFile) -> Result<BTreeSet<usize>> {
+fn drawn_materials(file: &GltfFile, meshes: &BTreeSet<usize>) -> Result<BTreeSet<usize>> {
     let mut materials = BTreeSet::new();
-    for mesh_index in drawn_meshes(file)? {
+    for &mesh_index in meshes {
         let mesh = file.item("meshes", mesh_index)?;
         if let Some(Json::Array(primitives)) = mesh.get("primitives") {
             for primitive in primitives {
@@ -934,6 +947,7 @@ fn index_of(value: &Json, key: &str) -> Result<usize> {
 fn check_mesh(
     file: &GltfFile,
     mesh_index: usize,
+    neutral: &mut NeutralBones,
     options: &ImportCheckOptions,
     counts: &mut BTreeMap<&str, usize>,
     names: &mut BTreeMap<&str, Vec<String>>,
@@ -958,7 +972,7 @@ fn check_mesh(
             *counts.get_mut(VERTEX_COLOURS_LINEARISED_TWICE).unwrap() += vertices;
         }
         *counts.get_mut(NEUTRAL_BONE_VERTICES).unwrap() +=
-            neutral_bone_weighted_vertices(file, &neutral_joints(file, mesh_index)?, attributes)?;
+            neutral_bone_weighted_vertices(file, neutral.joints_of(mesh_index)?, attributes)?;
     }
     if let Some(Json::Array(weights)) = mesh_element.get("weights") {
         for (at, weight) in weights.iter().enumerate() {
@@ -1043,28 +1057,61 @@ fn neutral_bone_weighted_vertices(
 }
 
 // Assimp makes bones only from a node's skin, so a mesh no skinned node places imports rigid.
-fn neutral_joints(file: &GltfFile, mesh_index: usize) -> Result<BTreeSet<usize>> {
-    let mut found = BTreeSet::new();
-    for node_index in imported_nodes(file)? {
-        let node = file.item("nodes", node_index)?;
-        let (Some(mesh), Some(skin)) = (node.get("mesh"), node.get("skin")) else {
-            continue;
-        };
-        if index_of(mesh, "mesh")? != mesh_index {
-            continue;
+struct NeutralBones<'file> {
+    file: &'file GltfFile,
+    skins_of_mesh: HashMap<usize, Vec<&'file Json>>,
+    joints_of_mesh: HashMap<usize, BTreeSet<usize>>,
+    joints_of_skin: HashMap<usize, Vec<usize>>,
+}
+
+impl<'file> NeutralBones<'file> {
+    fn new(file: &'file GltfFile, imported: &BTreeSet<usize>) -> Result<Self> {
+        let mut skins_of_mesh: HashMap<usize, Vec<&Json>> = HashMap::new();
+        for &node_index in imported {
+            let node = file.item("nodes", node_index)?;
+            if let (Some(mesh), Some(skin)) = (node.get("mesh"), node.get("skin")) {
+                skins_of_mesh
+                    .entry(index_of(mesh, "mesh")?)
+                    .or_default()
+                    .push(skin);
+            }
         }
-        let Some(Json::Array(joints)) = file.item("skins", index_of(skin, "skin")?)?.get("joints")
-        else {
-            continue;
-        };
+        Ok(Self {
+            file,
+            skins_of_mesh,
+            joints_of_mesh: HashMap::new(),
+            joints_of_skin: HashMap::new(),
+        })
+    }
+
+    fn joints_of(&mut self, mesh_index: usize) -> Result<&BTreeSet<usize>> {
+        if !self.joints_of_mesh.contains_key(&mesh_index) {
+            let mut found = BTreeSet::new();
+            for skin in self.skins_of_mesh.get(&mesh_index).into_iter().flatten() {
+                let skin_index = index_of(skin, "skin")?;
+                if !self.joints_of_skin.contains_key(&skin_index) {
+                    let named = named_joints(self.file, skin_index)?;
+                    self.joints_of_skin.insert(skin_index, named);
+                }
+                found.extend(&self.joints_of_skin[&skin_index]);
+            }
+            self.joints_of_mesh.insert(mesh_index, found);
+        }
+        Ok(&self.joints_of_mesh[&mesh_index])
+    }
+}
+
+fn named_joints(file: &GltfFile, skin_index: usize) -> Result<Vec<usize>> {
+    let mut named = Vec::new();
+    if let Some(Json::Array(joints)) = file.item("skins", skin_index)?.get("joints") {
         for (joint, joint_node) in joints.iter().enumerate() {
             let joint_node = file.item("nodes", index_of(joint_node, "joints")?)?;
             if joint_node.get("name").and_then(Json::as_str) == Some(NEUTRAL_BONE_NAME) {
-                found.insert(joint);
+                named.push(joint);
             }
         }
     }
-    Ok(found)
+    Ok(named)
 }
 
 // The largest delta component MeshX.StripEmptyBlendshapes measures (docs/formats/gltf.md).

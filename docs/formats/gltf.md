@@ -24,7 +24,7 @@ let result = to_mesh::convert_file("model.glb", &GltfMeshOptions { mesh_name: So
 meshx::write_file("body.meshx", &result.mesh, AssetEncoding::Lz4)?;
 ```
 
-Several threads may convert meshes from one loaded `GltfFile` at once. In .NET, dispose it only after the last conversion returns.
+Several threads may convert meshes from one loaded `GltfFile` at once. In .NET, dispose it only after the last conversion returns. Do not edit a loaded file after its first conversion: where the nodes place each mesh is read once and kept, so a later edit of Python's `GltfFile.root` is not seen there.
 
 A file with one mesh needs no choice. With several, pass the mesh name or index; otherwise the converter stops and lists them.
 

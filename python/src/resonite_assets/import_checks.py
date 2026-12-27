@@ -170,23 +170,27 @@ def check(file: GltfFile, options: ImportCheckOptions | None = None) -> ImportCh
     counts = dict.fromkeys(FINDING_IDS, 0)
     names: dict[str, list[str]] = {finding_id: [] for finding_id in FINDING_IDS}
     counts[NO_SCENE] = int(_default_scene(file) is None)
-    _check_texcoords(file, counts, names)
+    imported = _imported_nodes(file)
+    _check_texcoords(file, imported, counts, names)
     counts[SKIN_WITHOUT_INVERSE_BIND_MATRICES] = sum(
         "inverseBindMatrices" not in file.item("skins", index) for index in range(file.count("skins")))
     _check_accessor_data(file, counts, names)
-    for mesh_index in _drawn_meshes(file):
-        _check_mesh(file, mesh_index, options, counts, names)
-    for material_index in _drawn_materials(file):
+    meshes_drawn = _drawn_meshes(file, imported)
+    neutral = _NeutralBones(file, imported)
+    for mesh_index in meshes_drawn:
+        _check_mesh(file, mesh_index, neutral, options, counts, names)
+    materials_drawn = _drawn_materials(file, meshes_drawn)
+    for material_index in materials_drawn:
         material = file.item("materials", material_index)
         _check_material(file, material_index, counts)
         for slot in TEXTURE_SLOTS:
             info = _texture_of(material, slot)
             if info is not None and not _has_image(file, info):
                 _name(counts, names, TEXTURE_WITHOUT_IMAGE, f"{_label(material, material_index)}/{slot}")
-    for node_index in _imported_nodes(file):
+    for node_index in imported:
         if _mirrors(file.item("nodes", node_index), f"nodes[{node_index}]"):
             _name(counts, names, NEGATIVE_SCALE_NODE, _label(file.item("nodes", node_index), node_index))
-    _check_expected_materials(file, options, counts, names)
+    _check_expected_materials(file, materials_drawn, options, counts, names)
 
     return ImportCheckReport([ImportFinding(finding_id, counts[finding_id], tuple(names[finding_id])) for finding_id in FINDING_IDS
                               if counts[finding_id] > 0 and finding_id not in options.fixed_findings])
@@ -212,8 +216,8 @@ def _refuse_unknown_slots(options: ImportCheckOptions) -> None:
         raise ValueError(f"Unknown texture slots: {', '.join(unknown_slots)}; known are {', '.join(TEXTURE_SLOTS)}.")
 
 
-def _check_expected_materials(file: GltfFile, options: ImportCheckOptions, counts: dict[str, int], names: dict[str, list[str]]) -> None:
-    materials = [file.item("materials", index) for index in _drawn_materials(file)]
+def _check_expected_materials(file: GltfFile, drawn: list[int], options: ImportCheckOptions, counts: dict[str, int], names: dict[str, list[str]]) -> None:
+    materials = [file.item("materials", index) for index in drawn]
     for expected in sorted(options.expected_materials):
         found = next((material for material in materials if material.get("name") == expected), None)
         if found is None:
@@ -302,8 +306,8 @@ def _accessor_uses(file: GltfFile):
                     yield accessor, f"{owner}/{shape_name}/{attribute}"
 
 # Assimp reads texCoord only in these places, and refuses the file for anything but a uint there.
-def _check_texcoords(file: GltfFile, counts: dict[str, int], names: dict[str, list[str]]) -> None:
-    for material_index in _materials_assimp_reads(file):
+def _check_texcoords(file: GltfFile, imported: list[int], counts: dict[str, int], names: dict[str, list[str]]) -> None:
+    for material_index in _materials_assimp_reads(file, imported):
         material = file.item("materials", material_index)
         for slot, info in _read_texture_infos(file, material):
             if "texCoord" not in info or _is_uint(info["texCoord"]):
@@ -336,8 +340,8 @@ def _read_texture_infos(file: GltfFile, material: dict):
 
 
 # Assimp reads the default scene, every skin's joints and every animated node, with their children.
-def _materials_assimp_reads(file: GltfFile) -> list[int]:
-    pending = list(_imported_nodes(file))
+def _materials_assimp_reads(file: GltfFile, imported: list[int]) -> list[int]:
+    pending = list(imported)
     for skin_index in range(file.count("skins")):
         pending.extend(_child(file.item("skins", skin_index), "joints") or [])
     for animation_index in range(file.count("animations")):
@@ -365,13 +369,13 @@ def _is_number(value) -> bool:
 
 
 # The engine imports a material per mesh of the imported tree (ModelImporter.ImportNode).
-def _drawn_meshes(file: GltfFile) -> list[int]:
-    meshes = {_child(file.item("nodes", node_index), "mesh") for node_index in _imported_nodes(file)}
+def _drawn_meshes(file: GltfFile, imported: list[int]) -> list[int]:
+    meshes = {_child(file.item("nodes", node_index), "mesh") for node_index in imported}
     return sorted(meshes - {None})
 
 
-def _drawn_materials(file: GltfFile) -> list[int]:
-    return sorted({primitive["material"] for mesh_index in _drawn_meshes(file)
+def _drawn_materials(file: GltfFile, meshes_drawn: list[int]) -> list[int]:
+    return sorted({primitive["material"] for mesh_index in meshes_drawn
                    for primitive in file.item("meshes", mesh_index)["primitives"] if "material" in primitive})
 
 
@@ -451,7 +455,7 @@ def _texture_infos(element, path: str):
         yield from _texture_infos(value, f"{path}.{name}")
 
 
-def _check_mesh(file: GltfFile, mesh_index: int, options: ImportCheckOptions, counts: dict[str, int],
+def _check_mesh(file: GltfFile, mesh_index: int, neutral: _NeutralBones, options: ImportCheckOptions, counts: dict[str, int],
                 names: dict[str, list[str]]) -> None:
     mesh_element = file.item("meshes", mesh_index)
     for primitive in mesh_element["primitives"]:
@@ -459,7 +463,7 @@ def _check_mesh(file: GltfFile, mesh_index: int, options: ImportCheckOptions, co
         vertices = file.accessor_count(attributes["POSITION"])
         if options.import_vertex_colours and "COLOR_0" in attributes:
             counts[VERTEX_COLOURS_LINEARISED_TWICE] += vertices
-        counts[NEUTRAL_BONE_VERTICES] += _neutral_bone_weighted_vertices(file, _neutral_joints(file, mesh_index), attributes)
+        counts[NEUTRAL_BONE_VERTICES] += _neutral_bone_weighted_vertices(file, neutral.joints_of(mesh_index), attributes)
     counts[MORPH_TARGET_WEIGHTS_IGNORED] += sum(
         (_narrowable(weight, f"meshes[{mesh_index}].weights[{at}]") if _is_number(weight) else weight) != 0 for at, weight in enumerate(mesh_element.get("weights", [])))
 
@@ -489,16 +493,32 @@ def _neutral_bone_weighted_vertices(file: GltfFile, neutral: set[int], attribute
 
 
 # Assimp makes bones only from a node's skin, so a mesh no skinned node places imports rigid.
-def _neutral_joints(file: GltfFile, mesh_index: int) -> set[int]:
-    found = set()
-    for node_index in _imported_nodes(file):
-        node = file.item("nodes", node_index)
-        if node.get("mesh") != mesh_index or "skin" not in node:
-            continue
-        for joint, joint_node in enumerate(file.item("skins", node["skin"])["joints"]):
-            if file.item("nodes", joint_node).get("name") == NEUTRAL_BONE_NAME:
-                found.add(joint)
-    return found
+class _NeutralBones:
+    def __init__(self, file: GltfFile, imported: list[int]):
+        self._file = file
+        self._skins_of_mesh: dict[int, list[int]] = {}
+        self._joints_of_mesh: dict[int, set[int]] = {}
+        self._joints_of_skin: dict[int, list[int]] = {}
+        for node_index in imported:
+            node = file.item("nodes", node_index)
+            if "mesh" in node and "skin" in node:
+                self._skins_of_mesh.setdefault(node["mesh"], []).append(node["skin"])
+
+    def joints_of(self, mesh_index: int) -> set[int]:
+        found = self._joints_of_mesh.get(mesh_index)
+        if found is None:
+            found = self._joints_of_mesh[mesh_index] = set()
+            for skin in self._skins_of_mesh.get(mesh_index, ()):
+                found.update(self._named_joints(skin))
+        return found
+
+    def _named_joints(self, skin: int) -> list[int]:
+        named = self._joints_of_skin.get(skin)
+        if named is None:
+            named = self._joints_of_skin[skin] = [
+                joint for joint, joint_node in enumerate(self._file.item("skins", skin)["joints"])
+                if self._file.item("nodes", joint_node).get("name") == NEUTRAL_BONE_NAME]
+        return named
 
 
 # MeshX.StripEmptyBlendshapes measures ImportMesh's float32 deltas (docs/formats/gltf.md).

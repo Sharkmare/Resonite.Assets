@@ -146,21 +146,25 @@ public static class GltfImportCheck
         var counts = FindingIds.ToDictionary(id => id, _ => 0);
         var names = FindingIds.ToDictionary(id => id, _ => new List<string>());
         counts[NoScene] = DefaultScene(file) is null ? 1 : 0;
-        CheckTexcoords(file, counts, names);
+        SortedSet<int> imported = ImportedNodes(file);
+        CheckTexcoords(file, imported, counts, names);
         counts[SkinWithoutInverseBindMatrices] = Enumerable.Range(0, file.Count("skins"))
             .Count(index => !file.Item("skins", index).TryGetProperty("inverseBindMatrices", out _));
         CheckAccessorData(file, counts, names);
-        foreach (int mesh in DrawnMeshes(file))
-            CheckMesh(file, mesh, options, counts, names);
-        foreach (int material in DrawnMaterials(file))
+        SortedSet<int> meshes = DrawnMeshes(file, imported);
+        var neutral = new NeutralBones(file, imported);
+        foreach (int mesh in meshes)
+            CheckMesh(file, mesh, neutral, options, counts, names);
+        SortedSet<int> materials = DrawnMaterials(file, meshes);
+        foreach (int material in materials)
         {
             CheckMaterial(file, material, counts);
             foreach (string slot in TextureSlots.Where(slot => TextureOf(file.Item("materials", material), slot) is JsonElement info && !HasImage(file, info)))
                 Name(counts, names, TextureWithoutImage, $"{MaterialLabel(file, material)}/{slot}");
         }
-        foreach (int node in ImportedNodes(file).Where(node => Mirrors(file.Item("nodes", node), $"nodes[{node}]")))
+        foreach (int node in imported.Where(node => Mirrors(file.Item("nodes", node), $"nodes[{node}]")))
             Name(counts, names, NegativeScaleNode, Label(file.Item("nodes", node), node));
-        CheckExpectedMaterials(file, options, counts, names);
+        CheckExpectedMaterials(file, materials, options, counts, names);
 
         ImportFinding[] findings = [.. FindingIds
             .Where(id => counts[id] > 0 && !options.FixedFindings.Contains(id))
@@ -185,11 +189,11 @@ public static class GltfImportCheck
             throw new ArgumentException($"Unknown texture slots: {string.Join(", ", unknownSlots)}; known are {string.Join(", ", TextureSlots)}.", nameof(options));
     }
 
-    private static void CheckExpectedMaterials(GltfFile file, ImportCheckOptions options, Dictionary<string, int> counts, Dictionary<string, List<string>> names)
+    private static void CheckExpectedMaterials(GltfFile file, SortedSet<int> drawn, ImportCheckOptions options, Dictionary<string, int> counts, Dictionary<string, List<string>> names)
     {
         foreach ((string material, IReadOnlyCollection<string> slots) in options.ExpectedMaterials.OrderBy(expected => expected.Key, StringComparer.Ordinal))
         {
-            int? found = DrawnMaterials(file)
+            int? found = drawn
                 .Select(index => (int?)index)
                 .FirstOrDefault(index => file.Item("materials", index!.Value).TryGetProperty("name", out JsonElement name) && name.GetString() == material);
             if (found is not int index)
@@ -305,9 +309,9 @@ public static class GltfImportCheck
     }
 
     // Assimp reads texCoord only in these places, and refuses the file for anything but a uint there.
-    private static void CheckTexcoords(GltfFile file, Dictionary<string, int> counts, Dictionary<string, List<string>> names)
+    private static void CheckTexcoords(GltfFile file, SortedSet<int> imported, Dictionary<string, int> counts, Dictionary<string, List<string>> names)
     {
-        foreach (int index in MaterialsAssimpReads(file))
+        foreach (int index in MaterialsAssimpReads(file, imported))
         {
             JsonElement material = file.Item("materials", index);
             foreach ((string slot, JsonElement info) in ReadTextureInfos(file, material))
@@ -343,9 +347,9 @@ public static class GltfImportCheck
     }
 
     // Assimp reads the default scene, every skin's joints and every animated node, with their children.
-    private static SortedSet<int> MaterialsAssimpReads(GltfFile file)
+    private static SortedSet<int> MaterialsAssimpReads(GltfFile file, SortedSet<int> imported)
     {
-        var pending = new Stack<int>(ImportedNodes(file));
+        var pending = new Stack<int>(imported);
         for (int skin = 0; skin < file.Count("skins"); skin++)
             foreach (int joint in Indices(Child(file.Item("skins", skin), "joints")))
                 pending.Push(joint);
@@ -373,19 +377,19 @@ public static class GltfImportCheck
     }
 
     // ModelImporter.ImportNode builds only what an imported node places.
-    private static SortedSet<int> DrawnMeshes(GltfFile file)
+    private static SortedSet<int> DrawnMeshes(GltfFile file, SortedSet<int> imported)
     {
         var meshes = new SortedSet<int>();
-        foreach (int node in ImportedNodes(file))
+        foreach (int node in imported)
             if (Child(file.Item("nodes", node), "mesh") is { } mesh)
                 meshes.Add(mesh.GetInt32());
         return meshes;
     }
 
-    private static SortedSet<int> DrawnMaterials(GltfFile file)
+    private static SortedSet<int> DrawnMaterials(GltfFile file, SortedSet<int> meshes)
     {
         var materials = new SortedSet<int>();
-        foreach (int mesh in DrawnMeshes(file))
+        foreach (int mesh in meshes)
             foreach (JsonElement primitive in file.Item("meshes", mesh).GetProperty("primitives").EnumerateArray())
                 if (primitive.TryGetProperty("material", out JsonElement material))
                     materials.Add(material.GetInt32());
@@ -467,7 +471,7 @@ public static class GltfImportCheck
         }
     }
 
-    private static void CheckMesh(GltfFile file, int meshIndex, ImportCheckOptions options, Dictionary<string, int> counts, Dictionary<string, List<string>> names)
+    private static void CheckMesh(GltfFile file, int meshIndex, NeutralBones neutral, ImportCheckOptions options, Dictionary<string, int> counts, Dictionary<string, List<string>> names)
     {
         JsonElement mesh = file.Item("meshes", meshIndex);
         foreach (JsonElement primitive in mesh.GetProperty("primitives").EnumerateArray())
@@ -476,7 +480,7 @@ public static class GltfImportCheck
             int vertices = file.AccessorCount(attributes.GetProperty("POSITION").GetInt32());
             if (options.ImportVertexColours && attributes.TryGetProperty("COLOR_0", out _))
                 counts[VertexColoursLinearisedTwice] += vertices;
-            counts[NeutralBoneVertices] += NeutralBoneWeightedVertices(file, NeutralJoints(file, meshIndex), attributes);
+            counts[NeutralBoneVertices] += NeutralBoneWeightedVertices(file, neutral.JointsOf(meshIndex), attributes);
         }
         if (mesh.TryGetProperty("weights", out JsonElement weights))
             counts[MorphTargetWeightsIgnored] += weights.EnumerateArray()
@@ -513,21 +517,49 @@ public static class GltfImportCheck
         return found;
     }
 
-    // neutral_bone's joint indices in the skins that place this mesh (docs/formats/gltf.md).
-    private static HashSet<int> NeutralJoints(GltfFile file, int meshIndex)
+    // neutral_bone's joint indices in the skins that place each mesh (docs/formats/gltf.md).
+    private sealed class NeutralBones
     {
-        var found = new HashSet<int>();
-        foreach (int nodeIndex in ImportedNodes(file))
+        private readonly GltfFile file;
+        private readonly Dictionary<int, List<int>> skinsOfMesh = [];
+        private readonly Dictionary<int, HashSet<int>> jointsOfMesh = [];
+        private readonly Dictionary<int, int[]> jointsOfSkin = [];
+
+        public NeutralBones(GltfFile file, SortedSet<int> imported)
         {
-            JsonElement node = file.Item("nodes", nodeIndex);
-            if (!node.TryGetProperty("mesh", out JsonElement mesh) || mesh.GetInt32() != meshIndex || !node.TryGetProperty("skin", out JsonElement skin))
-                continue;
-            JsonElement[] joints = [.. file.Item("skins", skin.GetInt32()).GetProperty("joints").EnumerateArray()];
-            for (int joint = 0; joint < joints.Length; joint++)
-                if (file.Item("nodes", joints[joint].GetInt32()).TryGetProperty("name", out JsonElement name) && name.GetString() == NeutralBoneName)
-                    found.Add(joint);
+            this.file = file;
+            foreach (int index in imported)
+            {
+                JsonElement node = file.Item("nodes", index);
+                if (Child(node, "mesh") is not { } mesh || Child(node, "skin") is not { } skin)
+                    continue;
+                if (!skinsOfMesh.TryGetValue(mesh.GetInt32(), out List<int>? skins))
+                    skinsOfMesh[mesh.GetInt32()] = skins = [];
+                skins.Add(skin.GetInt32());
+            }
         }
-        return found;
+
+        public HashSet<int> JointsOf(int meshIndex)
+        {
+            if (jointsOfMesh.TryGetValue(meshIndex, out HashSet<int>? found))
+                return found;
+            found = [];
+            foreach (int skin in skinsOfMesh.GetValueOrDefault(meshIndex) ?? [])
+                found.UnionWith(NamedJoints(skin));
+            jointsOfMesh[meshIndex] = found;
+            return found;
+        }
+
+        private int[] NamedJoints(int skin)
+        {
+            if (jointsOfSkin.TryGetValue(skin, out int[]? named))
+                return named;
+            JsonElement[] joints = [.. file.Item("skins", skin).GetProperty("joints").EnumerateArray()];
+            named = [.. Enumerable.Range(0, joints.Length).Where(joint =>
+                file.Item("nodes", joints[joint].GetInt32()).TryGetProperty("name", out JsonElement name) && name.GetString() == NeutralBoneName)];
+            jointsOfSkin[skin] = named;
+            return named;
+        }
     }
 
     // The largest delta MeshX.StripEmptyBlendshapes measures on import deltas (docs/formats/gltf.md).
