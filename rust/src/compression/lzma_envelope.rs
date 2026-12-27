@@ -3,6 +3,7 @@ use std::io::{Read, Write};
 use lzma_rust2::{EncodeMode, LzmaOptions, LzmaReader, LzmaWriter, MfType};
 
 use crate::binary::{ByteReader, ByteWriter};
+use crate::compression::stated_capacity;
 use crate::error::{invalid_data, Result};
 
 // Elements.Core LZMAHelper's settings, though lzma-rust2's bytes differ and decode the same.
@@ -12,8 +13,6 @@ const LITERAL_POSITION_BITS: u32 = 0;
 const POSITION_BITS: u32 = 2;
 const FAST_BYTES: u32 = 32;
 const PROPERTY_BYTES: usize = 5;
-// The header's raw length is untrusted, so the output grows past this as it decodes.
-const INITIAL_BYTES: usize = 1 << 22;
 
 // System.Array.MaxLength: the largest buffer the engine can decode into.
 const MAX_RAW_LENGTH: i64 = 0x7FFF_FFC7;
@@ -71,7 +70,7 @@ pub fn decompress(input: &[u8]) -> Result<Vec<u8>> {
         dictionary_bytes,
         None,
     )?;
-    let mut output = Vec::with_capacity((raw_length as usize).min(INITIAL_BYTES));
+    let mut output = Vec::with_capacity(stated_capacity(raw_length as u64, stream.len()));
     decoder.read_to_end(&mut output)?;
     if output.len() as i64 != raw_length {
         return Err(invalid_data(format!(

@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use crate::binary::{ByteReader, ByteWriter};
-use crate::compression::{brotli_stream, lz4_chunks, lzma_envelope};
+use crate::compression::{brotli_stream, lz4_chunks, lzma_envelope, stated_capacity};
 use crate::datatrees::{bson, DataTreeDictionary};
 use crate::error::{invalid_data, not_supported, Error, Result};
 
@@ -162,6 +162,8 @@ fn decompress_brotli(input: &[u8]) -> Result<Vec<u8>> {
             }
             length = Some(stated as usize);
             bson.truncate(stated as usize);
+            let whole = stated_capacity(stated as u64, input.len());
+            bson.reserve_exact(whole.saturating_sub(bson.len()));
         }
         Ok(())
     })?;

@@ -1,5 +1,6 @@
 //! The ZIP subset packages use, written byte for byte as the zip crate 2.4.2 wrote it.
 use crate::binary::u32_at;
+use crate::compression::stated_capacity;
 use std::collections::{HashMap, HashSet};
 use std::io::{Read, Seek, SeekFrom, Write};
 
@@ -135,8 +136,10 @@ impl<R: Read + Seek> ZipReader<R> {
         }
         self.reader.seek(SeekFrom::Start(data_start))?;
         let stored = (&mut self.reader).take(entry.compressed_size);
-        // The declared length is untrusted, so the buffer grows past this as it decodes.
-        let mut bytes = Vec::with_capacity(entry.uncompressed_size.min(1 << 22) as usize);
+        let mut bytes = Vec::with_capacity(stated_capacity(
+            entry.uncompressed_size,
+            entry.compressed_size as usize,
+        ));
         let limit = entry.uncompressed_size.saturating_add(1);
         match method {
             Method::Stored => stored.take(limit).read_to_end(&mut bytes),

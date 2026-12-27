@@ -90,16 +90,14 @@ class ResonitePackage:
             raise AssetFormatError(f"Entry {entry.filename} runs past the end of the archive.")
         probe = copy.copy(entry)
         probe.file_size = entry.file_size + 1
-        data = bytearray()
         try:
             with self._archive.open(probe) as stream:
-                while len(data) <= entry.file_size and (chunk := stream.read(1 << 16)):
-                    data += chunk
+                data = stream.read(probe.file_size)
         except (zipfile.BadZipFile, zlib.error, EOFError) as error:
             raise AssetFormatError(f"{refusal} {error}") from error
         if len(data) != entry.file_size:
             raise AssetFormatError(refusal)
-        return bytes(data)
+        return data
 
     # RecordPackage.Decode matches folders case-insensitively and ignores anything else in the archive.
     def _index(self, entry: zipfile.ZipInfo) -> None:

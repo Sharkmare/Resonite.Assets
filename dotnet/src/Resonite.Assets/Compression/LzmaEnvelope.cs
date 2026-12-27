@@ -1,3 +1,4 @@
+using Resonite.Assets.Binary;
 using SevenZip;
 using SevenZip.Compression.LZMA;
 
@@ -44,20 +45,18 @@ public static class LzmaEnvelope
         if (rawLength < 0 || rawLength > Array.MaxLength)
             throw new InvalidDataException($"LZMA raw length {rawLength} is out of range.");
 
-        using var following = new MemoryStream();
-        input.CopyTo(following);
+        using MemoryStream following = input.Remaining();
         if (storedLength < 0 || storedLength > following.Length)
             throw new InvalidDataException($"LZMA stored length {storedLength} does not fit the {following.Length} bytes that follow.");
 
         var decoder = new Decoder();
         decoder.SetDecoderProperties(properties);
-        // The header's raw length is untrusted, so the output grows past this as it decodes.
-        using var output = new MemoryStream((int)Math.Min(rawLength, 1 << 22));
+        using var output = new MemoryStream(StatedLength.Capacity(rawLength, storedLength));
         using var stored = new StoredStream(following.GetBuffer(), (int)storedLength);
         decoder.Code(stored, output, storedLength, rawLength, null);
         if (output.Length != rawLength)
             throw new InvalidDataException($"LZMA stream decodes to {output.Length} bytes, its header says {rawLength}.");
-        return output.ToArray();
+        return output.Exact();
     }
 
     // The 7-zip decoder pads a short input with 0xFF, which would decode to invented bytes.

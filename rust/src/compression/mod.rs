@@ -5,6 +5,19 @@ pub mod lzma_envelope;
 
 use crate::error::{invalid_data, Result};
 
+// A stated length sizes a buffer only when the stored bytes make it believable.
+pub(crate) fn stated_capacity(stated: u64, stored_bytes: usize) -> usize {
+    const EXPANSION: u64 = 64;
+    const UNCHECKED: u64 = 1 << 22;
+    let believable = UNCHECKED.max((stored_bytes as u64).saturating_mul(EXPANSION));
+    usize::try_from(if stated <= believable {
+        stated
+    } else {
+        UNCHECKED
+    })
+    .unwrap_or(0)
+}
+
 // The body encoding shared by MeshX and AnimX (MeshX.Encoding, AnimX.Encoding).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]

@@ -130,8 +130,7 @@ public static class DataTreeFile
     // Brotli stores no length, but BSON opens with its own, which bounds what is kept.
     private static byte[] DecompressBrotli(Stream input)
     {
-        using var stored = new MemoryStream();
-        input.CopyTo(stored);
+        using MemoryStream stored = input.Remaining();
         ReadOnlySpan<byte> source = stored.GetBuffer().AsSpan(0, (int)stored.Length);
 
         using var decoder = new BrotliDecoder();
@@ -156,6 +155,7 @@ public static class DataTreeFile
                 if (length < sizeof(int))
                     throw new InvalidDataException($"BSON document length {length} is shorter than its own prefix.");
                 bson.SetLength(Math.Min(bson.Length, length.Value));
+                bson.Capacity = Math.Max((int)bson.Length, StatedLength.Capacity(length.Value, stored.Length));
             }
         }
         while (status != OperationStatus.Done);
@@ -168,6 +168,6 @@ public static class DataTreeFile
             throw new InvalidDataException($"BSON document length {length} runs past the {total} bytes the Brotli stream holds.");
         if (total > length)
             throw new InvalidDataException($"{total - length} bytes follow the BSON document.");
-        return bson.ToArray();
+        return bson.Exact();
     }
 }
