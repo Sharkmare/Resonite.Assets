@@ -45,7 +45,7 @@
     },
     {
       "name": "data tree reader skips the check",
-      "file": "dotnet/src/Resonite.Assets/DataTrees/DataTreeJson.cs",
+      "file": "dotnet/src/Resonite.Assets/DataTrees/TypedJsonReader.cs",
       "find": "        JsonInput.Validate(utf8Json);\n",
       "replace": ""
     },

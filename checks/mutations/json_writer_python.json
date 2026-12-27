@@ -70,8 +70,8 @@
     {
       "name": "dictionary depth not checked",
       "file": "python/src/resonite_assets/datatrees.py",
-      "find": "    if kind is dict:\n        _require_json_depth(depth + 1)\n",
-      "replace": "    if kind is dict:\n"
+      "find": "    if kind is dict or kind is list:\n        _require_json_depth(depth + 1)\n",
+      "replace": "    if kind is dict or kind is list:\n        if kind is list:\n            _require_json_depth(depth + 1)\n"
     }
   ]
 }

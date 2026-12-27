@@ -32,6 +32,8 @@ public class JsonInputTests
     {
         byte[] file = File.ReadAllBytes(Path.Combine(FixtureFolder, name));
         if (exit == 0) Read(name, file);
+        // The JSON reader refuses bad text too, so only the type shows the input check ran.
+        else if (name.Contains("surrogate") || name.Contains("utf8") || name.Contains("byte_order")) Assert.Throws<InvalidDataException>(() => Read(name, file));
         // A value the tree cannot take is refused with what its conversion throws.
         else Assert.True(Assert.ThrowsAny<Exception>(() => Read(name, file)) is InvalidDataException or FormatException or ArgumentException or InvalidOperationException or JsonException);
     }
