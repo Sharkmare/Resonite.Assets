@@ -598,142 +598,71 @@ def check_unity(language: Language, fixtures: Path, scratch: Path) -> Report:
     return report
 
 
-def check_unity_materials(language: Language, fixtures: Path, scratch: Path) -> Report:
-    """Each reader's Material JSON against the hand-worked outlines, malformed ones refused."""
+# The manifest keys, listing file and each command all follow from the outline key.
+def _check_unity_outlines(language: Language, fixtures: Path, scratch: Path, check_name: str, key: str, command: str, noun: str, more_checks=None) -> Report:
     report = Report()
     folder = fixtures / UNITY
     manifest = _json(folder / UNITY_MANIFEST)
-    check = f"unity-material {language.name}"
-    for case in manifest["materials"]:
-        completed = run_cli(language, ["unity", "material", str(folder / case["file"])])
-        report.record(check, _unity_json_failure(case["file"], completed, case["material"]))
-    for name in manifest["malformed_materials"]:
-        completed = run_cli(language, ["unity", "material", str(folder / name)])
+    check = f"{check_name} {language.name}"
+    plural = "meshes" if key == "mesh" else f"{key}s"
+    cases, malformed = manifest[plural], manifest[f"malformed_{plural}"]
+    for case in cases:
+        completed = run_cli(language, ["unity", command, str(folder / case["file"])])
+        report.record(check, _unity_json_failure(case["file"], completed, case[key]))
+    for name in malformed:
+        completed = run_cli(language, ["unity", command, str(folder / name)])
         report.record(check, None if completed.returncode == FAILED else f"{name}: exit {completed.returncode}, expected {FAILED}")
-    listing = scratch / "unity_materials.txt"
-    names = [case["file"] for case in manifest["materials"]] + manifest["malformed_materials"]
+    if more_checks:
+        more_checks(language, folder, manifest, check, report)
+    each_command = "meshes-each" if key == "mesh" else f"{command}s-each"
+    listing = scratch / f"unity_{plural}.txt"
+    names = [case["file"] for case in cases] + malformed
     listing.write_text("".join(str(folder / name) + "\n" for name in names), encoding="utf-8")
-    completed = run_cli(language, ["unity", "materials-each", str(listing)])
+    completed = run_cli(language, ["unity", each_command, str(listing)])
     if completed.returncode != SUCCEEDED:
-        report.record(check, f"materials-each: exit {completed.returncode}: {completed.stderr.strip()[:200]}")
+        report.record(check, f"{each_command}: exit {completed.returncode}: {completed.stderr.strip()[:200]}")
         return report
     lines = [json.loads(line) for line in completed.stdout.split("\n") if line]
     if len(lines) != len(names):
-        report.record(check, f"materials-each: {len(lines)} lines for {len(names)} files")
+        report.record(check, f"{each_command}: {len(lines)} lines for {len(names)} files")
         return report
-    expected = {case["file"]: case["material"] for case in manifest["materials"]}
+    expected = {case["file"]: case[key] for case in cases}
     for name, line in zip(names, lines):
         if name in expected:
-            failure = None if line.get("material") == expected[name] else f"{name}: material differs from the outline"
+            failure = None if line.get(key) == expected[name] else f"{name}: {noun} differs from the outline"
         else:
             failure = None if "refused" in line else f"{name}: read, expected a refusal"
         report.record(check, failure)
     return report
+
+
+def check_unity_materials(language: Language, fixtures: Path, scratch: Path) -> Report:
+    """Each reader's Material JSON against the hand-worked outlines, malformed ones refused."""
+    return _check_unity_outlines(language, fixtures, scratch, "unity-material", "material", "material", "material")
 
 
 def check_unity_texture_importers(language: Language, fixtures: Path, scratch: Path) -> Report:
     """Each reader's TextureImporter JSON against the hand-worked outlines, malformed ones refused."""
-    report = Report()
-    folder = fixtures / UNITY
-    manifest = _json(folder / UNITY_MANIFEST)
-    check = f"unity-texture-importer {language.name}"
-    for case in manifest["texture_importers"]:
-        completed = run_cli(language, ["unity", "texture-importer", str(folder / case["file"])])
-        report.record(check, _unity_json_failure(case["file"], completed, case["texture_importer"]))
-    for name in manifest["malformed_texture_importers"]:
-        completed = run_cli(language, ["unity", "texture-importer", str(folder / name)])
-        report.record(check, None if completed.returncode == FAILED else f"{name}: exit {completed.returncode}, expected {FAILED}")
-    listing = scratch / "unity_texture_importers.txt"
-    names = [case["file"] for case in manifest["texture_importers"]] + manifest["malformed_texture_importers"]
-    listing.write_text("".join(str(folder / name) + "\n" for name in names), encoding="utf-8")
-    completed = run_cli(language, ["unity", "texture-importers-each", str(listing)])
-    if completed.returncode != SUCCEEDED:
-        report.record(check, f"texture-importers-each: exit {completed.returncode}: {completed.stderr.strip()[:200]}")
-        return report
-    lines = [json.loads(line) for line in completed.stdout.split("\n") if line]
-    if len(lines) != len(names):
-        report.record(check, f"texture-importers-each: {len(lines)} lines for {len(names)} files")
-        return report
-    expected = {case["file"]: case["texture_importer"] for case in manifest["texture_importers"]}
-    for name, line in zip(names, lines):
-        if name in expected:
-            failure = None if line.get("texture_importer") == expected[name] else f"{name}: importer differs from the outline"
-        else:
-            failure = None if "refused" in line else f"{name}: read, expected a refusal"
-        report.record(check, failure)
-    return report
+    return _check_unity_outlines(language, fixtures, scratch, "unity-texture-importer", "texture_importer", "texture-importer", "importer")
 
 
 def check_unity_human_descriptions(language: Language, fixtures: Path, scratch: Path) -> Report:
     """Each reader's humanDescription JSON against the hand-worked outlines, malformed ones refused."""
-    report = Report()
-    folder = fixtures / UNITY
-    manifest = _json(folder / UNITY_MANIFEST)
-    check = f"unity-human-description {language.name}"
-    for case in manifest["human_descriptions"]:
-        completed = run_cli(language, ["unity", "human-description", str(folder / case["file"])])
-        report.record(check, _unity_json_failure(case["file"], completed, case["human_description"]))
-    for name in manifest["malformed_human_descriptions"]:
-        completed = run_cli(language, ["unity", "human-description", str(folder / name)])
-        report.record(check, None if completed.returncode == FAILED else f"{name}: exit {completed.returncode}, expected {FAILED}")
-    listing = scratch / "unity_human_descriptions.txt"
-    names = [case["file"] for case in manifest["human_descriptions"]] + manifest["malformed_human_descriptions"]
-    listing.write_text("".join(str(folder / name) + "\n" for name in names), encoding="utf-8")
-    completed = run_cli(language, ["unity", "human-descriptions-each", str(listing)])
-    if completed.returncode != SUCCEEDED:
-        report.record(check, f"human-descriptions-each: exit {completed.returncode}: {completed.stderr.strip()[:200]}")
-        return report
-    lines = [json.loads(line) for line in completed.stdout.split("\n") if line]
-    if len(lines) != len(names):
-        report.record(check, f"human-descriptions-each: {len(lines)} lines for {len(names)} files")
-        return report
-    expected = {case["file"]: case["human_description"] for case in manifest["human_descriptions"]}
-    for name, line in zip(names, lines):
-        if name in expected:
-            failure = None if line.get("human_description") == expected[name] else f"{name}: description differs from the outline"
-        else:
-            failure = None if "refused" in line else f"{name}: read, expected a refusal"
-        report.record(check, failure)
-    return report
+    return _check_unity_outlines(language, fixtures, scratch, "unity-human-description", "human_description", "human-description", "description")
 
 
 def check_unity_meshes(language: Language, fixtures: Path, scratch: Path) -> Report:
     """Each reader's Mesh JSON against the hand-worked outlines, malformed ones refused."""
-    report = Report()
-    folder = fixtures / UNITY
-    manifest = _json(folder / UNITY_MANIFEST)
-    check = f"unity-mesh {language.name}"
-    for case in manifest["meshes"]:
-        completed = run_cli(language, ["unity", "mesh", str(folder / case["file"])])
-        report.record(check, _unity_json_failure(case["file"], completed, case["mesh"]))
-    for name in manifest["malformed_meshes"]:
-        completed = run_cli(language, ["unity", "mesh", str(folder / name)])
-        report.record(check, None if completed.returncode == FAILED else f"{name}: exit {completed.returncode}, expected {FAILED}")
+    return _check_unity_outlines(language, fixtures, scratch, "unity-mesh", "mesh", "mesh", "mesh", _check_unity_made_meshes)
+
+
+def _check_unity_made_meshes(language: Language, folder: Path, manifest: dict, check: str, report: Report) -> None:
     for case in manifest["unity_made_meshes"]:
         completed = run_cli(language, ["unity", "mesh", str(folder / case["file"])])
         report.record(check, _unity_made_mesh_failure(case, completed))
     for case in manifest["unity_made_compressed_meshes"]:
         completed = run_cli(language, ["unity", "mesh", str(folder / case["file"])])
         report.record(check, _unity_made_compressed_mesh_failure(case, completed))
-    listing = scratch / "unity_meshes.txt"
-    names = [case["file"] for case in manifest["meshes"]] + manifest["malformed_meshes"]
-    listing.write_text("".join(str(folder / name) + "\n" for name in names), encoding="utf-8")
-    completed = run_cli(language, ["unity", "meshes-each", str(listing)])
-    if completed.returncode != SUCCEEDED:
-        report.record(check, f"meshes-each: exit {completed.returncode}: {completed.stderr.strip()[:200]}")
-        return report
-    lines = [json.loads(line) for line in completed.stdout.split("\n") if line]
-    if len(lines) != len(names):
-        report.record(check, f"meshes-each: {len(lines)} lines for {len(names)} files")
-        return report
-    expected = {case["file"]: case["mesh"] for case in manifest["meshes"]}
-    for name, line in zip(names, lines):
-        if name in expected:
-            failure = None if line.get("mesh") == expected[name] else f"{name}: mesh differs from the outline"
-        else:
-            failure = None if "refused" in line else f"{name}: read, expected a refusal"
-        report.record(check, failure)
-    return report
 
 
 def _unity_made_mesh_failure(case: dict, completed: subprocess.CompletedProcess) -> str | None:
@@ -771,6 +700,14 @@ def _mesh_conversion_arguments(folder: Path, case: dict, target: Path) -> list[s
     return arguments
 
 
+def _bone_names_arguments(case: dict, names_file: Path) -> list[str]:
+    names = case["options"].get("bone_names")
+    if not names:
+        return []
+    names_file.write_text("".join(name + "\n" for name in names), encoding="utf-8")
+    return ["--bone-names", str(names_file)]
+
+
 def check_unity_mesh_conversion(language: Language, fixtures: Path, scratch: Path, written: Path) -> Report:
     """Each Unity-made mesh converted to a .meshx, and the meshes the library cannot hold refused by name."""
     report = Report()
@@ -780,11 +717,7 @@ def check_unity_mesh_conversion(language: Language, fixtures: Path, scratch: Pat
     written.mkdir(parents=True, exist_ok=True)
     for position, case in enumerate(manifest["mesh_conversions"]):
         arguments = _mesh_conversion_arguments(folder, case, written / f"conversion_{position}.meshx")
-        names = case["options"].get("bone_names")
-        if names:
-            names_file = scratch / f"conversion_{position}_bone_names.txt"
-            names_file.write_text("".join(name + "\n" for name in names), encoding="utf-8")
-            arguments += ["--bone-names", str(names_file)]
+        arguments += _bone_names_arguments(case, scratch / f"conversion_{position}_bone_names.txt")
         completed = run_cli(language, arguments)
         counts = json.loads(completed.stdout) if completed.returncode == SUCCEEDED else None
         expected = {"vertices": len(case["mesh"]["positions"]), "submeshes": len(case["mesh"]["submeshes"]), "bones": len(case["mesh"]["bones"]),
@@ -793,11 +726,7 @@ def check_unity_mesh_conversion(language: Language, fixtures: Path, scratch: Pat
         report.record(check, failure)
     for case in manifest["mesh_conversion_refusals"]:
         arguments = _mesh_conversion_arguments(folder, case, scratch / "refused.meshx")
-        names = case["options"].get("bone_names")
-        if names:
-            names_file = scratch / "refused_bone_names.txt"
-            names_file.write_text("".join(name + "\n" for name in names), encoding="utf-8")
-            arguments += ["--bone-names", str(names_file)]
+        arguments += _bone_names_arguments(case, scratch / "refused_bone_names.txt")
         completed = run_cli(language, arguments)
         refused = completed.returncode == FAILED and case["message"] in completed.stderr
         report.record(check, None if refused else f"{case['file']}: exit {completed.returncode}, expected a refusal naming '{case['message']}', got '{completed.stderr.strip()[:200]}'")
