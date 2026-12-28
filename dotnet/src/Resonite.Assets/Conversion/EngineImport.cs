@@ -1,3 +1,4 @@
+using Resonite.Assets.Gltf;
 using Resonite.Assets.Meshes;
 using Resonite.Assets.Values;
 
@@ -7,6 +8,21 @@ namespace Resonite.Assets.Conversion;
 internal static class EngineImport
 {
     public const int SlotCount = 4;
+
+    public static void RequireStorable(ColorProfile profile, string parameterName)
+    {
+        if (profile is not (ColorProfile.Linear or ColorProfile.sRGB))
+            throw new ArgumentException($"Vertex colours are stored as Linear or sRGB, not {profile}.", parameterName);
+    }
+
+    // A vertex with more influences than a binding holds is a loss, and the only one that may be rescaled.
+    public static BoneBinding TrimmedBinding(List<(int Joint, float Weight)> vertexInfluences, int vertex, BoneInfluenceTrim trim, LossLedger ledger, string lossName)
+    {
+        bool trimmed = vertexInfluences.Count > SlotCount;
+        if (trimmed)
+            ledger.Add(lossName);
+        return Binding(vertexInfluences, normalize: trimmed && trim == BoneInfluenceTrim.Renormalize, vertex);
+    }
 
     public static string UniqueName(string name, HashSet<string> taken)
     {

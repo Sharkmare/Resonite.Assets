@@ -86,7 +86,6 @@ public static class GltfToMesh
     private const int PointsMode = 0;
     private const int StripMode = 5;
     private const int FanMode = 6;
-    private const int SlotCount = 4;
 
     public static GltfMeshConversion Convert(string path, GltfMeshOptions? options = null)
     {
@@ -97,8 +96,7 @@ public static class GltfToMesh
     public static GltfMeshConversion Convert(GltfFile file, GltfMeshOptions? options = null)
     {
         options ??= new GltfMeshOptions();
-        if (options.VertexColourProfile is not (ColorProfile.Linear or ColorProfile.sRGB))
-            throw new ArgumentException($"Vertex colours are stored as Linear or sRGB, not {options.VertexColourProfile}.", nameof(options));
+        RequireStorable(options.VertexColourProfile, nameof(options));
         var ledger = new LossLedger(LossNames, options.AllowedLosses);
         int meshIndex = SelectMesh(file, options);
         JsonElement meshElement = file.Item("meshes", meshIndex);
@@ -576,10 +574,7 @@ public static class GltfToMesh
             {
                 RequireJoints(influences[vertex], vertex, joints.Length);
                 List<(int Joint, float Weight)> vertexInfluences = [.. influences[vertex].Select(influence => ((int)influence.Joint, influence.Weight))];
-                bool trimmed = vertexInfluences.Count > SlotCount;
-                if (trimmed)
-                    ledger.Add(BoneInfluencesOver4);
-                bindings[vertex] = EngineImport.Binding(vertexInfluences, normalize: trimmed && options.InfluenceTrim == BoneInfluenceTrim.Renormalize, vertex);
+                bindings[vertex] = TrimmedBinding(vertexInfluences, vertex, options.InfluenceTrim, ledger, BoneInfluencesOver4);
             }
             mesh.BoneBindings = bindings;
         }

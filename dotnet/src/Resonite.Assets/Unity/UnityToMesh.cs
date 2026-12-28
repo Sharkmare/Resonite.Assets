@@ -1,4 +1,5 @@
 using System.Globalization;
+using Resonite.Assets.Conversion;
 using Resonite.Assets.Meshes;
 using Resonite.Assets.Values;
 
@@ -23,8 +24,7 @@ public static class UnityToMesh
     public static Mesh Convert(UnityMesh unityMesh, UnityMeshOptions? options = null)
     {
         options ??= new UnityMeshOptions();
-        if (options.VertexColourProfile is not (ColorProfile.Linear or ColorProfile.sRGB))
-            throw new ArgumentException($"Vertex colours are stored as Linear or sRGB, not {options.VertexColourProfile}.", nameof(options));
+        EngineImport.RequireStorable(options.VertexColourProfile, nameof(options));
         string where = $"Unity mesh '{unityMesh.Name}'";
         Dictionary<string, UnityMeshChannel> channels = unityMesh.Channels.ToDictionary(channel => channel.Name);
         var mesh = new Mesh

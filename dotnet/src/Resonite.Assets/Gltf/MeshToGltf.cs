@@ -39,8 +39,7 @@ public static class MeshToGltf
     public static MeshGltfConversion Convert(Mesh mesh, MeshGltfOptions? options = null)
     {
         options ??= new MeshGltfOptions();
-        if (options.VertexColourProfile is not (ColorProfile.Linear or ColorProfile.sRGB))
-            throw new ArgumentException($"Vertex colours are stored as Linear or sRGB, not {options.VertexColourProfile}.", nameof(options));
+        EngineImport.RequireStorable(options.VertexColourProfile, nameof(options));
         mesh.Validate();
         var ledger = new LossLedger(LossNames, options.AllowedLosses);
         var writer = new GlbWriter();

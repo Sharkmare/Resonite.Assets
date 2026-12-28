@@ -47,8 +47,7 @@ public static class FbxToMesh
 
     internal static FbxMeshConversion ConvertModel(FbxScene scene, FbxNode model, FbxMeshOptions options)
     {
-        if (options.VertexColourProfile is not (ColorProfile.Linear or ColorProfile.sRGB))
-            throw new ArgumentException($"Vertex colours are stored as Linear or sRGB, not {options.VertexColourProfile}.", nameof(options));
+        RequireStorable(options.VertexColourProfile, nameof(options));
         var ledger = new LossLedger(LossNames, options.AllowedLosses);
         FbxNode geometry = scene.Children(model, "Geometry", "Mesh").SingleOrDefault()
             ?? throw new InvalidDataException($"Model '{FbxScene.ObjectName(model)}' has no mesh geometry.");
@@ -323,12 +322,7 @@ public static class FbxToMesh
             if (mesh.Bones.Count == 0)
                 return;
             mesh.BoneBindings = [.. vertexControlPoints.Select((controlPoint, vertex) =>
-            {
-                bool trimmed = influences[controlPoint].Count > EngineImport.SlotCount;
-                if (trimmed)
-                    ledger.Add(BoneInfluencesOver4);
-                return EngineImport.Binding(influences[controlPoint], normalize: trimmed && influenceTrim == BoneInfluenceTrim.Renormalize, vertex);
-            })];
+                TrimmedBinding(influences[controlPoint], vertex, influenceTrim, ledger, BoneInfluencesOver4))];
         }
 
         // ModelImporter.ImportMesh makes every shape a blendshape "channel.shape" with one frame at weight 1.
