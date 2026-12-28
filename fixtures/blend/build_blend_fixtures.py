@@ -9,6 +9,7 @@ import zlib
 from pathlib import Path
 
 import bpy
+import zstandard
 
 TRIANGLE = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)]
 FAINT_OFFSET = 0.0005
@@ -53,7 +54,13 @@ def textured_material(name: str) -> bpy.types.Material:
 
 def save(directory: Path, name: str, compress: bool = True) -> None:
     bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=str(directory / f"{name}.blend"), compress=compress)
+    path = directory / f"{name}.blend"
+    bpy.ops.wm.save_as_mainfile(filepath=str(path), compress=False)
+    # Blender stores the home folder, so a neutral name of the same length replaces it before compressing.
+    home = Path.home()
+    neutral = home.with_name(("owner" * len(home.name))[: len(home.name)])
+    content = path.read_bytes().replace(str(home).encode(), str(neutral).encode())
+    path.write_bytes(zstandard.ZstdCompressor().compress(content) if compress else content)
 
 
 def textured_triangle(directory: Path) -> None:
