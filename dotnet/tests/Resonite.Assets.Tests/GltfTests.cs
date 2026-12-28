@@ -364,6 +364,49 @@ public class GltfTests
         return data;
     }
 
+    [Fact]
+    public void Leaving_out_unused_vertices_is_linear_in_the_number_of_primitives()
+    {
+        static double Fastest(int primitives)
+        {
+            byte[] glb = OwnAccessorsPerPrimitive(primitives);
+            double fastest = double.MaxValue;
+            for (int run = 0; run < 3; run++)
+            {
+                using GltfFile file = GltfFile.Read(new MemoryStream(glb), baseDirectory: null);
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                GltfMeshConversion conversion = GltfToMesh.Convert(file, new GltfMeshOptions { LeaveOutUnusedVertices = true });
+                fastest = Math.Min(fastest, clock.Elapsed.TotalSeconds);
+                Assert.Equal(primitives, conversion.UnusedVerticesLeftOut);
+            }
+            return fastest;
+        }
+
+        double small = Fastest(1_000);
+        double large = Fastest(10_000);
+
+        Assert.True(large < small * 30 + 0.2, $"1,000 primitives took {small:F3} s and 10,000 took {large:F3} s");
+    }
+
+    // One mesh whose primitives each name their own accessors over the same three of four vertices.
+    private static byte[] OwnAccessorsPerPrimitive(int primitives)
+    {
+        var gltf = new TestGltf();
+        gltf.Floats([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0], "VEC3");
+        gltf.Integers(TestGltf.UnsignedShort, [0, 1, 2], "SCALAR");
+        var positions = (JsonObject)gltf.Array("accessors")[0]!;
+        var indices = (JsonObject)gltf.Array("accessors")[1]!;
+        var list = new JsonArray();
+        for (int primitive = 0; primitive < primitives; primitive++)
+        {
+            int position = gltf.Add("accessors", (JsonObject)positions.DeepClone());
+            int index = gltf.Add("accessors", (JsonObject)indices.DeepClone());
+            list.Add(new JsonObject { ["attributes"] = new JsonObject { ["POSITION"] = position }, ["indices"] = index });
+        }
+        gltf.Add("meshes", new JsonObject { ["primitives"] = list });
+        return gltf.Glb();
+    }
+
     [Theory]
     [MemberData(nameof(UnusedCaseNames))]
     public void Leaving_out_unused_vertices_matches_its_fixture_and_counts_them(string name)

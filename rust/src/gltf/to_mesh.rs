@@ -439,6 +439,7 @@ struct MeshBuilder<'file> {
     shared_vertex_base: HashMap<String, usize>,
     any_joints: bool,
     primitives: &'file [Json],
+    primitives_by_key: Option<HashMap<String, Vec<&'file Json>>>,
     leave_out: bool,
     // Set from what the attributes declare, as a vertex set may have no vertex left to show it.
     any_normals: bool,
@@ -465,6 +466,7 @@ impl<'file> MeshBuilder<'file> {
             skin,
             influence_trim: options.influence_trim,
             primitives,
+            primitives_by_key: None,
             leave_out: options.leave_out_unused_vertices,
             any_normals: false,
             any_tangents: false,
@@ -519,13 +521,23 @@ impl<'file> MeshBuilder<'file> {
     // Every primitive sharing the vertices counts, lines too, though MeshX leaves lines out.
     fn used_by(&mut self, key: &str, vertex_count: usize) -> Result<Option<Rc<[usize]>>> {
         let mut used = Vec::new();
-        for primitive in self.primitives {
-            let Some(attributes) = primitive.get("attributes") else {
-                continue;
-            };
-            if vertex_key(primitive, attributes)? != key {
-                continue;
+        if self.primitives_by_key.is_none() {
+            let mut grouped: HashMap<String, Vec<&'file Json>> = HashMap::new();
+            for primitive in self.primitives {
+                if let Some(attributes) = primitive.get("attributes") {
+                    let shared = vertex_key(primitive, attributes)?;
+                    grouped.entry(shared).or_default().push(primitive);
+                }
             }
+            self.primitives_by_key = Some(grouped);
+        }
+        // Each key is asked for once, as its vertex set is read once.
+        let primitives = self
+            .primitives_by_key
+            .as_mut()
+            .and_then(|grouped| grouped.remove(key))
+            .unwrap_or_default();
+        for primitive in primitives {
             let Some(accessor) = optional_index(primitive, "indices")? else {
                 return Ok(None);
             };

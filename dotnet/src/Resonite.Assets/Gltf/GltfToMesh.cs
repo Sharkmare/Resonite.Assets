@@ -202,6 +202,7 @@ public static class GltfToMesh
         // The vertices of the set being read that are used, or null for all of them.
         private int[]? picked;
         private readonly Dictionary<string, int[]?> pickedByKey = [];
+        private ILookup<string, JsonElement>? primitivesByKey;
         private readonly Dictionary<int, uint[]> indexReads = [];
         // Start is the first vertex number with nothing left out.
         private readonly List<(int Start, int Count, (int Joints, int Weights)[] Sets)> skinned = [];
@@ -272,10 +273,11 @@ public static class GltfToMesh
         private int[]? UsedBy(string vertexKey, int vertexCount)
         {
             var used = new List<int>();
-            foreach (JsonElement primitive in mesh.GetProperty("primitives").EnumerateArray())
+            primitivesByKey ??= mesh.GetProperty("primitives").EnumerateArray()
+                .Where(primitive => primitive.TryGetProperty("attributes", out _))
+                .ToLookup(VertexKey);
+            foreach (JsonElement primitive in primitivesByKey[vertexKey])
             {
-                if (!primitive.TryGetProperty("attributes", out _) || VertexKey(primitive) != vertexKey)
-                    continue;
                 int mode = primitive.TryGetProperty("mode", out JsonElement named) ? named.GetInt32() : TrianglesMode;
                 if (!primitive.TryGetProperty("indices", out JsonElement accessor))
                     return null;

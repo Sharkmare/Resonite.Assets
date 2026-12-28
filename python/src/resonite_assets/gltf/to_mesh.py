@@ -253,6 +253,7 @@ class _MeshBuilder:
         # The vertices of the set being read that are used, or None for all of them.
         self._picked: np.ndarray | None = None
         self._picked_by_key: dict[str, np.ndarray | None] = {}
+        self._primitives_by_key: dict[str, list[dict]] | None = None
         self._index_reads: dict[int, np.ndarray] = {}
         # Skinned vertex sets: first vertex number with nothing left out, count, skin accessors.
         self._skinned: list[tuple[int, int, list[tuple[int, int]]]] = []
@@ -306,9 +307,12 @@ class _MeshBuilder:
     # Every primitive sharing the vertices counts, lines too, though MeshX leaves lines out.
     def _used_by(self, key: str, vertex_count: int) -> np.ndarray | None:
         used = [np.zeros(0, np.int64)]
-        for primitive in self._mesh["primitives"]:
-            if "attributes" not in primitive or _vertex_key(primitive) != key:
-                continue
+        if self._primitives_by_key is None:
+            self._primitives_by_key = {}
+            for primitive in self._mesh["primitives"]:
+                if "attributes" in primitive:
+                    self._primitives_by_key.setdefault(_vertex_key(primitive), []).append(primitive)
+        for primitive in self._primitives_by_key[key]:
             if "indices" not in primitive:
                 return None
             try:

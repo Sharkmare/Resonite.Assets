@@ -1,6 +1,8 @@
 import dataclasses
 import json
 import math
+import struct
+import time
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 
@@ -43,6 +45,41 @@ def test_every_case_converts_to_its_meshx_with_the_listed_losses(case):
     assert plain(conversion.mesh) == fixture_bytes(f"gltf/{case['output']}")
     assert {loss.name: loss.count for loss in conversion.losses} == case["losses"]
     assert len(conversion.warnings) == case["warnings"]
+
+
+# One mesh whose primitives each name their own accessors over the same three of four vertices.
+def own_accessors_per_primitive(primitives):
+    binary = struct.pack("<12f3H2x", 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0, 0, 1, 2)
+    positions = {"bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3"}
+    indices = {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"}
+    root = {
+        "asset": {"version": "2.0"},
+        "buffers": [{"byteLength": len(binary)}],
+        "bufferViews": [{"buffer": 0, "byteLength": 48}, {"buffer": 0, "byteOffset": 48, "byteLength": 6}],
+        "accessors": [accessor for _ in range(primitives) for accessor in (positions, indices)],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 2 * index}, "indices": 2 * index + 1} for index in range(primitives)]}],
+    }
+    text = json.dumps(root).encode()
+    text += b" " * (-len(text) % 4)
+    return (struct.pack("<4sII", b"glTF", 2, 28 + len(text) + len(binary)) + struct.pack("<I4s", len(text), b"JSON") + text
+            + struct.pack("<I4s", len(binary), b"BIN\0") + binary)
+
+
+def test_leaving_out_unused_vertices_is_linear_in_the_number_of_primitives():
+    def fastest(primitives):
+        glb = own_accessors_per_primitive(primitives)
+        times = []
+        for _ in range(3):
+            loaded = GltfFile.read(glb, None)
+            started = time.perf_counter()
+            conversion = to_mesh.convert(loaded, GltfMeshOptions(leave_out_unused_vertices=True))
+            times.append(time.perf_counter() - started)
+            assert conversion.unused_vertices_left_out == primitives
+        return min(times)
+
+    small, large = fastest(1_000), fastest(10_000)
+
+    assert large < small * 30 + 0.2, f"1,000 primitives took {small:.3f} s and 10,000 took {large:.3f} s"
 
 
 @pytest.mark.parametrize("case", CASES["unused_vertices"], ids=lambda case: case["input"])

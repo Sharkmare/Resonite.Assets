@@ -265,6 +265,80 @@ fn every_case_converts_to_its_meshx_with_the_listed_losses() {
     }
 }
 
+// One mesh whose primitives each name their own accessors over the same three of four vertices.
+fn own_accessors_per_primitive(primitives: usize) -> Vec<u8> {
+    let mut binary = Vec::new();
+    for value in [0f32, 0., 0., 1., 0., 0., 0., 1., 0., 1., 1., 0.] {
+        binary.extend(value.to_le_bytes());
+    }
+    for index in [0u16, 1, 2, 0] {
+        binary.extend(index.to_le_bytes());
+    }
+    let accessors = [
+        r#"{"bufferView":0,"componentType":5126,"count":4,"type":"VEC3"}"#,
+        r#"{"bufferView":1,"componentType":5123,"count":3,"type":"SCALAR"}"#,
+    ]
+    .join(",");
+    let primitive = |index: usize| {
+        format!(
+            r#"{{"attributes":{{"POSITION":{}}},"indices":{}}}"#,
+            2 * index,
+            2 * index + 1
+        )
+    };
+    let mut text = format!(
+        r#"{{"asset":{{"version":"2.0"}},"buffers":[{{"byteLength":{}}}],
+        "bufferViews":[{{"buffer":0,"byteLength":48}},{{"buffer":0,"byteOffset":48,"byteLength":6}}],
+        "accessors":[{}],"meshes":[{{"primitives":[{}]}}]}}"#,
+        binary.len(),
+        vec![accessors; primitives].join(","),
+        (0..primitives)
+            .map(primitive)
+            .collect::<Vec<_>>()
+            .join(",")
+    )
+    .into_bytes();
+    text.resize(text.len().next_multiple_of(4), b' ');
+    let mut glb = b"glTF".to_vec();
+    glb.extend(2u32.to_le_bytes());
+    glb.extend(((28 + text.len() + binary.len()) as u32).to_le_bytes());
+    for (kind, chunk) in [(b"JSON", &text), (b"BIN\0", &binary)] {
+        glb.extend((chunk.len() as u32).to_le_bytes());
+        glb.extend(kind);
+        glb.extend(chunk);
+    }
+    glb
+}
+
+#[test]
+fn leaving_out_unused_vertices_is_linear_in_the_number_of_primitives() {
+    let fastest = |primitives: usize| {
+        let glb = own_accessors_per_primitive(primitives);
+        let options = GltfMeshOptions {
+            leave_out_unused_vertices: true,
+            ..GltfMeshOptions::default()
+        };
+        (0..3)
+            .map(|_| {
+                let file = GltfFile::read(&glb, None).unwrap();
+                let started = std::time::Instant::now();
+                let conversion = to_mesh::convert(&file, &options).unwrap();
+                let taken = started.elapsed().as_secs_f64();
+                assert_eq!(primitives, conversion.unused_vertices_left_out);
+                taken
+            })
+            .fold(f64::MAX, f64::min)
+    };
+
+    let small = fastest(1_000);
+    let large = fastest(10_000);
+
+    assert!(
+        large < small * 30.0 + 0.2,
+        "1,000 primitives took {small:.3} s and 10,000 took {large:.3} s"
+    );
+}
+
 #[test]
 fn leaving_out_unused_vertices_matches_the_shared_output_and_counts_them() {
     let Some(Json::Array(unused)) = manifest().get("unused_vertices").cloned() else {
