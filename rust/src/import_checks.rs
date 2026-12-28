@@ -223,39 +223,31 @@ pub fn check_file(
 pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportCheckReport> {
     validate(options)?;
 
-    let mut counts: BTreeMap<&str, usize> = FINDING_IDS.iter().map(|id| (*id, 0)).collect();
-    let mut names: BTreeMap<&str, Vec<String>> =
-        FINDING_IDS.iter().map(|id| (*id, Vec::new())).collect();
-    *counts.get_mut(NO_SCENE).unwrap() = usize::from(default_scene(file).is_none());
+    let mut tally = Tally::new(&FINDING_IDS);
+    tally.add(NO_SCENE, usize::from(default_scene(file).is_none()));
     let imported = imported_nodes(file)?;
-    check_texcoords(file, &imported, &mut counts, &mut names)?;
-    *counts.get_mut(SKIN_WITHOUT_INVERSE_BIND_MATRICES).unwrap() = file
+    check_texcoords(file, &imported, &mut tally)?;
+    let unbound_skins = file
         .items("skins")
         .iter()
         .filter(|skin| skin.get("inverseBindMatrices").is_none())
         .count();
-    check_accessor_data(file, &mut counts, &mut names)?;
+    tally.add(SKIN_WITHOUT_INVERSE_BIND_MATRICES, unbound_skins);
+    check_accessor_data(file, &mut tally)?;
     let meshes = drawn_meshes(file, &imported)?;
     let mut neutral = NeutralBones::new(file, &imported)?;
     for &mesh_index in &meshes {
-        check_mesh(
-            file,
-            mesh_index,
-            &mut neutral,
-            options,
-            &mut counts,
-            &mut names,
-        )?;
+        check_mesh(file, mesh_index, &mut neutral, options, &mut tally)?;
     }
     let materials = drawn_materials(file, &meshes)?;
     for &material_index in &materials {
         let material = file.item("materials", material_index)?;
-        check_material(file, material_index, &mut counts)?;
+        check_material(file, material_index, &mut tally)?;
         for slot in TEXTURE_SLOTS {
             if let Some(info) = texture_of(material, slot) {
                 if !has_image(file, info)? {
                     let label = format!("{}/{slot}", label(material, material_index));
-                    name(&mut counts, &mut names, TEXTURE_WITHOUT_IMAGE, label);
+                    tally.name(TEXTURE_WITHOUT_IMAGE, label);
                 }
             }
         }
@@ -263,28 +255,11 @@ pub fn check(file: &GltfFile, options: &ImportCheckOptions) -> Result<ImportChec
     for &node_index in &imported {
         let node = file.item("nodes", node_index)?;
         if mirrors(node, &format!("nodes[{node_index}]"))? {
-            name(
-                &mut counts,
-                &mut names,
-                NEGATIVE_SCALE_NODE,
-                label(node, node_index),
-            );
+            tally.name(NEGATIVE_SCALE_NODE, label(node, node_index));
         }
     }
-    check_expected_materials(file, &materials, options, &mut counts, &mut names)?;
-
-    let fixed: HashSet<&str> = options.fixed_findings.iter().map(String::as_str).collect();
-    Ok(ImportCheckReport {
-        findings: FINDING_IDS
-            .iter()
-            .filter(|id| counts[*id] > 0 && !fixed.contains(*id))
-            .map(|id| ImportFinding {
-                id: (*id).to_owned(),
-                count: counts[*id],
-                names: names[*id].clone(),
-            })
-            .collect(),
-    })
+    check_expected_materials(file, &materials, options, &mut tally)?;
+    Ok(tally.report(&options.fixed_findings))
 }
 
 // Assimp imports the scene the file names, scene 0 when it names none, and refuses a file without it.
@@ -368,11 +343,7 @@ fn number(value: &Json) -> Option<f64> {
     }
 }
 
-fn check_accessor_data(
-    file: &GltfFile,
-    counts: &mut BTreeMap<&str, usize>,
-    names: &mut BTreeMap<&str, Vec<String>>,
-) -> Result<()> {
+fn check_accessor_data(file: &GltfFile, tally: &mut Tally) -> Result<()> {
     let mut empty = BTreeSet::new();
     let mut seen = HashSet::new();
     for (accessor, reading) in accessor_uses(file)? {
@@ -382,13 +353,10 @@ fn check_accessor_data(
         }
         empty.insert(accessor);
         if seen.insert(reading.clone()) {
-            names
-                .get_mut(ACCESSOR_WITHOUT_BUFFER_VIEW)
-                .unwrap()
-                .push(reading);
+            tally.list(ACCESSOR_WITHOUT_BUFFER_VIEW, reading);
         }
     }
-    *counts.get_mut(ACCESSOR_WITHOUT_BUFFER_VIEW).unwrap() = empty.len();
+    tally.add(ACCESSOR_WITHOUT_BUFFER_VIEW, empty.len());
     Ok(())
 }
 
@@ -440,12 +408,7 @@ fn accessor_uses(file: &GltfFile) -> Result<Vec<(usize, String)>> {
 }
 
 // Assimp reads texCoord only in these places, and refuses the file for anything but a uint there.
-fn check_texcoords<'a>(
-    file: &GltfFile,
-    imported: &BTreeSet<usize>,
-    counts: &mut BTreeMap<&'a str, usize>,
-    names: &mut BTreeMap<&'a str, Vec<String>>,
-) -> Result<()> {
+fn check_texcoords(file: &GltfFile, imported: &BTreeSet<usize>, tally: &mut Tally) -> Result<()> {
     for material_index in materials_assimp_reads(file, imported)? {
         let material = file.item("materials", material_index)?;
         for (slot, info) in read_texture_infos(file, material) {
@@ -461,7 +424,7 @@ fn check_texcoords<'a>(
                 TEXCOORD_NOT_UINT
             };
             let label = format!("{}/{slot}", label(material, material_index));
-            name(counts, names, finding, label);
+            tally.name(finding, label);
         }
     }
     Ok(())
@@ -538,38 +501,74 @@ fn materials_assimp_reads(file: &GltfFile, imported: &BTreeSet<usize>) -> Result
 }
 
 fn validate(options: &ImportCheckOptions) -> Result<()> {
-    let unknown: Vec<&str> = options
-        .fixed_findings
+    refuse_unknown_findings(&unknown_findings(&options.fixed_findings, &FINDING_IDS))?;
+    validate_materials_and_strips(options)
+}
+
+// The count and named items of each finding, reported in the order of the ids.
+struct Tally {
+    ids: &'static [&'static str],
+    counts: BTreeMap<&'static str, usize>,
+    names: BTreeMap<&'static str, Vec<String>>,
+}
+
+impl Tally {
+    fn new(ids: &'static [&'static str]) -> Self {
+        Tally {
+            ids,
+            counts: ids.iter().map(|id| (*id, 0)).collect(),
+            names: ids.iter().map(|id| (*id, Vec::new())).collect(),
+        }
+    }
+
+    fn add(&mut self, id: &str, count: usize) {
+        *self.counts.get_mut(id).unwrap() += count;
+    }
+
+    fn list(&mut self, id: &str, item: String) {
+        self.names.get_mut(id).unwrap().push(item);
+    }
+
+    fn name(&mut self, id: &str, item: String) {
+        self.add(id, 1);
+        self.list(id, item);
+    }
+
+    fn report(mut self, fixed: &[String]) -> ImportCheckReport {
+        ImportCheckReport {
+            findings: self
+                .ids
+                .iter()
+                .filter(|id| self.counts[*id] > 0 && !fixed.iter().any(|fixed| fixed == **id))
+                .map(|id| ImportFinding {
+                    id: (*id).to_owned(),
+                    count: self.counts[*id],
+                    names: self.names.remove(*id).unwrap_or_default(),
+                })
+                .collect(),
+        }
+    }
+}
+
+fn unknown_findings<'a>(fixed: &'a [String], known: &[&str]) -> Vec<&'a str> {
+    fixed
         .iter()
         .map(String::as_str)
-        .filter(|id| !FINDING_IDS.contains(id))
-        .collect();
+        .filter(|id| !known.contains(id))
+        .collect()
+}
+
+fn refuse_unknown_findings(unknown: &[&str]) -> Result<()> {
     if !unknown.is_empty() {
         return Err(invalid_argument(format!(
             "Unknown finding ids: {}.",
             unknown.join(", ")
         )));
     }
-    refuse_unknown_slots(options)?;
-    if !options.accept_strips_below.is_finite() || options.accept_strips_below < 0.0 {
-        return Err(invalid_argument(
-            "accept_strips_below is a distance in mesh units, zero or more.",
-        ));
-    }
     Ok(())
 }
 
-fn name(
-    counts: &mut BTreeMap<&str, usize>,
-    names: &mut BTreeMap<&str, Vec<String>>,
-    id: &str,
-    item: String,
-) {
-    *counts.get_mut(id).unwrap() += 1;
-    names.get_mut(id).unwrap().push(item);
-}
-
-fn refuse_unknown_slots(options: &ImportCheckOptions) -> Result<()> {
+fn validate_materials_and_strips(options: &ImportCheckOptions) -> Result<()> {
     let unknown_slots: BTreeSet<&str> = options
         .expected_materials
         .values()
@@ -584,7 +583,27 @@ fn refuse_unknown_slots(options: &ImportCheckOptions) -> Result<()> {
             TEXTURE_SLOTS.join(", ")
         )));
     }
+    if !options.accept_strips_below.is_finite() || options.accept_strips_below < 0.0 {
+        return Err(invalid_argument(
+            "accept_strips_below is a distance in mesh units, zero or more.",
+        ));
+    }
     Ok(())
+}
+
+// Whether the import strips the shape and the caller has not agreed to lose it.
+fn strips_unaccepted(
+    options: &ImportCheckOptions,
+    largest: f32,
+    name: &str,
+    qualified_name: &str,
+) -> bool {
+    largest < BLENDSHAPE_KEEP_THRESHOLD
+        && largest >= options.accept_strips_below
+        && !options
+            .accepted_strips
+            .iter()
+            .any(|accepted| accepted == name || accepted == qualified_name)
 }
 
 // Texture connections the import carries to a material map, by slot.
@@ -669,40 +688,34 @@ fn fbx_texture_properties<'document>(
         .collect()
 }
 
-fn check_fbx_material(
-    scene: &Scene,
-    material: &FbxNode,
-    counts: &mut BTreeMap<&str, usize>,
-    names: &mut BTreeMap<&str, Vec<String>>,
-) {
+fn check_fbx_material(scene: &Scene, material: &FbxNode, tally: &mut Tally) {
     let label = object_name(material);
     for property in fbx_texture_properties(scene, material) {
         let item = format!("{label}/{property}");
         if FBX_METALLIC_PROPERTIES.contains(&property) {
-            name(counts, names, FBX_METALLIC_TEXTURE_IGNORED, item);
+            tally.name(FBX_METALLIC_TEXTURE_IGNORED, item);
         } else if !FBX_SLOT_OF_PROPERTY
             .iter()
             .any(|(known, _)| *known == property)
         {
-            name(counts, names, FBX_TEXTURE_IGNORED, item);
+            tally.name(FBX_TEXTURE_IGNORED, item);
         }
     }
     if number_property(material, "Opacity").is_some_and(|opacity| opacity < 1.0) {
-        name(counts, names, FBX_OPACITY_IGNORED, label);
+        tally.name(FBX_OPACITY_IGNORED, label);
     }
 }
 
 fn check_fbx_expected_materials(
     scene: &Scene,
     options: &ImportCheckOptions,
-    counts: &mut BTreeMap<&str, usize>,
-    names: &mut BTreeMap<&str, Vec<String>>,
+    tally: &mut Tally,
 ) -> Result<()> {
     let drawn = fbx_drawn_materials(scene)?;
     for (expected, slots) in &options.expected_materials {
         let found = drawn.iter().find(|node| object_name(node) == *expected);
         let Some(material) = found else {
-            name(counts, names, EXPECTED_MATERIAL_MISSING, expected.clone());
+            tally.name(EXPECTED_MATERIAL_MISSING, expected.clone());
             continue;
         };
         let connected = fbx_texture_properties(scene, material);
@@ -711,12 +724,7 @@ fn check_fbx_expected_materials(
                 .iter()
                 .any(|(property, filled)| *filled == slot && connected.contains(property));
             if slots.iter().any(|wanted| wanted == slot) && !filled {
-                name(
-                    counts,
-                    names,
-                    EXPECTED_TEXTURE_MISSING,
-                    format!("{expected}/{slot}"),
-                );
+                tally.name(EXPECTED_TEXTURE_MISSING, format!("{expected}/{slot}"));
             }
         }
     }
@@ -727,8 +735,7 @@ fn check_expected_materials(
     file: &GltfFile,
     materials: &BTreeSet<usize>,
     options: &ImportCheckOptions,
-    counts: &mut BTreeMap<&str, usize>,
-    names: &mut BTreeMap<&str, Vec<String>>,
+    tally: &mut Tally,
 ) -> Result<()> {
     let drawn = materials
         .iter()
@@ -739,17 +746,12 @@ fn check_expected_materials(
             material.get("name").and_then(Json::as_str) == Some(expected.as_str())
         });
         let Some(material) = found else {
-            name(counts, names, EXPECTED_MATERIAL_MISSING, expected.clone());
+            tally.name(EXPECTED_MATERIAL_MISSING, expected.clone());
             continue;
         };
         for slot in TEXTURE_SLOTS {
             if slots.iter().any(|wanted| wanted == slot) && texture_of(material, slot).is_none() {
-                name(
-                    counts,
-                    names,
-                    EXPECTED_TEXTURE_MISSING,
-                    format!("{expected}/{slot}"),
-                );
+                tally.name(EXPECTED_TEXTURE_MISSING, format!("{expected}/{slot}"));
             }
         }
     }
@@ -812,7 +814,7 @@ fn drawn_materials(file: &GltfFile, meshes: &BTreeSet<usize>) -> Result<BTreeSet
 }
 
 // ModelImportSettings.PBS reads only the base and emissive colours and the typed texture slots.
-fn check_material(file: &GltfFile, index: usize, counts: &mut BTreeMap<&str, usize>) -> Result<()> {
+fn check_material(file: &GltfFile, index: usize, tally: &mut Tally) -> Result<()> {
     let material = file.item("materials", index)?;
     let pbr = material.get("pbrMetallicRoughness");
     let extensions = material.get("extensions");
@@ -910,7 +912,7 @@ fn check_material(file: &GltfFile, index: usize, counts: &mut BTreeMap<&str, usi
     ];
     for (id, found) in findings {
         if found {
-            *counts.get_mut(id).unwrap() += 1;
+            tally.add(id, 1);
         }
     }
     Ok(())
@@ -949,8 +951,7 @@ fn check_mesh(
     mesh_index: usize,
     neutral: &mut NeutralBones,
     options: &ImportCheckOptions,
-    counts: &mut BTreeMap<&str, usize>,
-    names: &mut BTreeMap<&str, Vec<String>>,
+    tally: &mut Tally,
 ) -> Result<()> {
     let mesh_element = file.item("meshes", mesh_index)?;
     let Some(Json::Array(primitives)) = mesh_element.get("primitives") else {
@@ -969,16 +970,19 @@ fn check_mesh(
         })?;
         let vertices = file.accessor_count(index_of(position, "POSITION")?)?;
         if options.import_vertex_colours && attributes.get("COLOR_0").is_some() {
-            *counts.get_mut(VERTEX_COLOURS_LINEARISED_TWICE).unwrap() += vertices;
+            tally.add(VERTEX_COLOURS_LINEARISED_TWICE, vertices);
         }
-        *counts.get_mut(NEUTRAL_BONE_VERTICES).unwrap() +=
+        let weighted =
             neutral_bone_weighted_vertices(file, neutral.joints_of(mesh_index)?, attributes)?;
+        tally.add(NEUTRAL_BONE_VERTICES, weighted);
     }
     if let Some(Json::Array(weights)) = mesh_element.get("weights") {
         for (at, weight) in weights.iter().enumerate() {
             let value = narrowable(weight, &format!("meshes[{mesh_index}].weights[{at}]"))?;
-            *counts.get_mut(MORPH_TARGET_WEIGHTS_IGNORED).unwrap() +=
-                usize::from(value.is_some_and(|value| value != 0.0));
+            tally.add(
+                MORPH_TARGET_WEIGHTS_IGNORED,
+                usize::from(value.is_some_and(|value| value != 0.0)),
+            );
         }
     }
 
@@ -993,38 +997,36 @@ fn check_mesh(
             ..GltfMeshOptions::default()
         },
     )?;
-    *counts.get_mut(BONE_INFLUENCES_OVER_4).unwrap() += conversion
+    let trimmed = conversion
         .losses
         .iter()
         .find(|loss| loss.name == to_mesh::BONE_INFLUENCES_OVER_4)
         .map_or(0, |loss| loss.count);
+    tally.add(BONE_INFLUENCES_OVER_4, trimmed);
     let mesh = &conversion.mesh;
     let mesh_label = label(mesh_element, mesh_index);
     for shape in &mesh.blend_shapes {
         let largest = largest_delta(mesh, shape);
         let in_mesh = format!("{mesh_label}/{}", shape.name);
-        let accepted = largest < options.accept_strips_below
-            || options
-                .accepted_strips
-                .iter()
-                .any(|accepted| *accepted == shape.name || *accepted == in_mesh);
-        if largest < BLENDSHAPE_KEEP_THRESHOLD && !accepted {
-            name(counts, names, EMPTY_BLENDSHAPE_STRIPPED, in_mesh);
+        if strips_unaccepted(options, largest, &shape.name, &in_mesh) {
+            tally.name(EMPTY_BLENDSHAPE_STRIPPED, in_mesh);
         }
     }
-    *counts.get_mut(UNNAMED_BLENDSHAPE).unwrap() += mesh
+    let unnamed = mesh
         .blend_shapes
         .iter()
         .filter(|shape| shape.name.is_empty())
         .count();
+    tally.add(UNNAMED_BLENDSHAPE, unnamed);
     // The conversion renames a duplicate as the import does, so a renamed shape was a duplicate.
     let file_names = to_mesh::target_names(mesh_element);
-    *counts.get_mut(DUPLICATE_BLENDSHAPE_NAME).unwrap() += mesh
+    let renamed = mesh
         .blend_shapes
         .iter()
         .enumerate()
         .filter(|(index, shape)| shape.name != file_names.get(*index).map_or("", String::as_str))
         .count();
+    tally.add(DUPLICATE_BLENDSHAPE_NAME, renamed);
     Ok(())
 }
 
@@ -1366,19 +1368,8 @@ pub fn check_blend(blend_path: &Path, options: &BlendCheckOptions) -> Result<Ble
         )
         .into());
     }
-    let known = all_finding_ids();
     let fixed = &options.import.fixed_findings;
-    let unknown: Vec<&str> = fixed
-        .iter()
-        .map(String::as_str)
-        .filter(|id| !known.contains(id))
-        .collect();
-    if !unknown.is_empty() {
-        return Err(invalid_argument(format!(
-            "Unknown finding ids: {}.",
-            unknown.join(", ")
-        )));
-    }
+    refuse_unknown_findings(&unknown_findings(fixed, &all_finding_ids()))?;
     let gltf_options = ImportCheckOptions {
         fixed_findings: fixed
             .iter()
@@ -1494,12 +1485,7 @@ pub fn check_fbx(
 ) -> Result<ImportCheckReport> {
     validate_fbx(options)?;
     let scene = Scene::new(document);
-    let mut counts: BTreeMap<&str, usize> =
-        FBX_CHECK_FINDING_IDS.iter().map(|id| (*id, 0)).collect();
-    let mut names: BTreeMap<&str, Vec<String>> = FBX_CHECK_FINDING_IDS
-        .iter()
-        .map(|id| (*id, Vec::new()))
-        .collect();
+    let mut tally = Tally::new(&FBX_CHECK_FINDING_IDS);
     for model in scene
         .objects
         .iter()
@@ -1510,69 +1496,33 @@ pub fn check_fbx(
             .into_iter()
             .find(|child| child.name == "Geometry" && kind(child) == "Mesh")
         {
-            check_fbx_geometry(&scene, model, geometry, options, &mut counts, &mut names)?;
+            check_fbx_geometry(&scene, model, geometry, options, &mut tally)?;
         }
     }
     for stack in scene.objects.iter().filter(|node| {
         node.name == "AnimationStack" && fbx_stack_holds_transform_keys(document, &scene, node)
     }) {
-        name(
-            &mut counts,
-            &mut names,
-            FBX_ANIMATION_TIME_SCALED,
-            object_name(stack),
-        );
+        tally.name(FBX_ANIMATION_TIME_SCALED, object_name(stack));
     }
     for model in imported_models(&scene) {
         if fbx_mirrors(model)? {
-            name(
-                &mut counts,
-                &mut names,
-                NEGATIVE_SCALE_NODE,
-                object_name(model),
-            );
+            tally.name(NEGATIVE_SCALE_NODE, object_name(model));
         }
     }
     for material in fbx_drawn_materials(&scene)? {
-        check_fbx_material(&scene, material, &mut counts, &mut names);
+        check_fbx_material(&scene, material, &mut tally);
     }
-    check_fbx_expected_materials(&scene, options, &mut counts, &mut names)?;
-    Ok(ImportCheckReport {
-        findings: FBX_CHECK_FINDING_IDS
-            .iter()
-            .filter(|id| {
-                counts[**id] > 0 && !options.fixed_findings.iter().any(|fixed| fixed == **id)
-            })
-            .map(|id| ImportFinding {
-                id: (*id).to_owned(),
-                count: counts[*id],
-                names: names[*id].clone(),
-            })
-            .collect(),
-    })
+    check_fbx_expected_materials(&scene, options, &mut tally)?;
+    Ok(tally.report(&options.fixed_findings))
 }
 
 fn validate_fbx(options: &ImportCheckOptions) -> Result<()> {
     let known = all_finding_ids();
-    let unknown: BTreeSet<&str> = options
-        .fixed_findings
-        .iter()
-        .map(String::as_str)
-        .filter(|id| !known.contains(id))
-        .collect();
-    if !unknown.is_empty() {
-        return Err(invalid_argument(format!(
-            "Unknown finding ids: {}.",
-            unknown.into_iter().collect::<Vec<_>>().join(", ")
-        )));
-    }
-    refuse_unknown_slots(options)?;
-    if !options.accept_strips_below.is_finite() || options.accept_strips_below < 0.0 {
-        return Err(invalid_argument(
-            "accept_strips_below is a distance in mesh units, zero or more.",
-        ));
-    }
-    Ok(())
+    let mut unknown = unknown_findings(&options.fixed_findings, &known);
+    unknown.sort_unstable();
+    unknown.dedup();
+    refuse_unknown_findings(&unknown)?;
+    validate_materials_and_strips(options)
 }
 
 struct ImportedShape<'document> {
@@ -1586,8 +1536,7 @@ fn check_fbx_geometry(
     model: &FbxNode,
     geometry: &FbxNode,
     options: &ImportCheckOptions,
-    counts: &mut BTreeMap<&str, usize>,
-    names: &mut BTreeMap<&str, Vec<String>>,
+    tally: &mut Tally,
 ) -> Result<()> {
     let geometry_label = object_name(geometry);
     let mut shapes = Vec::new();
@@ -1595,9 +1544,7 @@ fn check_fbx_geometry(
         for channel in scene.children_of_kind(deformer, "Deformer", "BlendShapeChannel") {
             let in_channel = scene.children_of_kind(channel, "Geometry", "Shape");
             if in_channel.len() > 1 {
-                name(
-                    counts,
-                    names,
+                tally.name(
                     FBX_IN_BETWEEN_SHAPES_SPLIT,
                     format!("{geometry_label}/{}", object_name(channel)),
                 );
@@ -1614,9 +1561,7 @@ fn check_fbx_geometry(
         .iter()
         .filter(|imported| !fbx_shape_arrives(imported.shape))
     {
-        name(
-            counts,
-            names,
+        tally.name(
             FBX_SHAPE_WITHOUT_NORMALS_DROPPED,
             format!(
                 "{geometry_label}/{}.{}",
@@ -1638,11 +1583,12 @@ fn check_fbx_geometry(
             ..FbxMeshOptions::default()
         },
     )?;
-    *counts.get_mut(BONE_INFLUENCES_OVER_4).unwrap() += conversion
+    let trimmed = conversion
         .losses
         .iter()
         .find(|loss| loss.name == fbx_to_mesh::BONE_INFLUENCES_OVER_4)
         .map_or(0, |loss| loss.count);
+    tally.add(BONE_INFLUENCES_OVER_4, trimmed);
 
     // The import drops a shape without normals before renaming duplicates.
     let mut taken = HashSet::new();
@@ -1660,33 +1606,24 @@ fn check_fbx_geometry(
             imported_name.push('_');
         }
         if imported_name != written {
-            *counts.get_mut(DUPLICATE_BLENDSHAPE_NAME).unwrap() += 1;
+            tally.add(DUPLICATE_BLENDSHAPE_NAME, 1);
         }
         if object_name(imported.channel).is_empty() || object_name(imported.shape).is_empty() {
-            name(
-                counts,
-                names,
+            tally.name(
                 FBX_UNNAMED_BLENDSHAPE,
                 format!("{geometry_label}/{imported_name}"),
             );
         }
         if imported.shapes_in_channel == 1 {
-            name(
-                counts,
-                names,
+            tally.name(
                 FBX_BLENDSHAPE_RENAMED,
                 format!("{geometry_label}/{}", object_name(imported.channel)),
             );
         }
         let largest = largest_delta(&conversion.mesh, &conversion.mesh.blend_shapes[index]);
         let in_geometry = format!("{geometry_label}/{imported_name}");
-        let accepted = largest < options.accept_strips_below
-            || options
-                .accepted_strips
-                .iter()
-                .any(|accepted| *accepted == imported_name || *accepted == in_geometry);
-        if largest < BLENDSHAPE_KEEP_THRESHOLD && !accepted {
-            name(counts, names, EMPTY_BLENDSHAPE_STRIPPED, in_geometry);
+        if strips_unaccepted(options, largest, &imported_name, &in_geometry) {
+            tally.name(EMPTY_BLENDSHAPE_STRIPPED, in_geometry);
         }
     }
     Ok(())
