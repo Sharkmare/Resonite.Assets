@@ -132,34 +132,15 @@ public static partial class JpegFormat
         private int Decode(HuffmanTable table)
         {
             if (_bitCount < 16) Fill();
-            int entry = table.Fast[(int)(_bitBuffer >> (64 - FastBits))];
-            if (entry != 0)
-            {
-                int length = entry >> 8;
-                _bitBuffer <<= length;
-                _bitCount -= length;
-                return entry & 0xFF;
-            }
-            int peek = (int)(_bitBuffer >> 48);
-            for (int length = FastBits + 1; length <= 16; length++)
-            {
-                int code = peek >> (16 - length);
-                if (code <= table.MaxCode[length])
-                {
-                    _bitBuffer <<= length;
-                    _bitCount -= length;
-                    return table.Symbols[code + table.ValueOffset[length]];
-                }
-            }
-            throw new InvalidDataException($"The entropy-coded data holds a code its Huffman table does not have (near byte {_position}).");
+            return DecodeLocal(table, ref _bitBuffer, ref _bitCount);
         }
 
         /// <summary>RECEIVE then EXTEND (T.81 F.2.2.1): count bits read as a signed magnitude.</summary>
         private int Signed(int count)
         {
             if (count == 0) return 0;
-            int value = Bits(count);
-            return value < 1 << (count - 1) ? value - (1 << count) + 1 : value;
+            if (_bitCount < count) Fill();
+            return TakeSigned(count, ref _bitBuffer, ref _bitCount);
         }
 
         private void ReadScan(ReadOnlySpan<byte> segment)
