@@ -99,94 +99,32 @@ internal static class UnityCommands
         return CommandLine.Succeeded;
     }
 
+    private static int DocumentsEach(string list, TextWriter output) => Each(list, output, path => path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase)
+        ? ("meta", UnityJson.Node(UnityFile.ReadMeta(File.ReadAllBytes(path), Path.GetFileName(path))))
+        : ("documents", UnityJson.Documents(UnityFile.Read(path))));
+
+    private static int MaterialsEach(string list, TextWriter output) =>
+        Each(list, output, path => ("material", UnityJson.Material(UnityMaterial.ReadFile(path))));
+
+    private static int TextureImportersEach(string list, TextWriter output) =>
+        Each(list, output, path => ("texture_importer", UnityJson.TextureImporter(UnityTextureImporter.ReadFile(path))));
+
+    private static int MeshesEach(string list, TextWriter output) =>
+        Each(list, output, path => ("mesh", UnityJson.Mesh(UnityMesh.ReadFile(path))));
+
+    private static int HumanDescriptionsEach(string list, TextWriter output) =>
+        Each(list, output, path => ("human_description", UnityJson.HumanDescription(UnityHumanDescription.ReadFile(path))));
+
     /// <summary>Writes one JSON line per listed file, succeeding once all were tried so a corpus compares per file.</summary>
-    private static int DocumentsEach(string list, TextWriter output)
+    private static int Each(string list, TextWriter output, Func<string, (string Key, JsonNode? Value)> read)
     {
         foreach (string path in File.ReadLines(list).Where(line => line.Length > 0))
         {
             JsonObject line = new() { ["file"] = path };
             try
             {
-                bool meta = path.EndsWith(".meta", StringComparison.OrdinalIgnoreCase);
-                line[meta ? "meta" : "documents"] = meta
-                    ? UnityJson.Node(UnityFile.ReadMeta(File.ReadAllBytes(path), Path.GetFileName(path)))
-                    : UnityJson.Documents(UnityFile.Read(path));
-            }
-            catch (InvalidDataException error)
-            {
-                line["refused"] = error.Message;
-            }
-            output.WriteLine(line.ToJsonString());
-        }
-        return CommandLine.Succeeded;
-    }
-
-    /// <summary>One JSON line per listed file: its Material, or why it was refused.</summary>
-    private static int MaterialsEach(string list, TextWriter output)
-    {
-        foreach (string path in File.ReadLines(list).Where(line => line.Length > 0))
-        {
-            JsonObject line = new() { ["file"] = path };
-            try
-            {
-                line["material"] = UnityJson.Material(UnityMaterial.ReadFile(path));
-            }
-            catch (InvalidDataException error)
-            {
-                line["refused"] = error.Message;
-            }
-            output.WriteLine(line.ToJsonString());
-        }
-        return CommandLine.Succeeded;
-    }
-
-    /// <summary>One JSON line per listed .meta: its TextureImporter, or why it was refused.</summary>
-    private static int TextureImportersEach(string list, TextWriter output)
-    {
-        foreach (string path in File.ReadLines(list).Where(line => line.Length > 0))
-        {
-            JsonObject line = new() { ["file"] = path };
-            try
-            {
-                line["texture_importer"] = UnityJson.TextureImporter(UnityTextureImporter.ReadFile(path));
-            }
-            catch (InvalidDataException error)
-            {
-                line["refused"] = error.Message;
-            }
-            output.WriteLine(line.ToJsonString());
-        }
-        return CommandLine.Succeeded;
-    }
-
-    /// <summary>One JSON line per listed file: its Mesh, or why it was refused.</summary>
-    private static int MeshesEach(string list, TextWriter output)
-    {
-        foreach (string path in File.ReadLines(list).Where(line => line.Length > 0))
-        {
-            JsonObject line = new() { ["file"] = path };
-            try
-            {
-                line["mesh"] = UnityJson.Mesh(UnityMesh.ReadFile(path));
-            }
-            catch (InvalidDataException error)
-            {
-                line["refused"] = error.Message;
-            }
-            output.WriteLine(line.ToJsonString());
-        }
-        return CommandLine.Succeeded;
-    }
-
-    /// <summary>One JSON line per listed .meta: its humanDescription, or why it was refused.</summary>
-    private static int HumanDescriptionsEach(string list, TextWriter output)
-    {
-        foreach (string path in File.ReadLines(list).Where(line => line.Length > 0))
-        {
-            JsonObject line = new() { ["file"] = path };
-            try
-            {
-                line["human_description"] = UnityJson.HumanDescription(UnityHumanDescription.ReadFile(path));
+                (string key, JsonNode? value) = read(path);
+                line[key] = value;
             }
             catch (InvalidDataException error)
             {

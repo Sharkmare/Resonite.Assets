@@ -124,108 +124,62 @@ fn mesh_to_meshx(
     )
 }
 
-/// The run succeeds once every file was attempted, so a corpus compares file by file.
 fn documents_each(listing: &str, output: &mut dyn Write) -> Result<(), CliError> {
-    let text = std::fs::read_to_string(listing)?;
-    for path in text.split('\n').map(|line| line.trim_end_matches('\r')) {
-        if path.is_empty() {
-            continue;
-        }
-        let is_meta = path.to_ascii_lowercase().ends_with(".meta");
-        let read = if is_meta {
-            meta(path).map(|tree| ("meta", tree))
+    each(listing, output, |path| {
+        if path.to_ascii_lowercase().ends_with(".meta") {
+            Ok(("meta", meta(path)?))
         } else {
-            UnityFile::read_file(path).map(|file| ("documents", json_form::documents(&file)))
-        };
-        let mut line = vec![("file".to_owned(), Json::string(path))];
-        match read {
-            Ok((key, tree)) => line.push((key.to_owned(), tree)),
-            Err(Error::InvalidData(message)) => {
-                line.push(("refused".to_owned(), Json::String(message)))
-            }
-            Err(error) => return Err(error.into()),
+            let file = UnityFile::read_file(path)?;
+            Ok(("documents", json_form::documents(&file)))
         }
-        writeln!(output, "{}", Json::Object(line).to_text(false))?;
-    }
-    Ok(())
+    })
 }
 
-/// One JSON line per listed file: its Mesh, or why it was refused.
 fn meshes_each(listing: &str, output: &mut dyn Write) -> Result<(), CliError> {
-    let text = std::fs::read_to_string(listing)?;
-    for path in text.split('\n').map(|line| line.trim_end_matches('\r')) {
-        if path.is_empty() {
-            continue;
-        }
-        let mut line = vec![("file".to_owned(), Json::string(path))];
-        match UnityMesh::read_file(path).and_then(|mesh| json_form::mesh(&mesh)) {
-            Ok(mesh) => line.push(("mesh".to_owned(), mesh)),
-            Err(Error::InvalidData(message)) => {
-                line.push(("refused".to_owned(), Json::String(message)))
-            }
-            Err(error) => return Err(error.into()),
-        }
-        writeln!(output, "{}", Json::Object(line).to_text(false))?;
-    }
-    Ok(())
+    each(listing, output, |path| {
+        let mesh = UnityMesh::read_file(path).and_then(|mesh| json_form::mesh(&mesh))?;
+        Ok(("mesh", mesh))
+    })
 }
 
-/// One JSON line per listed .meta: its humanDescription, or why it was refused.
 fn human_descriptions_each(listing: &str, output: &mut dyn Write) -> Result<(), CliError> {
-    let text = std::fs::read_to_string(listing)?;
-    for path in text.split('\n').map(|line| line.trim_end_matches('\r')) {
-        if path.is_empty() {
-            continue;
-        }
-        let mut line = vec![("file".to_owned(), Json::string(path))];
-        match UnityHumanDescription::read_file(path) {
-            Ok(description) => line.push((
-                "human_description".to_owned(),
-                json_form::human_description(&description),
-            )),
-            Err(Error::InvalidData(message)) => {
-                line.push(("refused".to_owned(), Json::String(message)))
-            }
-            Err(error) => return Err(error.into()),
-        }
-        writeln!(output, "{}", Json::Object(line).to_text(false))?;
-    }
-    Ok(())
+    each(listing, output, |path| {
+        let description = UnityHumanDescription::read_file(path)?;
+        Ok((
+            "human_description",
+            json_form::human_description(&description),
+        ))
+    })
 }
 
-/// One JSON line per listed .meta: its TextureImporter, or why it was refused.
 fn texture_importers_each(listing: &str, output: &mut dyn Write) -> Result<(), CliError> {
-    let text = std::fs::read_to_string(listing)?;
-    for path in text.split('\n').map(|line| line.trim_end_matches('\r')) {
-        if path.is_empty() {
-            continue;
-        }
-        let mut line = vec![("file".to_owned(), Json::string(path))];
-        match UnityTextureImporter::read_file(path) {
-            Ok(importer) => line.push((
-                "texture_importer".to_owned(),
-                json_form::texture_importer(&importer),
-            )),
-            Err(Error::InvalidData(message)) => {
-                line.push(("refused".to_owned(), Json::String(message)))
-            }
-            Err(error) => return Err(error.into()),
-        }
-        writeln!(output, "{}", Json::Object(line).to_text(false))?;
-    }
-    Ok(())
+    each(listing, output, |path| {
+        let importer = UnityTextureImporter::read_file(path)?;
+        Ok(("texture_importer", json_form::texture_importer(&importer)))
+    })
 }
 
-/// One JSON line per listed file: its Material, or why it was refused.
 fn materials_each(listing: &str, output: &mut dyn Write) -> Result<(), CliError> {
+    each(listing, output, |path| {
+        let material = UnityMaterial::read_file(path)?;
+        Ok(("material", json_form::material(&material)))
+    })
+}
+
+/// The run succeeds once every file was attempted, so a corpus compares file by file.
+fn each(
+    listing: &str,
+    output: &mut dyn Write,
+    read: impl Fn(&str) -> Result<(&'static str, Json), Error>,
+) -> Result<(), CliError> {
     let text = std::fs::read_to_string(listing)?;
     for path in text.split('\n').map(|line| line.trim_end_matches('\r')) {
         if path.is_empty() {
             continue;
         }
         let mut line = vec![("file".to_owned(), Json::string(path))];
-        match UnityMaterial::read_file(path) {
-            Ok(material) => line.push(("material".to_owned(), json_form::material(&material))),
+        match read(path) {
+            Ok((key, tree)) => line.push((key.to_owned(), tree)),
             Err(Error::InvalidData(message)) => {
                 line.push(("refused".to_owned(), Json::String(message)))
             }
