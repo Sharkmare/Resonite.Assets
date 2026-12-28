@@ -173,7 +173,7 @@ The engine tests (`FbxSceneEngineTests`) compare every model's matrix with Assim
 | `fbx-sheared-keys` | a key whose local matrix is not a rotation and a scale |
 | `fbx-unsupported-animated-properties` | a curve node that animates anything but a model's translation, rotation or scale or a blendshape weight |
 
-What the engine does with the same file, measured on a live client (`testing/engine_probes/fbx_scene_live.py` in the workspace):
+What the engine does with the same file, measured on engine 2026.12.15.39 by importing it with animation on in a running client and comparing each model's slot chain and each animation key with this reader's output:
 
 - **Node transforms.** A model with pivots, offsets or pre and post rotation becomes a chain of slots named `Model_$AssimpFbx$_Part` ending in the slot named `Model`. The product of the chain equals `LocalMatrix` after the mirror, within 2.4e-6, for every Euler order.
 - **Animation time.** The engine reads every FBX animation time as milliseconds, although Assimp gives seconds, so a clip plays 1000 times too fast (a key at 1 second lands at 0.001). This reader keeps seconds.
