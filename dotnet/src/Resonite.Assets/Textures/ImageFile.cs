@@ -44,7 +44,7 @@ public static class ImageFile
 
     private static string Identify(ReadOnlySpan<byte> file)
     {
-        if (file.Length >= 12 && file.StartsWith("RIFF"u8) && file[8..12].SequenceEqual("WEBP"u8)) return "WebP";
+        if (WebPFormat.IsWebP(file)) return "WebP";
         foreach (var (name, signature) in OtherFormats)
         {
             if (file.StartsWith(signature)) return name;
