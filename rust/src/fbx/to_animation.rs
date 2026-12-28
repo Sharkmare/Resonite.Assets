@@ -15,7 +15,7 @@ use crate::gltf::to_animation::{
     BLEND_SHAPE_PROPERTY_PREFIX, NLERP_NOISE_RADIANS, POSITION_PROPERTY, ROTATION_PROPERTY,
     SCALE_PROPERTY,
 };
-use crate::values::{Float3, FloatQ};
+use crate::values::FloatQ;
 
 pub const CUBIC_TANGENTS: &str = "fbx-cubic-tangents";
 pub const MIXED_INTERPOLATION: &str = "fbx-mixed-interpolation-in-one-track";
@@ -522,51 +522,55 @@ impl<'file> Converter<'file> {
         let rotation_animated = has(ROTATION_CURVE_PROPERTY);
         let scale_animated = has(SCALING_PROPERTY);
         if has(TRANSLATION_PROPERTY) || (coupled && (rotation_animated || scale_animated)) {
-            let mut track = CurveTrack::<Float3> {
-                node: model.name.clone(),
-                property: POSITION_PROPERTY.to_owned(),
-                ..CurveTrack::default()
-            };
-            for (time, key) in times.iter().zip(&keys) {
-                track.keyframes.push(Keyframe {
-                    time: *time,
-                    value: key.position,
-                });
-            }
-            share(&mut track, &interpolations);
-            self.add_track(track, model_index, FbxAnimationProperty::Translation);
+            self.add_transform_track(
+                model_index,
+                FbxAnimationProperty::Translation,
+                POSITION_PROPERTY,
+                times.iter().zip(keys.iter().map(|key| key.position)),
+                &interpolations,
+            );
         }
         if rotation_animated {
-            let mut track = CurveTrack::<FloatQ> {
-                node: model.name.clone(),
-                property: ROTATION_PROPERTY.to_owned(),
-                ..CurveTrack::default()
-            };
-            for (time, key) in times.iter().zip(&keys) {
-                track.keyframes.push(Keyframe {
-                    time: *time,
-                    value: key.rotation,
-                });
-            }
-            share(&mut track, &interpolations);
-            self.add_track(track, model_index, FbxAnimationProperty::Rotation);
+            self.add_transform_track(
+                model_index,
+                FbxAnimationProperty::Rotation,
+                ROTATION_PROPERTY,
+                times.iter().zip(keys.iter().map(|key| key.rotation)),
+                &interpolations,
+            );
         }
         if scale_animated {
-            let mut track = CurveTrack::<Float3> {
-                node: model.name.clone(),
-                property: SCALE_PROPERTY.to_owned(),
-                ..CurveTrack::default()
-            };
-            for (time, key) in times.iter().zip(&keys) {
-                track.keyframes.push(Keyframe {
-                    time: *time,
-                    value: key.scale,
-                });
-            }
-            share(&mut track, &interpolations);
-            self.add_track(track, model_index, FbxAnimationProperty::Scale);
+            self.add_transform_track(
+                model_index,
+                FbxAnimationProperty::Scale,
+                SCALE_PROPERTY,
+                times.iter().zip(keys.iter().map(|key| key.scale)),
+                &interpolations,
+            );
         }
         self.count_between_key_motion(model, &properties, &ticks, &interpolations, &keys)
+    }
+
+    fn add_transform_track<'keys, T>(
+        &mut self,
+        model: usize,
+        target: FbxAnimationProperty,
+        property: &str,
+        keyframes: impl Iterator<Item = (&'keys f32, T)>,
+        interpolations: &[KeyframeInterpolation],
+    ) where
+        CurveTrack<T>: AnimationTrack + Default,
+    {
+        let mut track = CurveTrack::<T> {
+            node: self.file.models[model].name.clone(),
+            property: property.to_owned(),
+            ..CurveTrack::default()
+        };
+        for (&time, value) in keyframes {
+            track.keyframes.push(Keyframe { time, value });
+        }
+        share(&mut track, interpolations);
+        self.add_track(track, model, target);
     }
 
     fn add_track(
