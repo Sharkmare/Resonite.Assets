@@ -77,9 +77,7 @@ public static class BlendImportCheck
         options ??= new BlendCheckOptions();
         if (!File.Exists(blendPath))
             throw new FileNotFoundException("No such .blend file.", blendPath);
-        string[] unknown = [.. options.Import.FixedFindings.Where(id => !AllFindingIds.Contains(id))];
-        if (unknown.Length > 0)
-            throw new ArgumentException($"Unknown finding ids: {string.Join(", ", unknown)}.", nameof(options));
+        options.Import.RefuseUnknownFindings(AllFindingIds);
         ImportCheckOptions gltfOptions = options.Import with
         {
             FixedFindings = [.. options.Import.FixedFindings.Where(GltfImportCheck.FindingIds.Contains)],

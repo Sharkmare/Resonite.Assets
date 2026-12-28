@@ -37,7 +37,8 @@ public static class FbxImportCheck
     public static ImportCheckReport Check(FbxDocument document, ImportCheckOptions? options = null)
     {
         options ??= new ImportCheckOptions();
-        Validate(options);
+        options.RefuseUnknownFindings(BlendImportCheck.AllFindingIds, sortIds: true);
+        options.RefuseUnusableSettings();
         var scene = new FbxScene(document);
         var counts = CheckFindingIds.ToDictionary(id => id, _ => 0);
         var names = CheckFindingIds.ToDictionary(id => id, _ => new List<string>());
@@ -57,16 +58,6 @@ public static class FbxImportCheck
         return new ImportCheckReport([.. CheckFindingIds
             .Where(id => counts[id] > 0 && !options.FixedFindings.Contains(id))
             .Select(id => new ImportFinding(id, counts[id]) { Names = names[id] })]);
-    }
-
-    private static void Validate(ImportCheckOptions options)
-    {
-        string[] unknown = [.. options.FixedFindings.Where(id => !BlendImportCheck.AllFindingIds.Contains(id))];
-        if (unknown.Length > 0)
-            throw new ArgumentException($"Unknown finding ids: {string.Join(", ", unknown.Order(StringComparer.Ordinal))}.", nameof(options));
-        GltfImportCheck.RefuseUnknownSlots(options);
-        if (!float.IsFinite(options.AcceptStripsBelow) || options.AcceptStripsBelow < 0f)
-            throw new ArgumentException("AcceptStripsBelow is a distance in mesh units, zero or more.", nameof(options));
     }
 
     // The import makes a material only for a mesh part, so one that no polygon uses never arrives.
@@ -153,9 +144,7 @@ public static class FbxImportCheck
                 Name(counts, names, UnnamedBlendshape, $"{geometryLabel}/{imported}");
             if (shape.ShapesInChannel == 1)
                 Name(counts, names, BlendshapeRenamed, $"{geometryLabel}/{FbxScene.ObjectName(shape.Channel)}");
-            float largest = GltfImportCheck.LargestDelta(conversion.Mesh, conversion.Mesh.BlendShapes[index]);
-            bool accepted = largest < options.AcceptStripsBelow || options.AcceptedStrips.Contains(imported) || options.AcceptedStrips.Contains($"{geometryLabel}/{imported}");
-            if (largest < GltfImportCheck.BlendshapeKeepThreshold && !accepted)
+            if (options.ReportsStrip(GltfImportCheck.LargestDelta(conversion.Mesh, conversion.Mesh.BlendShapes[index]), geometryLabel, imported))
                 Name(counts, names, GltfImportCheck.EmptyBlendshapeStripped, $"{geometryLabel}/{imported}");
         }
     }

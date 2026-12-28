@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Resonite.Assets.Gltf;
+using static Resonite.Assets.Conversion.EngineImport;
 using Resonite.Assets.Meshes;
 using Resonite.Assets.Values;
 using static Resonite.Assets.ImportChecks.FindingNames;
@@ -41,6 +42,29 @@ public sealed record ImportCheckOptions
         }
         return expected;
     }
+
+    internal void RefuseUnknownFindings(IReadOnlyList<string> known, bool sortIds = false)
+    {
+        IEnumerable<string> unknown = FixedFindings.Where(id => !known.Contains(id));
+        if (sortIds)
+            unknown = unknown.Order(StringComparer.Ordinal);
+        string[] listed = [.. unknown];
+        if (listed.Length > 0)
+            throw new ArgumentException($"Unknown finding ids: {string.Join(", ", listed)}.", "options");
+    }
+
+    internal void RefuseUnusableSettings()
+    {
+        string[] unknownSlots = [.. ExpectedMaterials.Values.SelectMany(slots => slots).Where(slot => !GltfImportCheck.TextureSlots.Contains(slot)).Distinct()];
+        if (unknownSlots.Length > 0)
+            throw new ArgumentException($"Unknown texture slots: {string.Join(", ", unknownSlots)}; known are {string.Join(", ", GltfImportCheck.TextureSlots)}.", "options");
+        if (!float.IsFinite(AcceptStripsBelow) || AcceptStripsBelow < 0f)
+            throw new ArgumentException("AcceptStripsBelow is a distance in mesh units, zero or more.", "options");
+    }
+
+    // True for a blendshape the import strips that the caller did not agree to lose.
+    internal bool ReportsStrip(float largestDelta, string meshLabel, string shapeName) =>
+        largestDelta < GltfImportCheck.BlendshapeKeepThreshold && !(largestDelta < AcceptStripsBelow || AcceptedStrips.Contains(shapeName) || AcceptedStrips.Contains($"{meshLabel}/{shapeName}"));
 }
 
 // Names lists what was counted, for the findings whose items have a name a caller acts on.
@@ -108,8 +132,6 @@ public static class GltfImportCheck
     // The joint Blender's glTF exporter adds at the armature root for vertices with no usable weight.
     private const string NeutralBoneName = "neutral_bone";
 
-    private const int SlotCount = 4;
-
     private static readonly (string Extension, string[] Slots)[] ExtensionTextureSlots =
     [
         ("KHR_materials_pbrSpecularGlossiness", ["diffuseTexture", "specularGlossinessTexture"]),
@@ -141,7 +163,8 @@ public static class GltfImportCheck
     public static ImportCheckReport Check(GltfFile file, ImportCheckOptions? options = null)
     {
         options ??= new ImportCheckOptions();
-        Validate(options);
+        options.RefuseUnknownFindings(FindingIds);
+        options.RefuseUnusableSettings();
 
         var counts = FindingIds.ToDictionary(id => id, _ => 0);
         var names = FindingIds.ToDictionary(id => id, _ => new List<string>());
@@ -170,23 +193,6 @@ public static class GltfImportCheck
             .Where(id => counts[id] > 0 && !options.FixedFindings.Contains(id))
             .Select(id => new ImportFinding(id, counts[id]) { Names = names[id] })];
         return new ImportCheckReport(findings);
-    }
-
-    private static void Validate(ImportCheckOptions options)
-    {
-        string[] unknown = [.. options.FixedFindings.Where(id => !FindingIds.Contains(id))];
-        if (unknown.Length > 0)
-            throw new ArgumentException($"Unknown finding ids: {string.Join(", ", unknown)}.", nameof(options));
-        RefuseUnknownSlots(options);
-        if (!float.IsFinite(options.AcceptStripsBelow) || options.AcceptStripsBelow < 0f)
-            throw new ArgumentException("AcceptStripsBelow is a distance in mesh units, zero or more.", nameof(options));
-    }
-
-    internal static void RefuseUnknownSlots(ImportCheckOptions options)
-    {
-        string[] unknownSlots = [.. options.ExpectedMaterials.Values.SelectMany(slots => slots).Where(slot => !TextureSlots.Contains(slot)).Distinct()];
-        if (unknownSlots.Length > 0)
-            throw new ArgumentException($"Unknown texture slots: {string.Join(", ", unknownSlots)}; known are {string.Join(", ", TextureSlots)}.", nameof(options));
     }
 
     private static void CheckExpectedMaterials(GltfFile file, SortedSet<int> drawn, ImportCheckOptions options, Dictionary<string, int> counts, Dictionary<string, List<string>> names)
@@ -492,9 +498,7 @@ public static class GltfImportCheck
         string meshLabel = Label(mesh, meshIndex);
         foreach (BlendShape shape in conversion.Mesh.BlendShapes)
         {
-            float largest = LargestDelta(conversion.Mesh, shape);
-            bool accepted = largest < options.AcceptStripsBelow || options.AcceptedStrips.Contains(shape.Name) || options.AcceptedStrips.Contains($"{meshLabel}/{shape.Name}");
-            if (largest < BlendshapeKeepThreshold && !accepted)
+            if (options.ReportsStrip(LargestDelta(conversion.Mesh, shape), meshLabel, shape.Name))
                 Name(counts, names, EmptyBlendshapeStripped, $"{meshLabel}/{shape.Name}");
         }
         counts[UnnamedBlendshape] += conversion.Mesh.BlendShapes.Count(shape => shape.Name.Length == 0);
