@@ -106,7 +106,6 @@ public sealed class GltfFile : IDisposable
         return [.. lookup[name]];
     }
 
-    // Read from the nodes once, so converting every mesh of a file stays linear.
     // The one item a caller's index or name picks, or the only one when neither is given.
     internal int Select(string collection, string singular, int? chosenIndex, string? chosenName)
     {
@@ -126,6 +125,7 @@ public sealed class GltfFile : IDisposable
         };
     }
 
+    // Read from the nodes once, so converting every mesh of a file stays linear.
     internal MeshPlacement PlacementOf(int meshIndex) =>
         LazyInitializer.EnsureInitialized(ref placements, () => MeshPlacement.ByMesh(this)).GetValueOrDefault(meshIndex);
 
