@@ -1,7 +1,9 @@
 //! What FrooxEngine.ModelImporter does to every imported mesh, shared by the converters that match it.
 use std::collections::HashSet;
 
+use crate::conversion::LossLedger;
 use crate::error::{invalid_data, Result};
+use crate::gltf::to_mesh::{BoneInfluenceTrim, BONE_INFLUENCES_OVER_4};
 use crate::meshes::BoneBinding;
 use crate::values::Float4x4;
 
@@ -13,6 +15,24 @@ pub(crate) fn unique_name(mut name: String, taken: &mut HashSet<String>) -> Stri
         name.push('_');
     }
     name
+}
+
+// One vertex's binding, counting it as a loss when it holds more influences than the engine keeps.
+pub(crate) fn vertex_binding(
+    influences: &[(usize, f32)],
+    vertex: usize,
+    trim: BoneInfluenceTrim,
+    ledger: &mut LossLedger,
+) -> Result<BoneBinding> {
+    let trimmed = influences.len() > SLOT_COUNT;
+    if trimmed {
+        ledger.add(BONE_INFLUENCES_OVER_4, 1)?;
+    }
+    engine_binding(
+        influences,
+        trimmed && trim == BoneInfluenceTrim::Renormalize,
+        vertex,
+    )
 }
 
 /// BoneBinding.AddBone, Sort and FillInEmpty(0) as ImportMesh does, rescaling only a trimmed vertex.

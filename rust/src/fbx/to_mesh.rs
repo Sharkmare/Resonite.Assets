@@ -3,8 +3,8 @@ use crate::engine_import::unique_name;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-use crate::conversion::{ConversionLoss, LossLedger};
-use crate::engine_import::{engine_binding, mirrored_column_major, SLOT_COUNT};
+use crate::conversion::{require_stored_colour_profile, ConversionLoss, LossLedger};
+use crate::engine_import::{mirrored_column_major, vertex_binding};
 use crate::error::{invalid_argument, invalid_data, number_words, Result};
 use crate::fbx::document::{FbxDocument, FbxNode, FbxProperty};
 use crate::gltf::BoneInfluenceTrim;
@@ -79,15 +79,7 @@ pub(crate) fn convert_model(
     model: &FbxNode,
     options: &FbxMeshOptions,
 ) -> Result<FbxMeshConversion> {
-    if !matches!(
-        options.vertex_colour_profile,
-        ColorProfile::Linear | ColorProfile::SRgb
-    ) {
-        return Err(invalid_argument(format!(
-            "Vertex colours are stored as Linear or sRGB, not {}.",
-            options.vertex_colour_profile.name()
-        )));
-    }
+    require_stored_colour_profile(options.vertex_colour_profile)?;
     let mut ledger = LossLedger::new(&LOSS_NAMES, &options.allowed_losses)?;
     let geometries = scene.children_of_kind(model, "Geometry", "Mesh");
     if geometries.len() != 1 {
@@ -987,14 +979,11 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
         }
         let mut bindings = Vec::with_capacity(vertex_control_points.len());
         for &control_point in vertex_control_points {
-            let trimmed = influences[control_point].len() > SLOT_COUNT;
-            if trimmed {
-                ledger.add(BONE_INFLUENCES_OVER_4, 1)?;
-            }
-            bindings.push(engine_binding(
+            bindings.push(vertex_binding(
                 &influences[control_point],
-                trimmed && self.influence_trim == BoneInfluenceTrim::Renormalize,
                 bindings.len(),
+                self.influence_trim,
+                ledger,
             )?);
         }
         mesh.bone_bindings = Some(bindings);

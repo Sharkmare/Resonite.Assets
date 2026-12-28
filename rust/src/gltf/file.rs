@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use crate::error::{invalid_data, not_supported, Result};
+use crate::error::{invalid_argument, invalid_data, not_supported, Result};
 use crate::gltf::to_mesh::{MeshPlacement, SkinSetValues};
 use crate::json::Json;
 
@@ -115,6 +115,54 @@ impl GltfFile {
         match self.root.get(collection) {
             Some(Json::Array(items)) => items,
             _ => &[],
+        }
+    }
+
+    // The one entry an index or a name chooses, or the only one when neither is given.
+    pub(crate) fn select(
+        &self,
+        collection: &str,
+        singular: &str,
+        index: Option<usize>,
+        name: Option<&str>,
+    ) -> Result<usize> {
+        let count = self.count(collection);
+        if let Some(index) = index {
+            return if index < count {
+                Ok(index)
+            } else {
+                Err(invalid_argument(format!(
+                    "{singular} {index} does not exist; the file has {count}."
+                )))
+            };
+        }
+        let entries = self.items(collection);
+        if let Some(name) = name {
+            let matches: Vec<usize> = (0..count)
+                .filter(|&candidate| name_of(&entries[candidate]) == name)
+                .collect();
+            return match matches.as_slice() {
+                [only] => Ok(*only),
+                _ => Err(invalid_argument(format!(
+                    "{} {collection} are named '{name}'.",
+                    matches.len()
+                ))),
+            };
+        }
+        match count {
+            1 => Ok(0),
+            0 => Err(invalid_data(format!("The file has no {collection}."))),
+            _ => {
+                let listed = entries
+                    .iter()
+                    .enumerate()
+                    .map(|(candidate, entry)| format!("{candidate}: '{}'", name_of(entry)))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                Err(invalid_argument(format!(
+                    "The file has {count} {collection} ({listed}); choose one by index or name."
+                )))
+            }
         }
     }
 

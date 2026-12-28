@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 
-use crate::error::{invalid_argument, invalid_data, Result};
+use crate::conversion::require_stored_colour_profile;
+use crate::error::{invalid_data, Result};
 use crate::meshes::{
     BlendShape, BlendShapeFrame, BlendShapeStorage, Bone, BoneBinding, ColorProfile, Mesh,
     SparseRange, Submesh, SubmeshTopology, UvChannel,
@@ -34,15 +35,7 @@ impl Default for UnityMeshOptions {
 }
 
 pub fn convert(unity_mesh: &UnityMesh, options: &UnityMeshOptions) -> Result<Mesh> {
-    if !matches!(
-        options.vertex_colour_profile,
-        ColorProfile::Linear | ColorProfile::SRgb
-    ) {
-        return Err(invalid_argument(format!(
-            "Vertex colours are stored as Linear or sRGB, not {}.",
-            options.vertex_colour_profile.name()
-        )));
-    }
+    require_stored_colour_profile(options.vertex_colour_profile)?;
     let place = format!("Unity mesh '{}'", unity_mesh.name);
     let channels: HashMap<&str, &UnityMeshChannel> = unity_mesh
         .channels

@@ -4,8 +4,8 @@ use std::path::Path;
 use crate::animations::{
     Animation, AnimationTrack, CurveTrack, Keyframe, KeyframeInterpolation, Tangents,
 };
-use crate::conversion::{ConversionLoss, LossLedger};
-use crate::error::{invalid_argument, invalid_data, Result};
+use crate::conversion::{format_trimmed, ConversionLoss, LossLedger};
+use crate::error::{invalid_data, Result};
 use crate::gltf::file::{optional_index, required_index, GltfFile};
 use crate::gltf::to_mesh::target_names;
 use crate::json::Json;
@@ -87,7 +87,12 @@ pub fn convert_file(
 
 pub fn convert(file: &GltfFile, options: &GltfAnimationOptions) -> Result<GltfAnimationConversion> {
     let mut ledger = LossLedger::new(&LOSS_NAMES, &options.allowed_losses)?;
-    let animation_index = select_animation(file, options)?;
+    let animation_index = file.select(
+        "animations",
+        "Animation",
+        options.animation_index,
+        options.animation_name.as_deref(),
+    )?;
     let description = file.item("animations", animation_index)?;
     let mut converter = Converter::new(file, options.subdivide_linear_rotations);
     converter.run(description, &mut ledger)?;
@@ -172,61 +177,10 @@ fn warnings(file: &GltfFile, animation_index: usize, converter: &Converter) -> V
     if converter.largest_nlerp_deviation_radians > 0.0 {
         warnings.push(format!(
             "Linear rotation keys play as nlerp in the engine and as slerp in glTF; the paths part by at most {} degrees.",
-            format_degrees(converter.largest_nlerp_deviation_radians.to_degrees())
+            format_trimmed(converter.largest_nlerp_deviation_radians.to_degrees(), 4)
         ));
     }
     warnings
-}
-
-/// At most four decimals and no trailing zeros, as .NET's "0.####" writes them.
-fn format_degrees(degrees: f64) -> String {
-    let text = format!("{degrees:.4}");
-    let trimmed = text.trim_end_matches('0').trim_end_matches('.');
-    match trimmed {
-        "" | "-0" => "0".to_owned(),
-        other => other.to_owned(),
-    }
-}
-
-fn select_animation(file: &GltfFile, options: &GltfAnimationOptions) -> Result<usize> {
-    let count = file.count("animations");
-    if let Some(index) = options.animation_index {
-        return if index < count {
-            Ok(index)
-        } else {
-            Err(invalid_argument(format!(
-                "Animation {index} does not exist; the file has {count}."
-            )))
-        };
-    }
-    let animations = file.items("animations");
-    if let Some(name) = &options.animation_name {
-        let matches: Vec<usize> = (0..count)
-            .filter(|&candidate| name_of(&animations[candidate]) == name)
-            .collect();
-        return match matches.as_slice() {
-            [only] => Ok(*only),
-            _ => Err(invalid_argument(format!(
-                "{} animations are named '{name}'.",
-                matches.len()
-            ))),
-        };
-    }
-    match count {
-        1 => Ok(0),
-        0 => Err(invalid_data("The file has no animations.")),
-        _ => {
-            let listed = animations
-                .iter()
-                .enumerate()
-                .map(|(candidate, animation)| format!("{candidate}: '{}'", name_of(animation)))
-                .collect::<Vec<_>>()
-                .join(", ");
-            Err(invalid_argument(format!(
-                "The file has {count} animations ({listed}); choose one by index or name."
-            )))
-        }
-    }
 }
 
 fn dot(first: FloatQ, second: FloatQ) -> f32 {

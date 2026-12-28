@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::animations::{Animation, AnimationTrack, CurveTrack, Keyframe, KeyframeInterpolation};
-use crate::conversion::{ConversionLoss, LossLedger};
+use crate::conversion::{format_trimmed, ConversionLoss, LossLedger};
 use crate::error::{invalid_argument, invalid_data, invalid_operation, not_supported, Result};
 use crate::fbx::document::{FbxNode, FbxProperty};
 use crate::fbx::scene_file::{FbxEngineTransform, FbxModel, FbxSceneFile, FbxTransformProperties};
@@ -273,8 +273,8 @@ impl<'file> Converter<'file> {
         if shift > 0.0 {
             warnings.push(format!(
                 "Keys start at {} seconds; every time is moved later by {} so the first is 0, as the engine's import does.",
-                format_seconds(-shift),
-                format_seconds(shift)
+                format_trimmed(-shift, 6),
+                format_trimmed(shift, 6)
             ));
         }
         if self.cubic_keys > 0 {
@@ -887,14 +887,4 @@ fn plays_differently(
         .abs()
         .min(1.0);
     2.0 * cosine.acos() > NLERP_NOISE_RADIANS * 10.0
-}
-
-/// At most six decimals and no trailing zeros, as .NET's "0.######" writes them.
-fn format_seconds(seconds: f64) -> String {
-    let text = format!("{seconds:.6}");
-    let trimmed = text.trim_end_matches('0').trim_end_matches('.');
-    match trimmed {
-        "" | "-0" => "0".to_owned(),
-        other => other.to_owned(),
-    }
 }

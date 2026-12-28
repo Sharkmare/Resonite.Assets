@@ -1,8 +1,8 @@
 //! The inverse of to_mesh, so a MeshX round trip through .glb is lossless but for baked joint mirrors.
 use std::path::Path;
 
-use crate::conversion::{ConversionLoss, LossLedger};
-use crate::error::{invalid_argument, invalid_data, number_words, Result};
+use crate::conversion::{require_stored_colour_profile, ConversionLoss, LossLedger};
+use crate::error::{invalid_data, number_words, Result};
 use crate::gltf::file::{component_type, BINARY_CHUNK, GLB_MAGIC, JSON_CHUNK};
 use crate::gltf::to_mesh::flip_reverses;
 use crate::json::Json;
@@ -60,15 +60,7 @@ type Attributes = Vec<(String, usize)>;
 
 pub fn convert(mesh: &Mesh, options: &MeshGltfOptions) -> Result<MeshGltfConversion> {
     mesh.validate()?;
-    if !matches!(
-        options.vertex_colour_profile,
-        ColorProfile::Linear | ColorProfile::SRgb
-    ) {
-        return Err(invalid_argument(format!(
-            "Vertex colours are stored as Linear or sRGB, not {}.",
-            options.vertex_colour_profile.name()
-        )));
-    }
+    require_stored_colour_profile(options.vertex_colour_profile)?;
     let mut ledger = LossLedger::new(&LOSS_NAMES, &options.allowed_losses)?;
     let mut writer = GlbWriter::default();
     let mut attributes: Attributes = Vec::new();

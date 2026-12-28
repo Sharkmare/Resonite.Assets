@@ -5,9 +5,9 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 
-use crate::conversion::{ConversionLoss, LossLedger};
-use crate::engine_import::{engine_binding, mirrored_column_major, SLOT_COUNT};
-use crate::error::{invalid_argument, invalid_data, Result};
+use crate::conversion::{require_stored_colour_profile, ConversionLoss, LossLedger};
+use crate::engine_import::{engine_binding, mirrored_column_major, vertex_binding, SLOT_COUNT};
+use crate::error::{invalid_data, Result};
 use crate::gltf::file::{integer_of, optional_index, optional_integer, required_index, GltfFile};
 use crate::json::Json;
 use crate::meshes::{
@@ -87,17 +87,14 @@ pub fn convert_file(
 }
 
 pub fn convert(file: &GltfFile, options: &GltfMeshOptions) -> Result<GltfMeshConversion> {
-    if !matches!(
-        options.vertex_colour_profile,
-        ColorProfile::Linear | ColorProfile::SRgb
-    ) {
-        return Err(invalid_argument(format!(
-            "Vertex colours are stored as Linear or sRGB, not {}.",
-            options.vertex_colour_profile.name()
-        )));
-    }
+    require_stored_colour_profile(options.vertex_colour_profile)?;
     let mut ledger = LossLedger::new(&LOSS_NAMES, &options.allowed_losses)?;
-    let mesh_index = select_mesh(file, options)?;
+    let mesh_index = file.select(
+        "meshes",
+        "Mesh",
+        options.mesh_index,
+        options.mesh_name.as_deref(),
+    )?;
     let mesh_element = file.item("meshes", mesh_index)?;
     let placement = file.placement(mesh_index)?;
     let (skin, skins_disagree) = (placement.first_skin()?, placement.skins_disagree);
@@ -125,43 +122,6 @@ pub fn convert(file: &GltfFile, options: &GltfMeshOptions) -> Result<GltfMeshCon
         warnings: scene_warnings(file, mesh_index, mesh_element, skins_disagree)?,
         unused_vertices_left_out: left_out,
     })
-}
-
-fn select_mesh(file: &GltfFile, options: &GltfMeshOptions) -> Result<usize> {
-    let count = file.count("meshes");
-    if let Some(index) = options.mesh_index {
-        return if index < count {
-            Ok(index)
-        } else {
-            Err(invalid_argument(format!(
-                "Mesh {index} does not exist; the file has {count}."
-            )))
-        };
-    }
-    let meshes = file.items("meshes");
-    if let Some(name) = &options.mesh_name {
-        let matches: Vec<usize> = (0..count)
-            .filter(|&candidate| name_of(&meshes[candidate]) == name)
-            .collect();
-        return match matches.as_slice() {
-            [only] => Ok(*only),
-            _ => Err(invalid_argument(format!(
-                "{} meshes are named '{name}'.",
-                matches.len()
-            ))),
-        };
-    }
-    match count {
-        1 => Ok(0),
-        0 => Err(invalid_data("The file has no meshes.")),
-        _ => Err(invalid_argument(format!(
-            "The file has {count} meshes ({}); choose one by index or name.",
-            (0..count)
-                .map(|candidate| format!("{candidate}: '{}'", name_of(&meshes[candidate])))
-                .collect::<Vec<_>>()
-                .join(", ")
-        ))),
-    }
 }
 
 // The nodes that place one mesh: their first skin, whether skins differ and how many only hold it.
@@ -1009,14 +969,11 @@ impl<'file> MeshBuilder<'file> {
         let mut bindings = Vec::with_capacity(self.influences.len());
         for (vertex, vertex_influences) in self.influences.iter().enumerate() {
             require_joints(vertex_influences, vertex, joints.len())?;
-            let trimmed = vertex_influences.len() > SLOT_COUNT;
-            if trimmed {
-                ledger.add(BONE_INFLUENCES_OVER_4, 1)?;
-            }
-            bindings.push(engine_binding(
+            bindings.push(vertex_binding(
                 vertex_influences,
-                trimmed && self.influence_trim == BoneInfluenceTrim::Renormalize,
                 vertex,
+                self.influence_trim,
+                ledger,
             )?);
         }
         mesh.bone_bindings = Some(bindings);

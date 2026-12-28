@@ -1,6 +1,27 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::error::{invalid_argument, invalid_operation, Error, Result};
+use crate::meshes::ColorProfile;
+
+pub(crate) fn require_stored_colour_profile(profile: ColorProfile) -> Result<()> {
+    if !matches!(profile, ColorProfile::Linear | ColorProfile::SRgb) {
+        return Err(invalid_argument(format!(
+            "Vertex colours are stored as Linear or sRGB, not {}.",
+            profile.name()
+        )));
+    }
+    Ok(())
+}
+
+// At most so many decimals and no trailing zeros, as .NET's "0.###" formats write them.
+pub(crate) fn format_trimmed(value: f64, decimals: usize) -> String {
+    let text = format!("{value:.decimals$}");
+    let trimmed = text.trim_end_matches('0').trim_end_matches('.');
+    match trimmed {
+        "" | "-0" => "0".to_owned(),
+        other => other.to_owned(),
+    }
+}
 
 // count is in the unit the conversion documents for that loss name (vertices, primitives, attributes).
 #[derive(Clone, Debug, PartialEq, Eq)]
