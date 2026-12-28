@@ -222,7 +222,6 @@ pub(crate) fn as_number(property: &FbxProperty) -> Option<f64> {
     }
 }
 
-/// A three-number Properties70 property such as "Lcl Scaling", or None when the object lacks it.
 pub(crate) fn number_property(node: &FbxNode, name: &str) -> Option<f64> {
     node.child("Properties70")?
         .children
@@ -235,6 +234,7 @@ pub(crate) fn number_property(node: &FbxNode, name: &str) -> Option<f64> {
         .and_then(|entry| as_number(&entry.properties[4]))
 }
 
+/// A three-number Properties70 property such as "Lcl Scaling", or None when the object lacks it.
 pub(crate) fn vector3_property(node: &FbxNode, name: &str) -> Result<Option<[f64; 3]>> {
     let Some(property) = node.child("Properties70").and_then(|properties| {
         properties.children.iter().find(|entry| {

@@ -394,7 +394,7 @@ pub(crate) fn json_float(value: f32) -> Result<String> {
 }
 
 // Enumerable.Min and Max keep the first of equal values, so a zero's sign comes from the data.
-fn bounds(column: impl Iterator<Item = f32>) -> Result<(f32, f32)> {
+fn bounds(column: impl Iterator<Item = f32>) -> (f32, f32) {
     let mut extremes: Option<(f32, f32)> = None;
     for value in column {
         extremes = Some(match extremes {
@@ -405,7 +405,7 @@ fn bounds(column: impl Iterator<Item = f32>) -> Result<(f32, f32)> {
             ),
         });
     }
-    Ok(extremes.expect("bounds are written only for a non-empty accessor"))
+    extremes.expect("bounds are written only for a non-empty accessor")
 }
 
 fn json_range(count: usize) -> String {
@@ -533,8 +533,6 @@ impl GlbWriter {
             };
             let (min, max): (Vec<f32>, Vec<f32>) = (0..components)
                 .map(|component| bounds(column(component)))
-                .collect::<Result<Vec<_>>>()?
-                .into_iter()
                 .unzip();
             bounds_text = format!(
                 ",\"min\":{},\"max\":{}",
