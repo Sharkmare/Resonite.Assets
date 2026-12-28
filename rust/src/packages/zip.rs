@@ -621,20 +621,25 @@ impl EntryHeader<'_> {
         }
     }
 
+    // The fields the local and central headers both hold, in the same order.
+    fn put_shared_fields(&self, header: &mut Vec<u8>, extra_length: usize) {
+        put_u16(header, self.version_needed());
+        put_u16(header, self.flags());
+        put_u16(header, self.method.code());
+        put_u16(header, DOS_TIME_MIDNIGHT);
+        put_u16(header, DOS_DATE_1980);
+        put_u32(header, self.crc);
+        put_u32(header, self.size_field(self.compressed_size));
+        put_u32(header, self.size_field(self.uncompressed_size));
+        put_u16(header, self.name.len() as u16);
+        put_u16(header, extra_length as u16);
+    }
+
     fn local(&self) -> Vec<u8> {
         let extra = self.extra();
         let mut header = Vec::with_capacity(LOCAL_HEADER_BYTES + self.name.len() + extra.len());
         put_u32(&mut header, LOCAL_HEADER_SIGNATURE);
-        put_u16(&mut header, self.version_needed());
-        put_u16(&mut header, self.flags());
-        put_u16(&mut header, self.method.code());
-        put_u16(&mut header, DOS_TIME_MIDNIGHT);
-        put_u16(&mut header, DOS_DATE_1980);
-        put_u32(&mut header, self.crc);
-        put_u32(&mut header, self.size_field(self.compressed_size));
-        put_u32(&mut header, self.size_field(self.uncompressed_size));
-        put_u16(&mut header, self.name.len() as u16);
-        put_u16(&mut header, extra.len() as u16);
+        self.put_shared_fields(&mut header, extra.len());
         header.extend_from_slice(self.name.as_bytes());
         header.extend_from_slice(&extra);
         header
@@ -645,16 +650,7 @@ impl EntryHeader<'_> {
         let mut header = Vec::with_capacity(CENTRAL_HEADER_BYTES + self.name.len() + extra.len());
         put_u32(&mut header, CENTRAL_HEADER_SIGNATURE);
         put_u16(&mut header, MADE_BY_UNIX | self.version_needed());
-        put_u16(&mut header, self.version_needed());
-        put_u16(&mut header, self.flags());
-        put_u16(&mut header, self.method.code());
-        put_u16(&mut header, DOS_TIME_MIDNIGHT);
-        put_u16(&mut header, DOS_DATE_1980);
-        put_u32(&mut header, self.crc);
-        put_u32(&mut header, self.size_field(self.compressed_size));
-        put_u32(&mut header, self.size_field(self.uncompressed_size));
-        put_u16(&mut header, self.name.len() as u16);
-        put_u16(&mut header, extra.len() as u16);
+        self.put_shared_fields(&mut header, extra.len());
         put_u16(&mut header, 0);
         put_u16(&mut header, 0);
         put_u16(&mut header, 0);

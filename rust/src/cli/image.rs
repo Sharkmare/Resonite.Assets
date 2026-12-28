@@ -5,6 +5,7 @@ use std::io::Write;
 use super::asset_files::CliError;
 use super::write_whole;
 use resonite_assets::json::Json;
+use resonite_assets::packages::signature;
 use resonite_assets::textures::animated_image::{AnimatedImage, AnimationFrame, FrameDelay};
 use resonite_assets::textures::animation_atlas::{AnimationAtlas, ENGINE_MAX_SIDE};
 use resonite_assets::textures::dds::{self, DdsStorage};
@@ -14,7 +15,6 @@ use resonite_assets::textures::pixel_image::{PixelImage, PixelLayout};
 use resonite_assets::textures::png::{self, PngWriteOptions};
 use resonite_assets::textures::{gif, jpeg, webp};
 use resonite_assets::{error, Error};
-use sha2::{Digest, Sha256};
 
 const USAGE: &str = "image takes: decode <file> | to-png <input> <output.png> | to-dds <input> <output.dds> [--storage S] [--filter F] [--edge E] [--colour-space C] [--normal-map] [--alpha-cutoff N] | atlas <file>";
 
@@ -154,7 +154,7 @@ fn describe_dds(file: &[u8]) -> Result<Json, Error> {
             Json::Object(vec![
                 entry("width", Json::integer(level.width as i64)),
                 entry("height", Json::integer(level.height as i64)),
-                entry("sha256", Json::string(hash(level.bytes))),
+                entry("sha256", Json::string(signature(level.bytes))),
             ])
         })
         .collect();
@@ -236,13 +236,6 @@ fn layout_name(layout: PixelLayout) -> &'static str {
     }
 }
 
-fn hash(samples: &[u8]) -> String {
-    Sha256::digest(samples)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
-
 fn entry(key: &str, value: Json) -> (String, Json) {
     (key.to_owned(), value)
 }
@@ -254,7 +247,7 @@ fn describe_frames(decoded: &DecodedFrames) -> Json {
         .iter()
         .map(|frame| {
             Json::Object(vec![
-                entry("sha256", Json::string(hash(&frame.canvas.samples))),
+                entry("sha256", Json::string(signature(&frame.canvas.samples))),
                 entry("delay_numerator", Json::integer(frame.delay.numerator)),
                 entry("delay_denominator", Json::integer(frame.delay.denominator)),
             ])
@@ -310,7 +303,7 @@ fn describe_atlas(file: &str) -> Result<Json, CliError> {
         entry("loop_count", Json::integer(atlas.loop_count)),
         entry("width", Json::integer(atlas.image.width as i64)),
         entry("height", Json::integer(atlas.image.height as i64)),
-        entry("sha256", Json::string(hash(&atlas.image.samples))),
+        entry("sha256", Json::string(signature(&atlas.image.samples))),
         entry("frames", Json::Array(frames)),
         entry(
             "total_numerator",

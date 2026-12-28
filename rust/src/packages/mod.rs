@@ -49,10 +49,7 @@ pub fn signature_from_url(url: &str) -> Result<Option<String>> {
 
 // SkyFrost AssetUtil.GenerateHashSignature: lower-case hex SHA-256 of the bytes.
 pub fn signature(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    crate::binary::hex(&Sha256::digest(bytes))
 }
 
 // Path.GetFileNameWithoutExtension: the last path segment up to its last dot.
