@@ -40,8 +40,8 @@ const SLOT_COUNT: usize = 4;
 
 // PBS_Metallic.OnAwake sets these, and the engine's PBS material mapper never changes them.
 const ENGINE_METALLIC: f32 = 0.0;
-
 const ENGINE_ROUGHNESS: f32 = 0.75;
+
 const REPEAT_WRAP: f32 = 10497.0;
 const NEAREST_FILTER: f32 = 9728.0;
 const UNLIT_EXTENSION: &str = "KHR_materials_unlit";
