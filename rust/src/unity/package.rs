@@ -94,7 +94,7 @@ pub struct UnityPackage {
     pub icon: Option<UnityPackageIcon>,
 }
 
-fn is_guid(text: &str) -> bool {
+pub(crate) fn is_guid(text: &str) -> bool {
     text.len() == 32
         && text
             .bytes()

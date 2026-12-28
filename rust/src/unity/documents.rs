@@ -5,6 +5,7 @@ use std::path::Path;
 
 use super::yaml::{self, refuse, YamlNode};
 use crate::error::{invalid_data, Result};
+use crate::packages::file_name_of;
 
 pub const TAG_DIRECTIVE: &str = "%TAG !u! tag:unity3d.com,2011:";
 const BOM: &[u8] = b"\xef\xbb\xbf";
@@ -134,11 +135,32 @@ impl UnityFile {
 
     pub fn read_file(path: impl AsRef<Path>) -> Result<UnityFile> {
         let path = path.as_ref();
-        let source = path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        UnityFile::read(&std::fs::read(path)?, &source)
+        UnityFile::read(&std::fs::read(path)?, &file_name_of(path))
+    }
+
+    pub(crate) fn only_document(
+        &self,
+        class_id: i32,
+        kind: &str,
+        source: &str,
+    ) -> Result<&UnityDocument> {
+        let mut found = self
+            .documents
+            .iter()
+            .filter(|document| document.class_id == class_id);
+        let Some(first) = found.next() else {
+            return Err(invalid_data(format!(
+                "{source}: holds no {kind} document (class {class_id})."
+            )));
+        };
+        let others = found.count();
+        if others > 0 {
+            return Err(invalid_data(format!(
+                "{source}: holds {} {kind} documents, expected one.",
+                others + 1
+            )));
+        }
+        Ok(first)
     }
 
     pub fn read(bytes: &[u8], source: &str) -> Result<UnityFile> {

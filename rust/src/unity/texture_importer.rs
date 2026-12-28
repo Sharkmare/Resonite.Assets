@@ -5,6 +5,7 @@ use std::path::Path;
 use super::documents::UnityFile;
 use super::yaml::YamlNode;
 use crate::error::{invalid_data, Result};
+use crate::packages::file_name_of;
 
 pub const SECTION_NAME: &str = "TextureImporter";
 
@@ -98,9 +99,7 @@ pub struct UnityTextureImporter {
 impl UnityTextureImporter {
     pub fn read_file(path: impl AsRef<Path>) -> Result<UnityTextureImporter> {
         let path = path.as_ref();
-        let source = path
-            .file_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let source = file_name_of(path);
         let meta = UnityFile::read_meta(&std::fs::read(path)?, &source)?;
         UnityTextureImporter::read(&meta, &source)
     }

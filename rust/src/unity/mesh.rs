@@ -5,6 +5,7 @@ use std::path::Path;
 use super::documents::{UnityDocument, UnityFile};
 use super::yaml::YamlNode;
 use crate::error::{invalid_data, number_words, Result};
+use crate::packages::file_name_of;
 
 pub const MESH_CLASS_ID: i32 = 43;
 pub const STREAM_ALIGNMENT: u64 = 16;
@@ -137,31 +138,12 @@ pub struct UnityMesh {
 impl UnityMesh {
     pub fn read_file(path: impl AsRef<Path>) -> Result<UnityMesh> {
         let path = path.as_ref();
-        let source = path
-            .file_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        UnityMesh::read(&UnityFile::read_file(path)?, &source)
+        UnityMesh::read(&UnityFile::read_file(path)?, &file_name_of(path))
     }
 
     /// The one Mesh document of a file, such as a .asset.
     pub fn read(file: &UnityFile, source: &str) -> Result<UnityMesh> {
-        let mut meshes = file
-            .documents
-            .iter()
-            .filter(|document| document.class_id == MESH_CLASS_ID);
-        let Some(first) = meshes.next() else {
-            return Err(invalid_data(format!(
-                "{source}: holds no Mesh document (class 43)."
-            )));
-        };
-        let others = meshes.count();
-        if others > 0 {
-            return Err(invalid_data(format!(
-                "{source}: holds {} Mesh documents, expected one.",
-                others + 1
-            )));
-        }
-        UnityMesh::from_document(first, source)
+        UnityMesh::from_document(file.only_document(MESH_CLASS_ID, "Mesh", source)?, source)
     }
 
     pub fn from_document(document: &UnityDocument, source: &str) -> Result<UnityMesh> {

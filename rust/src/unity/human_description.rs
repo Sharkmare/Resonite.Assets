@@ -5,6 +5,7 @@ use std::path::Path;
 use super::documents::UnityFile;
 use super::yaml::YamlNode;
 use crate::error::{invalid_data, Result};
+use crate::packages::file_name_of;
 
 pub const IMPORTER_NAME: &str = "ModelImporter";
 pub const DESCRIPTION_NAME: &str = "humanDescription";
@@ -84,9 +85,7 @@ pub struct UnityHumanDescription {
 impl UnityHumanDescription {
     pub fn read_file(path: impl AsRef<Path>) -> Result<UnityHumanDescription> {
         let path = path.as_ref();
-        let source = path
-            .file_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let source = file_name_of(path);
         let meta = UnityFile::read_meta(&std::fs::read(path)?, &source)?;
         UnityHumanDescription::read(&meta, &source)
     }

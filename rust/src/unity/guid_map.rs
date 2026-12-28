@@ -5,7 +5,7 @@ use std::path::Path;
 
 use crate::ordered_map::OrderedMap;
 
-use super::package::UnityPackageEntry;
+use super::package::{is_guid, UnityPackageEntry};
 use crate::error::{Error, Result};
 
 const META_SUFFIX: &str = ".meta";
@@ -119,10 +119,6 @@ fn guid_of(meta_file: &Path) -> Result<Option<String>> {
         let value = line
             .strip_prefix("guid:")?
             .trim_matches(char::is_whitespace);
-        let is_guid = value.len() == 32
-            && value
-                .bytes()
-                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
-        is_guid.then(|| value.to_owned())
+        is_guid(value).then(|| value.to_owned())
     }))
 }

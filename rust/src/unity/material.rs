@@ -5,6 +5,7 @@ use std::path::Path;
 use super::documents::{UnityDocument, UnityFile, UnityReference};
 use super::yaml::YamlNode;
 use crate::error::{invalid_data, Result};
+use crate::packages::file_name_of;
 
 pub const MATERIAL_CLASS_ID: i32 = 21;
 pub const NO_CUSTOM_RENDER_QUEUE: i32 = -1;
@@ -64,30 +65,12 @@ pub struct UnityMaterial {
 impl UnityMaterial {
     pub fn read_file(path: impl AsRef<Path>) -> Result<UnityMaterial> {
         let path = path.as_ref();
-        let source = path
-            .file_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        UnityMaterial::read(&UnityFile::read_file(path)?, &source)
+        UnityMaterial::read(&UnityFile::read_file(path)?, &file_name_of(path))
     }
 
     /// The one Material document of a file, such as a .mat.
     pub fn read(file: &UnityFile, source: &str) -> Result<UnityMaterial> {
-        let mut materials = file
-            .documents
-            .iter()
-            .filter(|document| document.class_id == MATERIAL_CLASS_ID);
-        let Some(first) = materials.next() else {
-            return Err(invalid_data(format!(
-                "{source}: holds no Material document (class 21)."
-            )));
-        };
-        let others = materials.count();
-        if others > 0 {
-            return Err(invalid_data(format!(
-                "{source}: holds {} Material documents, expected one.",
-                others + 1
-            )));
-        }
+        let first = file.only_document(MATERIAL_CLASS_ID, "Material", source)?;
         UnityMaterial::from_document(first, source)
     }
 
