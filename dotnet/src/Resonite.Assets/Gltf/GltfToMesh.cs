@@ -516,9 +516,7 @@ public static class GltfToMesh
             if (anyTangents)
                 mesh.Tangents = [.. tangents.Select(tangent => tangent ?? default)];
             if (anyColors)
-            {
-                                mesh.Colors = [.. colors.Select(color => color ?? new Color(1f, 1f, 1f, 1f))];
-            }
+                mesh.Colors = [.. colors.Select(color => color ?? new Color(1f, 1f, 1f, 1f))];
             foreach (List<Float2?> channel in uvChannels)
             {
                 while (channel.Count < positions.Count)
@@ -528,13 +526,13 @@ public static class GltfToMesh
             mesh.Submeshes.AddRange(submeshes);
             if (skin is int skinIndex && anyJoints)
                 AddSkin(mesh, skinIndex);
+            // ModelImporter.ImportMesh appends "_" until the name is unique, as MeshX refuses a repeated name.
             var taken = new HashSet<string>(StringComparer.Ordinal);
             for (int index = 0; index < targets.Count; index++)
                 mesh.BlendShapes.Add(BlendShapeOf(targets[index], UniqueName(index < targetNames.Length ? targetNames[index] : "", taken), mesh));
             return mesh;
         }
 
-        // ModelImporter.ImportMesh appends "_" until the name is unique, as MeshX refuses a repeated name.
         private void AddSkin(Mesh mesh, int skinIndex)
         {
             JsonElement skinElement = file.Item("skins", skinIndex);
@@ -548,7 +546,7 @@ public static class GltfToMesh
                 inverseBindMatrices = file.ReadFloats(accessor.GetInt32());
             }
             for (int joint = 0; joint < joints.Length; joint++)
-                mesh.Bones.Add(new Bone(BoneName(joints[joint]), inverseBindMatrices is null ? Float4x4.Identity : EngineImport.MirroredColumnMajor(inverseBindMatrices, joint)));
+                mesh.Bones.Add(new Bone(GltfToAnimation.NodeName(joints[joint], file.Item("nodes", joints[joint])), inverseBindMatrices is null ? Float4x4.Identity : EngineImport.MirroredColumnMajor(inverseBindMatrices, joint)));
 
             RequireBindable(joints.Length);
             var bindings = new BoneBinding[positions.Count];
@@ -559,14 +557,6 @@ public static class GltfToMesh
                 bindings[vertex] = TrimmedBinding(vertexInfluences, vertex, options.InfluenceTrim, ledger, BoneInfluencesOver4);
             }
             mesh.BoneBindings = bindings;
-        }
-
-        private string BoneName(int node)
-        {
-            JsonElement element = file.Item("nodes", node);
-            string name = NameOf(element);
-            // Assimp names an unnamed node after its place in the file.
-            return name.Length > 0 ? name : $"nodes[{node}]";
         }
 
         private BlendShape BlendShapeOf(TargetData target, string name, Mesh mesh)

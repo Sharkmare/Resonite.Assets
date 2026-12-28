@@ -73,6 +73,9 @@ public static class GltfToAnimation
         return new GltfAnimationConversion(result, converter.Targets, losses, Warnings(file, animationIndex, converter)) { AddedRotationKeys = converter.SubdivisionKeys };
     }
 
+    // Assimp names an unnamed node after its place in the file.
+    internal static string NodeName(int node, JsonElement description) => GltfToMesh.NameOf(description) is { Length: > 0 } name ? name : $"nodes[{node}]";
+
     private static List<string> Warnings(GltfFile file, int animationIndex, Converter converter)
     {
         var warnings = new List<string>();
@@ -173,13 +176,6 @@ public static class GltfToAnimation
                 default:
                     throw new InvalidDataException($"Channel {channelIndex} animates '{path}'.");
             }
-        }
-
-        private string NodeName(int node, JsonElement description)
-        {
-            string name = GltfToMesh.NameOf(description);
-            // Assimp names an unnamed node after its place in the file.
-            return name.Length > 0 ? name : $"nodes[{node}]";
         }
 
         private void CheckTimes(float[] times, int channelIndex)
