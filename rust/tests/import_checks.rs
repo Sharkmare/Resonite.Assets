@@ -34,7 +34,23 @@ fn array(value: Option<&Json>) -> &[Json] {
 
 #[test]
 fn reports_the_findings_the_manifest_lists() {
-    let manifest = Json::parse(&read_fixture("import_checks/cases.json")).unwrap();
+    let folders: [(&str, &str, Check); 2] = [
+        ("import_checks", "cases.json", |path, options| {
+            check_file(path, options)
+        }),
+        ("fbx", "checks.json", |path, options| {
+            import_checks::check_fbx_file(path, options)
+        }),
+    ];
+    for (folder, manifest_name, check) in folders {
+        assert_manifest_cases(folder, manifest_name, check);
+    }
+}
+
+type Check = fn(PathBuf, &ImportCheckOptions) -> Result<ImportCheckReport, Error>;
+
+fn assert_manifest_cases(folder: &str, manifest_name: &str, check: Check) {
+    let manifest = Json::parse(&read_fixture(&format!("{folder}/{manifest_name}"))).unwrap();
     let cases = array(manifest.get("cases"));
     assert!(!cases.is_empty());
     for case in cases {
@@ -50,7 +66,8 @@ fn reports_the_findings_the_manifest_lists() {
                 _ => panic!("{input}: count is not a number"),
             })
             .collect();
-        let checked = report(input, &manifest_options(case));
+        let options = manifest_options(folder, case);
+        let checked = check(fixture(&format!("{folder}/{input}")), &options).unwrap();
         assert_eq!(as_counts(&checked), expected, "{name}");
         let expected_names: BTreeMap<String, Vec<String>> = match case.get("names") {
             Some(Json::Object(names)) => names
@@ -78,7 +95,7 @@ fn strings(value: Option<&Json>) -> Vec<String> {
     })
 }
 
-fn manifest_options(case: &Json) -> ImportCheckOptions {
+fn manifest_options(folder: &str, case: &Json) -> ImportCheckOptions {
     let options = case.get("options").unwrap();
     let below = match options.get("accept_strips_below") {
         Some(Json::Number(digits)) => digits.parse().unwrap(),
@@ -88,8 +105,7 @@ fn manifest_options(case: &Json) -> ImportCheckOptions {
         .get("expect_materials")
         .and_then(Json::as_str)
         .map(|file| {
-            import_checks::read_expected_materials(&fixture(&format!("import_checks/{file}")))
-                .unwrap()
+            import_checks::read_expected_materials(&fixture(&format!("{folder}/{file}"))).unwrap()
         })
         .unwrap_or_default();
     ImportCheckOptions {
@@ -379,37 +395,12 @@ fn the_check_reports_what_the_engines_export_gives() {
 }
 
 #[test]
-fn an_fbx_channel_with_in_betweens_and_a_shape_without_normals_are_counted() {
-    let options = ImportCheckOptions::default();
-    let summary = |name: &str, options: &ImportCheckOptions| -> Vec<(String, usize, Vec<String>)> {
-        import_checks::check_fbx_file(fixture(&format!("fbx/{name}.fbx")), options)
-            .unwrap()
-            .findings
-            .into_iter()
-            .map(|finding| (finding.id, finding.count, finding.names))
-            .collect()
-    };
-    assert_eq!(
-        vec![(
-            import_checks::FBX_IN_BETWEEN_SHAPES_SPLIT.to_owned(),
-            1,
-            vec!["Face/Smile".to_owned()]
-        )],
-        summary("synthetic_in_between", &options)
-    );
-    assert_eq!(
-        vec![(
-            import_checks::FBX_SHAPE_WITHOUT_NORMALS_DROPPED.to_owned(),
-            1,
-            vec!["Face/Blink.Blink".to_owned()]
-        )],
-        summary("synthetic_shape_without_normals", &options)
-    );
+fn a_fixed_fbx_finding_is_not_reported() {
     let fixed = ImportCheckOptions {
         fixed_findings: vec![import_checks::FBX_IN_BETWEEN_SHAPES_SPLIT.to_owned()],
         ..ImportCheckOptions::default()
     };
-    assert!(summary("synthetic_in_between", &fixed).is_empty());
+    assert!(fbx_summary("synthetic_in_between", &fixed).is_empty());
 }
 
 fn fbx_summary(name: &str, options: &ImportCheckOptions) -> Vec<(String, usize, String)> {
@@ -431,14 +422,6 @@ fn an_fbx_file_reports_renamed_duplicate_and_empty_shapes_under_their_imported_n
         import_checks::FBX_BLENDSHAPE_RENAMED,
         4,
         "Face/Open,Face/Smile,Face/Smile,Face/Still",
-    );
-    assert_eq!(
-        vec![finding(
-            import_checks::FBX_BLENDSHAPE_RENAMED,
-            2,
-            "Shapes/Raise,Shapes/Widen"
-        )],
-        fbx_summary("blender_shape_keys", &ImportCheckOptions::default())
     );
     assert_eq!(
         vec![
@@ -478,45 +461,13 @@ fn an_fbx_file_reports_renamed_duplicate_and_empty_shapes_under_their_imported_n
 }
 
 #[test]
-fn an_fbx_file_reports_five_influences_and_mirrored_nodes() {
-    let options = ImportCheckOptions::default();
-    assert_eq!(
-        vec![finding(import_checks::BONE_INFLUENCES_OVER_4, 1, "")],
-        fbx_summary("synthetic_five_influences", &options)
-    );
-    assert_eq!(
-        vec![finding(
-            import_checks::NEGATIVE_SCALE_NODE,
-            2,
-            "Mirror,Depth Mirror"
-        )],
-        fbx_summary("synthetic_mirrored_nodes", &options)
-    );
-    assert!(fbx_summary("blender_skinned", &options).is_empty());
-}
-
-#[test]
-fn an_fbx_file_reports_each_animation_stack_that_holds_transform_keys_by_its_name() {
-    let options = ImportCheckOptions::default();
-    assert_eq!(
-        vec![finding(import_checks::FBX_ANIMATION_TIME_SCALED, 1, "Wave")],
-        fbx_summary("scene_animation", &options)
-    );
-    assert_eq!(
-        vec![finding(
-            import_checks::FBX_ANIMATION_TIME_SCALED,
-            2,
-            "First,Second"
-        )],
-        fbx_summary("scene_two_stacks", &options)
-    );
-    assert!(fbx_summary("scene_blendshape", &options).is_empty());
+fn a_fixed_fbx_animation_finding_is_not_reported_and_still_transforms_report_nothing() {
     let fixed = ImportCheckOptions {
         fixed_findings: vec![import_checks::FBX_ANIMATION_TIME_SCALED.to_owned()],
         ..ImportCheckOptions::default()
     };
     assert!(fbx_summary("scene_animation", &fixed).is_empty());
-    assert!(fbx_summary("scene_transforms", &options).is_empty());
+    assert!(fbx_summary("scene_transforms", &ImportCheckOptions::default()).is_empty());
 }
 
 #[test]
