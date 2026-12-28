@@ -1,6 +1,6 @@
 mod common;
 
-use common::{fixture, read_fixture};
+use common::{fixture, number, read_fixture, text};
 use resonite_assets::compression::AssetEncoding;
 use resonite_assets::conversion::ConversionLoss;
 use resonite_assets::error::Error;
@@ -10,17 +10,6 @@ use resonite_assets::json::Json;
 use resonite_assets::meshes::{meshx, ColorProfile, Mesh};
 
 // The .NET engine tests compare with Resonite's own import, while these hold the fixtures.
-fn text(value: &Json) -> String {
-    value.as_str().unwrap().to_owned()
-}
-
-fn number(value: &Json) -> usize {
-    let Json::Number(digits) = value else {
-        panic!("not a number")
-    };
-    digits.parse().unwrap()
-}
-
 fn all_losses() -> Vec<String> {
     LOSS_NAMES.iter().map(|name| (*name).to_owned()).collect()
 }

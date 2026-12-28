@@ -2,7 +2,7 @@ mod common;
 
 use std::io::Cursor;
 
-use common::{fixture, golden_names, read_fixture, scratch, stems_with_extension};
+use common::{copy_folder, fixture, golden_names, read_fixture, scratch, stems_with_extension};
 use resonite_assets::animations::{animj, animx};
 use resonite_assets::compression::AssetEncoding;
 use resonite_assets::datatrees::file::{self as data_tree_file, DataTreeCompression};
@@ -254,17 +254,4 @@ fn a_changed_asset_is_refused_when_packing() {
     let error = folder::pack(&tampered, Cursor::new(Vec::new()))
         .expect_err("a changed asset must be refused");
     assert!(error.to_string().contains("was changed"), "{error}");
-}
-
-fn copy_folder(source: &std::path::Path, target: &std::path::Path) {
-    std::fs::create_dir_all(target).unwrap();
-    for entry in std::fs::read_dir(source).unwrap() {
-        let entry = entry.unwrap();
-        let destination = target.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_folder(&entry.path(), &destination);
-        } else {
-            std::fs::copy(entry.path(), destination).unwrap();
-        }
-    }
 }

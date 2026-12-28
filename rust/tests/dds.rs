@@ -2,7 +2,7 @@ mod common;
 
 use std::collections::BTreeMap;
 
-use common::{fixture, read_fixture};
+use common::{fixture, number, read_fixture};
 use resonite_assets::error::Error;
 use resonite_assets::json::Json;
 use resonite_assets::textures::dds::{self, DdsImage, DdsStorage, RgbaImage};
@@ -12,13 +12,6 @@ use resonite_assets::textures::mip_chain::{
 
 fn text(value: &Json) -> &str {
     value.as_str().unwrap()
-}
-
-fn number(value: &Json) -> usize {
-    let Json::Number(digits) = value else {
-        panic!("not a number")
-    };
-    digits.parse().unwrap()
 }
 
 fn cases() -> Vec<Json> {

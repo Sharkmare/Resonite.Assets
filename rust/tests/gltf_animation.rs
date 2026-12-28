@@ -1,6 +1,6 @@
 mod common;
 
-use common::read_fixture;
+use common::{number, read_fixture, text};
 use resonite_assets::animations::animx;
 use resonite_assets::animations::{CurveTrack, KeyframeInterpolation};
 use resonite_assets::compression::AssetEncoding;
@@ -24,17 +24,6 @@ struct Case {
     targets: Vec<String>,
     subdivide_linear_rotations: bool,
     added_rotation_keys: usize,
-}
-
-fn text(value: &Json) -> String {
-    value.as_str().unwrap().to_owned()
-}
-
-fn number(value: &Json) -> usize {
-    let Json::Number(digits) = value else {
-        panic!("not a number")
-    };
-    digits.parse().unwrap()
 }
 
 fn optional_number(value: &Json) -> Option<usize> {

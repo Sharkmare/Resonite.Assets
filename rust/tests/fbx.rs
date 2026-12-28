@@ -1,18 +1,10 @@
 //! Fixtures come from build_fbx_fixtures.py, which writes each outline from the file's own spec.
 mod common;
 
-use common::read_fixture;
+use common::{manifest, read_fixture, text};
 use resonite_assets::fbx::{FbxDocument, FbxNode, FbxProperty};
 use resonite_assets::json::Json;
 use sha2::{Digest, Sha256};
-
-fn manifest() -> Json {
-    Json::parse(&read_fixture("fbx/cases.json")).unwrap()
-}
-
-fn text(value: &Json) -> String {
-    value.as_str().unwrap().to_owned()
-}
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -99,7 +91,7 @@ fn outline(nodes: &[FbxNode]) -> Json {
 
 #[test]
 fn the_node_tree_matches_the_outline_it_was_written_from() {
-    let Some(Json::Array(cases)) = manifest().get("cases").cloned() else {
+    let Some(Json::Array(cases)) = manifest("fbx").get("cases").cloned() else {
         panic!("no cases")
     };
     assert!(!cases.is_empty());
@@ -134,7 +126,7 @@ fn number_text(value: &Json) -> Option<&str> {
 
 #[test]
 fn a_malformed_file_is_refused() {
-    let Some(Json::Array(names)) = manifest().get("malformed").cloned() else {
+    let Some(Json::Array(names)) = manifest("fbx").get("malformed").cloned() else {
         panic!("no malformed files")
     };
     assert!(!names.is_empty());

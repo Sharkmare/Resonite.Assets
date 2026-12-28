@@ -47,6 +47,10 @@ pub fn scratch(name: &str) -> PathBuf {
     path
 }
 
+pub fn manifest(folder: &str) -> resonite_assets::json::Json {
+    resonite_assets::json::Json::parse(&read_fixture(&format!("{folder}/cases.json"))).unwrap()
+}
+
 pub fn fixture_cases(folder: &str) -> Vec<resonite_assets::json::Json> {
     use resonite_assets::json::Json;
     match Json::parse(&read_fixture(&format!("{folder}/cases.json"))).unwrap() {
@@ -94,5 +98,26 @@ pub fn json_integer(value: &resonite_assets::json::Json) -> i64 {
     match value {
         resonite_assets::json::Json::Number(text) => text.parse().unwrap(),
         other => panic!("not a number: {other:?}"),
+    }
+}
+
+pub fn text(value: &resonite_assets::json::Json) -> String {
+    value.as_str().unwrap().to_owned()
+}
+
+pub fn number(value: &resonite_assets::json::Json) -> usize {
+    json_integer(value).try_into().unwrap()
+}
+
+pub fn copy_folder(source: &Path, target: &Path) {
+    std::fs::create_dir_all(target).unwrap();
+    for entry in std::fs::read_dir(source).unwrap() {
+        let entry = entry.unwrap();
+        let destination = target.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_folder(&entry.path(), &destination);
+        } else {
+            std::fs::copy(entry.path(), destination).unwrap();
+        }
     }
 }

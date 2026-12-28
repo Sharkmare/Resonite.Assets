@@ -1,7 +1,7 @@
 //! fixtures/unity is written by build_unity_fixtures.py, each outline from the tree it came from.
 mod common;
 
-use common::{fixture, read_fixture, scratch};
+use common::{fixture, manifest, read_fixture, scratch, text};
 use resonite_assets::compression::AssetEncoding;
 use resonite_assets::json::Json;
 use resonite_assets::meshes::{meshx, ColorProfile, Mesh};
@@ -13,19 +13,11 @@ use resonite_assets::unity::{
 };
 use resonite_assets::Error;
 
-fn manifest() -> Json {
-    Json::parse(&read_fixture("unity/cases.json")).unwrap()
-}
-
 fn array(value: &Json) -> &[Json] {
     match value {
         Json::Array(items) => items,
         other => panic!("not an array: {}", other.kind_name()),
     }
-}
-
-fn text(value: &Json) -> String {
-    value.as_str().unwrap().to_owned()
 }
 
 fn number_text(value: &Json) -> String {
@@ -47,7 +39,7 @@ fn fixture_package() -> String {
 
 #[test]
 fn a_package_lists_every_entry_with_its_path_and_hashes() {
-    let cases = manifest();
+    let cases = manifest("unity");
     for case in array(cases.get("packages").unwrap()) {
         let input = text(case.get("input").unwrap());
         let expected = Json::parse(&read_fixture(&format!(
@@ -63,7 +55,7 @@ fn a_package_lists_every_entry_with_its_path_and_hashes() {
 
 #[test]
 fn a_yaml_file_reads_as_the_tree_it_was_written_from() {
-    let cases = manifest();
+    let cases = manifest("unity");
     let checked = array(cases.get("yaml").unwrap());
     assert!(!checked.is_empty());
     for case in checked {
@@ -86,7 +78,7 @@ fn a_yaml_file_reads_as_the_tree_it_was_written_from() {
 
 #[test]
 fn a_malformed_package_is_refused() {
-    let cases = manifest();
+    let cases = manifest("unity");
     for name in strings(cases.get("malformed_packages").unwrap()) {
         match UnityPackage::read_file(fixture(&format!("unity/{name}")), AssetBytes::All) {
             Err(Error::InvalidData(_)) => {}
@@ -98,7 +90,7 @@ fn a_malformed_package_is_refused() {
 
 #[test]
 fn a_material_reads_as_the_outline_worked_out_by_hand() {
-    let cases = manifest();
+    let cases = manifest("unity");
     let checked = array(cases.get("materials").unwrap());
     assert!(!checked.is_empty());
     for case in checked {
@@ -114,7 +106,7 @@ fn a_material_reads_as_the_outline_worked_out_by_hand() {
 
 #[test]
 fn a_malformed_material_is_refused() {
-    let cases = manifest();
+    let cases = manifest("unity");
     for name in strings(cases.get("malformed_materials").unwrap()) {
         let outcome = UnityMaterial::read_file(fixture(&format!("unity/{name}")));
         assert!(
@@ -126,7 +118,7 @@ fn a_malformed_material_is_refused() {
 
 #[test]
 fn a_mesh_reads_as_the_outline_worked_out_by_hand() {
-    let cases = manifest();
+    let cases = manifest("unity");
     let checked = array(cases.get("meshes").unwrap());
     assert!(!checked.is_empty());
     for case in checked {
@@ -142,7 +134,7 @@ fn a_mesh_reads_as_the_outline_worked_out_by_hand() {
 
 #[test]
 fn a_mesh_written_by_unity_reads_as_unity_reported_its_first_texture_coordinate_set() {
-    let cases = manifest();
+    let cases = manifest("unity");
     let checked = array(cases.get("unity_made_meshes").unwrap());
     assert!(!checked.is_empty());
     for case in checked {
@@ -173,7 +165,7 @@ fn a_mesh_written_by_unity_reads_as_unity_reported_its_first_texture_coordinate_
 
 #[test]
 fn a_compressed_mesh_written_by_unity_reads_as_unity_decoded_it() {
-    let cases = manifest();
+    let cases = manifest("unity");
     let checked = array(cases.get("unity_made_compressed_meshes").unwrap());
     assert!(!checked.is_empty());
     for case in checked {
@@ -210,7 +202,7 @@ fn a_compressed_mesh_written_by_unity_reads_as_unity_decoded_it() {
 
 #[test]
 fn a_malformed_mesh_is_refused() {
-    let cases = manifest();
+    let cases = manifest("unity");
     for name in strings(cases.get("malformed_meshes").unwrap()) {
         let outcome = UnityMesh::read_file(fixture(&format!("unity/{name}")));
         assert!(
@@ -222,7 +214,7 @@ fn a_malformed_mesh_is_refused() {
 
 #[test]
 fn a_human_description_reads_as_the_outline_worked_out_by_hand() {
-    let cases = manifest();
+    let cases = manifest("unity");
     let checked = array(cases.get("human_descriptions").unwrap());
     assert!(!checked.is_empty());
     for case in checked {
@@ -239,7 +231,7 @@ fn a_human_description_reads_as_the_outline_worked_out_by_hand() {
 
 #[test]
 fn a_malformed_human_description_is_refused() {
-    let cases = manifest();
+    let cases = manifest("unity");
     for name in strings(cases.get("malformed_human_descriptions").unwrap()) {
         let outcome = UnityHumanDescription::read_file(fixture(&format!("unity/{name}")));
         assert!(
@@ -251,7 +243,7 @@ fn a_malformed_human_description_is_refused() {
 
 #[test]
 fn a_texture_importer_reads_as_the_outline_worked_out_by_hand() {
-    let cases = manifest();
+    let cases = manifest("unity");
     let checked = array(cases.get("texture_importers").unwrap());
     assert!(!checked.is_empty());
     for case in checked {
@@ -267,7 +259,7 @@ fn a_texture_importer_reads_as_the_outline_worked_out_by_hand() {
 
 #[test]
 fn a_malformed_texture_importer_is_refused() {
-    let cases = manifest();
+    let cases = manifest("unity");
     for name in strings(cases.get("malformed_texture_importers").unwrap()) {
         let outcome = UnityTextureImporter::read_file(fixture(&format!("unity/{name}")));
         assert!(
@@ -279,7 +271,7 @@ fn a_malformed_texture_importer_is_refused() {
 
 #[test]
 fn a_malformed_yaml_file_is_refused() {
-    let cases = manifest();
+    let cases = manifest("unity");
     for name in strings(cases.get("malformed_yaml").unwrap()) {
         let outcome = UnityFile::read(&read_fixture(&format!("unity/{name}")), &name);
         assert!(
@@ -291,7 +283,7 @@ fn a_malformed_yaml_file_is_refused() {
 
 #[test]
 fn the_deepest_nesting_the_reader_takes_reads_to_its_innermost_value() {
-    let cases = manifest();
+    let cases = manifest("unity");
     let deepest = cases.get("deepest").unwrap();
     let file = UnityFile::read(
         &read_fixture(&format!("unity/{}", text(deepest.get("file").unwrap()))),
@@ -477,7 +469,7 @@ fn optional_text(value: Option<String>) -> Json {
 
 #[test]
 fn a_scene_graph_matches_the_outline_worked_out_by_hand() {
-    let cases = manifest();
+    let cases = manifest("unity");
     for case in array(cases.get("scenes").unwrap()) {
         let asset = text(case.get("asset").unwrap());
         let package = UnityPackage::read_file(
@@ -835,7 +827,7 @@ fn convert_case(case: &Json) -> Result<Mesh, Error> {
 
 #[test]
 fn a_unity_mesh_converts_to_the_library_mesh_worked_out_by_hand() {
-    let cases = manifest();
+    let cases = manifest("unity");
     for case in array(cases.get("mesh_conversions").unwrap()) {
         let mesh = convert_case(case).unwrap();
         assert_close(
@@ -848,7 +840,7 @@ fn a_unity_mesh_converts_to_the_library_mesh_worked_out_by_hand() {
 
 #[test]
 fn a_converted_mesh_survives_a_meshx_round_trip() {
-    let cases = manifest();
+    let cases = manifest("unity");
     for case in array(cases.get("mesh_conversions").unwrap()) {
         let mesh = convert_case(case).unwrap();
         let read = meshx::read(&meshx::write(&mesh, AssetEncoding::Lz4).unwrap()).unwrap();
@@ -858,7 +850,7 @@ fn a_converted_mesh_survives_a_meshx_round_trip() {
 
 #[test]
 fn a_unity_mesh_the_library_cannot_hold_is_refused_by_name() {
-    let cases = manifest();
+    let cases = manifest("unity");
     for case in array(cases.get("mesh_conversion_refusals").unwrap()) {
         let message = text(case.get("message").unwrap());
         match convert_case(case) {
@@ -876,7 +868,7 @@ fn a_unity_mesh_the_library_cannot_hold_is_refused_by_name() {
 
 #[test]
 fn a_path_hashes_to_the_number_unity_wrote() {
-    let cases = manifest();
+    let cases = manifest("unity");
     let Json::Object(pairs) = cases.get("unity_written_path_hashes").unwrap() else {
         panic!("not an object")
     };
@@ -891,7 +883,7 @@ fn a_path_hashes_to_the_number_unity_wrote() {
 
 #[test]
 fn bone_names_come_from_the_candidate_paths_that_hash_to_the_stored_hashes() {
-    let cases = manifest();
+    let cases = manifest("unity");
     for case in array(cases.get("bone_path_cases").unwrap()) {
         let mesh = UnityMesh::read_file(fixture(&format!(
             "unity/{}",
@@ -936,7 +928,7 @@ fn a_skeleton_gives_its_paths_from_every_ancestor_down() {
 
 #[test]
 fn a_scene_gives_the_paths_of_its_objects_from_every_ancestor_down() {
-    let cases = manifest();
+    let cases = manifest("unity");
     let scene = array(cases.get("scenes").unwrap())
         .iter()
         .find(|case| text(case.get("asset").unwrap()).ends_with("Main.unity"))

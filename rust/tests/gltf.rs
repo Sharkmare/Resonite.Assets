@@ -1,6 +1,6 @@
 mod common;
 
-use common::{fixture, read_fixture};
+use common::{fixture, manifest, number, read_fixture, text};
 use resonite_assets::compression::AssetEncoding;
 use resonite_assets::conversion::ConversionLoss;
 use resonite_assets::error::Error;
@@ -95,23 +95,8 @@ struct Case {
     warnings: usize,
 }
 
-fn text(value: &Json) -> String {
-    value.as_str().unwrap().to_owned()
-}
-
-fn number(value: &Json) -> usize {
-    let Json::Number(digits) = value else {
-        panic!("not a number")
-    };
-    digits.parse().unwrap()
-}
-
-fn manifest() -> Json {
-    Json::parse(&read_fixture("gltf/cases.json")).unwrap()
-}
-
 fn cases() -> Vec<Case> {
-    let Some(Json::Array(cases)) = manifest().get("cases").cloned() else {
+    let Some(Json::Array(cases)) = manifest("gltf").get("cases").cloned() else {
         panic!("no cases")
     };
     cases
@@ -341,7 +326,7 @@ fn leaving_out_unused_vertices_is_linear_in_the_number_of_primitives() {
 
 #[test]
 fn leaving_out_unused_vertices_matches_the_shared_output_and_counts_them() {
-    let Some(Json::Array(unused)) = manifest().get("unused_vertices").cloned() else {
+    let Some(Json::Array(unused)) = manifest("gltf").get("unused_vertices").cloned() else {
         panic!("no unused vertex cases")
     };
     assert!(!unused.is_empty());
@@ -401,7 +386,7 @@ fn a_mesh_that_uses_every_vertex_is_the_same_with_the_option() {
 
 #[test]
 fn gltf_with_separate_or_embedded_buffers_converts_like_the_glb() {
-    let Some(Json::Array(containers)) = manifest().get("containers").cloned() else {
+    let Some(Json::Array(containers)) = manifest("gltf").get("containers").cloned() else {
         panic!("no containers")
     };
     assert!(!containers.is_empty());
@@ -831,7 +816,7 @@ fn meshx_parts_glb_cannot_hold_are_counted() {
 }
 
 fn manifest_entries(key: &str) -> Vec<Json> {
-    let Some(Json::Array(entries)) = manifest().get(key).cloned() else {
+    let Some(Json::Array(entries)) = manifest("gltf").get(key).cloned() else {
         panic!("no {key}")
     };
     entries

@@ -3,7 +3,7 @@ mod common;
 use std::path::Path;
 use std::process::{Command, Output};
 
-use common::{fixture, read_fixture, scratch};
+use common::{copy_folder, fixture, read_fixture, scratch};
 
 const SUCCEEDED: i32 = 0;
 const FAILED: i32 = 1;
@@ -241,19 +241,6 @@ fn first_file_in(folder: &Path) -> std::path::PathBuf {
         .collect();
     files.sort();
     files.remove(0)
-}
-
-fn copy_folder(source: &Path, target: &Path) {
-    std::fs::create_dir_all(target).unwrap();
-    for entry in std::fs::read_dir(source).unwrap() {
-        let entry = entry.unwrap();
-        let destination = target.join(entry.file_name());
-        if entry.file_type().unwrap().is_dir() {
-            copy_folder(&entry.path(), &destination);
-        } else {
-            std::fs::copy(entry.path(), destination).unwrap();
-        }
-    }
 }
 
 #[test]
