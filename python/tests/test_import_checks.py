@@ -8,6 +8,7 @@ from resonite_assets import import_checks
 from resonite_assets.import_checks import ImportCheckOptions
 
 MANIFEST = json.loads(fixture_path("import_checks/cases.json").read_text(encoding="utf-8"))
+FBX_MANIFEST = json.loads(fixture_path("fbx/checks.json").read_text(encoding="utf-8"))
 CATALOG = json.loads((REPOSITORY_ROOT / "catalog" / "import_findings.json").read_text(encoding="utf-8"))
 
 
@@ -19,18 +20,27 @@ def as_counts(checked):
     return {finding.id: finding.count for finding in checked.findings}
 
 
-def manifest_options(case):
+def manifest_options(case, folder="import_checks"):
     options = case["options"]
     expected = options.get("expect_materials")
     return ImportCheckOptions(
         accepted_strips=options.get("accept_strips", []), accept_strips_below=options.get("accept_strips_below", 0.0),
-        expected_materials=import_checks.read_expected_materials(fixture_path(f"import_checks/{expected}")) if expected else {})
+        expected_materials=import_checks.read_expected_materials(fixture_path(f"{folder}/{expected}")) if expected else {})
 
 
 @pytest.mark.parametrize("case", MANIFEST["cases"], ids=lambda case: case["name"])
 def test_reports_the_findings_the_manifest_lists(case):
     checked = report(case["input"], manifest_options(case))
     assert as_counts(checked) == case["findings"]
+    assert {finding.id: list(finding.names) for finding in checked.findings if finding.names} == case.get("names", {})
+
+
+@pytest.mark.parametrize("case", FBX_MANIFEST["cases"], ids=lambda case: case["name"])
+def test_the_fbx_check_reports_the_findings_the_manifest_lists(case):
+    checked = import_checks.check_fbx_file(fixture_path(f"fbx/{case['input']}"), manifest_options(case, "fbx"))
+    assert checked.imports_at_all == case["imports"]
+    assert as_counts(checked) == case["findings"]
+    assert [finding.id for finding in checked.findings] == [each for each in import_checks.FBX_CHECK_FINDING_IDS if each in case["findings"]]
     assert {finding.id: list(finding.names) for finding in checked.findings if finding.names} == case.get("names", {})
 
 
@@ -171,15 +181,8 @@ def test_the_check_reports_what_the_engines_export_gives(name, findings):
     assert as_counts(checked.report) == findings
 
 
-def test_an_fbx_channel_with_in_betweens_and_a_shape_without_normals_are_counted():
-    in_between = import_checks.check_fbx_file(fixture_path("fbx/synthetic_in_between.fbx"))
-    without_normals = import_checks.check_fbx_file(fixture_path("fbx/synthetic_shape_without_normals.fbx"))
-
-    assert [(finding.id, finding.count, finding.names) for finding in in_between.findings] == [
-        (import_checks.FBX_IN_BETWEEN_SHAPES_SPLIT, 1, ("Face/Smile",))]
-    assert [(finding.id, finding.count, finding.names) for finding in without_normals.findings] == [
-        (import_checks.FBX_SHAPE_WITHOUT_NORMALS_DROPPED, 1, ("Face/Blink.Blink",))]
-    fixed = import_checks.ImportCheckOptions(fixed_findings=[import_checks.FBX_IN_BETWEEN_SHAPES_SPLIT])
+def test_a_fixed_fbx_finding_is_not_reported():
+    fixed = ImportCheckOptions(fixed_findings=[import_checks.FBX_IN_BETWEEN_SHAPES_SPLIT])
     assert import_checks.check_fbx_file(fixture_path("fbx/synthetic_in_between.fbx"), fixed).findings == []
 
 
@@ -188,27 +191,15 @@ def fbx_summary(name, options=None):
     return [(finding.id, finding.count, finding.names) for finding in report.findings]
 
 
-def test_an_fbx_file_reports_renamed_duplicate_and_empty_shapes_under_their_imported_names():
+# The manifest accepts the strip as "mesh/shape", and the shape's name alone accepts it too.
+def test_an_fbx_strip_is_accepted_by_the_shape_name():
     renamed = (import_checks.FBX_BLENDSHAPE_RENAMED, 4, ("Face/Open", "Face/Smile", "Face/Smile", "Face/Still"))
-    assert fbx_summary("blender_shape_keys") == [(import_checks.FBX_BLENDSHAPE_RENAMED, 2, ("Shapes/Raise", "Shapes/Widen"))]
-    assert fbx_summary("synthetic_blendshape_findings") == [
-        (import_checks.EMPTY_BLENDSHAPE_STRIPPED, 1, ("Face/Still.Still",)), (import_checks.DUPLICATE_BLENDSHAPE_NAME, 1, ()), renamed]
-    accepted = [(import_checks.DUPLICATE_BLENDSHAPE_NAME, 1, ()), renamed]
-    assert fbx_summary("synthetic_blendshape_findings", import_checks.ImportCheckOptions(accepted_strips=["Still.Still"])) == accepted
-    assert fbx_summary("synthetic_blendshape_findings", import_checks.ImportCheckOptions(accept_strips_below=0.0005)) == accepted
+    assert fbx_summary("synthetic_blendshape_findings", ImportCheckOptions(accepted_strips=["Still.Still"])) == [
+        (import_checks.DUPLICATE_BLENDSHAPE_NAME, 1, ()), renamed]
 
 
-def test_an_fbx_file_reports_five_influences_and_mirrored_nodes():
-    assert fbx_summary("synthetic_five_influences") == [(import_checks.BONE_INFLUENCES_OVER_4, 1, ())]
-    assert fbx_summary("synthetic_mirrored_nodes") == [(import_checks.NEGATIVE_SCALE_NODE, 2, ("Mirror", "Depth Mirror"))]
-    assert fbx_summary("blender_skinned") == []
-
-
-def test_an_fbx_file_reports_each_animation_stack_that_holds_transform_keys_by_its_name():
-    assert fbx_summary("scene_animation") == [(import_checks.FBX_ANIMATION_TIME_SCALED, 1, ("Wave",))]
-    assert fbx_summary("scene_two_stacks") == [(import_checks.FBX_ANIMATION_TIME_SCALED, 2, ("First", "Second"))]
-    assert fbx_summary("scene_blendshape") == []
-    fixed = import_checks.ImportCheckOptions(fixed_findings=[import_checks.FBX_ANIMATION_TIME_SCALED])
+def test_an_fbx_stack_without_transform_keys_or_with_the_finding_fixed_reports_nothing():
+    fixed = ImportCheckOptions(fixed_findings=[import_checks.FBX_ANIMATION_TIME_SCALED])
     assert fbx_summary("scene_animation", fixed) == []
     assert fbx_summary("scene_transforms") == []
 
