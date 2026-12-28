@@ -56,9 +56,11 @@ public sealed class GltfFile : IDisposable
     // baseDirectory resolves buffer URIs that name files, and a null one refuses them.
     public static GltfFile Read(Stream input, string? baseDirectory)
     {
-        using var copy = new MemoryStream();
+        // Sized up front, a large file is not copied again as the buffer grows.
+        int expected = input.CanSeek ? (int)Math.Clamp(input.Length - input.Position, 0, Array.MaxLength) : 0;
+        using var copy = new MemoryStream(expected);
         input.CopyTo(copy);
-        byte[] bytes = copy.ToArray();
+        byte[] bytes = copy.Length == copy.Capacity ? copy.GetBuffer() : copy.ToArray();
         (byte[] json, byte[]? glbBinary) = bytes.Length >= 4 && BinaryPrimitives.ReadUInt32LittleEndian(bytes) == GlbMagic
             ? SplitGlb(bytes)
             : (bytes, null);

@@ -388,6 +388,20 @@ public class GltfTests
         Assert.True(large < small * 30 + 0.2, $"1,000 primitives took {small:F3} s and 10,000 took {large:F3} s");
     }
 
+    [Fact]
+    public void Reading_a_glb_allocates_little_more_than_the_file_and_its_binary_chunk()
+    {
+        var gltf = new TestGltf();
+        gltf.Floats(new float[3 * 1_000_000], "VEC3");
+        byte[] glb = gltf.Glb();
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        using GltfFile file = GltfFile.Read(new MemoryStream(glb), baseDirectory: null);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.True(allocated < glb.Length * 2.5, $"reading {glb.Length} bytes allocated {allocated}");
+    }
+
     // One mesh whose primitives each name their own accessors over the same three of four vertices.
     private static byte[] OwnAccessorsPerPrimitive(int primitives)
     {
