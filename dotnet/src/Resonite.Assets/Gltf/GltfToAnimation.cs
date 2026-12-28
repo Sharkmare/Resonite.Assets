@@ -98,8 +98,8 @@ public static class GltfToAnimation
             return index >= 0 && index < count ? index : throw new ArgumentException($"Animation {index} does not exist; the file has {count}.");
         if (options.AnimationName is string name)
         {
-            int[] matches = [.. Enumerable.Range(0, count).Where(candidate => GltfToMesh.NameOf(file.Item("animations", candidate)) == name)];
-            return matches.Length == 1 ? matches[0] : throw new ArgumentException($"{matches.Length} animations are named '{name}'.");
+            IReadOnlyList<int> matches = file.IndicesNamed("animations", name);
+            return matches.Count == 1 ? matches[0] : throw new ArgumentException($"{matches.Count} animations are named '{name}'.");
         }
         return count switch
         {

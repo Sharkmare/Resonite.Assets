@@ -36,6 +36,27 @@ public class GltfTests
         Assert.Throws<InvalidDataException>(() => file.Item("meshes", 0));
     }
 
+    [Fact]
+    public void Choosing_every_mesh_of_a_large_file_by_name_is_linear_and_counts_repeated_names()
+    {
+        const int meshes = 100_000;
+        var json = new System.Text.StringBuilder("{\"asset\":{\"version\":\"2.0\"},\"meshes\":[");
+        for (int index = 0; index < meshes; index++)
+            json.Append(index == 0 ? "" : ",").Append("{\"name\":\"m").Append(index == meshes - 1 ? 0 : index).Append("\"}");
+        json.Append("]}");
+        using GltfFile file = GltfFile.Read(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json.ToString())), null);
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        for (int index = 1; index < meshes - 1; index++)
+            Assert.Equal([index], file.IndicesNamed("meshes", "m" + index));
+        clock.Stop();
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"choosing {meshes} meshes by name took {clock.Elapsed}");
+        Assert.Equal([0, meshes - 1], file.IndicesNamed("meshes", "m0"));
+        Assert.Empty(file.IndicesNamed("meshes", "absent"));
+        Assert.Empty(file.IndicesNamed("animations", "m0"));
+    }
+
     // Non-bare nodes, first bone and whether skins differ, per mesh of gltf_placements/placements.gltf.
     private static readonly (int Nodes, string? Bone, bool Differ)[] Placements =
         [(8, null, false), (7, "first", true), (8, null, false), (7, "second", true), (9, null, false)];

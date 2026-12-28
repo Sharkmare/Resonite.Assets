@@ -120,8 +120,8 @@ public static class GltfToMesh
             return index >= 0 && index < count ? index : throw new ArgumentException($"Mesh {index} does not exist; the file has {count}.");
         if (options.MeshName is string name)
         {
-            int[] matches = [.. Enumerable.Range(0, count).Where(candidate => NameOf(file.Item("meshes", candidate)) == name)];
-            return matches.Length == 1 ? matches[0] : throw new ArgumentException($"{matches.Length} meshes are named '{name}'.");
+            IReadOnlyList<int> matches = file.IndicesNamed("meshes", name);
+            return matches.Count == 1 ? matches[0] : throw new ArgumentException($"{matches.Count} meshes are named '{name}'.");
         }
         return count switch
         {

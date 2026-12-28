@@ -28,6 +28,8 @@ public sealed class GltfFile : IDisposable
 
     private Dictionary<int, MeshPlacement>? placements;
 
+    private readonly ConcurrentDictionary<string, ILookup<string, int>> indicesByName = new(StringComparer.Ordinal);
+
     private GltfFile(JsonDocument document, byte[][] buffers)
     {
         this.document = document;
@@ -87,6 +89,14 @@ public sealed class GltfFile : IDisposable
         if (index < 0 || index >= items.Length)
             throw new InvalidDataException($"{collection}[{index}] does not exist.");
         return items[index];
+    }
+
+    // Names are listed once per collection, so choosing every item of a file by name stays linear.
+    public IReadOnlyList<int> IndicesNamed(string collection, string name)
+    {
+        ILookup<string, int> lookup = indicesByName.GetOrAdd(collection, key =>
+            Enumerable.Range(0, Count(key)).ToLookup(index => GltfToMesh.NameOf(Item(key, index)), StringComparer.Ordinal));
+        return [.. lookup[name]];
     }
 
     // Read from the nodes once, so converting every mesh of a file stays linear.
