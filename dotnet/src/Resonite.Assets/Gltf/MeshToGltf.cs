@@ -207,11 +207,7 @@ public static class MeshToGltf
         public int Floats(float[] values, string type, bool withBounds = false)
         {
             int components = type switch { "VEC2" => 2, "VEC3" => 3, "VEC4" => 4, _ => 1 };
-            int view = View(values.Length * 4, ArrayBufferTarget, bytes =>
-            {
-                for (int index = 0; index < values.Length; index++)
-                    BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(index * 4), values[index]);
-            });
+            int view = SingleView(values, ArrayBufferTarget);
             string bounds = "";
             if (withBounds && values.Length > 0)
             {
@@ -255,13 +251,15 @@ public static class MeshToGltf
             var values = new float[bones.Count * 16];
             for (int bone = 0; bone < bones.Count; bone++)
                 ColumnMajor(WrittenInverseBind(bones[bone], bakeJointMirrors)).CopyTo(values, bone * 16);
-            int view = View(values.Length * 4, 0, bytes =>
-            {
-                for (int index = 0; index < values.Length; index++)
-                    BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(index * 4), values[index]);
-            });
+            int view = SingleView(values, 0);
             return Accessor($"{{\"bufferView\":{view},\"componentType\":{GltfFile.ComponentType.Float},\"count\":{bones.Count},\"type\":\"MAT4\"}}");
         }
+
+        private int SingleView(float[] values, int target) => View(values.Length * 4, target, bytes =>
+        {
+            for (int index = 0; index < values.Length; index++)
+                BinaryPrimitives.WriteSingleLittleEndian(bytes.AsSpan(index * 4), values[index]);
+        });
 
         private int View(int length, int target, Action<byte[]> fill)
         {
