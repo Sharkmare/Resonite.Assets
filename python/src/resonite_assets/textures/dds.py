@@ -130,11 +130,11 @@ def choose_storage(images, requested: DdsStorage | None = None) -> DdsStorage:
     return requested
 
 
-# The engine's chain (Bitmap2DBase.MipmapLevels): halve with floor, clamp each axis at 1, stop at 1x1.
 def is_dds(data: bytes) -> bool:
     return data[:len(MAGIC)] == MAGIC
 
 
+# The engine's chain (Bitmap2DBase.MipmapLevels): halve with floor, clamp each axis at 1, stop at 1x1.
 def mip_sizes(width: int, height: int) -> list[tuple[int, int]]:
     if width < 1 or height < 1:
         raise ValueError(f"Size must be positive, got {width}x{height}.")
@@ -171,7 +171,7 @@ def encode(storage: DdsStorage, levels) -> bytes:
         flags |= DDSD_MIP_MAP_COUNT
         caps |= DDS_CAPS_COMPLEX | DDS_CAPS_MIP_MAP
     for offset, value in ((4, HEADER_SIZE), (8, flags), (12, height), (16, width), (20, width * bytes_per_texel),
-                          (28, len(levels)), (PIXEL_FORMAT_OFFSET, PIXEL_FORMAT_SIZE)):
+                          (MIP_COUNT_OFFSET, len(levels)), (PIXEL_FORMAT_OFFSET, PIXEL_FORMAT_SIZE)):
         struct.pack_into("<I", header, offset, value)
     if storage is DdsStorage.BGRA8:
         struct.pack_into("<I", header, PIXEL_FORMAT_OFFSET + 4, DDPF_RGB | DDPF_ALPHA_PIXELS)
@@ -213,7 +213,7 @@ def level_payloads(data: bytes) -> DdsPayloads:
     if size != HEADER_SIZE:
         raise AssetFormatError(f"DDS header size {size}, expected {HEADER_SIZE}.")
     height, width = struct.unpack_from("<II", data, 12)
-    (mip_count,) = struct.unpack_from("<I", data, 28)
+    (mip_count,) = struct.unpack_from("<I", data, MIP_COUNT_OFFSET)
     if not 0 < width <= 0x7FFFFFFF or not 0 < height <= 0x7FFFFFFF:
         raise AssetFormatError(f"DDS size {width}x{height}.")
     (flags,), (depth,), (caps2,) = (struct.unpack_from("<I", data, offset) for offset in (8, DEPTH_OFFSET, CAPS2_OFFSET))

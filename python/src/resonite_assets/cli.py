@@ -137,7 +137,6 @@ def check_data_tree_target(target: str) -> None:
         raise UsageError(f"{Path(target).name} is not a data tree format.")
 
 
-# A failed write leaves no file behind.
 def read_animation(path: str | Path) -> Animation:
     return animj.read_file(path) if format_of(path) == FileFormat.ANIMJ else animx.read_file(path)
 
