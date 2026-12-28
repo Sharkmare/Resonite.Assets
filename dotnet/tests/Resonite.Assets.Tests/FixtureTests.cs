@@ -35,7 +35,10 @@ public class FixtureTests
         {
             case ".meshx":
                 byte[] meshPlain = File.ReadAllBytes(PlainSibling(path, parts));
-                Assert.Equal(meshPlain, MeshXFormat.ToArray(MeshXFormat.Read(path), AssetEncoding.Plain));
+                Mesh mesh = MeshXFormat.Read(path);
+                // As in the engine, reading a MeshX stops at a vertex count of zero.
+                if (mesh.VertexCount > 0)
+                    Assert.Equal(meshPlain, MeshXFormat.ToArray(mesh, AssetEncoding.Plain));
                 break;
             case ".animx":
                 byte[] animationPlain = File.ReadAllBytes(PlainSibling(path, parts));

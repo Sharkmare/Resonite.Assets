@@ -36,7 +36,8 @@ def _engine_binding(influences: list[tuple[int, float]]) -> tuple[list[int], lis
     return bones, weights
 
 
-def engine_bindings(influences: list[list[tuple[int, float]]], renormalize_trimmed: bool) -> tuple[np.ndarray, np.ndarray, int]:
+def engine_bindings(influences: list[list[tuple[int, float]]], renormalize_trimmed: bool,
+                    first_vertex: int = 0) -> tuple[np.ndarray, np.ndarray, int]:
     """Bone indices and weights for every vertex, and how many vertices had more than four influences."""
     count = len(influences)
     indices = np.empty((count, SLOT_COUNT), np.int32)
@@ -49,7 +50,7 @@ def engine_bindings(influences: list[list[tuple[int, float]]], renormalize_trimm
             totals = ((weights[:, 0] + weights[:, 1]) + weights[:, 2]) + weights[:, 3]
         refused = np.flatnonzero(trimmed & (totals == np.inf))
         if len(refused):
-            raise AssetFormatError(f"Vertex {refused[0]} has kept weights summing to infinity, so they cannot be renormalised.")
+            raise AssetFormatError(f"Vertex {first_vertex + refused[0]} has kept weights summing to infinity, so they cannot be renormalised.")
         weights[trimmed] = normalized_weights(weights[trimmed])
     unbound = np.all(indices < 0, axis=1)
     indices[unbound, 0] = 0

@@ -60,6 +60,25 @@ public static class GltfFixtures
             });
         }
 
+        var unused = new JsonArray();
+        foreach (UnusedVertexCase unusedCase in GltfFixtureCatalog.UnusedVertices)
+        {
+            byte[] glb = unusedCase.Build().Glb();
+            GltfMeshConversion conversion = GltfToMesh.Convert(GltfFile.Read(new MemoryStream(glb), baseDirectory: null),
+                new GltfMeshOptions { AllowedLosses = unusedCase.AllowedLosses, LeaveOutUnusedVertices = true });
+            yield return ($"{unusedCase.Name}.glb", glb);
+            yield return ($"{unusedCase.Name}.unused.plain.meshx", MeshXFormat.ToArray(conversion.Mesh, AssetEncoding.Plain));
+            unused.Add(new JsonObject
+            {
+                ["input"] = $"{unusedCase.Name}.glb",
+                ["output"] = $"{unusedCase.Name}.unused.plain.meshx",
+                ["allow"] = new JsonArray([.. unusedCase.AllowedLosses.Select(name => (JsonNode)name)]),
+                ["losses"] = new JsonObject(conversion.Losses.Select(loss => KeyValuePair.Create(loss.Name, (JsonNode?)loss.Count))),
+                ["warnings"] = conversion.Warnings.Count,
+                ["left_out"] = conversion.UnusedVerticesLeftOut,
+            });
+        }
+
         var containers = new JsonArray();
         foreach (string name in GltfFixtureCatalog.ContainerVariants)
         {
@@ -117,7 +136,8 @@ public static class GltfFixtures
             });
         }
 
-        var manifest = new JsonObject { ["cases"] = cases, ["containers"] = containers, ["malformed"] = malformed, ["attribute_names"] = named, ["animations"] = animations };
+        var manifest = new JsonObject { ["cases"] = cases, ["containers"] = containers, ["malformed"] = malformed, ["attribute_names"] = named, ["animations"] = animations,
+            ["unused_vertices"] = unused };
         yield return (FloatTextName, Encoding.UTF8.GetBytes(FloatText() + "\n"));
         yield return (ManifestName, Encoding.UTF8.GetBytes(manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true, NewLine = "\n" }) + "\n"));
     }

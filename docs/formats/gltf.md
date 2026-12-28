@@ -59,6 +59,18 @@ MeshToGltf.Write("body.glb", MeshXFormat.Read("body.meshx"));
 
 COLOR_0 is written as linear values, which is what glTF says the attribute holds: a mesh under the Linear profile is written as it is, and one under another profile is converted (`colour-profile-rounding`). A `.glb` written this way and then imported by Resonite's model import with vertex colours on still comes in darker, because the importer converts the values a second time; the import check reports it as `vertex-colours-linearised-twice`. The vertex colour profile option set to sRGB writes values encoded for that importer instead.
 
+## Leaving out unused vertices
+
+Meshes of one file can share large accessors, each using a small part, and the default conversion writes every vertex of the accessor into every such mesh. `LeaveOutUnusedVertices` (.NET), `leave_out_unused_vertices` (Python and Rust) writes only the vertices that a point, line or triangle index names. It is off by default.
+
+What stays keeps its order and values: positions, normals, tangents, colours, UVs, bone bindings and blendshape deltas. Indices are renumbered, so triangles and points are unchanged. The result's `UnusedVerticesLeftOut` (`unused_vertices_left_out`) counts the vertices not written; a vertex that only a line uses is written, although the line is not.
+
+- A primitive with no indices uses every vertex of its accessors.
+- Primitives that share their vertices share the set of used ones.
+- Loss counts cover the written vertices: a UV value or tangent that would be changed only on an unused vertex no longer refuses the conversion.
+- Damage is refused as without the option, on unused vertices too: a weight that is not finite, a joint the skin does not have, a sparse index past the count. For a skinned mesh this reads every joint and weight value of its skin accessors at the first mesh of a loaded file that needs them; other attributes are read only where used.
+- A mesh that uses no vertex converts to a MeshX with none. The engine stops reading such a file at its vertex count, so it loads as an empty mesh without its submeshes, bones and blendshapes.
+
 ## How a glTF mesh becomes a MeshX
 
 The converter makes what the engine's import makes, read from `ModelImporter.PreprocessScene` and `ModelImporter.ImportMesh`, except for vertex colours, which keep the profile glTF gives them unless the options ask for the import's:

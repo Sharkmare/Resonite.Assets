@@ -33,6 +33,7 @@ FAN_MODE = 6
 _KEPT_MODES = (POINTS_MODE, TRIANGLES_MODE, STRIP_MODE, FAN_MODE)
 _ONE = np.float32(1)
 _WHITE = (1.0, 1.0, 1.0, 1.0)
+_SCAN_STRIDE = 1 << 16
 
 
 class BoneInfluenceTrim(enum.Enum):
@@ -50,6 +51,8 @@ class GltfMeshOptions:
     influence_trim: BoneInfluenceTrim = BoneInfluenceTrim.RENORMALIZE
     # Linear keeps glTF's colours as authored, and sRGB gives the import's twice-linearised ones.
     vertex_colour_profile: ColorProfile = ColorProfile.Linear
+    # Leaves out the vertices no point, line or triangle uses and reads only the rest.
+    leave_out_unused_vertices: bool = False
 
 
 @dataclass
@@ -57,6 +60,7 @@ class GltfMeshConversion:
     mesh: Mesh
     losses: list[ConversionLoss]
     warnings: list[str] = field(default_factory=list)
+    unused_vertices_left_out: int = 0
 
 
 def convert_file(path: str | Path, options: GltfMeshOptions | None = None) -> GltfMeshConversion:
@@ -73,7 +77,7 @@ def convert(file: GltfFile, options: GltfMeshOptions | None = None) -> GltfMeshC
     placement = file._placement(mesh_index)
     skin, skins_disagree = placement.skin, placement.skins_disagree
 
-    builder = _MeshBuilder(file, skin, ledger, options.influence_trim)
+    builder = _MeshBuilder(file, mesh_element, skin, ledger, options)
     for primitive in mesh_element["primitives"]:
         builder.add_primitive(primitive)
     mesh = builder.build(target_names(mesh_element))
@@ -82,7 +86,7 @@ def convert(file: GltfFile, options: GltfMeshOptions | None = None) -> GltfMeshC
     mesh.validate()
 
     losses = ledger.require_allowed()
-    return GltfMeshConversion(mesh, losses, _scene_warnings(file, mesh_index, mesh_element, skins_disagree))
+    return GltfMeshConversion(mesh, losses, _scene_warnings(file, mesh_index, mesh_element, skins_disagree), builder.left_out)
 
 
 def _select_mesh(file: GltfFile, options: GltfMeshOptions) -> int:
@@ -207,6 +211,19 @@ def _vertex_key(primitive: dict) -> str:
 
 
 # BoneBinding.AddBone, Sort, FillInEmpty(0), rescaling only a trimmed vertex (docs/formats/gltf.md).
+def _require_joints(influences: list[list[tuple[int, float]]], first_vertex: int, joint_count: int) -> None:
+    for vertex, vertex_influences in enumerate(influences, first_vertex):
+        if any(joint >= joint_count for joint, _ in vertex_influences):
+            highest = max(joint for joint, _ in vertex_influences)
+            raise AssetFormatError(f"Vertex {vertex} names joint {highest}; the skin has {joint_count}.")
+
+
+# Every element of an accessor, in pieces small enough to hold one at a time.
+def _stretches(count: int):
+    for start in range(0, count, _SCAN_STRIDE):
+        yield np.arange(start, min(start + _SCAN_STRIDE, count), dtype=np.int64)
+
+
 @dataclass
 class _VertexBlock:
     positions: np.ndarray
@@ -226,11 +243,21 @@ class _TargetBlock:
 
 
 class _MeshBuilder:
-    def __init__(self, file: GltfFile, skin: int | None, ledger: LossLedger, influence_trim: BoneInfluenceTrim):
+    def __init__(self, file: GltfFile, mesh: dict, skin: int | None, ledger: LossLedger, options: GltfMeshOptions):
         self._file = file
+        self._mesh = mesh
         self._skin = skin
         self._ledger = ledger
-        self._influence_trim = influence_trim
+        self._influence_trim = options.influence_trim
+        self._leave_out = options.leave_out_unused_vertices
+        # The vertices of the set being read that are used, or None for all of them.
+        self._picked: np.ndarray | None = None
+        self._picked_by_key: dict[str, np.ndarray | None] = {}
+        self._index_reads: dict[int, np.ndarray] = {}
+        # Skinned vertex sets: first vertex number with nothing left out, count, skin accessors.
+        self._skinned: list[tuple[int, int, list[tuple[int, int]]]] = []
+        self._full_vertex_count = 0
+        self.left_out = 0
         self._blocks: list[_VertexBlock] = []
         self._vertex_count = 0
         self._targets: list[list[_TargetBlock]] = []
@@ -249,14 +276,19 @@ class _MeshBuilder:
         if vertex_base is None:
             vertex_base = self._vertex_count
             self._shared_vertex_base[key] = vertex_base
+            self._picked = self._used_by(key, self._file.accessor_count(attributes["POSITION"])) if self._leave_out else None
+            self._picked_by_key[key] = self._picked
             self._add_vertices(attributes)
             self._add_targets(primitive, vertex_base)
         vertex_count = self._file.accessor_count(attributes["POSITION"])
-        indices = (self._file.read_unsigned(primitive["indices"]) if "indices" in primitive
+        indices = (self._indices(primitive["indices"]) if "indices" in primitive
                    else np.arange(vertex_count, dtype=np.uint32))
         if np.any(indices >= vertex_count):
             raise AssetFormatError(f"A primitive index is outside its {vertex_count} vertices.")
         indices = indices.astype(np.int64)
+        picked = self._picked_by_key[key]
+        if picked is not None:
+            indices = np.searchsorted(picked, indices)
         if mode == POINTS_MODE:
             self._submeshes.append(Submesh(SubmeshTopology.Points, (vertex_base + indices).astype(np.int32)))
         else:
@@ -264,12 +296,38 @@ class _MeshBuilder:
             reversed_triangles = _triangles(indices, mode)[:, ::-1]
             self._submeshes.append(Submesh(SubmeshTopology.Triangles, (vertex_base + reversed_triangles).reshape(-1).astype(np.int32)))
 
+    def _indices(self, accessor: int) -> np.ndarray:
+        if not self._leave_out:
+            return self._file.read_unsigned(accessor)
+        if accessor not in self._index_reads:
+            self._index_reads[accessor] = self._file.read_unsigned(accessor)
+        return self._index_reads[accessor]
+
+    # Every primitive sharing the vertices counts, lines too, though MeshX leaves lines out.
+    def _used_by(self, key: str, vertex_count: int) -> np.ndarray | None:
+        used = [np.zeros(0, np.int64)]
+        for primitive in self._mesh["primitives"]:
+            if "attributes" not in primitive or _vertex_key(primitive) != key:
+                continue
+            if "indices" not in primitive:
+                return None
+            try:
+                indices = self._indices(primitive["indices"]).astype(np.int64)
+            except AssetFormatError:
+                # A line primitive's indices were never read before, so damage in them refuses nothing.
+                if primitive.get("mode", TRIANGLES_MODE) in _KEPT_MODES:
+                    raise
+                continue
+            used.append(indices[indices < vertex_count])
+        picked = np.unique(np.concatenate(used))
+        return None if len(picked) == vertex_count else picked
+
     # An accessor shorter or wider than the primitive's vertices is refused instead of read past.
     def _read(self, attributes: dict, name: str, vertex_count: int, *components: int) -> np.ndarray | None:
         if name not in attributes:
             return None
         self._require_shape(attributes[name], name, vertex_count, components)
-        return self._file.read_floats(attributes[name])
+        return self._file.read_floats(attributes[name], self._picked)
 
     def _require_shape(self, accessor: int, name: str, vertex_count: int, components: tuple[int, ...]) -> None:
         count = self._file.accessor_count(accessor)
@@ -289,19 +347,27 @@ class _MeshBuilder:
         while (values := self._read(attributes, f"TEXCOORD_{len(texcoords)}", count, 2)) is not None:
             texcoords.append(values.reshape(-1, 2))
         skin_sets = []
+        skin_accessors = []
         while f"JOINTS_{len(skin_sets)}" in attributes and f"WEIGHTS_{len(skin_sets)}" in attributes:
             set_name = len(skin_sets)
             self._require_shape(attributes[f"JOINTS_{set_name}"], f"JOINTS_{set_name}", count, (SLOT_COUNT,))
             weights = self._read(attributes, f"WEIGHTS_{set_name}", count, SLOT_COUNT).reshape(-1, SLOT_COUNT)
-            infinite = np.flatnonzero(~np.isfinite(weights).all(axis=1))
-            if len(infinite):
-                raise AssetFormatError(f"Vertex {infinite[0]} has a weight that is not finite; weights must be finite.")
-            skin_sets.append((self._file.read_unsigned(attributes[f"JOINTS_{set_name}"]).reshape(-1, SLOT_COUNT), weights))
+            infinite = self._first_not_finite(attributes[f"WEIGHTS_{set_name}"], count, weights)
+            if infinite is not None:
+                raise AssetFormatError(f"Vertex {infinite} has a weight that is not finite; weights must be finite.")
+            skin_sets.append((self._file.read_unsigned(attributes[f"JOINTS_{set_name}"], self._picked).reshape(-1, SLOT_COUNT), weights))
+            skin_accessors.append((attributes[f"JOINTS_{set_name}"], attributes[f"WEIGHTS_{set_name}"]))
         self._count_unsupported_attributes(attributes, len(texcoords), len(skin_sets))
         if skin_sets and self._skin is None:
             self._ledger.add(UNSKINNED_JOINTS)
             skin_sets = []
+            skin_accessors = []
         self._any_joints |= bool(skin_sets)
+        rows = count if self._picked is None else len(self._picked)
+        self.left_out += count - rows
+        if self._leave_out and skin_accessors:
+            self._skinned.append((self._full_vertex_count, count, skin_accessors))
+        self._full_vertex_count += count
 
         tangents = None
         if tangent is not None:
@@ -312,7 +378,7 @@ class _MeshBuilder:
             if self._file.accessor_components(attributes["COLOR_0"]) == 4:
                 colors = color.reshape(-1, 4)
             else:
-                colors = np.concatenate([color.reshape(-1, 3), np.ones((count, 1), np.float32)], axis=1)
+                colors = np.concatenate([color.reshape(-1, 3), np.ones((rows, 1), np.float32)], axis=1)
         uv_channels = []
         for texcoord in texcoords:
             flipped = np.stack([texcoord[:, 0], _ONE - texcoord[:, 1]], axis=1)
@@ -324,8 +390,56 @@ class _MeshBuilder:
             tangents=tangents,
             colors=colors,
             uv_channels=uv_channels,
-            influences=[self._influences(skin_sets, vertex) for vertex in range(count)]))
-        self._vertex_count += count
+            influences=[self._influences(skin_sets, vertex) for vertex in range(rows)]))
+        self._vertex_count += rows
+
+    def _first_not_finite(self, weights_accessor: int, count: int, read: np.ndarray) -> int | None:
+        if not self._leave_out:
+            infinite = np.flatnonzero(~np.isfinite(read).all(axis=1))
+            return int(infinite[0]) if len(infinite) else None
+        key = ("not-finite", weights_accessor)
+        if key not in self._file.skin_set_values:
+            found = None
+            for elements in _stretches(count):
+                infinite = np.flatnonzero(~np.isfinite(self._file.read_floats(weights_accessor, elements).reshape(-1, SLOT_COUNT)).all(axis=1))
+                if len(infinite):
+                    found = int(elements[infinite[0]])
+                    break
+            self._file.skin_set_values[key] = found
+        return self._file.skin_set_values[key]
+
+    # The highest joint a positive weight names and whether a weight is large enough to overflow a sum.
+    def _joint_values(self, accessors: tuple[int, int], count: int) -> tuple[int, bool]:
+        if accessors not in self._file.skin_set_values:
+            highest, huge = -1, False
+            for elements in _stretches(count):
+                weights = self._file.read_floats(accessors[1], elements)
+                joints = self._file.read_unsigned(accessors[0], elements)
+                positive = weights > 0
+                if positive.any():
+                    highest = max(highest, int(joints[positive].max()))
+                    huge |= bool(weights[positive].max() > np.finfo(np.float32).max / 16)
+            self._file.skin_set_values[accessors] = (highest, huge)
+        return self._file.skin_set_values[accessors]
+
+    # Refuses in vertex order what a vertex left out would have been refused for.
+    def _require_bindable(self, joint_count: int) -> None:
+        def stretches(accessors: list[tuple[int, int]], count: int):
+            for elements in _stretches(count):
+                sets = [(self._file.read_unsigned(joints, elements).reshape(-1, SLOT_COUNT),
+                         self._file.read_floats(weights, elements).reshape(-1, SLOT_COUNT)) for joints, weights in accessors]
+                yield int(elements[0]), [self._influences(sets, row) for row in range(len(elements))]
+
+        for start, count, accessors in self._skinned:
+            if any(self._joint_values(pair, count)[0] >= joint_count for pair in accessors):
+                for first, influences in stretches(accessors, count):
+                    _require_joints(influences, start + first, joint_count)
+        if self._influence_trim != BoneInfluenceTrim.RENORMALIZE:
+            return
+        for start, count, accessors in self._skinned:
+            if any(self._joint_values(pair, count)[1] for pair in accessors):
+                for first, influences in stretches(accessors, count):
+                    engine_bindings(influences, True, start + first)
 
     def _count_unsupported_attributes(self, attributes: dict, texcoord_count: int, skin_set_count: int) -> None:
         for name in attributes:
@@ -400,10 +514,8 @@ class _MeshBuilder:
             mesh.bones.append(Bone(self._bone_name(node), bind_pose))
 
         influences = [influence for block in self._blocks for influence in block.influences]
-        for vertex, vertex_influences in enumerate(influences):
-            if any(joint >= len(joints) for joint, _ in vertex_influences):
-                highest = max(joint for joint, _ in vertex_influences)
-                raise AssetFormatError(f"Vertex {vertex} names joint {highest}; the skin has {len(joints)}.")
+        self._require_bindable(len(joints))
+        _require_joints(influences, 0, len(joints))
         mesh.bone_indices, mesh.bone_weights, trimmed = engine_bindings(influences, self._influence_trim == BoneInfluenceTrim.RENORMALIZE)
         self._ledger.add(BONE_INFLUENCES_OVER_4, trimmed)
 

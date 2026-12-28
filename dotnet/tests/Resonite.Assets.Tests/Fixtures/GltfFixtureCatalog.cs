@@ -6,8 +6,18 @@ namespace Resonite.Assets.Tests.Fixtures;
 // `fixtures/gltf/NAME.converted.plain.meshx` is GltfToMesh's output with the listed losses allowed.
 public sealed record GltfCase(string Name, Func<TestGltf> Build, string[] AllowedLosses, string? MeshName = null);
 
+// `NAME.unused.plain.meshx` is the output with unused vertices left out, `LeftOut` of them.
+public sealed record UnusedVertexCase(string Name, Func<TestGltf> Build, string[] AllowedLosses, int LeftOut);
+
 public static class GltfFixtureCatalog
 {
+    public static IReadOnlyList<UnusedVertexCase> UnusedVertices { get; } =
+    [
+        new("shared_vertices_partly_used", PartlyUsed, [GltfToMesh.BoneInfluencesOver4, GltfToMesh.LinePrimitives], LeftOut: 7),
+        new("no_vertex_used", NoneUsed, [], LeftOut: 3),
+        new("damaged_line_indices", DamagedLineIndices, [GltfToMesh.LinePrimitives], LeftOut: 1),
+    ];
+
     public static IReadOnlyList<GltfCase> Cases { get; } =
     [
         new("quad_attributes", QuadAttributes, []),
@@ -40,6 +50,18 @@ public static class GltfFixtureCatalog
             gltf.Floats([1, 0, 0, 0, float.PositiveInfinity, 0.5f, 0, 0, 0.2f, 0.3f, 0.5f, 0, 0.6f, 0.4f, 0, 0], "VEC4"))),
         ("short_inverse_bind_matrices", () => Changed(Skinned(), gltf => Accessor(gltf, (int)gltf.Array("skins")[0]!["inverseBindMatrices"]!)["count"] = 2)),
         ("sparse_past_count", () => Changed(MorphTargets(), gltf => Accessor(gltf, (int)Primitive(gltf)["targets"]![1]!["POSITION"]!)["sparse"]!["count"] = 5)),
+        ("index_out_of_range", () => Changed(QuadAttributes(), gltf => Primitive(gltf)["indices"] =
+            gltf.Integers(TestGltf.UnsignedByte, [0, 1, 2, 0, 2, 4], "SCALAR"))),
+        ("unused_infinite_weight", () => Changed(WithVertexThreeUnused(), gltf => Attributes(gltf)["WEIGHTS_0"] =
+            gltf.Floats([1, 0, 0, 0, 0.5f, 0.5f, 0, 0, 0.2f, 0.3f, 0.5f, 0, float.NaN, 0.4f, 0, 0], "VEC4"))),
+        ("unused_joint_past_skin", () => Changed(WithVertexThreeUnused(), gltf => Attributes(gltf)["JOINTS_0"] =
+            gltf.Integers(TestGltf.UnsignedByte, [0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 2, 0, 7, 1, 0, 0], "VEC4"))),
+        ("sparse_index_past_count", () => Changed(MorphTargets(), gltf =>
+        {
+            int elements = gltf.Integers(TestGltf.UnsignedShort, [1, 9], "SCALAR");
+            Accessor(gltf, (int)Primitive(gltf)["targets"]![1]!["POSITION"]!)["sparse"]!["indices"]!["bufferView"] =
+                (int)Accessor(gltf, elements)["bufferView"]!;
+        })),
         ("chunk_past_end", () =>
         {
             byte[] glb = QuadAttributes().Glb();
@@ -64,6 +86,93 @@ public static class GltfFixtureCatalog
     {
         change(gltf);
         return gltf.Glb();
+    }
+
+    private static TestGltf WithVertexThreeUnused()
+    {
+        TestGltf gltf = Skinned();
+        Primitive(gltf)["indices"] = gltf.Integers(TestGltf.UnsignedShort, [0, 1, 2, 2, 1, 0], "SCALAR");
+        return gltf;
+    }
+
+    // Vertices 0, 2, 4, 7 and 11 of the first set and 0 and 2 of the second are used by nothing.
+    private static TestGltf PartlyUsed()
+    {
+        const int Count = 12;
+        var gltf = new TestGltf();
+        float[] positions = [.. Enumerable.Range(0, Count).SelectMany(vertex => new float[] { vertex, vertex * 0.5f, -vertex })];
+        float[] normals = [.. Enumerable.Range(0, Count).SelectMany(vertex => vertex % 2 == 0 ? new float[] { 0, 0, 1 } : [0, 0.6f, 0.8f])];
+        int[] positionAndNormal = gltf.Interleaved(Count, (positions, "VEC3"), (normals, "VEC3"));
+        int tangent = gltf.Floats([.. Enumerable.Range(0, Count).SelectMany(vertex => new float[] { 1, 0, 0, vertex % 3 == 0 ? -1 : 1 })], "VEC4");
+        int color = gltf.Integers(TestGltf.UnsignedByte, [.. Enumerable.Range(0, Count * 4).Select(value => (long)(value * 5 % 256))], "VEC4", normalized: true);
+        int texcoord0 = gltf.Floats([.. Enumerable.Range(0, Count * 2).Select(value => value / 32f)], "VEC2");
+        int texcoord1 = gltf.Integers(TestGltf.UnsignedShort, [.. Enumerable.Range(0, Count * 2).Select(value => (long)(65535 - value * 2048))], "VEC2", normalized: true);
+        // Vertices 0 and 5 have six influences, one of them used.
+        int joints0 = gltf.Integers(TestGltf.UnsignedByte, [.. Enumerable.Range(0, Count).SelectMany(vertex => new long[] { vertex % 3, 3, 4, 5 })], "VEC4");
+        int weights0 = gltf.Floats([.. Enumerable.Range(0, Count).SelectMany(vertex => vertex is 0 or 5
+            ? new float[] { 0.3f, 0.2f, 0.2f, 0.1f } : [1, 0, 0, 0])], "VEC4");
+        int joints1 = gltf.Integers(TestGltf.UnsignedByte, [.. Enumerable.Range(0, Count).SelectMany(_ => new long[] { 6, 1, 0, 0 })], "VEC4");
+        int weights1 = gltf.Floats([.. Enumerable.Range(0, Count).SelectMany(vertex => vertex is 0 or 5
+            ? new float[] { 0.15f, 0.05f, 0, 0 } : [0, 0, 0, 0])], "VEC4");
+        int dense = gltf.Floats([.. Enumerable.Range(0, Count * 3).Select(value => value / 64f)], "VEC3", withBounds: true);
+        int sparse = gltf.Sparse(Count, "VEC3", [2, 3, 6, 11], [1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 1]);
+        int[] jointNodes = [.. Enumerable.Range(0, 7).Select(joint => gltf.Add("nodes", new JsonObject { ["name"] = $"Joint {joint}" }))];
+        int skin = gltf.Add("skins", new JsonObject { ["joints"] = new JsonArray([.. jointNodes.Select(node => (JsonNode)node)]) });
+        int second = gltf.Floats([0, 0, 5, 1, 0, 5, 2, 0, 5, 3, 0, 5, 4, 0, 5], "VEC3", withBounds: true);
+
+        JsonObject Shared(int mode, long[] indices) => new()
+        {
+            ["attributes"] = new JsonObject
+            {
+                ["POSITION"] = positionAndNormal[0],
+                ["NORMAL"] = positionAndNormal[1],
+                ["TANGENT"] = tangent,
+                ["COLOR_0"] = color,
+                ["TEXCOORD_0"] = texcoord0,
+                ["TEXCOORD_1"] = texcoord1,
+                ["JOINTS_0"] = joints0,
+                ["WEIGHTS_0"] = weights0,
+                ["JOINTS_1"] = joints1,
+                ["WEIGHTS_1"] = weights1,
+            },
+            ["indices"] = gltf.Integers(TestGltf.UnsignedShort, indices, "SCALAR"),
+            ["targets"] = new JsonArray(new JsonObject { ["POSITION"] = dense }, new JsonObject { ["POSITION"] = sparse }),
+            ["mode"] = mode,
+        };
+        AddMesh(gltf, "Partly Used",
+            [
+                Shared(4, [1, 3, 5, 5, 3, 6]),
+                Shared(5, [6, 8, 5]),
+                Shared(0, [9, 9]),
+                Shared(1, [10, 1]),
+                new JsonObject { ["attributes"] = new JsonObject { ["POSITION"] = second }, ["indices"] = gltf.Integers(TestGltf.UnsignedByte, [4, 1, 3], "SCALAR") },
+            ], skin, extraRoots: jointNodes);
+        return gltf;
+    }
+
+    // Every attribute, a morph target and a skin, with an index list of nothing.
+    private static TestGltf NoneUsed()
+    {
+        TestGltf gltf = Skinned();
+        int position = Attribute(gltf, "POSITION");
+        foreach (string name in new[] { "POSITION", "NORMAL", "JOINTS_0", "WEIGHTS_0" })
+            Accessor(gltf, Attribute(gltf, name))["count"] = 3;
+        int texcoord = gltf.Floats([0, 0, 1, 0, 0, 1], "VEC2");
+        Attributes(gltf)["TEXCOORD_0"] = texcoord;
+        Primitive(gltf)["targets"] = new JsonArray(new JsonObject { ["POSITION"] = position });
+        Primitive(gltf)["indices"] = gltf.Integers(TestGltf.UnsignedShort, [], "SCALAR");
+        return gltf;
+    }
+
+    private static TestGltf DamagedLineIndices()
+    {
+        var gltf = new TestGltf();
+        int position = gltf.Floats([0, 0, 0, 1, 0, 0, 0, 1, 0, 9, 9, 9], "VEC3", withBounds: true);
+        int lineIndices = gltf.Floats([0, 1], "SCALAR");
+        AddMesh(gltf, "Lines",
+            new JsonObject { ["attributes"] = new JsonObject { ["POSITION"] = position }, ["indices"] = gltf.Integers(TestGltf.UnsignedByte, [0, 1, 2], "SCALAR") },
+            new JsonObject { ["attributes"] = new JsonObject { ["POSITION"] = position }, ["indices"] = lineIndices, ["mode"] = 1 });
+        return gltf;
     }
 
     private static JsonObject Primitive(TestGltf gltf) => (JsonObject)gltf.Array("meshes")[0]!["primitives"]![0]!;

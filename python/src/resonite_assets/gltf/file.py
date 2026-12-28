@@ -110,6 +110,9 @@ class GltfFile:
         self.root = root
         self._buffers = buffers
         self._placements: dict[int, MeshPlacement] | None = None
+        # What partial reads and checks learn once per file, so each further mesh costs only what it uses.
+        self._sparse_entries: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+        self.skin_set_values: dict[tuple, object] = {}
 
     @classmethod
     def read_file(cls, path: str | Path) -> GltfFile:
@@ -159,10 +162,10 @@ class GltfFile:
         return _components_of(self.item("accessors", accessor)["type"])
 
     # Every component as float32, normalized integers scaled as the glTF specification says.
-    def read_floats(self, accessor: int) -> np.ndarray:
+    def read_floats(self, accessor: int, elements: np.ndarray | None = None) -> np.ndarray:
         description = self.item("accessors", accessor)
         component_type = description["componentType"]
-        values = self._read_components(description).astype(np.float32)
+        values = self._read_components(accessor, description, elements).astype(np.float32)
         if not description.get("normalized", False) or component_type not in _NORMALIZED_DIVISORS:
             return values
         divisor, signed = _NORMALIZED_DIVISORS[component_type]
@@ -170,14 +173,14 @@ class GltfFile:
         return np.maximum(scaled, np.float32(-1)) if signed else scaled
 
     # Unsigned integer components such as indices and joints, refusing floats.
-    def read_unsigned(self, accessor: int) -> np.ndarray:
+    def read_unsigned(self, accessor: int, elements: np.ndarray | None = None) -> np.ndarray:
         description = self.item("accessors", accessor)
         component_type = description["componentType"]
         if component_type not in _UNSIGNED:
             raise AssetFormatError(f"Accessor {accessor} has component type {component_type}, expected an unsigned integer.")
-        return self._read_components(description).astype(np.uint32)
+        return self._read_components(accessor, description, elements).astype(np.uint32)
 
-    def _read_components(self, description: dict) -> np.ndarray:
+    def _read_components(self, accessor: int, description: dict, picked: np.ndarray | None) -> np.ndarray:
         count = description["count"]
         components = _components_of(description["type"])
         dtype = _DTYPES.get(description["componentType"])
@@ -191,32 +194,50 @@ class GltfFile:
             accessor_offset = description.get("byteOffset", 0)
             if accessor_offset < 0 or (count > 0 and accessor_offset + (count - 1) * stride + element_size > length):
                 raise AssetFormatError(f"An accessor of {count} elements reads past the end of buffer view {description['bufferView']}.")
-            values = np.ndarray((count, components), dtype, buffer=data, offset=start + accessor_offset,
-                                strides=(stride, dtype.itemsize)).reshape(-1).copy()
+            view = np.ndarray((count, components), dtype, buffer=data, offset=start + accessor_offset,
+                              strides=(stride, dtype.itemsize))
+            values = view.reshape(-1).copy() if picked is None else view[picked].reshape(-1)
         else:
-            values = np.zeros(count * components, dtype)
+            values = np.zeros((count if picked is None else len(picked)) * components, dtype)
         if "sparse" in description:
-            self._apply_sparse(description["sparse"], values, components, dtype)
+            self._apply_sparse(accessor, description["sparse"], values, count, picked, components, dtype)
         return values
 
-    def _apply_sparse(self, sparse: dict, values: np.ndarray, components: int, dtype: np.dtype) -> None:
+    def _apply_sparse(self, accessor: int, sparse: dict, values: np.ndarray, element_count: int, picked: np.ndarray | None,
+                      components: int, dtype: np.dtype) -> None:
         count = sparse["count"]
         indices = sparse["indices"]
         index_type = indices["componentType"]
         if index_type not in _UNSIGNED:
             raise AssetFormatError(f"Component type {index_type} is not an unsigned integer.")
-        element_count = len(values) // components
         if not 0 <= count <= element_count:
             raise AssetFormatError(f"A sparse accessor replaces {count} of its {element_count} elements.")
         index_dtype = _DTYPES[index_type]
         index_bytes, index_start = self._sparse_start(indices, index_dtype.itemsize, count)
         value_bytes, value_start = self._sparse_start(sparse["values"], components * dtype.itemsize, count)
-        elements = np.frombuffer(index_bytes, index_dtype, count, index_start).astype(np.int64)
         replacements = np.frombuffer(value_bytes, dtype, count * components, value_start).reshape(count, components)
-        past = elements[elements >= element_count]
-        if len(past):
-            raise AssetFormatError(f"A sparse accessor names element {past[0]} of {element_count}.")
-        values.reshape(-1, components)[elements] = replacements
+
+        def named() -> np.ndarray:
+            elements = np.frombuffer(index_bytes, index_dtype, count, index_start).astype(np.int64)
+            past = elements[elements >= element_count]
+            if len(past):
+                raise AssetFormatError(f"A sparse accessor names element {past[0]} of {element_count}.")
+            return elements
+
+        if picked is None:
+            values.reshape(-1, components)[named()] = replacements
+            return
+        if accessor not in self._sparse_entries:
+            elements = named()
+            # A stable sort keeps file order, so the last entry naming an element is found and wins.
+            order = np.argsort(elements, kind="stable")
+            self._sparse_entries[accessor] = (elements[order], order)
+        elements, order = self._sparse_entries[accessor]
+        if not len(elements):
+            return
+        at = np.searchsorted(elements, picked, side="right") - 1
+        rows = np.flatnonzero((at >= 0) & (elements[at] == picked))
+        values.reshape(-1, components)[rows] = replacements[order[at[rows]]]
 
     # Where tightly packed sparse data starts, after checking it lies inside its buffer view.
     def _sparse_start(self, part: dict, element_size: int, count: int) -> tuple[bytes, int]:

@@ -160,6 +160,22 @@
       "error": "invalid_data"
     },
     {
+      "input": "malformed/index_out_of_range.glb",
+      "error": "invalid_data"
+    },
+    {
+      "input": "malformed/unused_infinite_weight.glb",
+      "error": "invalid_data"
+    },
+    {
+      "input": "malformed/unused_joint_past_skin.glb",
+      "error": "invalid_data"
+    },
+    {
+      "input": "malformed/sparse_index_past_count.glb",
+      "error": "invalid_data"
+    },
+    {
       "input": "malformed/chunk_past_end.glb",
       "error": "invalid_data"
     }
@@ -346,6 +362,42 @@
           "morph_name": null
         }
       ]
+    }
+  ],
+  "unused_vertices": [
+    {
+      "input": "shared_vertices_partly_used.glb",
+      "output": "shared_vertices_partly_used.unused.plain.meshx",
+      "allow": [
+        "bone-influences-over-4",
+        "line-primitives"
+      ],
+      "losses": {
+        "bone-influences-over-4": 1,
+        "line-primitives": 1
+      },
+      "warnings": 1,
+      "left_out": 7
+    },
+    {
+      "input": "no_vertex_used.glb",
+      "output": "no_vertex_used.unused.plain.meshx",
+      "allow": [],
+      "losses": {},
+      "warnings": 1,
+      "left_out": 3
+    },
+    {
+      "input": "damaged_line_indices.glb",
+      "output": "damaged_line_indices.unused.plain.meshx",
+      "allow": [
+        "line-primitives"
+      ],
+      "losses": {
+        "line-primitives": 1
+      },
+      "warnings": 0,
+      "left_out": 1
     }
   ]
 }

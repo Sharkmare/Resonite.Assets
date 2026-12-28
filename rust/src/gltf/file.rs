@@ -1,10 +1,10 @@
 //! A glTF 2.0 asset from a .glb, or a .gltf with buffers beside it or embedded as data URIs.
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::error::{invalid_data, not_supported, Result};
-use crate::gltf::to_mesh::MeshPlacement;
+use crate::gltf::to_mesh::{MeshPlacement, SkinSetValues};
 use crate::json::Json;
 
 pub const GLB_MAGIC: u32 = 0x4654_6C67;
@@ -43,6 +43,9 @@ pub struct GltfFile {
     root: Json,
     buffers: Vec<Vec<u8>>,
     placements: OnceLock<HashMap<usize, MeshPlacement>>,
+    // What partial reads and checks learn once per file, so each further mesh costs only what it uses.
+    sparse_entries: Mutex<HashMap<usize, Arc<Vec<u64>>>>,
+    pub(crate) skin_sets: Mutex<HashMap<(usize, usize), SkinSetValues>>,
 }
 
 impl GltfFile {
@@ -72,6 +75,8 @@ impl GltfFile {
             root,
             buffers,
             placements: OnceLock::new(),
+            sparse_entries: Mutex::default(),
+            skin_sets: Mutex::default(),
         })
     }
 
@@ -129,16 +134,33 @@ impl GltfFile {
 
     // Normalized integers are scaled as the glTF specification says, others converted as they are.
     pub fn read_floats(&self, accessor: usize) -> Result<Vec<f32>> {
+        self.read_floats_at(accessor, None)
+    }
+
+    // Only the named elements are read, and None means all of them.
+    pub(crate) fn read_floats_at(
+        &self,
+        accessor: usize,
+        elements: Option<&[usize]>,
+    ) -> Result<Vec<f32>> {
         let description = self.item("accessors", accessor)?;
         let kind = required_integer(description, "componentType")?;
         let normalized = matches!(description.get("normalized"), Some(Json::Bool(true)));
-        self.read_components(description, |bytes, offset| {
+        self.read_components(accessor, description, elements, |bytes, offset| {
             read_float(bytes, offset, kind, normalized)
         })
     }
 
     // Unsigned integer components (indices, joints), refusing floats.
     pub fn read_unsigned(&self, accessor: usize) -> Result<Vec<u32>> {
+        self.read_unsigned_at(accessor, None)
+    }
+
+    pub(crate) fn read_unsigned_at(
+        &self,
+        accessor: usize,
+        elements: Option<&[usize]>,
+    ) -> Result<Vec<u32>> {
         let description = self.item("accessors", accessor)?;
         let kind = required_integer(description, "componentType")?;
         if !is_unsigned(kind) {
@@ -146,14 +168,16 @@ impl GltfFile {
                 "Accessor {accessor} has component type {kind}, expected an unsigned integer."
             )));
         }
-        self.read_components(description, |bytes, offset| {
+        self.read_components(accessor, description, elements, |bytes, offset| {
             read_unsigned(bytes, offset, kind)
         })
     }
 
     fn read_components<T: Copy + Default>(
         &self,
+        accessor: usize,
         description: &Json,
+        picked: Option<&[usize]>,
         read: impl Fn(&[u8], usize) -> Result<T>,
     ) -> Result<Vec<T>> {
         let count = required_index(description, "count")?;
@@ -182,37 +206,56 @@ impl GltfFile {
             }
             source = Some((bytes, start + accessor_offset, stride));
         }
+        let rows = picked.map_or(count, <[usize]>::len);
+        let held = if picked.is_some() {
+            rows * components
+        } else {
+            total
+        };
         let mut values = Vec::new();
-        values.try_reserve_exact(total).map_err(|_| {
+        values.try_reserve_exact(held).map_err(|_| {
             invalid_data(format!(
-                "An accessor of {total} components cannot be held in memory."
+                "An accessor of {held} components cannot be held in memory."
             ))
         })?;
-        values.resize(total, T::default());
+        values.resize(held, T::default());
         if let Some((bytes, start, stride)) = source {
-            for element in 0..count {
+            for row in 0..rows {
+                let element = picked.map_or(row, |elements| elements[row]);
                 for component in 0..components {
-                    values[element * components + component] =
+                    values[row * components + component] =
                         read(bytes, start + element * stride + component * component_size)?;
                 }
             }
         }
         if let Some(sparse) = description.get("sparse") {
-            self.apply_sparse(sparse, &mut values, components, component_size, &read)?;
+            self.apply_sparse(
+                accessor,
+                sparse,
+                count,
+                picked,
+                &mut values,
+                components,
+                component_size,
+                &read,
+            )?;
         }
         Ok(values)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn apply_sparse<T>(
         &self,
+        accessor: usize,
         sparse: &Json,
+        elements: usize,
+        picked: Option<&[usize]>,
         values: &mut [T],
         components: usize,
         component_size: usize,
         read: &impl Fn(&[u8], usize) -> Result<T>,
     ) -> Result<()> {
         let count = required_index(sparse, "count")?;
-        let elements = values.len() / components;
         if count > elements {
             return Err(invalid_data(format!(
                 "A sparse accessor replaces {count} of its {elements} elements."
@@ -229,7 +272,7 @@ impl GltfFile {
             .ok_or_else(|| invalid_data("A sparse accessor has no values."))?;
         let (value_bytes, value_start) =
             self.sparse_start(sparse_values, components * component_size, count)?;
-        for entry in 0..count {
+        let named = |entry: usize| {
             let element =
                 read_unsigned(index_bytes, index_start + entry * index_size, index_kind)? as usize;
             if element >= elements {
@@ -237,12 +280,45 @@ impl GltfFile {
                     "A sparse accessor names element {element} of {elements}."
                 )));
             }
+            Ok(element)
+        };
+        let mut replace = |row: usize, entry: usize| -> Result<()> {
             for component in 0..components {
-                let target = &mut values[element * components + component];
-                *target = read(
+                values[row * components + component] = read(
                     value_bytes,
                     value_start + (entry * components + component) * component_size,
                 )?;
+            }
+            Ok(())
+        };
+        let Some(picked) = picked else {
+            for entry in 0..count {
+                replace(named(entry)?, entry)?;
+            }
+            return Ok(());
+        };
+        // Each entry as element and then position, sorted, so the last entry naming an element wins.
+        let kept = self.sparse_entries.lock().unwrap().get(&accessor).cloned();
+        let sorted = match kept {
+            Some(sorted) => sorted,
+            None => {
+                let mut packed = (0..count)
+                    .map(|entry| Ok((named(entry)? as u64) << 32 | entry as u64))
+                    .collect::<Result<Vec<u64>>>()?;
+                packed.sort_unstable();
+                let packed = Arc::new(packed);
+                self.sparse_entries
+                    .lock()
+                    .unwrap()
+                    .insert(accessor, Arc::clone(&packed));
+                packed
+            }
+        };
+        for (row, &element) in picked.iter().enumerate() {
+            let after =
+                sorted.partition_point(|&key| key <= (element as u64) << 32 | u64::from(u32::MAX));
+            if after > 0 && (sorted[after - 1] >> 32) as usize == element {
+                replace(row, sorted[after - 1] as u32 as usize)?;
             }
         }
         Ok(())

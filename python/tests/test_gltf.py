@@ -45,6 +45,26 @@ def test_every_case_converts_to_its_meshx_with_the_listed_losses(case):
     assert len(conversion.warnings) == case["warnings"]
 
 
+@pytest.mark.parametrize("case", CASES["unused_vertices"], ids=lambda case: case["input"])
+def test_leaving_out_unused_vertices_matches_the_shared_output_and_counts_them(case):
+    options = GltfMeshOptions(allowed_losses=case["allow"], leave_out_unused_vertices=True)
+    conversion = to_mesh.convert_file(fixture_path(f"gltf/{case['input']}"), options)
+
+    assert plain(conversion.mesh) == fixture_bytes(f"gltf/{case['output']}")
+    assert {loss.name: loss.count for loss in conversion.losses} == case["losses"]
+    assert len(conversion.warnings) == case["warnings"]
+    assert conversion.unused_vertices_left_out == case["left_out"]
+
+
+@pytest.mark.parametrize("case", CASES["cases"], ids=lambda case: case["input"])
+def test_a_mesh_that_uses_every_vertex_is_the_same_with_the_option(case):
+    options = GltfMeshOptions(mesh_name=case["mesh"], allowed_losses=case["allow"], leave_out_unused_vertices=True)
+    conversion = to_mesh.convert_file(fixture_path(f"gltf/{case['input']}"), options)
+
+    assert plain(conversion.mesh) == fixture_bytes(f"gltf/{case['output']}")
+    assert conversion.unused_vertices_left_out == 0
+
+
 @pytest.mark.parametrize("container", CASES["containers"], ids=lambda container: container["input"])
 def test_gltf_with_separate_or_embedded_buffers_converts_like_the_glb(container):
     from_gltf = to_mesh.convert_file(fixture_path(f"gltf/{container['input']}")).mesh
@@ -53,10 +73,12 @@ def test_gltf_with_separate_or_embedded_buffers_converts_like_the_glb(container)
     assert plain(from_gltf) == plain(from_glb)
 
 
+@pytest.mark.parametrize("leave_out", [False, True])
 @pytest.mark.parametrize("case", CASES["malformed"], ids=lambda case: case["input"])
-def test_a_malformed_file_is_refused_as_invalid_data(case):
+def test_a_malformed_file_is_refused_as_invalid_data(case, leave_out):
+    options = GltfMeshOptions(allowed_losses=to_mesh.LOSS_NAMES, leave_out_unused_vertices=leave_out)
     with pytest.raises(AssetFormatError):
-        to_mesh.convert_file(fixture_path(f"gltf/{case['input']}"), GltfMeshOptions(allowed_losses=to_mesh.LOSS_NAMES))
+        to_mesh.convert_file(fixture_path(f"gltf/{case['input']}"), options)
 
 
 @pytest.mark.parametrize("case", CASES["attribute_names"], ids=lambda case: case["input"])

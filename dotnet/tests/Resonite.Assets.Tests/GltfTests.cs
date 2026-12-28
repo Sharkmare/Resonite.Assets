@@ -95,7 +95,9 @@ public class GltfTests
     [MemberData(nameof(MalformedInputs))]
     public void A_malformed_file_is_refused_as_invalid_data(string input)
     {
-        Assert.Throws<InvalidDataException>(() => GltfToMesh.Convert(Path.Combine(FixtureFiles.Root, "gltf", input), new GltfMeshOptions { AllowedLosses = GltfToMesh.LossNames }));
+        foreach (bool leaveOut in new[] { false, true })
+            Assert.Throws<InvalidDataException>(() => GltfToMesh.Convert(Path.Combine(FixtureFiles.Root, "gltf", input),
+                new GltfMeshOptions { AllowedLosses = GltfToMesh.LossNames, LeaveOutUnusedVertices = leaveOut }));
     }
 
     [Fact]
@@ -361,6 +363,60 @@ public class GltfTests
         }
         return data;
     }
+
+    [Theory]
+    [MemberData(nameof(UnusedCaseNames))]
+    public void Leaving_out_unused_vertices_matches_its_fixture_and_counts_them(string name)
+    {
+        UnusedVertexCase unusedCase = GltfFixtureCatalog.UnusedVertices.Single(candidate => candidate.Name == name);
+        GltfMeshConversion conversion = GltfToMesh.Convert(FixtureFiles.PathOf($"gltf/{name}.glb"),
+            new GltfMeshOptions { AllowedLosses = unusedCase.AllowedLosses, LeaveOutUnusedVertices = true });
+
+        Assert.Equal(unusedCase.LeftOut, conversion.UnusedVerticesLeftOut);
+        Assert.Equal(File.ReadAllBytes(FixtureFiles.PathOf($"gltf/{name}.unused.plain.meshx")), MeshXFormat.ToArray(conversion.Mesh, AssetEncoding.Plain));
+    }
+
+    // The default conversion, reduced here by hand to the vertices its submeshes and the lines name.
+    [Fact]
+    public void What_stays_keeps_its_order_and_values()
+    {
+        string path = FixtureFiles.PathOf("gltf/shared_vertices_partly_used.glb");
+        string[] allowed = [GltfToMesh.BoneInfluencesOver4, GltfToMesh.LinePrimitives];
+        Mesh full = GltfToMesh.Convert(path, new GltfMeshOptions { AllowedLosses = allowed }).Mesh;
+        Mesh kept = GltfToMesh.Convert(path, new GltfMeshOptions { AllowedLosses = allowed, LeaveOutUnusedVertices = true }).Mesh;
+
+        int[] used = [1, 3, 5, 6, 8, 9, 10, 13, 15, 16];
+        T[] Pick<T>(T[] values, int width = 1) => [.. used.SelectMany(vertex => values.Skip(vertex * width).Take(width))];
+
+        Assert.Equal(Pick(full.Positions), kept.Positions);
+        Assert.Equal(Pick(full.Normals!), kept.Normals);
+        Assert.Equal(Pick(full.Tangents!), kept.Tangents);
+        Assert.Equal(Pick(full.Colors!), kept.Colors);
+        Assert.Equal(Pick(full.BoneBindings!), kept.BoneBindings);
+        Assert.Equal(full.UvChannels.Count, kept.UvChannels.Count);
+        foreach ((UvChannel before, UvChannel after) in full.UvChannels.Zip(kept.UvChannels))
+            Assert.Equal(Pick(before.Values, before.Dimension), after.Values);
+        Assert.Equal(full.BlendShapes.Count, kept.BlendShapes.Count);
+        foreach ((BlendShape before, BlendShape after) in full.BlendShapes.Zip(kept.BlendShapes))
+            Assert.Equal(Pick(before.Frames[0].PositionDeltas), after.Frames[0].PositionDeltas);
+        Assert.Equal(full.Submeshes.Count, kept.Submeshes.Count);
+        foreach ((Submesh? before, Submesh? after) in full.Submeshes.Zip(kept.Submeshes))
+            Assert.Equal(before!.Indices, after!.Indices.Select(index => used[index]));
+    }
+
+    [Theory]
+    [MemberData(nameof(CaseNames))]
+    public void A_mesh_that_uses_every_vertex_is_the_same_with_the_option(string name)
+    {
+        GltfCase gltfCase = GltfFixtureCatalog.Cases.Single(candidate => candidate.Name == name);
+        GltfMeshConversion conversion = GltfToMesh.Convert(FixtureFiles.PathOf($"gltf/{name}.glb"),
+            new GltfMeshOptions { AllowedLosses = gltfCase.AllowedLosses, MeshName = gltfCase.MeshName, LeaveOutUnusedVertices = true });
+
+        Assert.Equal(0, conversion.UnusedVerticesLeftOut);
+        Assert.Equal(MeshXFormat.ToArray(Converted(name).Mesh, AssetEncoding.Plain), MeshXFormat.ToArray(conversion.Mesh, AssetEncoding.Plain));
+    }
+
+    public static TheoryData<string> UnusedCaseNames() => [.. GltfFixtureCatalog.UnusedVertices.Select(unusedCase => unusedCase.Name)];
 
     public static TheoryData<string> CaseNames() => [.. GltfFixtureCatalog.Cases.Select(gltfCase => gltfCase.Name)];
 

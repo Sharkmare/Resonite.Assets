@@ -3,6 +3,7 @@ use super::file::name_of;
 use crate::engine_import::unique_name;
 use std::collections::HashMap;
 use std::path::Path;
+use std::rc::Rc;
 
 use crate::conversion::{ConversionLoss, LossLedger};
 use crate::engine_import::{engine_binding, mirrored_column_major, SLOT_COUNT};
@@ -56,6 +57,8 @@ pub struct GltfMeshOptions {
     pub influence_trim: BoneInfluenceTrim,
     /// Linear keeps glTF's colours as the author meant, sRGB gives the import's twice-linearised ones.
     pub vertex_colour_profile: ColorProfile,
+    /// Leaves out the vertices no point, line or triangle uses and reads only the rest.
+    pub leave_out_unused_vertices: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -63,6 +66,17 @@ pub struct GltfMeshConversion {
     pub mesh: Mesh,
     pub losses: Vec<ConversionLoss>,
     pub warnings: Vec<String>,
+    pub unused_vertices_left_out: usize,
+}
+
+const SCAN_STRIDE: usize = 1 << 16;
+
+// What one JOINTS_n and WEIGHTS_n pair holds over all its vertices, to refuse damage in unused ones.
+#[derive(Clone, Copy)]
+pub(crate) struct SkinSetValues {
+    highest_joint: Option<usize>,
+    first_not_finite: Option<(usize, f32)>,
+    huge_weight: bool,
 }
 
 pub fn convert_file(
@@ -88,15 +102,16 @@ pub fn convert(file: &GltfFile, options: &GltfMeshOptions) -> Result<GltfMeshCon
     let placement = file.placement(mesh_index)?;
     let (skin, skins_disagree) = (placement.first_skin()?, placement.skins_disagree);
 
-    let mut builder = MeshBuilder::new(file, skin, options.influence_trim);
     let Some(Json::Array(primitives)) = mesh_element.get("primitives") else {
         return Err(invalid_data(format!(
             "Mesh {mesh_index} has no primitives."
         )));
     };
+    let mut builder = MeshBuilder::new(file, primitives, skin, options);
     for primitive in primitives {
         builder.add_primitive(primitive, &mut ledger)?;
     }
+    let left_out = builder.left_out;
     let mut mesh = builder.build(&target_names(mesh_element), &mut ledger)?;
     if mesh.colors.is_some() {
         mesh.color_profile = options.vertex_colour_profile;
@@ -108,6 +123,7 @@ pub fn convert(file: &GltfFile, options: &GltfMeshOptions) -> Result<GltfMeshCon
         mesh,
         losses,
         warnings: scene_warnings(file, mesh_index, mesh_element, skins_disagree)?,
+        unused_vertices_left_out: left_out,
     })
 }
 
@@ -392,11 +408,20 @@ fn triangles(indices: &[u32], mode: i64) -> Result<Vec<[u32; 3]>> {
     })
 }
 
+// One skinned vertex set and the number it starts at when nothing is left out.
+struct SkinnedVertices {
+    start: usize,
+    count: usize,
+    accessors: Vec<(usize, usize)>,
+}
+
 #[derive(Default)]
 struct TargetData {
     positions: Vec<Float3>,
     normals: Vec<Option<Float3>>,
     tangents: Vec<Option<Float3>>,
+    has_normals: bool,
+    has_tangents: bool,
 }
 
 struct MeshBuilder<'file> {
@@ -413,14 +438,43 @@ struct MeshBuilder<'file> {
     targets: Vec<TargetData>,
     shared_vertex_base: HashMap<String, usize>,
     any_joints: bool,
+    primitives: &'file [Json],
+    leave_out: bool,
+    // Set from what the attributes declare, as a vertex set may have no vertex left to show it.
+    any_normals: bool,
+    any_tangents: bool,
+    any_colors: bool,
+    // The vertices of the set being read that are used, or None for all of them.
+    picked: Option<Rc<[usize]>>,
+    picked_by_key: HashMap<String, Option<Rc<[usize]>>>,
+    index_reads: HashMap<usize, Rc<[u32]>>,
+    skinned: Vec<SkinnedVertices>,
+    full_vertex_count: usize,
+    left_out: usize,
 }
 
 impl<'file> MeshBuilder<'file> {
-    fn new(file: &'file GltfFile, skin: Option<usize>, influence_trim: BoneInfluenceTrim) -> Self {
+    fn new(
+        file: &'file GltfFile,
+        primitives: &'file [Json],
+        skin: Option<usize>,
+        options: &GltfMeshOptions,
+    ) -> Self {
         Self {
             file,
             skin,
-            influence_trim,
+            influence_trim: options.influence_trim,
+            primitives,
+            leave_out: options.leave_out_unused_vertices,
+            any_normals: false,
+            any_tangents: false,
+            any_colors: false,
+            picked: None,
+            picked_by_key: HashMap::new(),
+            index_reads: HashMap::new(),
+            skinned: Vec::new(),
+            full_vertex_count: 0,
+            left_out: 0,
             positions: Vec::new(),
             normals: Vec::new(),
             tangents: Vec::new(),
@@ -446,7 +500,121 @@ impl<'file> MeshBuilder<'file> {
             return Ok(None);
         };
         self.require_shape(accessor, name, vertex_count, components)?;
-        self.file.read_floats(accessor).map(Some)
+        self.file
+            .read_floats_at(accessor, self.picked.as_deref())
+            .map(Some)
+    }
+
+    fn indices(&mut self, accessor: usize) -> Result<Rc<[u32]>> {
+        if let Some(indices) = self.index_reads.get(&accessor) {
+            return Ok(Rc::clone(indices));
+        }
+        let indices: Rc<[u32]> = self.file.read_unsigned(accessor)?.into();
+        if self.leave_out {
+            self.index_reads.insert(accessor, Rc::clone(&indices));
+        }
+        Ok(indices)
+    }
+
+    // Every primitive sharing the vertices counts, lines too, though MeshX leaves lines out.
+    fn used_by(&mut self, key: &str, vertex_count: usize) -> Result<Option<Rc<[usize]>>> {
+        let mut used = Vec::new();
+        for primitive in self.primitives {
+            let Some(attributes) = primitive.get("attributes") else {
+                continue;
+            };
+            if vertex_key(primitive, attributes)? != key {
+                continue;
+            }
+            let Some(accessor) = optional_index(primitive, "indices")? else {
+                return Ok(None);
+            };
+            let mode = optional_integer(primitive, "mode")?.unwrap_or(TRIANGLES_MODE);
+            match self.indices(accessor) {
+                Ok(indices) => used.extend(
+                    indices
+                        .iter()
+                        .map(|&index| index as usize)
+                        .filter(|&index| index < vertex_count),
+                ),
+                // A line primitive's indices were never read before, so damage in them refuses nothing.
+                Err(_) if !matches!(mode, POINTS_MODE | TRIANGLES_MODE | STRIP_MODE | FAN_MODE) => {
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        used.sort_unstable();
+        used.dedup();
+        Ok((used.len() != vertex_count).then(|| used.into()))
+    }
+
+    // Every vertex of one skin set, read in pieces small enough to hold one at a time.
+    fn values_of(&self, set: (usize, usize), count: usize) -> Result<SkinSetValues> {
+        if let Some(values) = self.file.skin_sets.lock().unwrap().get(&set) {
+            return Ok(*values);
+        }
+        let mut values = SkinSetValues {
+            highest_joint: None,
+            first_not_finite: None,
+            huge_weight: false,
+        };
+        for elements in stretches(count) {
+            let joints = self.file.read_unsigned_at(set.0, Some(&elements))?;
+            let weights = self.file.read_floats_at(set.1, Some(&elements))?;
+            for (slot, &weight) in weights.iter().enumerate() {
+                if !weight.is_finite() {
+                    let vertex = elements[slot / SLOT_COUNT];
+                    values.first_not_finite.get_or_insert((vertex, weight));
+                } else if weight > 0.0 {
+                    values.highest_joint = values.highest_joint.max(Some(joints[slot] as usize));
+                    values.huge_weight |= weight > f32::MAX / 16.0;
+                }
+            }
+        }
+        self.file.skin_sets.lock().unwrap().insert(set, values);
+        Ok(values)
+    }
+
+    // Refuses in vertex order what a vertex left out would have been refused for.
+    fn require_bindable(&self, joint_count: usize) -> Result<()> {
+        let renormalize = self.influence_trim == BoneInfluenceTrim::Renormalize;
+        for SkinnedVertices {
+            start,
+            count,
+            accessors: sets,
+        } in &self.skinned
+        {
+            let mut suspect = false;
+            for &set in sets {
+                let values = self.values_of(set, *count)?;
+                suspect |= values
+                    .highest_joint
+                    .is_some_and(|joint| joint >= joint_count)
+                    || (renormalize && values.huge_weight);
+            }
+            if !suspect {
+                continue;
+            }
+            for elements in stretches(*count) {
+                let read = sets
+                    .iter()
+                    .map(|&(joints, weights)| {
+                        Ok((
+                            self.file.read_unsigned_at(joints, Some(&elements))?,
+                            self.file.read_floats_at(weights, Some(&elements))?,
+                        ))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                for (row, &element) in elements.iter().enumerate() {
+                    let found = influences(&read, row);
+                    require_joints(&found, start + element, joint_count)?;
+                    if renormalize && found.len() > SLOT_COUNT {
+                        engine_binding(&found, true, start + element)?;
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     fn require_shape(
@@ -486,7 +654,14 @@ impl<'file> MeshBuilder<'file> {
             Some(&base) => base,
             None => {
                 let base = self.positions.len();
-                self.shared_vertex_base.insert(key, base);
+                self.shared_vertex_base.insert(key.clone(), base);
+                self.picked = if self.leave_out {
+                    let position = required_index(attributes, "POSITION")?;
+                    self.used_by(&key, self.file.accessor_count(position)?)?
+                } else {
+                    None
+                };
+                self.picked_by_key.insert(key.clone(), self.picked.clone());
                 self.add_vertices(attributes, ledger)?;
                 self.add_targets(primitive, base, ledger)?;
                 base
@@ -495,14 +670,20 @@ impl<'file> MeshBuilder<'file> {
         let vertex_count = self
             .file
             .accessor_count(required_index(attributes, "POSITION")?)?;
-        let indices = match optional_index(primitive, "indices")? {
-            Some(accessor) => self.file.read_unsigned(accessor)?,
+        let mut indices: Rc<[u32]> = match optional_index(primitive, "indices")? {
+            Some(accessor) => self.indices(accessor)?,
             None => (0..vertex_count as u32).collect(),
         };
         if indices.iter().any(|&index| index as usize >= vertex_count) {
             return Err(invalid_data(format!(
                 "A primitive index is outside its {vertex_count} vertices."
             )));
+        }
+        if let Some(picked) = &self.picked_by_key[&key] {
+            indices = indices
+                .iter()
+                .map(|&index| picked.partition_point(|&used| used < index as usize) as u32)
+                .collect();
         }
         let shifted = |index: u32| (vertex_base + index as usize) as i32;
         self.submeshes.push(if mode == POINTS_MODE {
@@ -550,7 +731,8 @@ impl<'file> MeshBuilder<'file> {
             texcoords.push(values);
         }
         let mut skin_sets = Vec::new();
-        while let (Some(joints), Some(_)) = (
+        let mut skin_accessors = Vec::new();
+        while let (Some(joints), Some(weight_accessor)) = (
             optional_index(attributes, &format!("JOINTS_{}", skin_sets.len()))?,
             optional_index(attributes, &format!("WEIGHTS_{}", skin_sets.len()))?,
         ) {
@@ -559,26 +741,51 @@ impl<'file> MeshBuilder<'file> {
             let weights = self
                 .read(attributes, &format!("WEIGHTS_{set}"), count, &[SLOT_COUNT])?
                 .expect("WEIGHTS was found above");
-            if let Some(position) = weights.iter().position(|weight| !weight.is_finite()) {
+            let not_finite = if self.leave_out {
+                self.values_of((joints, weight_accessor), count)?
+                    .first_not_finite
+            } else {
+                weights
+                    .iter()
+                    .position(|weight| !weight.is_finite())
+                    .map(|position| (position / SLOT_COUNT, weights[position]))
+            };
+            if let Some((vertex, weight)) = not_finite {
                 return Err(invalid_data(format!(
-                    "Vertex {} has a weight of {}; weights must be finite.",
-                    position / SLOT_COUNT,
-                    weights[position]
+                    "Vertex {vertex} has a weight of {weight}; weights must be finite."
                 )));
             }
-            skin_sets.push((self.file.read_unsigned(joints)?, weights));
+            skin_sets.push((
+                self.file.read_unsigned_at(joints, self.picked.as_deref())?,
+                weights,
+            ));
+            skin_accessors.push((joints, weight_accessor));
         }
         count_unsupported_attributes(attributes, texcoords.len(), skin_sets.len(), ledger)?;
         if !skin_sets.is_empty() && self.skin.is_none() {
             ledger.add(UNSKINNED_JOINTS, 1)?;
             skin_sets.clear();
+            skin_accessors.clear();
         }
         self.any_joints |= !skin_sets.is_empty();
+        self.any_normals |= normal.is_some() && count > 0;
+        self.any_tangents |= tangent.is_some() && count > 0;
+        self.any_colors |= color.is_some() && count > 0;
+        let rows = self.picked.as_deref().map_or(count, <[usize]>::len);
+        self.left_out += count - rows;
+        if self.leave_out && !skin_accessors.is_empty() {
+            self.skinned.push(SkinnedVertices {
+                start: self.full_vertex_count,
+                count,
+                accessors: skin_accessors,
+            });
+        }
+        self.full_vertex_count += count;
         while self.uv_channels.len() < texcoords.len() {
             self.uv_channels.push(vec![None; self.positions.len()]);
         }
 
-        for vertex in 0..count {
+        for vertex in 0..rows {
             self.positions.push(mirror(&position, vertex));
             self.normals
                 .push(normal.as_deref().map(|values| mirror(values, vertex)));
@@ -648,6 +855,8 @@ impl<'file> MeshBuilder<'file> {
                 positions: vec![Float3::default(); vertex_base],
                 normals: vec![None; vertex_base],
                 tangents: vec![None; vertex_base],
+                has_normals: false,
+                has_tangents: false,
             });
         }
         for index in 0..self.targets.len() {
@@ -667,8 +876,11 @@ impl<'file> MeshBuilder<'file> {
                     }
                 }
             }
+            let rows = self.picked.as_deref().map_or(count, <[usize]>::len);
             let target = &mut self.targets[index];
-            for vertex in 0..count {
+            target.has_normals |= normal.is_some() && count > 0;
+            target.has_tangents |= tangent.is_some() && count > 0;
+            for vertex in 0..rows {
                 target.positions.push(
                     position
                         .as_deref()
@@ -691,7 +903,7 @@ impl<'file> MeshBuilder<'file> {
             positions: std::mem::take(&mut self.positions),
             ..Mesh::default()
         };
-        if self.normals.iter().any(Option::is_some) {
+        if self.any_normals {
             mesh.normals = Some(
                 self.normals
                     .iter()
@@ -699,7 +911,7 @@ impl<'file> MeshBuilder<'file> {
                     .collect(),
             );
         }
-        if self.tangents.iter().any(Option::is_some) {
+        if self.any_tangents {
             mesh.tangents = Some(
                 self.tangents
                     .iter()
@@ -707,7 +919,7 @@ impl<'file> MeshBuilder<'file> {
                     .collect(),
             );
         }
-        if self.colors.iter().any(Option::is_some) {
+        if self.any_colors {
             mesh.colors = Some(
                 self.colors
                     .iter()
@@ -781,19 +993,10 @@ impl<'file> MeshBuilder<'file> {
                 bind_pose,
             });
         }
+        self.require_bindable(joints.len())?;
         let mut bindings = Vec::with_capacity(self.influences.len());
         for (vertex, vertex_influences) in self.influences.iter().enumerate() {
-            if let Some(highest) = vertex_influences
-                .iter()
-                .map(|&(joint, _)| joint)
-                .filter(|&joint| joint >= joints.len())
-                .max()
-            {
-                return Err(invalid_data(format!(
-                    "Vertex {vertex} names joint {highest}; the skin has {}.",
-                    joints.len()
-                )));
-            }
+            require_joints(vertex_influences, vertex, joints.len())?;
             let trimmed = vertex_influences.len() > SLOT_COUNT;
             if trimmed {
                 ledger.add(BONE_INFLUENCES_OVER_4, 1)?;
@@ -816,6 +1019,22 @@ impl<'file> MeshBuilder<'file> {
         } else {
             name.to_owned()
         })
+    }
+}
+
+fn stretches(count: usize) -> impl Iterator<Item = Vec<usize>> {
+    (0..count)
+        .step_by(SCAN_STRIDE)
+        .map(move |start| (start..count.min(start + SCAN_STRIDE)).collect())
+}
+
+fn require_joints(influences: &[(usize, f32)], vertex: usize, joint_count: usize) -> Result<()> {
+    let highest = influences.iter().map(|&(joint, _)| joint).max();
+    match highest.filter(|&joint| joint >= joint_count) {
+        Some(highest) => Err(invalid_data(format!(
+            "Vertex {vertex} names joint {highest}; the skin has {joint_count}."
+        ))),
+        None => Ok(()),
     }
 }
 
@@ -859,8 +1078,8 @@ fn blend_shape(target: &mut TargetData, name: String, vertex_count: usize) -> Bl
     target.positions.resize(vertex_count, Float3::default());
     target.normals.resize(vertex_count, None);
     target.tangents.resize(vertex_count, None);
-    let has_normals = target.normals.iter().any(Option::is_some);
-    let has_tangents = target.tangents.iter().any(Option::is_some);
+    let has_normals = target.has_normals;
+    let has_tangents = target.has_tangents;
     let dense = |deltas: &[Option<Float3>]| {
         deltas
             .iter()

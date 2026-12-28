@@ -28,6 +28,11 @@ public sealed class GltfFile : IDisposable
 
     private Dictionary<int, MeshPlacement>? placements;
 
+    // What partial reads and checks learn once per file, so each further mesh costs only what it uses.
+    private readonly ConcurrentDictionary<int, long[]> sparseEntries = new();
+
+    internal ConcurrentDictionary<(int Joints, int Weights), SkinSetValues> SkinSets { get; } = new();
+
     private readonly ConcurrentDictionary<string, ILookup<string, int>> indicesByName = new(StringComparer.Ordinal);
 
     private GltfFile(JsonDocument document, byte[][] buffers)
@@ -108,25 +113,30 @@ public sealed class GltfFile : IDisposable
     public int AccessorComponents(int accessor) => ComponentsOf(Item("accessors", accessor).GetProperty("type").GetString());
 
     // Every component as a float, normalized integers scaled as the glTF specification says.
-    public float[] ReadFloats(int accessor)
+    public float[] ReadFloats(int accessor) => ReadFloats(accessor, null);
+
+    // Only the named elements are read, and null means all of them.
+    internal float[] ReadFloats(int accessor, int[]? elements)
     {
         JsonElement description = Item("accessors", accessor);
         int componentType = description.GetProperty("componentType").GetInt32();
         bool normalized = description.TryGetProperty("normalized", out JsonElement flag) && flag.GetBoolean();
-        return ReadComponents(description, (bytes, offset) => ReadFloat(bytes, offset, componentType, normalized));
+        return ReadComponents(accessor, description, elements, (bytes, offset) => ReadFloat(bytes, offset, componentType, normalized));
     }
 
     // Reads unsigned integer components (indices, joints) and refuses floats.
-    public uint[] ReadUnsigned(int accessor)
+    public uint[] ReadUnsigned(int accessor) => ReadUnsigned(accessor, (int[]?)null);
+
+    internal uint[] ReadUnsigned(int accessor, int[]? elements)
     {
         JsonElement description = Item("accessors", accessor);
         int componentType = description.GetProperty("componentType").GetInt32();
         if (componentType is not (ComponentType.UnsignedByte or ComponentType.UnsignedShort or ComponentType.UnsignedInt))
             throw new InvalidDataException($"Accessor {accessor} has component type {componentType}, expected an unsigned integer.");
-        return ReadComponents(description, (bytes, offset) => ReadUnsigned(bytes, offset, componentType));
+        return ReadComponents(accessor, description, elements, (bytes, offset) => ReadUnsigned(bytes, offset, componentType));
     }
 
-    private T[] ReadComponents<T>(JsonElement description, Func<byte[], int, T> read)
+    private T[] ReadComponents<T>(int accessor, JsonElement description, int[]? elements, Func<byte[], int, T> read)
     {
         int count = description.GetProperty("count").GetInt32();
         int components = ComponentsOf(description.GetProperty("type").GetString());
@@ -134,28 +144,31 @@ public sealed class GltfFile : IDisposable
         int componentSize = ComponentType.Size(componentType);
         if (count < 0 || (long)count * components > MaximumComponents)
             throw new InvalidDataException($"Accessor count {count} is out of range.");
-        var values = new T[count * components];
+        int length = elements?.Length ?? count;
+        var values = new T[length * components];
         if (description.TryGetProperty("bufferView", out JsonElement view))
         {
             int accessorOffset = description.TryGetProperty("byteOffset", out JsonElement offset) ? offset.GetInt32() : 0;
             int elementSize = components * componentSize;
-            (byte[] bytes, int start, int stride, int length) = View(view.GetInt32(), elementSize);
-            if (accessorOffset < 0 || (count > 0 && accessorOffset + (long)(count - 1) * stride + elementSize > length))
+            (byte[] bytes, int start, int stride, int viewLength) = View(view.GetInt32(), elementSize);
+            if (accessorOffset < 0 || (count > 0 && accessorOffset + (long)(count - 1) * stride + elementSize > viewLength))
                 throw new InvalidDataException($"An accessor of {count} elements reads past the end of buffer view {view.GetInt32()}.");
             start += accessorOffset;
-            for (int element = 0; element < count; element++)
+            for (int row = 0; row < length; row++)
+            {
+                int element = start + (elements is null ? row : elements[row]) * stride;
                 for (int component = 0; component < components; component++)
-                    values[element * components + component] = read(bytes, start + element * stride + component * componentSize);
+                    values[row * components + component] = read(bytes, element + component * componentSize);
+            }
         }
         if (description.TryGetProperty("sparse", out JsonElement sparse))
-            ApplySparse(sparse, values, components, componentSize, read);
+            ApplySparse(accessor, sparse, count, elements, values, components, componentSize, read);
         return values;
     }
 
-    private void ApplySparse<T>(JsonElement sparse, T[] values, int components, int componentSize, Func<byte[], int, T> read)
+    private void ApplySparse<T>(int accessor, JsonElement sparse, int elements, int[]? picked, T[] values, int components, int componentSize, Func<byte[], int, T> read)
     {
         int count = sparse.GetProperty("count").GetInt32();
-        int elements = values.Length / components;
         if (count < 0 || count > elements)
             throw new InvalidDataException($"A sparse accessor replaces {count} of its {elements} elements.");
         JsonElement indices = sparse.GetProperty("indices");
@@ -165,13 +178,37 @@ public sealed class GltfFile : IDisposable
         int valueStart = SparseStart(sparse.GetProperty("values"), components * componentSize, count);
         byte[] indexBytes = buffers[BufferOf(indices.GetProperty("bufferView").GetInt32())];
         byte[] valueBytes = buffers[BufferOf(sparse.GetProperty("values").GetProperty("bufferView").GetInt32())];
-        for (int entry = 0; entry < count; entry++)
+        uint Element(int entry)
         {
             uint element = ReadUnsigned(indexBytes, indexStart + entry * indexSize, indexType);
-            if (element >= elements)
-                throw new InvalidDataException($"A sparse accessor names element {element} of {elements}.");
+            return element < elements ? element : throw new InvalidDataException($"A sparse accessor names element {element} of {elements}.");
+        }
+        void Replace(int row, int entry)
+        {
             for (int component = 0; component < components; component++)
-                values[element * components + component] = read(valueBytes, valueStart + (entry * components + component) * componentSize);
+                values[row * components + component] = read(valueBytes, valueStart + (entry * components + component) * componentSize);
+        }
+        if (picked is null)
+        {
+            for (int entry = 0; entry < count; entry++)
+                Replace((int)Element(entry), entry);
+            return;
+        }
+        // Each entry as element and then position, sorted, so the last entry naming an element wins.
+        long[] sorted = sparseEntries.GetOrAdd(accessor, _ =>
+        {
+            var packed = new long[count];
+            for (int entry = 0; entry < count; entry++)
+                packed[entry] = ((long)Element(entry) << 32) | (uint)entry;
+            Array.Sort(packed);
+            return packed;
+        });
+        for (int row = 0; row < picked.Length; row++)
+        {
+            // No packed entry has all low bits set, as a position is below the count.
+            int after = ~Array.BinarySearch(sorted, ((long)picked[row] << 32) | uint.MaxValue);
+            if (after > 0 && (int)(sorted[after - 1] >> 32) == picked[row])
+                Replace(row, (int)sorted[after - 1]);
         }
     }
 

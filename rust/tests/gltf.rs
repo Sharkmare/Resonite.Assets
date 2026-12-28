@@ -266,6 +266,66 @@ fn every_case_converts_to_its_meshx_with_the_listed_losses() {
 }
 
 #[test]
+fn leaving_out_unused_vertices_matches_the_shared_output_and_counts_them() {
+    let Some(Json::Array(unused)) = manifest().get("unused_vertices").cloned() else {
+        panic!("no unused vertex cases")
+    };
+    assert!(!unused.is_empty());
+    for case in unused {
+        let input = text(case.get("input").unwrap());
+        let Some(Json::Array(allow)) = case.get("allow") else {
+            panic!("no allow")
+        };
+        let options = GltfMeshOptions {
+            allowed_losses: allow.iter().map(text).collect(),
+            leave_out_unused_vertices: true,
+            ..GltfMeshOptions::default()
+        };
+        let conversion =
+            to_mesh::convert_file(fixture(&format!("gltf/{input}")), &options).unwrap();
+
+        assert_eq!(
+            read_fixture(&format!("gltf/{}", text(case.get("output").unwrap()))),
+            plain(&conversion.mesh),
+            "{input}"
+        );
+        assert_eq!(
+            number(case.get("left_out").unwrap()),
+            conversion.unused_vertices_left_out,
+            "{input}"
+        );
+        let Some(Json::Object(losses)) = case.get("losses") else {
+            panic!("no losses")
+        };
+        let losses: Vec<ConversionLoss> = losses
+            .iter()
+            .map(|(name, count)| ConversionLoss::new(name.clone(), number(count)))
+            .collect();
+        assert_eq!(losses, conversion.losses, "{input}");
+    }
+}
+
+#[test]
+fn a_mesh_that_uses_every_vertex_is_the_same_with_the_option() {
+    for case in cases() {
+        let options = GltfMeshOptions {
+            leave_out_unused_vertices: true,
+            ..options(&case, None, BoneInfluenceTrim::Renormalize)
+        };
+        let conversion =
+            to_mesh::convert_file(fixture(&format!("gltf/{}", case.input)), &options).unwrap();
+
+        assert_eq!(
+            read_fixture(&format!("gltf/{}", case.output)),
+            plain(&conversion.mesh),
+            "{}",
+            case.input
+        );
+        assert_eq!(0, conversion.unused_vertices_left_out, "{}", case.input);
+    }
+}
+
+#[test]
 fn gltf_with_separate_or_embedded_buffers_converts_like_the_glb() {
     let Some(Json::Array(containers)) = manifest().get("containers").cloned() else {
         panic!("no containers")
@@ -714,12 +774,18 @@ fn a_malformed_file_is_refused_as_invalid_data() {
     };
     for entry in manifest_entries("malformed") {
         let input = text(entry.get("input").unwrap());
-        let outcome = GltfFile::read(&read_fixture(&format!("gltf/{input}")), None)
-            .and_then(|file| to_mesh::convert(&file, &all_losses));
-        assert!(
-            matches!(outcome, Err(Error::InvalidData(_))),
-            "{input}: {outcome:?}"
-        );
+        for leave_out_unused_vertices in [false, true] {
+            let options = GltfMeshOptions {
+                leave_out_unused_vertices,
+                ..all_losses.clone()
+            };
+            let outcome = GltfFile::read(&read_fixture(&format!("gltf/{input}")), None)
+                .and_then(|file| to_mesh::convert(&file, &options));
+            assert!(
+                matches!(outcome, Err(Error::InvalidData(_))),
+                "{input}, leaving out {leave_out_unused_vertices}: {outcome:?}"
+            );
+        }
     }
 }
 

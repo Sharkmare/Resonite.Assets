@@ -26,6 +26,8 @@ public sealed class GltfMeshOptions
     public BoneInfluenceTrim InfluenceTrim { get; init; } = BoneInfluenceTrim.Renormalize;
     /// <summary>sRGB gives the import's result (vertex-colours-linearised-twice), Linear the colours as authored.</summary>
     public ColorProfile VertexColourProfile { get; init; } = ColorProfile.Linear;
+    /// <summary>Leaves out the vertices no point, line or triangle uses and reads only the rest.</summary>
+    public bool LeaveOutUnusedVertices { get; init; }
 }
 
 // The nodes that place one mesh: their first skin, whether skins differ and how many only hold it.
@@ -58,7 +60,13 @@ internal readonly record struct MeshPlacement(int? FirstNodeSkin, int? Skin, boo
         && !node.TryGetProperty("translation", out _) && !node.TryGetProperty("rotation", out _) && !node.TryGetProperty("scale", out _);
 }
 
-public sealed record GltfMeshConversion(Mesh Mesh, IReadOnlyList<ConversionLoss> Losses, IReadOnlyList<string> Warnings);
+public sealed record GltfMeshConversion(Mesh Mesh, IReadOnlyList<ConversionLoss> Losses, IReadOnlyList<string> Warnings)
+{
+    public int UnusedVerticesLeftOut { get; init; }
+}
+
+// What one JOINTS_n and WEIGHTS_n pair holds over all its vertices, to refuse damage in unused ones.
+internal sealed record SkinSetValues(long HighestJoint, int FirstNotFinite, float NotFiniteWeight, bool HugeWeight);
 
 /// <summary>One glTF mesh as the MeshX Resonite's model import makes, keeping what the import would change.</summary>
 public static class GltfToMesh
@@ -101,7 +109,7 @@ public static class GltfToMesh
         else
             (_, skin, skinsDisagree, _) = file.PlacementOf(meshIndex);
 
-        var builder = new MeshBuilder(file, skin, ledger, options.InfluenceTrim);
+        var builder = new MeshBuilder(file, meshElement, skin, ledger, options);
         foreach (JsonElement primitive in meshElement.GetProperty("primitives").EnumerateArray())
             builder.AddPrimitive(primitive);
         Mesh mesh = builder.Build(TargetNames(meshElement));
@@ -110,7 +118,10 @@ public static class GltfToMesh
         mesh.Validate();
 
         IReadOnlyList<ConversionLoss> losses = ledger.RequireAllowed();
-        return new GltfMeshConversion(mesh, losses, SceneWarnings(file, meshIndex, meshElement, skinsDisagree));
+        return new GltfMeshConversion(mesh, losses, SceneWarnings(file, meshIndex, meshElement, skinsDisagree))
+        {
+            UnusedVerticesLeftOut = builder.LeftOut,
+        };
     }
 
     private static int SelectMesh(GltfFile file, GltfMeshOptions options)
@@ -172,8 +183,10 @@ public static class GltfToMesh
         return warnings;
     }
 
-    private sealed class MeshBuilder(GltfFile file, int? skin, LossLedger ledger, BoneInfluenceTrim influenceTrim)
+    private sealed class MeshBuilder(GltfFile file, JsonElement mesh, int? skin, LossLedger ledger, GltfMeshOptions options)
     {
+        private const int ScanStride = 1 << 16;
+
         private readonly List<Float3> positions = [];
         private readonly List<Float3?> normals = [];
         private readonly List<Float4?> tangents = [];
@@ -184,12 +197,25 @@ public static class GltfToMesh
         private readonly List<TargetData> targets = [];
         private readonly Dictionary<string, int> sharedVertexBase = [];
         private bool anyJoints;
+        // Set from what the attributes declare, as a vertex set may have no vertex left to show it.
+        private bool anyNormals, anyTangents, anyColors;
+        // The vertices of the set being read that are used, or null for all of them.
+        private int[]? picked;
+        private readonly Dictionary<string, int[]?> pickedByKey = [];
+        private readonly Dictionary<int, uint[]> indexReads = [];
+        // Start is the first vertex number with nothing left out.
+        private readonly List<(int Start, int Count, (int Joints, int Weights)[] Sets)> skinned = [];
+        private int fullVertexCount;
+
+        public int LeftOut { get; private set; }
 
         private sealed class TargetData
         {
             public List<Float3> Positions { get; } = [];
             public List<Float3?> Normals { get; } = [];
             public List<Float3?> Tangents { get; } = [];
+            public bool HasNormals { get; set; }
+            public bool HasTangents { get; set; }
         }
 
         public void AddPrimitive(JsonElement primitive)
@@ -206,15 +232,19 @@ public static class GltfToMesh
             {
                 vertexBase = positions.Count;
                 sharedVertexBase[vertexKey] = vertexBase;
+                picked = options.LeaveOutUnusedVertices ? UsedBy(vertexKey, file.AccessorCount(attributes.GetProperty("POSITION").GetInt32())) : null;
+                pickedByKey[vertexKey] = picked;
                 AddVertices(attributes);
                 AddTargets(primitive, vertexBase);
             }
             int vertexCount = file.AccessorCount(attributes.GetProperty("POSITION").GetInt32());
             uint[] indices = primitive.TryGetProperty("indices", out JsonElement indexAccessor)
-                ? file.ReadUnsigned(indexAccessor.GetInt32())
+                ? Indices(indexAccessor.GetInt32())
                 : [.. Enumerable.Range(0, vertexCount).Select(index => (uint)index)];
             if (indices.Any(index => index >= vertexCount))
                 throw new InvalidDataException($"A primitive index is outside its {vertexCount} vertices.");
+            if (pickedByKey[vertexKey] is int[] kept)
+                indices = [.. indices.Select(index => (uint)Array.BinarySearch(kept, (int)index))];
             submeshes.Add(mode == PointsMode
                 ? new Submesh(SubmeshTopology.Points, [.. indices.Select(index => vertexBase + (int)index)])
                 : new Submesh(SubmeshTopology.Triangles, EngineTriangles(Triangles(indices, mode), vertexBase)));
@@ -229,6 +259,43 @@ public static class GltfToMesh
             return Pairs(primitive.GetProperty("attributes")) + ";" + targets;
         }
 
+        private uint[] Indices(int accessor)
+        {
+            if (!options.LeaveOutUnusedVertices)
+                return file.ReadUnsigned(accessor);
+            if (!indexReads.TryGetValue(accessor, out uint[]? indices))
+                indexReads[accessor] = indices = file.ReadUnsigned(accessor);
+            return indices;
+        }
+
+        // Every primitive sharing the vertices counts, lines too, though MeshX leaves lines out.
+        private int[]? UsedBy(string vertexKey, int vertexCount)
+        {
+            var used = new List<int>();
+            foreach (JsonElement primitive in mesh.GetProperty("primitives").EnumerateArray())
+            {
+                if (!primitive.TryGetProperty("attributes", out _) || VertexKey(primitive) != vertexKey)
+                    continue;
+                int mode = primitive.TryGetProperty("mode", out JsonElement named) ? named.GetInt32() : TrianglesMode;
+                if (!primitive.TryGetProperty("indices", out JsonElement accessor))
+                    return null;
+                try
+                {
+                    used.AddRange(Indices(accessor.GetInt32()).Where(index => index < vertexCount).Select(index => (int)index));
+                }
+                catch (InvalidDataException) when (mode is not (PointsMode or TrianglesMode or StripMode or FanMode))
+                {
+                    // A line primitive's indices were never read before, so damage in them refuses nothing.
+                }
+            }
+            used.Sort();
+            int distinct = 0;
+            for (int entry = 0; entry < used.Count; entry++)
+                if (distinct == 0 || used[distinct - 1] != used[entry])
+                    used[distinct++] = used[entry];
+            return distinct == vertexCount ? null : [.. used.Take(distinct)];
+        }
+
         private void AddVertices(JsonElement attributes)
         {
             int count = file.AccessorCount(attributes.GetProperty("POSITION").GetInt32());
@@ -241,22 +308,36 @@ public static class GltfToMesh
             for (int channel = 0; Read(attributes, $"TEXCOORD_{channel}", count, 2) is float[] values; channel++)
                 texcoords.Add(values);
             List<(uint[] Joints, float[] Weights)> skinSets = [];
+            List<(int Joints, int Weights)> skinAccessors = [];
             for (int set = 0; attributes.TryGetProperty($"JOINTS_{set}", out JsonElement joints) && attributes.TryGetProperty($"WEIGHTS_{set}", out JsonElement weights); set++)
             {
                 RequireShape(joints.GetInt32(), $"JOINTS_{set}", count, SlotCount);
-                skinSets.Add((file.ReadUnsigned(joints.GetInt32()), Read(attributes, $"WEIGHTS_{set}", count, SlotCount)!));
+                skinSets.Add((file.ReadUnsigned(joints.GetInt32(), picked), Read(attributes, $"WEIGHTS_{set}", count, SlotCount)!));
+                skinAccessors.Add((joints.GetInt32(), weights.GetInt32()));
             }
             CountUnsupportedAttributes(attributes, texcoords.Count, skinSets.Count, count);
             if (skinSets.Count > 0 && skin is null)
             {
                 ledger.Add(UnskinnedJoints);
                 skinSets.Clear();
+                skinAccessors.Clear();
             }
             anyJoints |= skinSets.Count > 0;
+            anyNormals |= normal is not null && count > 0;
+            anyTangents |= tangent is not null && count > 0;
+            anyColors |= color is not null && count > 0;
+            int rows = picked?.Length ?? count;
+            LeftOut += count - rows;
+            if (options.LeaveOutUnusedVertices && skinAccessors.Count > 0)
+            {
+                skinned.Add((fullVertexCount, count, [.. skinAccessors]));
+                RequireFiniteWeights([.. skinAccessors], count);
+            }
+            fullVertexCount += count;
             while (uvChannels.Count < texcoords.Count)
                 uvChannels.Add([.. Enumerable.Repeat<Float2?>(null, positions.Count)]);
 
-            for (int vertex = 0; vertex < count; vertex++)
+            for (int vertex = 0; vertex < rows; vertex++)
             {
                 positions.Add(Mirror(position, vertex));
                 normals.Add(normal is null ? null : Mirror(normal, vertex));
@@ -313,7 +394,76 @@ public static class GltfToMesh
             if (!attributes.TryGetProperty(name, out JsonElement accessor))
                 return null;
             RequireShape(accessor.GetInt32(), name, vertexCount, components);
-            return file.ReadFloats(accessor.GetInt32());
+            return file.ReadFloats(accessor.GetInt32(), picked);
+        }
+
+        private SkinSetValues ValuesOf((int Joints, int Weights) set, int count) => file.SkinSets.GetOrAdd(set, _ =>
+        {
+            long highest = -1;
+            int notFinite = -1;
+            float notFiniteWeight = 0;
+            bool huge = false;
+            foreach (int[] elements in Stretches(count))
+            {
+                uint[] joints = file.ReadUnsigned(set.Joints, elements);
+                float[] weights = file.ReadFloats(set.Weights, elements);
+                for (int slot = 0; slot < weights.Length; slot++)
+                {
+                    float weight = weights[slot];
+                    if (!float.IsFinite(weight))
+                    {
+                        if (notFinite < 0)
+                            (notFinite, notFiniteWeight) = (elements[slot / SlotCount], weight);
+                    }
+                    else if (weight > 0f)
+                    {
+                        highest = Math.Max(highest, joints[slot]);
+                        huge |= weight > float.MaxValue / 16;
+                    }
+                }
+            }
+            return new SkinSetValues(highest, notFinite, notFiniteWeight, huge);
+        });
+
+        private static IEnumerable<int[]> Stretches(int count)
+        {
+            for (int start = 0; start < count; start += ScanStride)
+                yield return [.. Enumerable.Range(start, Math.Min(ScanStride, count - start))];
+        }
+
+        private void RequireFiniteWeights((int Joints, int Weights)[] sets, int count)
+        {
+            SkinSetValues? first = sets.Select(set => ValuesOf(set, count)).Where(values => values.FirstNotFinite >= 0).MinBy(values => values.FirstNotFinite);
+            if (first is not null)
+                throw new InvalidDataException($"Vertex {first.FirstNotFinite} has a weight of {first.NotFiniteWeight}; weights must be finite.");
+        }
+
+        // Refuses in vertex order what a vertex left out would have been refused for.
+        private void RequireBindable(int jointCount)
+        {
+            bool renormalize = options.InfluenceTrim == BoneInfluenceTrim.Renormalize;
+            foreach ((int start, int count, (int Joints, int Weights)[] sets) in skinned)
+            {
+                if (!sets.Select(set => ValuesOf(set, count)).Any(values => values.HighestJoint >= jointCount || (renormalize && values.HugeWeight)))
+                    continue;
+                foreach (int[] elements in Stretches(count))
+                {
+                    List<(uint[], float[])> read = [.. sets.Select(set => (file.ReadUnsigned(set.Joints, elements), file.ReadFloats(set.Weights, elements)))];
+                    for (int row = 0; row < elements.Length; row++)
+                    {
+                        List<(long Joint, float Weight)> found = Influences(read, row);
+                        RequireJoints(found, start + elements[row], jointCount);
+                        if (renormalize && found.Count > SlotCount)
+                            EngineImport.Binding([.. found.Select(influence => ((int)influence.Joint, influence.Weight))], normalize: true, start + elements[row]);
+                    }
+                }
+            }
+        }
+
+        private static void RequireJoints(List<(long Joint, float Weight)> vertexInfluences, int vertex, int jointCount)
+        {
+            if (vertexInfluences.Any(influence => influence.Joint >= jointCount))
+                throw new InvalidDataException($"Vertex {vertex} names joint {vertexInfluences.Max(influence => influence.Joint)}; the skin has {jointCount}.");
         }
 
         private void RequireShape(int accessor, string name, int vertexCount, params int[] components)
@@ -365,7 +515,9 @@ public static class GltfToMesh
                     foreach (JsonProperty attribute in all.EnumerateObject())
                         if (attribute.Name is not ("POSITION" or "NORMAL" or "TANGENT"))
                             ledger.Add(MorphTargetAttributes);
-                for (int vertex = 0; vertex < count; vertex++)
+                target.HasNormals |= normal is not null && count > 0;
+                target.HasTangents |= tangent is not null && count > 0;
+                for (int vertex = 0; vertex < (picked?.Length ?? count); vertex++)
                 {
                     target.Positions.Add(position is null ? default : Mirror(position, vertex));
                     target.Normals.Add(normal is null ? null : Mirror(normal, vertex));
@@ -377,11 +529,11 @@ public static class GltfToMesh
         public Mesh Build(string[] targetNames)
         {
             var mesh = new Mesh { Positions = [.. positions] };
-            if (normals.Any(normal => normal is not null))
+            if (anyNormals)
                 mesh.Normals = [.. normals.Select(normal => normal ?? default)];
-            if (tangents.Any(tangent => tangent is not null))
+            if (anyTangents)
                 mesh.Tangents = [.. tangents.Select(tangent => tangent ?? default)];
-            if (colors.Any(color => color is not null))
+            if (anyColors)
             {
                                 mesh.Colors = [.. colors.Select(color => color ?? new Color(1f, 1f, 1f, 1f))];
             }
@@ -416,16 +568,16 @@ public static class GltfToMesh
             for (int joint = 0; joint < joints.Length; joint++)
                 mesh.Bones.Add(new Bone(BoneName(joints[joint]), inverseBindMatrices is null ? Float4x4.Identity : EngineImport.MirroredColumnMajor(inverseBindMatrices, joint)));
 
+            RequireBindable(joints.Length);
             var bindings = new BoneBinding[positions.Count];
             for (int vertex = 0; vertex < positions.Count; vertex++)
             {
-                if (influences[vertex].Any(influence => influence.Joint >= joints.Length))
-                    throw new InvalidDataException($"Vertex {vertex} names joint {influences[vertex].Max(influence => influence.Joint)}; the skin has {joints.Length}.");
+                RequireJoints(influences[vertex], vertex, joints.Length);
                 List<(int Joint, float Weight)> vertexInfluences = [.. influences[vertex].Select(influence => ((int)influence.Joint, influence.Weight))];
                 bool trimmed = vertexInfluences.Count > SlotCount;
                 if (trimmed)
                     ledger.Add(BoneInfluencesOver4);
-                bindings[vertex] = EngineImport.Binding(vertexInfluences, normalize: trimmed && influenceTrim == BoneInfluenceTrim.Renormalize, vertex);
+                bindings[vertex] = EngineImport.Binding(vertexInfluences, normalize: trimmed && options.InfluenceTrim == BoneInfluenceTrim.Renormalize, vertex);
             }
             mesh.BoneBindings = bindings;
         }
@@ -446,8 +598,8 @@ public static class GltfToMesh
                 target.Normals.Add(null);
                 target.Tangents.Add(null);
             }
-            bool hasNormals = target.Normals.Any(normal => normal is not null);
-            bool hasTangents = target.Tangents.Any(tangent => tangent is not null);
+            bool hasNormals = target.HasNormals;
+            bool hasTangents = target.HasTangents;
             var shape = new BlendShape(name) { HasNormals = hasNormals, HasTangents = hasTangents };
             var frame = new BlendShapeFrame(1f)
             {
