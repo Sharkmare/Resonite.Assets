@@ -781,12 +781,7 @@ impl<'a> Decoder<'a> {
         if count == 0 {
             return 0;
         }
-        let value = self.bits(count);
-        if value < 1 << (count - 1) {
-            value - (1 << count) + 1
-        } else {
-            value
-        }
+        extend(self.bits(count), count)
     }
 
     fn take_signed(&mut self, count: i32) -> i32 {
@@ -796,11 +791,7 @@ impl<'a> Decoder<'a> {
         let value = (self.bit_buffer >> (64 - count)) as i32;
         self.bit_buffer <<= count;
         self.bit_count -= count;
-        if value < 1 << (count - 1) {
-            value - (1 << count) + 1
-        } else {
-            value
-        }
+        extend(value, count)
     }
 
     fn refill(&mut self) {
@@ -1419,6 +1410,15 @@ impl<'a> Decoder<'a> {
                 output[x] = plane[row + x / ratio_x];
             }
         }
+    }
+}
+
+#[inline(always)]
+fn extend(value: i32, count: i32) -> i32 {
+    if value < 1 << (count - 1) {
+        value - (1 << count) + 1
+    } else {
+        value
     }
 }
 
