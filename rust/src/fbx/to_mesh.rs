@@ -89,11 +89,7 @@ pub(crate) fn convert_model(
         )));
     }
     let mut ledger = LossLedger::new(&LOSS_NAMES, &options.allowed_losses)?;
-    let geometries: Vec<&FbxNode> = scene
-        .children(model)
-        .into_iter()
-        .filter(|child| child.name == "Geometry" && kind(child) == "Mesh")
-        .collect();
+    let geometries = scene.children_of_kind(model, "Geometry", "Mesh");
     if geometries.len() != 1 {
         return Err(invalid_data(format!(
             "Model '{}' has {} mesh geometries.",
@@ -193,6 +189,21 @@ pub(crate) fn imported_shape_name(node: &FbxNode) -> String {
     } else {
         name
     }
+}
+
+// ModelImporter.ImportMesh names a shape "channel.shape".
+pub(crate) fn per_shape_name(channel: &FbxNode, shape: &FbxNode) -> String {
+    format!(
+        "{}.{}",
+        imported_shape_name(channel),
+        imported_shape_name(shape)
+    )
+}
+
+pub(crate) fn connections(document: &FbxDocument) -> &[FbxNode] {
+    document
+        .node("Connections")
+        .map_or(&[], |node| node.children.as_slice())
 }
 
 pub(crate) fn kind(node: &FbxNode) -> &str {
@@ -329,11 +340,7 @@ impl<'document> Scene<'document> {
         }
         let mut children_of: HashMap<i64, Vec<i64>> = HashMap::new();
         let mut properties_of: HashMap<i64, Vec<(i64, &str)>> = HashMap::new();
-        for connection in document
-            .node("Connections")
-            .map(|node| node.children.as_slice())
-            .unwrap_or(&[])
-        {
+        for connection in connections(document) {
             if connection.name != "C" || connection.properties.len() < 3 {
                 continue;
             }
@@ -1013,14 +1020,7 @@ impl<'scene, 'document> MeshBuilder<'scene, 'document> {
                     for shape in &shapes {
                         let frame =
                             self.frame(shape, 1.0, vertex_control_points, mesh.normals.is_some())?;
-                        let name = unique_name(
-                            format!(
-                                "{}.{}",
-                                imported_shape_name(channel),
-                                imported_shape_name(shape)
-                            ),
-                            &mut taken,
-                        );
+                        let name = unique_name(per_shape_name(channel, shape), &mut taken);
                         mesh.blend_shapes.push(BlendShape {
                             name,
                             storage: BlendShapeStorage::DENSE,

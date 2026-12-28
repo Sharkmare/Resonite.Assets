@@ -7,7 +7,9 @@ use crate::fbx::document::{FbxNode, FbxProperty};
 use crate::fbx::scene_file::{FbxEngineTransform, FbxModel, FbxSceneFile, FbxTransformProperties};
 use crate::fbx::scene_reader::require_usable;
 use crate::fbx::scene_reader::{node_id, properties_of, TICKS_PER_SECOND};
-use crate::fbx::to_mesh::{as_integer, doubles, integers, kind, object_name, text_of, Scene};
+use crate::fbx::to_mesh::{
+    as_integer, connections, doubles, integers, kind, object_name, text_of, Scene,
+};
 use crate::fbx::transforms;
 use crate::gltf::to_animation::{
     BLEND_SHAPE_PROPERTY_PREFIX, NLERP_NOISE_RADIANS, POSITION_PROPERTY, ROTATION_PROPERTY,
@@ -135,14 +137,6 @@ struct Converter<'file> {
 }
 
 impl<'file> Converter<'file> {
-    fn connections(&self) -> &'file [FbxNode] {
-        self.file
-            .document
-            .node("Connections")
-            .map(|node| node.children.as_slice())
-            .unwrap_or(&[])
-    }
-
     fn run(mut self, options: &FbxAnimationOptions) -> Result<FbxAnimationConversion> {
         let stack = self.select_stack(options)?;
         let layers: Vec<&FbxNode> = self
@@ -346,7 +340,7 @@ impl<'file> Converter<'file> {
 
     // The object a curve node animates and the property of it, from the node's own OP connection.
     fn owner_of(&self, curve_node_id: i64) -> Result<(Option<&'file FbxNode>, Option<&'file str>)> {
-        for connection in self.connections() {
+        for connection in connections(&self.file.document) {
             if connection.name != "C"
                 || connection.properties.len() < 4
                 || text_of(&connection.properties[0]) != Some("OP")
@@ -367,7 +361,7 @@ impl<'file> Converter<'file> {
         component: &str,
         transform: bool,
     ) -> Result<Option<Curve>> {
-        for connection in self.connections() {
+        for connection in connections(&self.file.document) {
             if connection.name != "C"
                 || connection.properties.len() < 4
                 || text_of(&connection.properties[0]) != Some("OP")

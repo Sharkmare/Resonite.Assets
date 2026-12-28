@@ -6,10 +6,11 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::engine_import::unique_name;
 use crate::error::{invalid_argument, invalid_data, invalid_operation, Result};
 use crate::fbx::to_mesh::{
-    self as fbx_to_mesh, as_integer, imported_shape_name, integers, kind, number_property,
-    object_name, text_of, vector3_property, Scene,
+    self as fbx_to_mesh, as_integer, connections, integers, kind, number_property, object_name,
+    per_shape_name, text_of, vector3_property, Scene,
 };
 use crate::fbx::FbxDocument;
 use crate::fbx::{FbxBlendShapeLayout, FbxMeshOptions, FbxNode, FbxProperty};
@@ -642,11 +643,10 @@ const FBX_METALLIC_PROPERTIES: [&str; 4] = [
 fn fbx_drawn_materials<'document>(scene: &Scene<'document>) -> Result<Vec<&'document FbxNode>> {
     let mut drawn: Vec<&FbxNode> = Vec::new();
     for model in imported_models(scene) {
-        let geometry = scene
-            .children(model)
-            .into_iter()
-            .find(|child| child.name == "Geometry" && kind(child) == "Mesh");
-        let Some(layer) = geometry.and_then(|geometry| geometry.child("LayerElementMaterial"))
+        let geometries = scene.children_of_kind(model, "Geometry", "Mesh");
+        let Some(layer) = geometries
+            .first()
+            .and_then(|geometry| geometry.child("LayerElementMaterial"))
         else {
             continue;
         };
@@ -1491,11 +1491,7 @@ pub fn check_fbx(
         .iter()
         .filter(|node| node.name == "Model" && kind(node) == "Mesh")
     {
-        if let Some(geometry) = scene
-            .children(model)
-            .into_iter()
-            .find(|child| child.name == "Geometry" && kind(child) == "Mesh")
-        {
+        if let Some(&geometry) = scene.children_of_kind(model, "Geometry", "Mesh").first() {
             check_fbx_geometry(&scene, model, geometry, options, &mut tally)?;
         }
     }
@@ -1596,15 +1592,8 @@ fn check_fbx_geometry(
         if !fbx_shape_arrives(imported.shape) {
             continue;
         }
-        let written = format!(
-            "{}.{}",
-            imported_shape_name(imported.channel),
-            imported_shape_name(imported.shape)
-        );
-        let mut imported_name = written.clone();
-        while !taken.insert(imported_name.clone()) {
-            imported_name.push('_');
-        }
+        let written = per_shape_name(imported.channel, imported.shape);
+        let imported_name = unique_name(written.clone(), &mut taken);
         if imported_name != written {
             tally.add(DUPLICATE_BLENDSHAPE_NAME, 1);
         }
@@ -1637,9 +1626,7 @@ fn fbx_shape_arrives(shape: &FbxNode) -> bool {
 const FBX_TRANSFORM_PROPERTIES: [&str; 3] = ["Lcl Translation", "Lcl Rotation", "Lcl Scaling"];
 
 fn fbx_stack_holds_transform_keys(document: &FbxDocument, scene: &Scene, stack: &FbxNode) -> bool {
-    let transform_curve_nodes: HashSet<i64> = document
-        .node("Connections")
-        .map_or(&[][..], |node| node.children.as_slice())
+    let transform_curve_nodes: HashSet<i64> = connections(document)
         .iter()
         .filter(|connection| {
             connection.name == "C"

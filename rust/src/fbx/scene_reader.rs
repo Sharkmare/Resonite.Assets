@@ -9,7 +9,7 @@ use crate::fbx::scene_file::{
 };
 use crate::fbx::to_mesh::overflows_float32;
 use crate::fbx::to_mesh::{
-    as_integer, doubles, integer, integers, kind, object_name, text, text_of, Scene,
+    as_integer, connections, doubles, integer, integers, kind, object_name, text, text_of, Scene,
 };
 use crate::fbx::transforms::{self, Matrix};
 
@@ -212,12 +212,7 @@ impl<'document> Reader<'document> {
     }
 
     fn read_connections(&mut self) {
-        let entries = self
-            .document
-            .node("Connections")
-            .map(|node| node.children.as_slice())
-            .unwrap_or(&[]);
-        for connection in entries {
+        for connection in connections(self.document) {
             if connection.name != "C" || connection.properties.len() < 3 {
                 continue;
             }
