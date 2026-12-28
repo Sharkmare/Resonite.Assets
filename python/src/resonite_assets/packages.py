@@ -197,11 +197,17 @@ class ResonitePackageWriter:
     def _write_entry(self, name: str, data: bytes, compression: int) -> None:
         self._archive.writestr(zipfile.ZipInfo(name, date_time=_now_for_zip()), data, compress_type=compression)
 
+    # False when the package already holds this asset.
+    def _add_asset(self, asset_signature: str, data: bytes) -> bool:
+        if asset_signature in self._assets:
+            return False
+        self._assets.add(asset_signature)
+        self._write_entry(f"{ASSETS_FOLDER}/{asset_signature}", data, zipfile.ZIP_STORED)
+        return True
+
     def write_asset(self, data: bytes) -> str:
         asset_signature = signature(data)
-        if asset_signature not in self._assets:
-            self._assets.add(asset_signature)
-            self._write_entry(f"{ASSETS_FOLDER}/{asset_signature}", data, zipfile.ZIP_STORED)
+        if self._add_asset(asset_signature, data):
             self.asset_manifest.append((asset_signature, len(data)))
         return asset_signature
 
@@ -234,9 +240,7 @@ class ResonitePackageWriter:
     # PackageCreator.BuildPackage writes the main tree last and leaves it out of the manifest.
     def write_main_asset(self, data: bytes, record: dict) -> str:
         asset_signature = signature(data)
-        if asset_signature not in self._assets:
-            self._assets.add(asset_signature)
-            self._write_entry(f"{ASSETS_FOLDER}/{asset_signature}", data, zipfile.ZIP_STORED)
+        self._add_asset(asset_signature, data)
         record["id"] = MAIN_RECORD_ID
         record["assetUri"] = asset_url(asset_signature)
         record["assetManifest"] = [{"hash": hashed, "bytes": size} for hashed, size in self.asset_manifest]

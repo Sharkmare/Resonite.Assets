@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import jsontext
-from .animations import Animation, CurveTrack, DiscreteTrack, KeyframeInterpolation, RawTrack, TrackKind
+from .animations import Animation, CurveTrack, DiscreteTrack, KeyframeInterpolation, RawTrack, TrackKind, known_interpolation
 from .binary import AssetFormatError
 from .jsontext import JsonObject
 from .values import ElementType
@@ -151,19 +151,15 @@ def _interpolation_of(keyframe: JsonObject) -> KeyframeInterpolation:
         return KeyframeInterpolation.Hold
     value = keyframe.get("interpolation")
     if isinstance(value, jsontext.JsonNumber):
-        return _known_interpolation(ElementType.BYTE.codec.from_json(value))
+        return known_interpolation(ElementType.BYTE.codec.from_json(value))
     text = jsontext.require_kind(value, str, "an interpolation")
     stripped = text.strip()
     if stripped.lstrip("+-").isdigit() and 0 <= int(stripped) <= 0xFF:
-        return _known_interpolation(int(stripped))
+        return known_interpolation(int(stripped))
     interpolation = _parse_enum(KeyframeInterpolation, text, ignore_case=True)
     if interpolation is None:
         raise AssetFormatError(f"'{text}' is not a keyframe interpolation.")
     return interpolation
-
-
-def _known_interpolation(value: int):
-    return KeyframeInterpolation(value) if value in KeyframeInterpolation._value2member_map_ else value
 
 
 def _interpolation_name(value: int) -> str:

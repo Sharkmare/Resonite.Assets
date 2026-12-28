@@ -121,10 +121,8 @@ def _require_non_negative(time: float) -> None:
 
 
 @dataclass
-class DiscreteTrack(AnimationTrack):
+class _KeyframedTrack(AnimationTrack):
     keyframes: list[Keyframe] = field(default_factory=list)
-
-    kind = TrackKind.Discrete
 
     @property
     def frame_count(self) -> int:
@@ -133,6 +131,11 @@ class DiscreteTrack(AnimationTrack):
     @property
     def duration(self) -> float:
         return self.keyframes[-1].time if self.keyframes else 0.0
+
+
+@dataclass
+class DiscreteTrack(_KeyframedTrack):
+    kind = TrackKind.Discrete
 
     def insert(self, time: float, value) -> int:
         _require_non_negative(time)
@@ -156,21 +159,12 @@ class DiscreteTrack(AnimationTrack):
 
 
 @dataclass
-class CurveTrack(AnimationTrack):
-    keyframes: list[Keyframe] = field(default_factory=list)
+class CurveTrack(_KeyframedTrack):
     shared_interpolation: KeyframeInterpolation = KeyframeInterpolation.Hold
     interpolations: list[KeyframeInterpolation] | None = None
     tangents: list[Tangents] | None = None
 
     kind = TrackKind.Curve
-
-    @property
-    def frame_count(self) -> int:
-        return len(self.keyframes)
-
-    @property
-    def duration(self) -> float:
-        return self.keyframes[-1].time if self.keyframes else 0.0
 
     def interpolation_at(self, index: int) -> KeyframeInterpolation:
         return self.interpolations[index] if self.interpolations is not None else self.shared_interpolation
@@ -220,9 +214,9 @@ class CurveTrack(AnimationTrack):
         codec = self.codec
         flags = reader.byte()
         if flags & _PER_KEYFRAME_INTERPOLATION_FLAG:
-            self.interpolations = [_interpolation(reader.byte()) for _ in range(count)]
+            self.interpolations = [known_interpolation(reader.byte()) for _ in range(count)]
         else:
-            self.shared_interpolation = _interpolation(reader.byte())
+            self.shared_interpolation = known_interpolation(reader.byte())
         self.keyframes = []
         for _ in range(count):
             value = codec.read(reader)
@@ -240,7 +234,7 @@ class CurveTrack(AnimationTrack):
 
 
 # The engine casts the stored byte unchecked, so an unknown interpolation survives a round trip.
-def _interpolation(value: int) -> KeyframeInterpolation | int:
+def known_interpolation(value: int) -> KeyframeInterpolation | int:
     return KeyframeInterpolation(value) if value in KeyframeInterpolation._value2member_map_ else value
 
 
