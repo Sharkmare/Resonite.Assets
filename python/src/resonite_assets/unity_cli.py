@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import TextIO
+from typing import Callable, TextIO
 
 from .binary import AssetFormatError
 from .model_check import UsageError
@@ -26,21 +26,21 @@ def run(arguments: list[str], output: TextIO) -> int:
         case ["texture-importer", path]:
             _write(output, json_form.texture_importer(UnityTextureImporter.read_file(path)))
         case ["documents-each", listing]:
-            _documents_each(listing, output)
+            _each(listing, output, _listed_documents)
         case ["mesh", path]:
             _write(output, json_form.mesh(UnityMesh.read_file(path)))
         case ["mesh-to-meshx", path, target, *options]:
             _mesh_to_meshx(path, target, options, output)
         case ["meshes-each", listing]:
-            _meshes_each(listing, output)
+            _each(listing, output, lambda path: ("mesh", json_form.mesh(UnityMesh.read_file(path))))
         case ["human-description", path]:
             _write(output, json_form.human_description(UnityHumanDescription.read_file(path)))
         case ["human-descriptions-each", listing]:
-            _human_descriptions_each(listing, output)
+            _each(listing, output, lambda path: ("human_description", json_form.human_description(UnityHumanDescription.read_file(path))))
         case ["texture-importers-each", listing]:
-            _texture_importers_each(listing, output)
+            _each(listing, output, lambda path: ("texture_importer", json_form.texture_importer(UnityTextureImporter.read_file(path))))
         case ["materials-each", listing]:
-            _materials_each(listing, output)
+            _each(listing, output, lambda path: ("material", json_form.material(UnityMaterial.read_file(path))))
         case _:
             raise UsageError(USAGE)
     return 0
@@ -74,77 +74,25 @@ def _mesh_to_meshx(path: str, target: str, options: list[str], output: TextIO) -
                     "blend_shapes": len(mesh.blend_shapes), "uv_channels": len(mesh.uv_channels)})
 
 
-def _documents_each(listing: str, output: TextIO) -> None:
-    """One JSON line per file named in the list: its documents, or why it was refused."""
+def _each(listing: str, output: TextIO, convert: Callable[[str], tuple[str, object]]) -> None:
+    """One JSON line per file named in the list: what convert makes of it, or why it was refused."""
     for path in Path(listing).read_text(encoding="utf-8").split("\n"):
         path = path.rstrip("\r")
         if not path:
             continue
         line = {"file": path}
         try:
-            if path.lower().endswith(".meta"):
-                line["meta"] = json_form.node(UnityFile.read_meta(Path(path).read_bytes(), Path(path).name))
-            else:
-                line["documents"] = json_form.documents(UnityFile.read_file(path))
+            key, value = convert(path)
+            line[key] = value
         except AssetFormatError as error:
             line["refused"] = str(error)
         output.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
 
 
-def _materials_each(listing: str, output: TextIO) -> None:
-    """One JSON line per file named in the list: its Material, or why it was refused."""
-    for path in Path(listing).read_text(encoding="utf-8").split("\n"):
-        path = path.rstrip("\r")
-        if not path:
-            continue
-        line = {"file": path}
-        try:
-            line["material"] = json_form.material(UnityMaterial.read_file(path))
-        except AssetFormatError as error:
-            line["refused"] = str(error)
-        output.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
-
-
-def _meshes_each(listing: str, output: TextIO) -> None:
-    """One JSON line per file named in the list: its Mesh, or why it was refused."""
-    for path in Path(listing).read_text(encoding="utf-8").split("\n"):
-        path = path.rstrip("\r")
-        if not path:
-            continue
-        line = {"file": path}
-        try:
-            line["mesh"] = json_form.mesh(UnityMesh.read_file(path))
-        except AssetFormatError as error:
-            line["refused"] = str(error)
-        output.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
-
-
-def _human_descriptions_each(listing: str, output: TextIO) -> None:
-    """One JSON line per .meta named in the list: its humanDescription, or why it was refused."""
-    for path in Path(listing).read_text(encoding="utf-8").split("\n"):
-        path = path.rstrip("\r")
-        if not path:
-            continue
-        line = {"file": path}
-        try:
-            line["human_description"] = json_form.human_description(UnityHumanDescription.read_file(path))
-        except AssetFormatError as error:
-            line["refused"] = str(error)
-        output.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
-
-
-def _texture_importers_each(listing: str, output: TextIO) -> None:
-    """One JSON line per .meta named in the list: its TextureImporter, or why it was refused."""
-    for path in Path(listing).read_text(encoding="utf-8").split("\n"):
-        path = path.rstrip("\r")
-        if not path:
-            continue
-        line = {"file": path}
-        try:
-            line["texture_importer"] = json_form.texture_importer(UnityTextureImporter.read_file(path))
-        except AssetFormatError as error:
-            line["refused"] = str(error)
-        output.write(json.dumps(line, ensure_ascii=False, separators=(",", ":")) + "\n")
+def _listed_documents(path: str) -> tuple[str, object]:
+    if path.lower().endswith(".meta"):
+        return "meta", json_form.node(UnityFile.read_meta(Path(path).read_bytes(), Path(path).name))
+    return "documents", json_form.documents(UnityFile.read_file(path))
 
 
 def _write(output: TextIO, value) -> None:
