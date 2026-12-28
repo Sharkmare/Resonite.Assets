@@ -845,7 +845,6 @@ ModelImporter:
     rootMotionBoneRotation: {x: 0, y: 0, z: 0, w: 1}
   animationType: 2
 """
-HUMAN_VECTOR_KEYS = {"position": ("x", "y", "z"), "rotation": ("x", "y", "z", "w"), "scale": ("x", "y", "z")}
 HUMAN_SETTING_NAMES = ["arm_twist", "fore_arm_twist", "upper_leg_twist", "leg_twist", "arm_stretch", "leg_stretch",
                        "feet_spacing", "global_scale", "root_motion_bone_name", "has_translation_dof", "has_extra_root",
                        "skeleton_has_parents"]
@@ -1061,7 +1060,6 @@ UNITY_WRITTEN_PATH_HASHES = {
 }
 
 CONVERSION_STRIP_TOPOLOGY = 1
-UNITY_MADE_TOPOLOGY_REFUSALS = {"TopologyQuads": 2, "TopologyLines": 3, "TopologyLineStrip": 4}
 
 
 def conversion_malformed_meshes(fixtures_folder):

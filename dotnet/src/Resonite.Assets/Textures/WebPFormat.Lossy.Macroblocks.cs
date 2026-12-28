@@ -3,7 +3,6 @@ namespace Resonite.Assets.Textures;
 public static partial class WebPFormat
 {
     private const int WorkBytesPerRow = 32, ChromaWorkBytesPerRow = 16;
-    private const int FirstTokenBlockCount = 25;
     private const int LumaCoefficientOffset = 0, BlueCoefficientOffset = 256, RedCoefficientOffset = 320;
     private const byte AboveEdgeValue = 127, LeftEdgeValue = 129;
 

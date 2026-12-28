@@ -25,7 +25,6 @@ SUCCEEDED, FAILED, MISUSED, REFUSED = 0, 1, 2, 3
 DATA_TREE_CONTAINERS = (".brson", ".lz4bson", ".7zbson", ".frdt")
 BINARY_ENCODINGS = ("lz4", "lzma")
 MAIN_RECORD = "R-Main.record"
-MAIN_TREE_JSON = "R-Main.tree.json"
 IMPORT_CHECKS = "import_checks"
 IMPORT_CHECK_MANIFEST = "cases.json"
 FBX = "fbx"

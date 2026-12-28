@@ -5,11 +5,9 @@ namespace Resonite.Assets.Textures;
 
 public static partial class WebPFormat
 {
-    private const int KeyFrameTagBytes = 3;
     private const int KeyFrameHeaderBytes = 10;
     private const int MacroblockSize = 16;
     private const int SegmentCount = 4;
-    private const int BlockTypes = 4;
     private const int CoefficientBandCount = 8;
     private const int ContextCount = 3;
     private const int TokenProbabilityCount = 11;

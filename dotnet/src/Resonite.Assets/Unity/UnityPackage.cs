@@ -42,7 +42,6 @@ public sealed record UnityPackageIcon(long Length, string Sha256);
 /// <summary>A .unitypackage read in one forward pass, as seeking back in the compressed tar decompresses again.</summary>
 public sealed class UnityPackage
 {
-    private const int GuidLength = 32;
     private static readonly Regex GuidPattern = new("^[0-9a-f]{32}$", RegexOptions.CultureInvariant);
     private const string PathnameFile = "pathname";
     private const string AssetFile = "asset";
