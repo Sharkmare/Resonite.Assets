@@ -48,7 +48,6 @@ def _read_uint24(raw: bytes) -> int:
 
 
 def _unfilter_alpha(plane: bytearray, width: int, height: int, method: int) -> None:
-    """Applies the ALPH filter, a prediction from the pixels already restored."""
     if method == 0:
         return
     for y in range(height):
@@ -70,7 +69,6 @@ def _unfilter_alpha(plane: bytearray, width: int, height: int, method: int) -> N
 
 
 def _decode_alpha_plane(file: bytes, alpha: _Chunk, width: int, height: int) -> bytearray:
-    """Reads an ALPH chunk into one alpha byte per pixel."""
     if alpha.length < 1:
         raise AssetFormatError("The ALPH chunk is empty.")
     header = file[alpha.start]
@@ -318,7 +316,6 @@ def _filter_level_for(header: _LossyHeader, segment: int, subblock_prediction: b
 
 
 def _filter_strength(header: _LossyHeader, segment: int, subblock_prediction: bool) -> tuple[int, int, int, bool]:
-    """The limit, interior limit, high variance threshold and inner-edge flag of one macroblock kind."""
     level = _filter_level_for(header, segment, subblock_prediction)
     if level == 0:
         return 0, 0, 0, subblock_prediction
@@ -409,7 +406,6 @@ def _clear_residual_contexts(contexts, macroblock: _MacroblockState, column: int
 
 
 def _read_residuals(bits: _BoolDecoder, header: _LossyHeader, quantizers: _SegmentQuantizers, contexts, macroblock: _MacroblockState, column: int) -> bool:
-    """Reads every coefficient of the macroblock, dequantized, and says whether any block had one."""
     above_non_zero, left_non_zero, _, _ = contexts
     segment, above = macroblock.segment_id, column * 9
     probabilities = header.coefficient_probabilities
@@ -554,8 +550,8 @@ def _store_block(plane: bytearray, stride: int, work: bytearray, origin: int, wo
         plane[target:target + size] = work[origin + line * work_stride:origin + line * work_stride + size]
 
 
+# The format fixes edges outside the frame at 127 above and 129 left.
 def _fill_luma_borders(frame: _LossyFrame, work: bytearray, column: int, row: int) -> None:
-    """Edges outside the frame read as 127 above and 129 left, which the format fixes."""
     x0, y0, stride = column * 16, row * 16, frame.luma_stride
     top_row = _luma_index(-1, -1)
     luma = frame.luma
@@ -592,7 +588,6 @@ def _clip(value: int) -> int:
 
 
 def _predict_whole(work: bytearray, origin: int, stride: int, size: int, mode: int, left_available: bool, top_available: bool) -> None:
-    """The 16x16 luma and 8x8 chroma predictors share their four modes."""
     shift = 4 if size == 16 else 3
     if mode == LUMA_DC_PREDICTION:
         total = count = 0
@@ -921,7 +916,6 @@ def _filter_complex(frame: _LossyFrame, strength: tuple[int, int, int, bool], lu
 
 
 def _upsample_pairs(upper: np.ndarray, lower: np.ndarray, width: int) -> tuple[np.ndarray, np.ndarray]:
-    """libwebp's fancy chroma upsampling of each pair of chroma rows into a top and a bottom output row."""
     pairs = upper.shape[0]
     last_pair = (width - 1) >> 1
     top = np.empty((pairs, width), dtype=np.int32)
@@ -964,8 +958,8 @@ def _clip_colour(value: np.ndarray) -> np.ndarray:
     return np.where((value >= 0) & (value < COLOUR_RANGE), value >> COLOUR_FIX_BITS, np.where(value < 0, 0, 255)).astype(np.uint8)
 
 
+# Chroma is upsampled as libwebp's default output does, so the pixels equal its.
 def _yuv_to_image(frame: _LossyFrame, alpha_plane: bytearray | None) -> PixelImage:
-    """Upsamples chroma the way libwebp's default output does, so the pixels equal its."""
     width, height = frame.width, frame.height
     luma = np.frombuffer(frame.luma, dtype=np.uint8).reshape(-1, frame.luma_stride)[:height, :width].astype(np.int32)
     blue = _full_chroma(frame.chroma_blue, frame.chroma_stride, width, height)

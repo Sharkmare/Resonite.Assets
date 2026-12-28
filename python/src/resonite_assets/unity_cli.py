@@ -75,7 +75,6 @@ def _mesh_to_meshx(path: str, target: str, options: list[str], output: TextIO) -
 
 
 def _each(listing: str, output: TextIO, convert: Callable[[str], tuple[str, object]]) -> None:
-    """One JSON line per file named in the list: what convert makes of it, or why it was refused."""
     for path in Path(listing).read_text(encoding="utf-8").split("\n"):
         path = path.rstrip("\r")
         if not path:

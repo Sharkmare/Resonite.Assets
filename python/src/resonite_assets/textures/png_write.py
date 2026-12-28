@@ -17,9 +17,8 @@ FILTER_COUNT = 5
 DEFAULT_COMPRESSION_LEVEL = 6
 
 
+# Adaptive picks the smallest sum of signed-byte magnitudes per row, as libpng does.
 class PngFilterChoice(enum.IntEnum):
-    """Adaptive picks the smallest sum of signed-byte magnitudes per row, as libpng does."""
-
     ADAPTIVE = -1
     NONE = 0
     SUB = 1
@@ -46,7 +45,6 @@ def _chunk(chunk_type: bytes, data: bytes) -> bytes:
 
 
 def write(image: PixelImage, options: PngWriteOptions | None = None) -> bytes:
-    """Lossless: nothing is palettised or reduced in depth."""
     options = options or PngWriteOptions()
     if not isinstance(options.filter, PngFilterChoice):
         raise ValueError(f"Unknown filter choice {options.filter}.")
@@ -120,7 +118,6 @@ def _filter_rows(rows: np.ndarray, step: int, choice: PngFilterChoice, compresso
 
 
 def _apply_filter(filter_type: int, current: np.ndarray, prior: np.ndarray | None, step: int) -> np.ndarray:
-    """The forward filters, each byte minus its prediction modulo 256, a missing row above read as zeros."""
     if filter_type == 0:
         return current
     values = current.astype(np.int64)

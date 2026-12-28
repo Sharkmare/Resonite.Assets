@@ -161,7 +161,6 @@ class _Transform:
 
 
 def _decode_lossless(file: bytes, start: int, length: int) -> tuple[list[int], int, int, bool]:
-    """Decodes a VP8L bitstream to ARGB, from its 5 byte header on."""
     if length < LOSSLESS_HEADER_BYTES or file[start] != LOSSLESS_SIGNATURE:
         raise AssetFormatError("The VP8L chunk does not start with its 0x2F signature.")
     bits = _LosslessBits(file, start + 1, start + length)
@@ -173,8 +172,8 @@ def _decode_lossless(file: bytes, start: int, length: int) -> tuple[list[int], i
     return _decode_lossless_image(bits, width, height), width, height, alpha_hint
 
 
+# A headerless image stream, as an ALPH chunk holds.
 def _decode_lossless_image(bits: _LosslessBits, width: int, height: int) -> list[int]:
-    """Decodes a headerless image stream, as an ALPH chunk holds, with transforms and prefix groups."""
     transforms: list[_Transform] = []
     seen: set[int] = set()
     coded_width = width

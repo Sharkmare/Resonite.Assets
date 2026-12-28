@@ -30,10 +30,9 @@ class ApngBlend(enum.IntEnum):
     OVER = 1
 
 
+# As stored, so a zero delay denominator is still 0 here.
 @dataclass(frozen=True)
 class ApngFrameControl:
-    """One fcTL as stored, so a zero delay denominator is still 0 here."""
-
     x: int
     y: int
     width: int
@@ -63,7 +62,6 @@ def read_animated_file(path: str | Path) -> ApngImage:
 
 
 def read_animated(file: bytes) -> ApngImage:
-    """Every frame is the full canvas at the file's bit depth, as RGBA."""
     parsed = _parse_chunks(file)
     damaged = next((name for name in parsed.info.damaged_chunks if name in ANIMATION_CHUNK_NAMES), None)
     if damaged is not None:
@@ -166,8 +164,6 @@ def _parse_frame_control(data: bytes, header: _Header, index: int) -> ApngFrameC
 
 
 class _Canvas:
-    """The output buffer, transparent black until the first frame is drawn."""
-
     def __init__(self, width: int, height: int, bit_depth: int) -> None:
         self._image = PixelImage(width, height, PixelLayout.RGBA, bit_depth)
         self._bit_depth = bit_depth

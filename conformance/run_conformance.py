@@ -637,7 +637,6 @@ def _check_unity_outlines(language: Language, fixtures: Path, scratch: Path, che
 
 
 def check_unity_materials(language: Language, fixtures: Path, scratch: Path) -> Report:
-    """Each reader's Material JSON against the hand-worked outlines, malformed ones refused."""
     return _check_unity_outlines(language, fixtures, scratch, "unity-material", "material", "material", "material")
 
 

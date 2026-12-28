@@ -38,10 +38,9 @@ class PngColourType(enum.IntEnum):
         return {0: "Gray", 2: "Rgb", 3: "Palette", 4: "GrayAlpha", 6: "Rgba"}[self.value]
 
 
+# Gamma, sRGB intent and ICC profile are kept and never applied.
 @dataclass
 class PngInfo:
-    """What the file said besides its samples, gamma, sRGB intent and ICC profile kept but never applied."""
-
     colour_type: PngColourType
     bit_depth: int
     interlaced: bool = False
@@ -61,7 +60,6 @@ class PngImage:
     info: PngInfo
 
     def with_transparent_colour_as_alpha(self) -> PixelImage:
-        """The colour key becomes alpha 0 and every other texel opaque, an image without a key unchanged."""
         key = self.info.transparent_colour
         if key is None:
             return self.pixels
@@ -147,15 +145,15 @@ def read_file(path: str | Path) -> PngImage:
     return read(Path(path).read_bytes())
 
 
+# Like libpng, a damaged ancillary chunk is dropped and named, other damage refuses.
 def read(file: bytes) -> PngImage:
-    """Like libpng, a damaged ancillary chunk is dropped and named in damaged_chunks, other damage refuses."""
     parsed = _parse_chunks(file)
     pixels = _reconstruct(parsed.header, file, parsed.image_data, parsed.palette, parsed.palette_alpha)
     return PngImage(pixels, parsed.info)
 
 
+# A stream cut short gives the bytes it held, as .NET does.
 def _inflate(data: bytes, what: str, limit: int) -> bytes:
-    """A stream cut short gives the bytes it held, as .NET does."""
     decompressor = zlib.decompressobj()
     try:
         output = decompressor.decompress(data, limit)
@@ -359,8 +357,8 @@ def _palette_table(palette: bytes, palette_alpha: bytes | None, pixel_bytes: int
     return table
 
 
+# Reads to the zlib stream's end so Adler-32 is checked, ignoring trailing data as libpng does.
 def _reconstruct(header: _Header, file: bytes, ranges: list[tuple[int, int]], palette: bytes, palette_alpha: bytes | None) -> PixelImage:
-    """Reads to the zlib stream's end so its Adler-32 is checked, ignoring trailing data as libpng does."""
     if header.colour_type == PngColourType.GRAY:
         layout = PixelLayout.GRAY
     elif header.colour_type == PngColourType.GRAY_ALPHA:
