@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Resonite.Assets.Tests.Fixtures;
 using Resonite.Assets.Textures;
 
@@ -17,12 +16,7 @@ public class GifTests
         return names;
     }
 
-    private static List<FixtureCase> LoadCases()
-    {
-        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(FixtureFolder, "cases.json")));
-        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-        return document.RootElement.GetProperty("cases").Deserialize<List<FixtureCase>>(options)!;
-    }
+    private static List<FixtureCase> LoadCases() => FixtureFiles.ReadCases<FixtureCase>(FixtureFolder);
 
     private static byte[] Fixture(string name) => File.ReadAllBytes(Path.Combine(FixtureFolder, name));
 

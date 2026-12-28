@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Resonite.Assets.Animations;
 using Resonite.Assets.Compression;
 using Resonite.Assets.DataTrees;
@@ -99,6 +100,14 @@ public static class FixtureFiles
     }
 
     public static string PathOf(string relativePath) => Path.Combine(Root, relativePath.Replace('/', Path.DirectorySeparatorChar));
+
+    // The "cases" array of a fixture folder's cases.json, its names in snake case.
+    public static List<T> ReadCases<T>(string folder)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "cases.json")));
+        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
+        return document.RootElement.GetProperty("cases").Deserialize<List<T>>(options)!;
+    }
 
     private static string FindRoot()
     {

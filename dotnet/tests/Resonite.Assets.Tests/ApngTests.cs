@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Text;
-using System.Text.Json;
 using Resonite.Assets.Binary;
 using Resonite.Assets.Tests.Fixtures;
 using Resonite.Assets.Textures;
@@ -22,12 +21,7 @@ public class ApngTests
         return names;
     }
 
-    private static List<FixtureCase> LoadCases()
-    {
-        using var document = JsonDocument.Parse(File.ReadAllText(Path.Combine(FixtureFolder, "cases.json")));
-        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
-        return document.RootElement.GetProperty("cases").Deserialize<List<FixtureCase>>(options)!;
-    }
+    private static List<FixtureCase> LoadCases() => FixtureFiles.ReadCases<FixtureCase>(FixtureFolder);
 
     [Theory]
     [MemberData(nameof(CaseNames))]
