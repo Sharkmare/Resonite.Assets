@@ -132,29 +132,35 @@ public readonly partial record struct DoubleQ
         }
         side = side * (1 / side.Magnitude());
         Double3 upward = Double3.Cross(look, side);
-        double trace = side.X + upward.Y + look.Z;
+        return FromBasis(side, upward, look);
+    }
+
+    // The rotation whose matrix has these unit columns.
+    internal static DoubleQ FromBasis(Double3 x, Double3 y, Double3 z)
+    {
+        double trace = x.X + y.Y + z.Z;
         if (trace > 0)
         {
             double root = Math.Sqrt(trace + 1);
             double factor = 0.5 / root;
-            return new((upward.Z - look.Y) * factor, (look.X - side.Z) * factor, (side.Y - upward.X) * factor, root * 0.5);
+            return new((y.Z - z.Y) * factor, (z.X - x.Z) * factor, (x.Y - y.X) * factor, root * 0.5);
         }
-        if (side.X >= upward.Y && side.X >= look.Z)
+        if (x.X >= y.Y && x.X >= z.Z)
         {
-            double root = Math.Sqrt(1 + side.X - upward.Y - look.Z);
+            double root = Math.Sqrt(1 + x.X - y.Y - z.Z);
             double factor = 0.5 / root;
-            return new(0.5 * root, (side.Y + upward.X) * factor, (side.Z + look.X) * factor, (upward.Z - look.Y) * factor);
+            return new(0.5 * root, (x.Y + y.X) * factor, (x.Z + z.X) * factor, (y.Z - z.Y) * factor);
         }
-        if (upward.Y > look.Z)
+        if (y.Y > z.Z)
         {
-            double root = Math.Sqrt(1 + upward.Y - side.X - look.Z);
+            double root = Math.Sqrt(1 + y.Y - x.X - z.Z);
             double factor = 0.5 / root;
-            return new((upward.X + side.Y) * factor, 0.5 * root, (look.Y + upward.Z) * factor, (look.X - side.Z) * factor);
+            return new((y.X + x.Y) * factor, 0.5 * root, (z.Y + y.Z) * factor, (z.X - x.Z) * factor);
         }
         {
-            double root = Math.Sqrt(1 + look.Z - side.X - upward.Y);
+            double root = Math.Sqrt(1 + z.Z - x.X - y.Y);
             double factor = 0.5 / root;
-            return new((look.X + side.Z) * factor, (look.Y + upward.Z) * factor, 0.5 * root, (side.Y - upward.X) * factor);
+            return new((z.X + x.Z) * factor, (z.Y + y.Z) * factor, 0.5 * root, (x.Y - y.X) * factor);
         }
     }
 
@@ -272,7 +278,8 @@ public readonly partial record struct Double4x4
         Double3 x = Axis(columnX, lengths.X);
         Double3 a = Axis(columnY, lengths.Y);
         Double3 b = Axis(columnZ, lengths.Z);
-        rotation = FromAxes(a, b);
+        // The engine takes X from Y cross Z, so the X column never turns the rotation.
+        rotation = DoubleQ.FromBasis(Double3.Cross(a, b), a, b);
         // A flattened axis reads as infinite shear, so that no limit lets it through.
         shear = lengths.X == 0 || lengths.Y == 0 || lengths.Z == 0
             ? double.PositiveInfinity
@@ -286,36 +293,6 @@ public readonly partial record struct Double4x4
     // A flattened axis keeps the engine's NaN.
     private static Double3 Axis(Double3 column, double length)
         => double.IsNormal(column.SqrMagnitude()) || length == 0 ? column * (1 / length) : column.Normalized();
-
-    // The engine takes X from Y cross Z, so the X column never turns the rotation.
-    private static DoubleQ FromAxes(Double3 a, Double3 b)
-    {
-        Double3 side = Double3.Cross(a, b);
-        double trace = side.X + a.Y + b.Z;
-        if (trace > 0.0)
-        {
-            double root = Math.Sqrt(trace + 1.0);
-            double factor = 0.5 / root;
-            return new((a.Z - b.Y) * factor, (b.X - side.Z) * factor, (side.Y - a.X) * factor, root * 0.5);
-        }
-        if (side.X >= a.Y && side.X >= b.Z)
-        {
-            double root = Math.Sqrt(1.0 + side.X - a.Y - b.Z);
-            double factor = 0.5 / root;
-            return new(0.5 * root, (side.Y + a.X) * factor, (side.Z + b.X) * factor, (a.Z - b.Y) * factor);
-        }
-        if (a.Y > b.Z)
-        {
-            double root = Math.Sqrt(1.0 + a.Y - side.X - b.Z);
-            double factor = 0.5 / root;
-            return new((a.X + side.Y) * factor, 0.5 * root, (b.Y + a.Z) * factor, (b.X - side.Z) * factor);
-        }
-        {
-            double root = Math.Sqrt(1.0 + b.Z - side.X - a.Y);
-            double factor = 0.5 / root;
-            return new((b.X + side.Z) * factor, (b.Y + a.Z) * factor, 0.5 * root, (side.Y - a.X) * factor);
-        }
-    }
 
     // False where double4x4.AffineInverseFast returns a zero matrix.
     public bool TryAffineInverseFast(out Double4x4 inverse)
