@@ -14,6 +14,7 @@ import numpy as np
 from . import jsontext
 
 from .binary import AssetFormatError
+from .engine_import import SLOT_COUNT, unique_name
 from .fbx.document import FbxDocument
 from .fbx import to_mesh as fbx_to_mesh
 from .fbx.scene import FbxScene, as_integer, as_text, object_kind, imported_shape_name, node_ints, node_text, number_property, object_name, vector3_property
@@ -103,8 +104,6 @@ BLENDSHAPE_KEEP_THRESHOLD = np.float32(0.001)
 # The joint Blender's glTF exporter adds at the armature root for vertices with no usable weight.
 NEUTRAL_BONE_NAME = "neutral_bone"
 
-SLOT_COUNT = 4
-
 # PBS_Metallic.OnAwake sets these, and the engine's PBS material mapper never changes them.
 ENGINE_METALLIC = np.float32(0.0)
 ENGINE_ROUGHNESS = np.float32(0.75)
@@ -165,7 +164,7 @@ def check_file(path: str | Path, options: ImportCheckOptions | None = None) -> I
 
 def check(file: GltfFile, options: ImportCheckOptions | None = None) -> ImportCheckReport:
     options = options or ImportCheckOptions()
-    _validate(options)
+    _validate(options, FINDING_IDS)
 
     counts = dict.fromkeys(FINDING_IDS, 0)
     names: dict[str, list[str]] = {finding_id: [] for finding_id in FINDING_IDS}
@@ -196,10 +195,8 @@ def check(file: GltfFile, options: ImportCheckOptions | None = None) -> ImportCh
                               if counts[finding_id] > 0 and finding_id not in options.fixed_findings])
 
 
-def _validate(options: ImportCheckOptions) -> None:
-    unknown = sorted(set(options.fixed_findings) - set(FINDING_IDS))
-    if unknown:
-        raise ValueError(f"Unknown finding ids: {', '.join(unknown)}.")
+def _validate(options: ImportCheckOptions, known_ids: tuple[str, ...]) -> None:
+    _refuse_unknown_ids(options.fixed_findings, known_ids)
     _refuse_unknown_slots(options)
     if not math.isfinite(options.accept_strips_below) or options.accept_strips_below < 0:
         raise ValueError("accept_strips_below is a distance in mesh units, zero or more.")
@@ -210,10 +207,20 @@ def _name(counts: dict[str, int], names: dict[str, list[str]], finding_id: str, 
     names[finding_id].append(name)
 
 
+def _refuse_unknown_ids(finding_ids, known_ids: tuple[str, ...]) -> None:
+    unknown = sorted(set(finding_ids) - set(known_ids))
+    if unknown:
+        raise ValueError(f"Unknown finding ids: {', '.join(unknown)}.")
+
+
+def unknown_slots_message(unknown_slots: list[str]) -> str:
+    return f"Unknown texture slots: {', '.join(unknown_slots)}; known are {', '.join(TEXTURE_SLOTS)}."
+
+
 def _refuse_unknown_slots(options: ImportCheckOptions) -> None:
     unknown_slots = sorted({slot for slots in options.expected_materials.values() for slot in slots} - set(TEXTURE_SLOTS))
     if unknown_slots:
-        raise ValueError(f"Unknown texture slots: {', '.join(unknown_slots)}; known are {', '.join(TEXTURE_SLOTS)}.")
+        raise ValueError(unknown_slots_message(unknown_slots))
 
 
 def _check_expected_materials(file: GltfFile, drawn: list[int], options: ImportCheckOptions, counts: dict[str, int], names: dict[str, list[str]]) -> None:
@@ -472,10 +479,7 @@ def _check_mesh(file: GltfFile, mesh_index: int, neutral: _NeutralBones, options
     mesh = conversion.mesh
     mesh_label = _label(mesh_element, mesh_index)
     for shape in mesh.blend_shapes:
-        largest = _largest_delta(mesh, shape)
-        accepted = (largest < options.accept_strips_below or shape.name in options.accepted_strips
-                    or f"{mesh_label}/{shape.name}" in options.accepted_strips)
-        if largest < BLENDSHAPE_KEEP_THRESHOLD and not accepted:
+        if _strips(mesh, shape, shape.name, mesh_label, options):
             _name(counts, names, EMPTY_BLENDSHAPE_STRIPPED, f"{mesh_label}/{shape.name}")
     counts[UNNAMED_BLENDSHAPE] += sum(not shape.name for shape in mesh.blend_shapes)
     # The conversion renames a duplicate as the import does, so a changed name was a duplicate.
@@ -519,6 +523,14 @@ class _NeutralBones:
                 joint for joint, joint_node in enumerate(self._file.item("skins", skin)["joints"])
                 if self._file.item("nodes", joint_node).get("name") == NEUTRAL_BONE_NAME]
         return named
+
+
+# Whether the import strips the shape without the caller having accepted that.
+def _strips(mesh: Mesh, shape: BlendShape, name: str, mesh_label: str, options: ImportCheckOptions) -> bool:
+    largest = _largest_delta(mesh, shape)
+    accepted = (largest < options.accept_strips_below or name in options.accepted_strips
+                or f"{mesh_label}/{name}" in options.accepted_strips)
+    return largest < BLENDSHAPE_KEEP_THRESHOLD and not accepted
 
 
 # MeshX.StripEmptyBlendshapes measures ImportMesh's float32 deltas (docs/formats/gltf.md).
@@ -630,9 +642,7 @@ def check_blend(blend_path: str | Path, options: BlendCheckOptions | None = None
     if not Path(blend_path).is_file():
         raise FileNotFoundError(blend_path)
     fixed = options.import_options.fixed_findings
-    unknown = sorted(set(fixed) - set(ALL_FINDING_IDS))
-    if unknown:
-        raise ValueError(f"Unknown finding ids: {', '.join(unknown)}.")
+    _refuse_unknown_ids(fixed, ALL_FINDING_IDS)
     gltf_options = dataclasses.replace(options.import_options,
                                        fixed_findings=[finding_id for finding_id in fixed if finding_id in FINDING_IDS])
 
@@ -657,7 +667,7 @@ def check_fbx_file(path: str | Path, options: ImportCheckOptions | None = None) 
 
 def check_fbx(document: FbxDocument, options: ImportCheckOptions | None = None) -> ImportCheckReport:
     options = options or ImportCheckOptions()
-    _validate_fbx(options)
+    _validate(options, ALL_FINDING_IDS)
     scene = FbxScene(document)
     counts = dict.fromkeys(FBX_CHECK_FINDING_IDS, 0)
     names: dict[str, list[str]] = {finding_id: [] for finding_id in FBX_CHECK_FINDING_IDS}
@@ -675,15 +685,6 @@ def check_fbx(document: FbxDocument, options: ImportCheckOptions | None = None) 
     _check_fbx_expected_materials(scene, options, counts, names)
     return ImportCheckReport([ImportFinding(finding_id, counts[finding_id], tuple(names[finding_id])) for finding_id in FBX_CHECK_FINDING_IDS
                               if counts[finding_id] > 0 and finding_id not in options.fixed_findings])
-
-
-def _validate_fbx(options: ImportCheckOptions) -> None:
-    unknown = sorted(set(options.fixed_findings) - set(ALL_FINDING_IDS))
-    if unknown:
-        raise ValueError(f"Unknown finding ids: {', '.join(unknown)}.")
-    _refuse_unknown_slots(options)
-    if not math.isfinite(options.accept_strips_below) or options.accept_strips_below < 0:
-        raise ValueError("accept_strips_below is a distance in mesh units, zero or more.")
 
 
 # The import makes a material only for a mesh part, so one that no polygon uses never arrives.
@@ -755,20 +756,14 @@ def _check_fbx_geometry(scene: FbxScene, model, geometry, options: ImportCheckOp
         if not _fbx_shape_arrives(shape):
             continue
         written = f"{imported_shape_name(channel)}.{imported_shape_name(shape)}"
-        imported = written
-        while imported in taken:
-            imported += "_"
-        taken.add(imported)
+        imported = unique_name(written, taken)
         if imported != written:
             counts[DUPLICATE_BLENDSHAPE_NAME] += 1
         if not object_name(channel) or not object_name(shape):
             _name(counts, names, FBX_UNNAMED_BLENDSHAPE, f"{geometry_label}/{imported}")
         if shapes_in_channel == 1:
             _name(counts, names, FBX_BLENDSHAPE_RENAMED, f"{geometry_label}/{object_name(channel)}")
-        largest = _largest_delta(conversion.mesh, conversion.mesh.blend_shapes[index])
-        accepted = (largest < options.accept_strips_below or imported in options.accepted_strips
-                    or f"{geometry_label}/{imported}" in options.accepted_strips)
-        if largest < BLENDSHAPE_KEEP_THRESHOLD and not accepted:
+        if _strips(conversion.mesh, conversion.mesh.blend_shapes[index], imported, geometry_label, options):
             _name(counts, names, EMPTY_BLENDSHAPE_STRIPPED, f"{geometry_label}/{imported}")
 
 

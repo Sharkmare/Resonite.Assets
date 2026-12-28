@@ -132,5 +132,5 @@ def _expected_materials(path: str) -> dict[str, list[str]]:
         raise UsageError(f"--expect-materials: {error}") from error
     unknown = list(dict.fromkeys(slot for slots in expected.values() for slot in slots if slot not in import_checks.TEXTURE_SLOTS))
     if unknown:
-        raise UsageError(f"Unknown texture slots: {', '.join(unknown)}; known are {', '.join(import_checks.TEXTURE_SLOTS)}.")
+        raise UsageError(import_checks.unknown_slots_message(unknown))
     return expected
