@@ -51,6 +51,12 @@ internal sealed class FbxScene
             ? children.Where(byId.ContainsKey).Select(child => byId[child])
             : [];
 
+    public IEnumerable<FbxNode> Children(FbxNode node, string name, string kind) =>
+        Children(node).Where(child => child.Name == name && Kind(child) == kind);
+
+    public IEnumerable<FbxNode> BlendShapeChannels(FbxNode geometry) =>
+        Children(geometry, "Deformer", "BlendShape").SelectMany(deformer => Children(deformer, "Deformer", "BlendShapeChannel"));
+
     public IEnumerable<(FbxNode Child, string Property)> PropertyChildren(FbxNode node) =>
         idOf.TryGetValue(node, out long id) && propertiesOf.TryGetValue(id, out List<(long Child, string Property)>? connected)
             ? connected.Where(entry => byId.ContainsKey(entry.Child)).Select(entry => (byId[entry.Child], entry.Property))

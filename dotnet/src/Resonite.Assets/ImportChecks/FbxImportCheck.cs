@@ -1,3 +1,4 @@
+using Resonite.Assets.Conversion;
 using Resonite.Assets.Fbx;
 using Resonite.Assets.Meshes;
 using static Resonite.Assets.ImportChecks.FindingNames;
@@ -44,7 +45,7 @@ public static class FbxImportCheck
         var names = CheckFindingIds.ToDictionary(id => id, _ => new List<string>());
         foreach (FbxNode model in scene.Objects.Where(node => node.Name == "Model" && FbxScene.Kind(node) == "Mesh"))
         {
-            FbxNode? geometry = scene.Children(model).FirstOrDefault(child => child.Name == "Geometry" && FbxScene.Kind(child) == "Mesh");
+            FbxNode? geometry = scene.Children(model, "Geometry", "Mesh").FirstOrDefault();
             if (geometry is not null)
                 CheckGeometry(scene, model, geometry, options, counts, names);
         }
@@ -66,7 +67,7 @@ public static class FbxImportCheck
         var drawn = new HashSet<FbxNode>(ReferenceEqualityComparer.Instance);
         foreach (FbxNode model in ImportedModels(scene))
         {
-            FbxNode? geometry = scene.Children(model).FirstOrDefault(child => child.Name == "Geometry" && FbxScene.Kind(child) == "Mesh");
+            FbxNode? geometry = scene.Children(model, "Geometry", "Mesh").FirstOrDefault();
             if (geometry?.Child("LayerElementMaterial") is not { } layer || FbxScene.Ints(layer.Child("Materials"), "Materials") is not { Length: > 0 } indices)
                 continue;
             FbxNode[] materials = [.. scene.Children(model).Where(child => child.Name == "Material")];
@@ -110,9 +111,9 @@ public static class FbxImportCheck
     private static void CheckGeometry(FbxScene scene, FbxNode model, FbxNode geometry, ImportCheckOptions options, Dictionary<string, int> counts, Dictionary<string, List<string>> names)
     {
         string geometryLabel = FbxScene.ObjectName(geometry);
-        List<ImportedShape> shapes = [.. Channels(scene, geometry).SelectMany(channel =>
+        List<ImportedShape> shapes = [.. scene.BlendShapeChannels(geometry).SelectMany(channel =>
         {
-            FbxNode[] inChannel = [.. scene.Children(channel).Where(child => child.Name == "Geometry" && FbxScene.Kind(child) == "Shape")];
+            FbxNode[] inChannel = [.. scene.Children(channel, "Geometry", "Shape")];
             return inChannel.Select(shape => new ImportedShape(channel, shape, inChannel.Length));
         })];
         foreach (IGrouping<FbxNode, ImportedShape> channel in shapes.GroupBy(shape => shape.Channel).Where(channel => channel.Count() > 1))
@@ -135,9 +136,7 @@ public static class FbxImportCheck
             if (!Arrives(shape))
                 continue;
             string written = $"{FbxScene.ImportedShapeName(shape.Channel)}.{FbxScene.ImportedShapeName(shape.Shape)}";
-            string imported = written;
-            while (!taken.Add(imported))
-                imported += "_";
+            string imported = EngineImport.UniqueName(written, taken);
             if (imported != written)
                 counts[GltfImportCheck.DuplicateBlendshapeName]++;
             if (FbxScene.ObjectName(shape.Channel).Length == 0 || FbxScene.ObjectName(shape.Shape).Length == 0)
@@ -151,11 +150,6 @@ public static class FbxImportCheck
 
     // Assimp's ShapeGeometry reads Indexes, Vertices and Normals together and skips a shape lacking one.
     private static bool Arrives(ImportedShape shape) => shape.Shape.Child("Normals") is not null;
-
-    private static IEnumerable<FbxNode> Channels(FbxScene scene, FbxNode geometry) =>
-        scene.Children(geometry)
-            .Where(deformer => deformer.Name == "Deformer" && FbxScene.Kind(deformer) == "BlendShape")
-            .SelectMany(deformer => scene.Children(deformer).Where(child => child.Name == "Deformer" && FbxScene.Kind(child) == "BlendShapeChannel"));
 
     private static readonly string[] TransformProperties = ["Lcl Translation", "Lcl Rotation", "Lcl Scaling"];
 

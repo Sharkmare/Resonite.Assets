@@ -50,7 +50,7 @@ public static class FbxToMesh
         if (options.VertexColourProfile is not (ColorProfile.Linear or ColorProfile.sRGB))
             throw new ArgumentException($"Vertex colours are stored as Linear or sRGB, not {options.VertexColourProfile}.", nameof(options));
         var ledger = new LossLedger(LossNames, options.AllowedLosses);
-        FbxNode geometry = scene.Children(model).SingleOrDefault(child => child.Name == "Geometry" && FbxScene.Kind(child) == "Mesh")
+        FbxNode geometry = scene.Children(model, "Geometry", "Mesh").SingleOrDefault()
             ?? throw new InvalidDataException($"Model '{FbxScene.ObjectName(model)}' has no mesh geometry.");
         var warnings = new List<string>();
         Mesh mesh = new MeshBuilder(scene, geometry, ledger, options.InfluenceTrim, options.BlendShapeLayout, warnings).Build();
@@ -291,11 +291,11 @@ public static class FbxToMesh
 
         private void AddSkin(Mesh mesh, List<int> vertexControlPoints)
         {
-            FbxNode? skin = scene.Children(geometry).FirstOrDefault(child => child.Name == "Deformer" && FbxScene.Kind(child) == "Skin");
+            FbxNode? skin = scene.Children(geometry, "Deformer", "Skin").FirstOrDefault();
             if (skin is null)
                 return;
             var influences = Enumerable.Range(0, ControlPointCount).Select(_ => new List<(int Joint, float Weight)>()).ToArray();
-            foreach (FbxNode cluster in scene.Children(skin).Where(child => child.Name == "Deformer" && FbxScene.Kind(child) == "Cluster"))
+            foreach (FbxNode cluster in scene.Children(skin, "Deformer", "Cluster"))
             {
                 int[] indices = FbxScene.Ints(cluster.Child("Indexes"), "Indexes") ?? [];
                 double[] weights = FbxScene.Doubles(cluster.Child("Weights"), "Weights") ?? [];
@@ -335,31 +335,28 @@ public static class FbxToMesh
         private void AddBlendShapes(Mesh mesh, List<int> vertexControlPoints)
         {
             var taken = new HashSet<string>(StringComparer.Ordinal);
-            foreach (FbxNode deformer in scene.Children(geometry).Where(child => child.Name == "Deformer" && FbxScene.Kind(child) == "BlendShape"))
+            foreach (FbxNode channel in scene.BlendShapeChannels(geometry))
             {
-                foreach (FbxNode channel in scene.Children(deformer).Where(child => child.Name == "Deformer" && FbxScene.Kind(child) == "BlendShapeChannel"))
+                FbxNode[] shapes = [.. scene.Children(channel, "Geometry", "Shape")];
+                if (shapes.Length == 0)
+                    continue;
+                if (blendShapeLayout == FbxBlendShapeLayout.PerShapeAsImported)
                 {
-                    FbxNode[] shapes = [.. scene.Children(channel).Where(child => child.Name == "Geometry" && FbxScene.Kind(child) == "Shape")];
-                    if (shapes.Length == 0)
-                        continue;
-                    if (blendShapeLayout == FbxBlendShapeLayout.PerShapeAsImported)
-                    {
-                        foreach (FbxNode shape in shapes)
-                            mesh.BlendShapes.Add(SingleFrameShape(UniqueName($"{FbxScene.ImportedShapeName(channel)}.{FbxScene.ImportedShapeName(shape)}", taken), Frame(shape, 1f, vertexControlPoints, mesh)));
-                        continue;
-                    }
-                    double[] fullWeights = FbxScene.Doubles(channel.Child("FullWeights"), "FullWeights") ?? [];
-                    if (shapes.Length > 1 && fullWeights.Length < shapes.Length)
-                        throw new InvalidDataException($"Blendshape channel '{FbxScene.ObjectName(channel)}' has {shapes.Length} shapes and {fullWeights.Length} full weights.");
-                    var blendShape = new BlendShape(UniqueName(FbxScene.ObjectName(channel), taken));
-                    for (int shape = 0; shape < shapes.Length; shape++)
-                        blendShape.Frames.Add(Frame(shapes[shape], shapes.Length == 1 ? 1f : (float)(fullWeights[shape] / 100.0), vertexControlPoints, mesh));
-                    blendShape.HasNormals = blendShape.Frames.All(frame => frame.NormalDeltas is not null);
-                    if (!blendShape.HasNormals)
-                        foreach (BlendShapeFrame frame in blendShape.Frames)
-                            frame.NormalDeltas = null;
-                    mesh.BlendShapes.Add(blendShape);
+                    foreach (FbxNode shape in shapes)
+                        mesh.BlendShapes.Add(SingleFrameShape(UniqueName($"{FbxScene.ImportedShapeName(channel)}.{FbxScene.ImportedShapeName(shape)}", taken), Frame(shape, 1f, vertexControlPoints, mesh)));
+                    continue;
                 }
+                double[] fullWeights = FbxScene.Doubles(channel.Child("FullWeights"), "FullWeights") ?? [];
+                if (shapes.Length > 1 && fullWeights.Length < shapes.Length)
+                    throw new InvalidDataException($"Blendshape channel '{FbxScene.ObjectName(channel)}' has {shapes.Length} shapes and {fullWeights.Length} full weights.");
+                var blendShape = new BlendShape(UniqueName(FbxScene.ObjectName(channel), taken));
+                for (int shape = 0; shape < shapes.Length; shape++)
+                    blendShape.Frames.Add(Frame(shapes[shape], shapes.Length == 1 ? 1f : (float)(fullWeights[shape] / 100.0), vertexControlPoints, mesh));
+                blendShape.HasNormals = blendShape.Frames.All(frame => frame.NormalDeltas is not null);
+                if (!blendShape.HasNormals)
+                    foreach (BlendShapeFrame frame in blendShape.Frames)
+                        frame.NormalDeltas = null;
+                mesh.BlendShapes.Add(blendShape);
             }
         }
 
