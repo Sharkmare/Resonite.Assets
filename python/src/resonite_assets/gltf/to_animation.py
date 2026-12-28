@@ -9,7 +9,7 @@ import numpy as np
 
 from ..animations import Animation, AnimationTrack, CurveTrack, Keyframe, KeyframeInterpolation, Tangents
 from ..binary import AssetFormatError
-from ..conversion import ConversionLoss, LossLedger
+from ..conversion import ConversionLoss, LossLedger, format_decimals
 from ..values import ElementType
 from .file import GltfFile, name_of
 from .to_mesh import target_names
@@ -107,14 +107,8 @@ def _warnings(file: GltfFile, animation_index: int, converter: "_Converter") -> 
                         "so the engine's nlerp stays within a millionth of a radian of glTF's slerp.")
     if converter.largest_nlerp_deviation_radians > 0:
         warnings.append("Linear rotation keys play as nlerp in the engine and as slerp in glTF; "
-                        f"the paths part by at most {_format_degrees(math.degrees(converter.largest_nlerp_deviation_radians))} degrees.")
+                        f"the paths part by at most {format_decimals(math.degrees(converter.largest_nlerp_deviation_radians), 4)} degrees.")
     return warnings
-
-
-# The format .NET's "0.####" gives: at most four decimals and no trailing zeros.
-def _format_degrees(degrees: float) -> str:
-    text = f"{round(degrees, 4):.4f}".rstrip("0").rstrip(".")
-    return text if text not in ("", "-0") else "0"
 
 
 def _select_animation(file: GltfFile, options: GltfAnimationOptions) -> int:

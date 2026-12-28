@@ -4,6 +4,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 
+# The .NET "0.###" format: at most that many decimals and no trailing zeros.
+def format_decimals(value: float, places: int) -> str:
+    text = f"{round(value, places):.{places}f}".rstrip("0").rstrip(".")
+    return text if text not in ("", "-0") else "0"
+
+
 # count is in the unit the conversion documents for that loss name (vertices, primitives, attributes).
 @dataclass(frozen=True)
 class ConversionLoss:

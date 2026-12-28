@@ -7,12 +7,12 @@ import numpy as np
 from ..binary import AssetFormatError
 from . import to_animation, to_mesh, transforms
 from .document import FbxDocument, FbxNode
-from .scene import FbxScene, as_integer, as_text, node_doubles, node_integer, node_ints, node_text, object_kind, object_name
+from .scene import (TICKS_PER_SECOND, FbxScene, as_integer, as_text, mesh_geometries, node_doubles, node_integer, node_ints, node_text,
+                    object_kind, object_name, required_id)
 from .scene_types import (FbxAnimationStackInfo, FbxBindPose, FbxBindPoseEntry, FbxCluster, FbxGlobalSettings, FbxInheritType,
                           FbxMaterial, FbxMeshGeometry, FbxModel, FbxPropertyValue, FbxRotationOrder, FbxSkin, FbxTexture,
                           FbxTextureLink, FbxTransformProperties, read_properties)
 
-_TICKS_PER_SECOND = 46186158000.0
 _MATRIX_ENTRIES = 16
 
 
@@ -48,13 +48,6 @@ class FbxSceneFile:
 
     def convert_animation(self, options: to_animation.FbxAnimationOptions | None = None) -> to_animation.FbxAnimationConversion:
         return to_animation.FbxAnimationConverter(self, options or to_animation.FbxAnimationOptions()).convert()
-
-
-def _node_id(node: FbxNode) -> int:
-    identifier = as_integer(node.properties[0].value) if node.properties else None
-    if identifier is None:
-        raise AssetFormatError(f"A {node.name} has no id.")
-    return identifier
 
 
 def _matrix(owner: FbxNode, name: str) -> list[float]:
@@ -107,7 +100,7 @@ class _SceneReader:
         file.settings = self._read_settings()
         models = []
         for node in (node for node in scene.objects if node.name == "Model"):
-            identifier = _node_id(node)
+            identifier = required_id(node, "A")
             properties = read_properties(node)
             model = FbxModel(node, identifier, object_name(node), object_kind(node), _transform_of(properties, object_name(node)), properties)
             model.local_matrix = transforms.local_matrix(model.transform)
@@ -117,11 +110,11 @@ class _SceneReader:
             models.append(model)
         for model in models:
             for child in (child for child in scene.children(model.node) if child.name == "Model"):
-                child_model = self._models_by_id[_node_id(child)]
+                child_model = self._models_by_id[required_id(child, "A")]
                 child_model.parent = model
                 model.children.append(child_model)
         file.models = models
-        file.roots = [self._models_by_id[_node_id(node)] for node in scene.root_children() if node.name == "Model"]
+        file.roots = [self._models_by_id[required_id(node, "A")] for node in scene.root_children() if node.name == "Model"]
         materials: dict[int, FbxMaterial] = {}
         for model in models:
             self._attach_geometry(model, materials)
@@ -162,9 +155,9 @@ class _SceneReader:
             if child.name == "Geometry" and object_kind(child) == "Mesh":
                 indices = node_ints(child.child("PolygonVertexIndex"), "PolygonVertexIndex")
                 polygons = int((indices < 0).sum()) if indices is not None else 0
-                model.geometry = FbxMeshGeometry(_node_id(child), object_name(child), polygons)
+                model.geometry = FbxMeshGeometry(required_id(child, "A"), object_name(child), polygons)
             elif child.name == "Material":
-                identifier = _node_id(child)
+                identifier = required_id(child, "A")
                 if identifier not in materials:
                     materials[identifier] = self._read_material(child, identifier)
                 model.materials.append(materials[identifier])
@@ -189,7 +182,7 @@ class _SceneReader:
 
     def _read_skin(self, model: FbxModel) -> FbxSkin | None:
         scene = self._scene
-        geometry = next((child for child in scene.children(model.node) if child.name == "Geometry" and object_kind(child) == "Mesh"), None)
+        geometry = next(mesh_geometries(scene, model.node), None)
         skin = None if geometry is None else next((child for child in scene.children(geometry) if child.name == "Deformer" and object_kind(child) == "Skin"), None)
         if skin is None:
             return None
@@ -204,7 +197,7 @@ class _SceneReader:
             weights = weights if weights is not None else np.zeros(0, dtype=np.float64)
             if len(indices) != len(weights):
                 raise AssetFormatError(f"Cluster '{object_name(cluster)}' has {len(indices)} indices and {len(weights)} weights.")
-            clusters.append(FbxCluster(self._models_by_id[_node_id(joint_node)], _matrix(cluster, "Transform"), _matrix(cluster, "TransformLink"), indices, weights))
+            clusters.append(FbxCluster(self._models_by_id[required_id(joint_node, "A")], _matrix(cluster, "Transform"), _matrix(cluster, "TransformLink"), indices, weights))
         poses = [self._read_pose(node) for node in scene.objects if node.name == "Pose" and object_kind(node) == "BindPose"]
         skin_poses = [pose for pose in poses if any(entry.model is model or any(cluster.joint is entry.model for cluster in clusters) for entry in pose.entries)]
         return FbxSkin(model, clusters, skin_poses)
@@ -224,8 +217,8 @@ class _SceneReader:
         properties = read_properties(stack)
 
         def seconds(name: str) -> float:
-            return properties[name].number() / _TICKS_PER_SECOND if name in properties else 0.0
+            return properties[name].number() / TICKS_PER_SECOND if name in properties else 0.0
 
         layers = [child for child in scene.children(stack) if child.name == "AnimationLayer"]
         curve_nodes = sum(1 for layer in layers for child in scene.children(layer) if child.name == "AnimationCurveNode")
-        return FbxAnimationStackInfo(_node_id(stack), object_name(stack), len(layers), curve_nodes, seconds("LocalStart"), seconds("LocalStop"))
+        return FbxAnimationStackInfo(required_id(stack, "A"), object_name(stack), len(layers), curve_nodes, seconds("LocalStart"), seconds("LocalStop"))

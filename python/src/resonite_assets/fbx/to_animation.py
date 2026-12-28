@@ -9,13 +9,13 @@ import numpy as np
 
 from ..animations import Animation, AnimationTrack, CurveTrack, Keyframe, KeyframeInterpolation
 from ..binary import AssetFormatError, to_float32
-from ..conversion import ConversionLoss, LossLedger
+from ..conversion import ConversionLoss, LossLedger, format_decimals
 from ..gltf.to_animation import (BLEND_SHAPE_PROPERTY_PREFIX, NLERP_NOISE_RADIANS, POSITION_PROPERTY, ROTATION_PROPERTY,
                                  SCALE_PROPERTY)
 from ..values import ElementType
 from . import transforms
 from .document import FbxNode
-from .scene import as_integer, as_text, node_doubles, node_ints, object_kind, object_name
+from .scene import TICKS_PER_SECOND, as_integer, as_text, node_doubles, node_ints, object_kind, object_name, required_id
 from .scene_types import FbxEngineTransform, FbxModel, FbxTransformProperties, read_properties
 
 CUBIC_TANGENTS = "fbx-cubic-tangents"
@@ -26,7 +26,6 @@ NEGATIVE_KEY_TIMES = "fbx-negative-key-times-shifted"
 UNSUPPORTED_CURVE_NODES = "fbx-unsupported-animated-properties"
 ANIMATION_LOSS_NAMES = (BETWEEN_KEY_MOTION, CUBIC_TANGENTS, MIXED_INTERPOLATION, NEGATIVE_KEY_TIMES, SHEARED_KEYS, UNSUPPORTED_CURVE_NODES)
 
-_TICKS_PER_SECOND = 46186158000.0
 _CONSTANT_INTERPOLATION, _LINEAR_INTERPOLATION, _CUBIC_INTERPOLATION = 0x2, 0x4, 0x8
 _BETWEEN_KEY_SAMPLES = 16
 _VALUE_NOISE = 1e-5
@@ -83,12 +82,6 @@ def _dot32(first, second) -> np.float32:
     for axis in range(1, len(first)):
         total = total + np.float32(first[axis]) * np.float32(second[axis])
     return total
-
-
-# The .NET "0.######" format: at most six decimals and no trailing zeros.
-def _format_seconds(value: float) -> str:
-    text = f"{round(value, 6):.6f}".rstrip("0").rstrip(".")
-    return text if text not in ("", "-0") else "0"
 
 
 def _evaluate(curve: _Curve, tick: int, fallback: float) -> float:
@@ -188,7 +181,7 @@ class FbxAnimationConverter:
         curve_nodes = []
         unsupported = 0
         for node in (child for child in scene.children(layers[0]) if child.name == "AnimationCurveNode"):
-            identifier = self._identifier(node)
+            identifier = required_id(node, "An")
             owner, property_name = self._owner(identifier)
             model = next((candidate for candidate in self._file.models if candidate.node is owner), None) if owner is not None else None
             if model is not None and property_name in (_TRANSLATION_PROPERTY, _ROTATION_PROPERTY, _SCALING_PROPERTY):
@@ -207,7 +200,7 @@ class FbxAnimationConverter:
             curves[identifier] = components
             for curve in components:
                 if curve is not None and curve.ticks:
-                    earliest = min(earliest, curve.ticks[0] / _TICKS_PER_SECOND)
+                    earliest = min(earliest, curve.ticks[0] / TICKS_PER_SECOND)
         shift = 0.0
         if earliest < 0:
             self._ledger.add(NEGATIVE_KEY_TIMES)
@@ -228,18 +221,12 @@ class FbxAnimationConverter:
         animation = Animation(name=object_name(stack), tracks=self._tracks)
         animation.global_duration = animation.max_track_duration
         if shift > 0:
-            self._warnings.append(f"Keys start at {_format_seconds(-shift)} seconds; every time is moved later by "
-                                  f"{_format_seconds(shift)} so the first is 0, as the engine's import does.")
+            self._warnings.append(f"Keys start at {format_decimals(-shift, 6)} seconds; every time is moved later by "
+                                  f"{format_decimals(shift, 6)} so the first is 0, as the engine's import does.")
         if self._cubic_keys > 0:
             subject = "cubic key" if self._cubic_keys == 1 else "cubic keys"
             self._warnings.append(f"{self._cubic_keys} {subject} play as linear: the FBX tangent modes are not evaluated here.")
         return FbxAnimationConversion(animation, self._targets, losses, self._warnings)
-
-    def _identifier(self, node: FbxNode) -> int:
-        identifier = as_integer(node.properties[0].value) if node.properties else None
-        if identifier is None:
-            raise AssetFormatError(f"An {node.name} has no id.")
-        return identifier
 
     def _select_stack(self) -> FbxNode:
         stacks = [node for node in self._file.scene.objects if node.name == "AnimationStack"]
@@ -369,7 +356,7 @@ class FbxAnimationConverter:
         rotations = [key.rotation for key in keys]
         _continue_hemisphere(rotations)
         keys = [replace(key, rotation=rotation) for key, rotation in zip(keys, rotations)]
-        times = [to_float32(tick / _TICKS_PER_SECOND + shift) for tick in ticks]
+        times = [to_float32(tick / TICKS_PER_SECOND + shift) for tick in ticks]
         rest = model.transform
         coupled = any(value != 0 for vector in (rest.rotation_offset, rest.rotation_pivot, rest.scaling_offset, rest.scaling_pivot) for value in vector)
         rotation_animated, scale_animated = _ROTATION_PROPERTY in properties, _SCALING_PROPERTY in properties
@@ -382,11 +369,11 @@ class FbxAnimationConverter:
         self._count_between_key_motion(model, properties, ticks, interpolations, keys)
 
     def _add_track(self, model: FbxModel, target_property: FbxAnimationProperty, property_name: str, element_type: ElementType,
-                   times: list[float], values: list, interpolations: list[KeyframeInterpolation]) -> None:
+                   times: list[float], values: list, interpolations: list[KeyframeInterpolation], *blend_shape) -> None:
         track = CurveTrack(element_type, node=model.name, property_name=property_name)
         track.keyframes = [Keyframe(time, value) for time, value in zip(times, values)]
         _share(track, interpolations)
-        self._targets.append(FbxAnimationTarget(len(self._tracks), model, target_property))
+        self._targets.append(FbxAnimationTarget(len(self._tracks), model, target_property, *blend_shape))
         self._tracks.append(track)
 
     # Euler and pivot curves can part from the engine's lerp and nlerp between two keys.
@@ -430,9 +417,7 @@ class FbxAnimationConverter:
             raise AssetFormatError(f"Blendshape channel '{object_name(channel)}' belongs to no model.")
         channels = [child for child in scene.children(deformer) if child.name == "Deformer" and object_kind(child) == "BlendShapeChannel"]
         index = next(position for position, child in enumerate(channels) if child is channel)
-        track = CurveTrack(ElementType.FLOAT, node=model.name, property_name=f"{BLEND_SHAPE_PROPERTY_PREFIX}{index}")
-        for tick, value in zip(curve.ticks, curve.values):
-            track.keyframes.append(Keyframe(to_float32(tick / _TICKS_PER_SECOND + shift), to_float32(value / 100.0)))
-        _share(track, list(curve.interpolations))
-        self._targets.append(FbxAnimationTarget(len(self._tracks), model, FbxAnimationProperty.BLEND_SHAPE, index, object_name(channel)))
-        self._tracks.append(track)
+        times = [to_float32(tick / TICKS_PER_SECOND + shift) for tick in curve.ticks]
+        weights = [to_float32(value / 100.0) for value in curve.values]
+        self._add_track(model, FbxAnimationProperty.BLEND_SHAPE, f"{BLEND_SHAPE_PROPERTY_PREFIX}{index}", ElementType.FLOAT, times, weights,
+                        list(curve.interpolations), index, object_name(channel))

@@ -13,7 +13,7 @@ from ..engine_import import engine_bindings, mirrored_column_major, unique_name
 from ..gltf.to_mesh import BoneInfluenceTrim
 from ..meshes import BlendShape, BlendShapeFrame, Bone, ColorProfile, Mesh, Submesh, SubmeshTopology, UvChannel
 from .document import FbxDocument, FbxNode
-from .scene import FbxScene, as_integer, node_doubles as _doubles, node_ints as _ints, node_integer as _integer, node_text as _text, imported_shape_name, object_kind, object_name
+from .scene import mesh_geometries, FbxScene, as_integer, node_doubles as _doubles, node_ints as _ints, node_integer as _integer, node_text as _text, imported_shape_name, object_kind, object_name
 
 BONE_INFLUENCES_OVER_4 = "bone-influences-over-4"
 COLOUR_SETS_BEYOND_FIRST = "colour-sets-beyond-first"
@@ -64,7 +64,7 @@ def convert_model(scene: FbxScene, model: FbxNode, options: FbxMeshOptions) -> F
     if options.vertex_colour_profile not in (ColorProfile.Linear, ColorProfile.sRGB):
         raise ValueError(f"Vertex colours are stored as Linear or sRGB, not {options.vertex_colour_profile.name}.")
     ledger = LossLedger(LOSS_NAMES, options.allowed_losses)
-    geometries = [child for child in scene.children(model) if child.name == "Geometry" and object_kind(child) == "Mesh"]
+    geometries = list(mesh_geometries(scene, model))
     if len(geometries) != 1:
         raise AssetFormatError(f"Model '{object_name(model)}' has {len(geometries)} mesh geometries.")
     warnings: list[str] = []

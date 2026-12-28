@@ -17,7 +17,7 @@ from .binary import AssetFormatError
 from .engine_import import SLOT_COUNT, unique_name
 from .fbx.document import FbxDocument
 from .fbx import to_mesh as fbx_to_mesh
-from .fbx.scene import FbxScene, as_integer, as_text, object_kind, imported_shape_name, node_ints, node_text, number_property, object_name, vector3_property
+from .fbx.scene import FbxScene, as_integer, as_text, object_kind, imported_shape_name, mesh_geometries, node_ints, node_text, number_property, object_name, vector3_property
 from .fbx.to_mesh import FbxBlendShapeLayout, FbxMeshOptions
 from .gltf import GltfFile, GltfMeshOptions, to_mesh
 from .gltf.file import int32_of
@@ -672,7 +672,7 @@ def check_fbx(document: FbxDocument, options: ImportCheckOptions | None = None) 
     counts = dict.fromkeys(FBX_CHECK_FINDING_IDS, 0)
     names: dict[str, list[str]] = {finding_id: [] for finding_id in FBX_CHECK_FINDING_IDS}
     for model in (node for node in scene.objects if node.name == "Model" and object_kind(node) == "Mesh"):
-        geometry = next((child for child in scene.children(model) if child.name == "Geometry" and object_kind(child) == "Mesh"), None)
+        geometry = next(mesh_geometries(scene, model), None)
         if geometry is not None:
             _check_fbx_geometry(scene, model, geometry, options, counts, names)
     for stack in (node for node in scene.objects if node.name == "AnimationStack" and _fbx_stack_holds_transform_keys(scene, document, node)):
@@ -691,7 +691,7 @@ def check_fbx(document: FbxDocument, options: ImportCheckOptions | None = None) 
 def _fbx_drawn_materials(scene: FbxScene) -> list:
     drawn = {}
     for model in _imported_models(scene):
-        geometry = next((child for child in scene.children(model) if child.name == "Geometry" and object_kind(child) == "Mesh"), None)
+        geometry = next(mesh_geometries(scene, model), None)
         layer = geometry.child("LayerElementMaterial") if geometry is not None else None
         if layer is None:
             continue

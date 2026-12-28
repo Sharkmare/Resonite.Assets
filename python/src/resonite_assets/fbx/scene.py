@@ -99,6 +99,20 @@ def node_ints(node: FbxNode | None, what: str) -> np.ndarray | None:
     return values.astype(np.int64)
 
 
+TICKS_PER_SECOND = 46186158000.0
+
+
+def required_id(node: FbxNode, article: str) -> int:
+    identifier = as_integer(node.properties[0].value) if node.properties else None
+    if identifier is None:
+        raise AssetFormatError(f"{article} {node.name} has no id.")
+    return identifier
+
+
+def mesh_geometries(scene: "FbxScene", model: FbxNode):
+    return (child for child in scene.children(model) if child.name == "Geometry" and object_kind(child) == "Mesh")
+
+
 # Children keep the order the file's connections list them in.
 class FbxScene:
     def __init__(self, document: FbxDocument):
