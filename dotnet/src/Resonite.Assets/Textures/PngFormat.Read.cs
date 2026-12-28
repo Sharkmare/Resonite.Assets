@@ -87,14 +87,7 @@ public static partial class PngFormat
             {
                 if (paletteSeen) throw new InvalidDataException("The file has a second PLTE chunk.");
                 if (idatSeen) throw new InvalidDataException("PLTE comes after IDAT.");
-                if (header.ColourType is PngColourType.Gray or PngColourType.GrayAlpha)
-                    throw new InvalidDataException($"A {header.ColourType} image cannot have a PLTE chunk.");
-                int entries = data.Length / 3;
-                if (data.Length % 3 != 0 || entries < 1 || entries > 256)
-                    throw new InvalidDataException($"PLTE holds {data.Length} bytes; it needs 1 to 256 RGB entries.");
-                if (header.ColourType == PngColourType.Palette && entries > 1 << header.BitDepth)
-                    throw new InvalidDataException($"PLTE holds {entries} entries, more than {header.BitDepth}-bit indices reach.");
-                palette = data.ToArray();
+                palette = ParsePalette(data, header);
                 paletteSeen = true;
             }
             else if (type == IdatType)
@@ -130,29 +123,7 @@ public static partial class PngFormat
             else if (type == TrnsType)
             {
                 if (paletteAlpha != null || transparentColour != null) throw new InvalidDataException("The file has a second tRNS chunk.");
-                switch (header.ColourType)
-                {
-                    case PngColourType.Palette:
-                        if (!paletteSeen) throw new InvalidDataException("tRNS comes before PLTE.");
-                        if (data.Length > palette.Length / 3)
-                            throw new InvalidDataException($"tRNS holds {data.Length} alpha values for a {palette.Length / 3}-entry palette.");
-                        paletteAlpha = data.ToArray();
-                        break;
-                    case PngColourType.Gray:
-                    case PngColourType.Rgb:
-                        int samples = header.ColourType == PngColourType.Gray ? 1 : 3;
-                        if (data.Length != samples * 2) throw new InvalidDataException($"tRNS on a {header.ColourType} image holds {samples * 2} bytes, not {data.Length}.");
-                        transparentColour = new ushort[samples];
-                        for (int sample = 0; sample < samples; sample++)
-                        {
-                            transparentColour[sample] = BinaryPrimitives.ReadUInt16BigEndian(data[(sample * 2)..]);
-                            if (transparentColour[sample] >= 1 << header.BitDepth)
-                                throw new InvalidDataException($"tRNS colour sample {transparentColour[sample]} does not fit {header.BitDepth} bits.");
-                        }
-                        break;
-                    default:
-                        throw new InvalidDataException($"A {header.ColourType} image already has alpha and cannot have tRNS.");
-                }
+                (paletteAlpha, transparentColour) = ParseTransparency(data, header, paletteSeen ? palette : null);
             }
             else if (type == GamaType)
             {
@@ -223,6 +194,45 @@ public static partial class PngFormat
         long outputBytes = (long)width * height * outputChannels * (bitDepth == 16 ? 2 : 1);
         if (outputBytes > Array.MaxLength) throw new InvalidDataException($"A {width}x{height} image does not fit in one array.");
         return header;
+    }
+
+    private static byte[] ParsePalette(ReadOnlySpan<byte> data, Header header)
+    {
+        if (header.ColourType is PngColourType.Gray or PngColourType.GrayAlpha)
+            throw new InvalidDataException($"A {header.ColourType} image cannot have a PLTE chunk.");
+        int entries = data.Length / 3;
+        if (data.Length % 3 != 0 || entries < 1 || entries > 256)
+            throw new InvalidDataException($"PLTE holds {data.Length} bytes; it needs 1 to 256 RGB entries.");
+        if (header.ColourType == PngColourType.Palette && entries > 1 << header.BitDepth)
+            throw new InvalidDataException($"PLTE holds {entries} entries, more than {header.BitDepth}-bit indices reach.");
+        return data.ToArray();
+    }
+
+    // The palette is null until its PLTE chunk has been read.
+    private static (byte[]? PaletteAlpha, ushort[]? TransparentColour) ParseTransparency(ReadOnlySpan<byte> data, Header header, byte[]? palette)
+    {
+        switch (header.ColourType)
+        {
+            case PngColourType.Palette:
+                if (palette is null) throw new InvalidDataException("tRNS comes before PLTE.");
+                if (data.Length > palette.Length / 3)
+                    throw new InvalidDataException($"tRNS holds {data.Length} alpha values for a {palette.Length / 3}-entry palette.");
+                return (data.ToArray(), null);
+            case PngColourType.Gray:
+            case PngColourType.Rgb:
+                int samples = header.ColourType == PngColourType.Gray ? 1 : 3;
+                if (data.Length != samples * 2) throw new InvalidDataException($"tRNS on a {header.ColourType} image holds {samples * 2} bytes, not {data.Length}.");
+                var colour = new ushort[samples];
+                for (int sample = 0; sample < samples; sample++)
+                {
+                    colour[sample] = BinaryPrimitives.ReadUInt16BigEndian(data[(sample * 2)..]);
+                    if (colour[sample] >= 1 << header.BitDepth)
+                        throw new InvalidDataException($"tRNS colour sample {colour[sample]} does not fit {header.BitDepth} bits.");
+                }
+                return (null, colour);
+            default:
+                throw new InvalidDataException($"A {header.ColourType} image already has alpha and cannot have tRNS.");
+        }
     }
 
     private static (string Name, byte[] Profile) ParseIcc(ReadOnlySpan<byte> data)
