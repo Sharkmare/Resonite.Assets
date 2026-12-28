@@ -1,4 +1,5 @@
 use std::fmt::{self, Display};
+use std::ops::Range;
 
 use super::image_file::ImageFileFormat;
 use super::pixel_image::PixelImage;
@@ -71,6 +72,50 @@ impl Display for FrameDelay {
             write!(formatter, "{} s", self.numerator)
         } else {
             write!(formatter, "{}/{} s", self.numerator, self.denominator)
+        }
+    }
+}
+
+// A frame's rectangle within a canvas of row-major pixels.
+#[derive(Clone, Copy)]
+pub(super) struct Region {
+    pub(super) x: usize,
+    pub(super) y: usize,
+    pub(super) width: usize,
+    pub(super) height: usize,
+    pub(super) canvas_width: usize,
+    pub(super) pixel_bytes: usize,
+}
+
+impl Region {
+    fn rows(self) -> impl Iterator<Item = Range<usize>> {
+        let row_bytes = self.width * self.pixel_bytes;
+        (self.y..self.y + self.height).map(move |row| {
+            let start = (row * self.canvas_width + self.x) * self.pixel_bytes;
+            start..start + row_bytes
+        })
+    }
+
+    pub(super) fn copy(self, canvas: &[u8]) -> Vec<u8> {
+        let mut copy = Vec::with_capacity(self.width * self.height * self.pixel_bytes);
+        for row in self.rows() {
+            copy.extend_from_slice(&canvas[row]);
+        }
+        copy
+    }
+
+    pub(super) fn restore(self, canvas: &mut [u8], copy: &[u8]) {
+        for (row, saved) in self
+            .rows()
+            .zip(copy.chunks_exact(self.width * self.pixel_bytes))
+        {
+            canvas[row].copy_from_slice(saved);
+        }
+    }
+
+    pub(super) fn clear(self, canvas: &mut [u8]) {
+        for row in self.rows() {
+            canvas[row].fill(0);
         }
     }
 }

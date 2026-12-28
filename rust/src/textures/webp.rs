@@ -1,4 +1,4 @@
-use super::animated_image::{AnimatedImage, AnimationFrame, FrameDelay};
+use super::animated_image::{AnimatedImage, AnimationFrame, FrameDelay, Region};
 use super::image_file::ImageFileFormat;
 use super::pixel_image::{PixelImage, PixelLayout};
 use super::webp_lossless::{decode_lossless, decode_lossless_image, LosslessBits};
@@ -302,7 +302,15 @@ fn read_animation(file: &[u8], chunks: &[Chunk], mut info: WebPInfo) -> Result<W
         );
         let cleared = previous.filter(|earlier| earlier.dispose_to_background);
         if let Some(earlier) = &cleared {
-            clear_rectangle(&mut canvas, width, earlier);
+            Region {
+                x: earlier.x,
+                y: earlier.y,
+                width: earlier.width,
+                height: earlier.height,
+                canvas_width: width,
+                pixel_bytes: RGBA_BYTES,
+            }
+            .clear(&mut canvas);
         }
         composite(
             &mut canvas,
@@ -335,13 +343,6 @@ fn read_animation(file: &[u8], chunks: &[Chunk], mut info: WebPInfo) -> Result<W
         controls,
         still_compression: None,
     })
-}
-
-fn clear_rectangle(canvas: &mut [u8], canvas_width: usize, control: &WebPFrameControl) {
-    for row in 0..control.height {
-        let from = ((control.y + row) * canvas_width + control.x) * RGBA_BYTES;
-        canvas[from..from + control.width * RGBA_BYTES].fill(0);
-    }
 }
 
 // libwebp's rule for a frame it decodes onto an already cleared canvas without blending.

@@ -1,4 +1,4 @@
-use super::animated_image::{AnimatedImage, AnimationFrame, FrameDelay};
+use super::animated_image::{AnimatedImage, AnimationFrame, FrameDelay, Region};
 use super::image_file::ImageFileFormat;
 use super::pixel_image::{PixelImage, PixelLayout};
 use super::MAX_ARRAY_BYTES;
@@ -331,8 +331,15 @@ fn read_frame(
     controls.push(frame_control);
 
     let dispose = frame_control.dispose();
-    let before = (dispose == GifDispose::RestoreToPrevious)
-        .then(|| copy_region(canvas, width, x, y, frame_width, frame_height));
+    let region = Region {
+        x,
+        y,
+        width: frame_width,
+        height: frame_height,
+        canvas_width: width,
+        pixel_bytes: RGBA_BYTES,
+    };
+    let before = (dispose == GifDispose::RestoreToPrevious).then(|| region.copy(canvas));
     for row in 0..frame_height {
         let canvas_row = y + if interlaced {
             interlaced_row(row, frame_height)
@@ -357,9 +364,9 @@ fn read_frame(
     }
     let snapshot = PixelImage::from_samples(width, height, PixelLayout::Rgba, 8, canvas.to_vec())?;
     if dispose == GifDispose::RestoreToBackground {
-        clear_region(canvas, width, x, y, frame_width, frame_height);
+        region.clear(canvas);
     } else if let Some(before) = before {
-        restore_region(canvas, width, x, y, frame_width, &before);
+        region.restore(canvas, &before);
     }
     Ok(AnimationFrame {
         canvas: snapshot,
@@ -380,52 +387,6 @@ fn interlaced_row(stored_row: usize, height: usize) -> usize {
         remaining -= rows_in_pass;
     }
     unreachable!("the stored row lies past the last pass")
-}
-
-fn copy_region(
-    canvas: &[u8],
-    canvas_width: usize,
-    x: usize,
-    y: usize,
-    width: usize,
-    height: usize,
-) -> Vec<u8> {
-    let row_bytes = width * RGBA_BYTES;
-    let mut copy = Vec::with_capacity(row_bytes * height);
-    for row in 0..height {
-        let at = ((y + row) * canvas_width + x) * RGBA_BYTES;
-        copy.extend_from_slice(&canvas[at..at + row_bytes]);
-    }
-    copy
-}
-
-fn restore_region(
-    canvas: &mut [u8],
-    canvas_width: usize,
-    x: usize,
-    y: usize,
-    width: usize,
-    copy: &[u8],
-) {
-    let row_bytes = width * RGBA_BYTES;
-    for (row, saved) in copy.chunks_exact(row_bytes).enumerate() {
-        let at = ((y + row) * canvas_width + x) * RGBA_BYTES;
-        canvas[at..at + row_bytes].copy_from_slice(saved);
-    }
-}
-
-fn clear_region(
-    canvas: &mut [u8],
-    canvas_width: usize,
-    x: usize,
-    y: usize,
-    width: usize,
-    height: usize,
-) {
-    for row in 0..height {
-        let at = ((y + row) * canvas_width + x) * RGBA_BYTES;
-        canvas[at..at + width * RGBA_BYTES].fill(0);
-    }
 }
 
 // Expands GIF's LZW codes into palette indices and refuses data that ends early.

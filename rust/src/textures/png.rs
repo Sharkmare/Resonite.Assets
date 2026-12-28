@@ -4,7 +4,7 @@ use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::{Compression, Crc};
 
-use super::animated_image::{AnimatedImage, AnimationFrame, FrameDelay};
+use super::animated_image::{AnimatedImage, AnimationFrame, FrameDelay, Region};
 use super::image_file::ImageFileFormat;
 use super::pixel_image::{PixelImage, PixelLayout};
 use crate::error::{invalid_argument, invalid_data, not_supported, Error, Result};
@@ -1440,17 +1440,18 @@ pub fn read_animated(file: &[u8]) -> Result<ApngImage> {
             info: parsed.info.clone(),
         };
         let pixels = keyed.with_transparent_colour_as_alpha()?.to_rgba()?;
+        let region = canvas.region(&control);
         let before =
-            (control.dispose == ApngDispose::Previous).then(|| canvas.copy_region(&control));
+            (control.dispose == ApngDispose::Previous).then(|| region.copy(&canvas.image.samples));
         canvas.draw(&pixels, &control);
         animation_frames.push(AnimationFrame {
             canvas: canvas.snapshot()?,
             delay: frame_delay(&control)?,
         });
         if control.dispose == ApngDispose::Background {
-            canvas.clear(&control);
+            region.clear(&mut canvas.image.samples);
         } else if let Some(before) = before {
-            canvas.restore(&control, &before);
+            region.restore(&mut canvas.image.samples, &before);
         }
     }
 
@@ -1568,30 +1569,14 @@ impl Canvas {
         Ok(self.image.clone())
     }
 
-    fn copy_region(&self, region: &ApngFrameControl) -> Vec<u8> {
-        let row_bytes = region.width * self.pixel_bytes();
-        let mut copy = Vec::with_capacity(row_bytes * region.height);
-        for row in 0..region.height {
-            let at = self.offset(region.x, region.y + row);
-            copy.extend_from_slice(&self.image.samples[at..at + row_bytes]);
-        }
-        copy
-    }
-
-    fn restore(&mut self, region: &ApngFrameControl, copy: &[u8]) {
-        let row_bytes = region.width * self.pixel_bytes();
-        for row in 0..region.height {
-            let at = self.offset(region.x, region.y + row);
-            self.image.samples[at..at + row_bytes]
-                .copy_from_slice(&copy[row * row_bytes..(row + 1) * row_bytes]);
-        }
-    }
-
-    fn clear(&mut self, region: &ApngFrameControl) {
-        let row_bytes = region.width * self.pixel_bytes();
-        for row in 0..region.height {
-            let at = self.offset(region.x, region.y + row);
-            self.image.samples[at..at + row_bytes].fill(0);
+    fn region(&self, control: &ApngFrameControl) -> Region {
+        Region {
+            x: control.x,
+            y: control.y,
+            width: control.width,
+            height: control.height,
+            canvas_width: self.image.width,
+            pixel_bytes: self.pixel_bytes(),
         }
     }
 
