@@ -286,14 +286,7 @@ internal sealed class FbxAnimationConverter(FbxSceneFile file, FbxAnimationOptio
             return;
         (long[] ticks, KeyframeInterpolation[] interpolations, int mixed) = Union(all);
         ledger.Add(FbxSceneFile.MixedInterpolation, mixed);
-        double[][] ValuesAt(string property, long tick)
-        {
-            if (!properties.TryGetValue(property, out var entry))
-                return [StaticValue(model, property)];
-            double[] defaults = DefaultsOf(entry.Node, model, property);
-            return [[.. Enumerable.Range(0, 3).Select(axis => Evaluate(entry.Components[axis] ?? Empty, ticks.Length == 0 ? 0 : tick, defaults[axis]))]];
-        }
-        FbxTransformProperties[] sampled = [.. ticks.Select(tick => With(model.Transform, ValuesAt("Lcl Translation", tick)[0], ValuesAt("Lcl Rotation", tick)[0], ValuesAt("Lcl Scaling", tick)[0]))];
+        FbxTransformProperties[] sampled = [.. ticks.Select(tick => With(model.Transform, ValuesAt(model, properties, "Lcl Translation", tick), ValuesAt(model, properties, "Lcl Rotation", tick), ValuesAt(model, properties, "Lcl Scaling", tick)))];
         FbxEngineTransform[] keys = new FbxEngineTransform[ticks.Length];
         int sheared = 0;
         for (int index = 0; index < keys.Length; index++)
@@ -340,6 +333,14 @@ internal sealed class FbxAnimationConverter(FbxSceneFile file, FbxAnimationOptio
 
     private static readonly Curve Empty = new([], [], []);
 
+    private static double[] ValuesAt(FbxModel model, Dictionary<string, (FbxNode Node, Curve?[] Components)> properties, string property, long tick)
+    {
+        if (!properties.TryGetValue(property, out var entry))
+            return StaticValue(model, property);
+        double[] defaults = DefaultsOf(entry.Node, model, property);
+        return [.. Enumerable.Range(0, 3).Select(axis => Evaluate(entry.Components[axis] ?? Empty, tick, defaults[axis]))];
+    }
+
     private static void Share<T>(CurveTrack<T> track, KeyframeInterpolation[] interpolations)
     {
         if (interpolations.Length == 0)
@@ -374,15 +375,8 @@ internal sealed class FbxAnimationConverter(FbxSceneFile file, FbxAnimationOptio
                 long tick = ticks[index] + (long)((ticks[index + 1] - ticks[index]) * along);
                 double[] Blend(string property)
                 {
-                    double[] from = AtKey(property, ticks[index]), to = AtKey(property, ticks[index + 1]);
+                    double[] from = ValuesAt(model, properties, property, ticks[index]), to = ValuesAt(model, properties, property, ticks[index + 1]);
                     return [.. from.Select((value, axis) => value + (to[axis] - value) * along)];
-                }
-                double[] AtKey(string property, long at)
-                {
-                    if (!properties.TryGetValue(property, out var entry))
-                        return StaticValue(model, property);
-                    double[] defaults = DefaultsOf(entry.Node, model, property);
-                    return [.. Enumerable.Range(0, 3).Select(axis => Evaluate(entry.Components[axis] ?? Empty, at, defaults[axis]))];
                 }
                 FbxEngineTransform truth = EngineLocal(With(model.Transform, Blend("Lcl Translation"), Blend("Lcl Rotation"), Blend("Lcl Scaling")), out _);
                 differs = PlaysDifferently(keys[index], keys[index + 1], along, truth);
