@@ -98,7 +98,7 @@ public static class GltfToMesh
         options ??= new GltfMeshOptions();
         RequireStorable(options.VertexColourProfile, nameof(options));
         var ledger = new LossLedger(LossNames, options.AllowedLosses);
-        int meshIndex = SelectMesh(file, options);
+        int meshIndex = file.Select("meshes", "Mesh", options.MeshIndex, options.MeshName);
         JsonElement meshElement = file.Item("meshes", meshIndex);
         bool skinsDisagree = false;
         int? skin;
@@ -119,24 +119,6 @@ public static class GltfToMesh
         return new GltfMeshConversion(mesh, losses, SceneWarnings(file, meshIndex, meshElement, skinsDisagree))
         {
             UnusedVerticesLeftOut = builder.LeftOut,
-        };
-    }
-
-    private static int SelectMesh(GltfFile file, GltfMeshOptions options)
-    {
-        int count = file.Count("meshes");
-        if (options.MeshIndex is int index)
-            return index >= 0 && index < count ? index : throw new ArgumentException($"Mesh {index} does not exist; the file has {count}.");
-        if (options.MeshName is string name)
-        {
-            IReadOnlyList<int> matches = file.IndicesNamed("meshes", name);
-            return matches.Count == 1 ? matches[0] : throw new ArgumentException($"{matches.Count} meshes are named '{name}'.");
-        }
-        return count switch
-        {
-            1 => 0,
-            0 => throw new InvalidDataException("The file has no meshes."),
-            _ => throw new ArgumentException($"The file has {count} meshes ({string.Join(", ", Enumerable.Range(0, count).Select(candidate => $"{candidate}: '{NameOf(file.Item("meshes", candidate))}'"))}); choose one by index or name."),
         };
     }
 

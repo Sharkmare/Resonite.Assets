@@ -60,7 +60,7 @@ public static class GltfToAnimation
     {
         options ??= new GltfAnimationOptions();
         var ledger = new LossLedger(LossNames, options.AllowedLosses);
-        int animationIndex = SelectAnimation(file, options);
+        int animationIndex = file.Select("animations", "Animation", options.AnimationIndex, options.AnimationName);
         JsonElement animation = file.Item("animations", animationIndex);
         var converter = new Converter(file, animation, ledger, options.SubdivideLinearRotations);
         converter.Run();
@@ -89,24 +89,6 @@ public static class GltfToAnimation
         if (converter.LargestNlerpDeviationRadians > 0)
             warnings.Add($"Linear rotation keys play as nlerp in the engine and as slerp in glTF; the paths part by at most {converter.LargestNlerpDeviationRadians * 180 / Math.PI:0.####} degrees.");
         return warnings;
-    }
-
-    private static int SelectAnimation(GltfFile file, GltfAnimationOptions options)
-    {
-        int count = file.Count("animations");
-        if (options.AnimationIndex is int index)
-            return index >= 0 && index < count ? index : throw new ArgumentException($"Animation {index} does not exist; the file has {count}.");
-        if (options.AnimationName is string name)
-        {
-            IReadOnlyList<int> matches = file.IndicesNamed("animations", name);
-            return matches.Count == 1 ? matches[0] : throw new ArgumentException($"{matches.Count} animations are named '{name}'.");
-        }
-        return count switch
-        {
-            1 => 0,
-            0 => throw new InvalidDataException("The file has no animations."),
-            _ => throw new ArgumentException($"The file has {count} animations ({string.Join(", ", Enumerable.Range(0, count).Select(candidate => $"{candidate}: '{GltfToMesh.NameOf(file.Item("animations", candidate))}'"))}); choose one by index or name."),
-        };
     }
 
     private sealed class Converter(GltfFile file, JsonElement animation, LossLedger ledger, bool subdivideLinearRotations)

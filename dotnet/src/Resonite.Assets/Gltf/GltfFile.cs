@@ -107,6 +107,25 @@ public sealed class GltfFile : IDisposable
     }
 
     // Read from the nodes once, so converting every mesh of a file stays linear.
+    // The one item a caller's index or name picks, or the only one when neither is given.
+    internal int Select(string collection, string singular, int? chosenIndex, string? chosenName)
+    {
+        int count = Count(collection);
+        if (chosenIndex is int index)
+            return index >= 0 && index < count ? index : throw new ArgumentException($"{singular} {index} does not exist; the file has {count}.");
+        if (chosenName is string name)
+        {
+            IReadOnlyList<int> matches = IndicesNamed(collection, name);
+            return matches.Count == 1 ? matches[0] : throw new ArgumentException($"{matches.Count} {collection} are named '{name}'.");
+        }
+        return count switch
+        {
+            1 => 0,
+            0 => throw new InvalidDataException($"The file has no {collection}."),
+            _ => throw new ArgumentException($"The file has {count} {collection} ({string.Join(", ", Enumerable.Range(0, count).Select(candidate => $"{candidate}: '{GltfToMesh.NameOf(Item(collection, candidate))}'"))}); choose one by index or name."),
+        };
+    }
+
     internal MeshPlacement PlacementOf(int meshIndex) =>
         LazyInitializer.EnsureInitialized(ref placements, () => MeshPlacement.ByMesh(this)).GetValueOrDefault(meshIndex);
 
