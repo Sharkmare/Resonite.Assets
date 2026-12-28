@@ -67,6 +67,26 @@ def _components_of(accessor_type: str) -> int:
     return _COMPONENTS[accessor_type]
 
 
+# The item of a top-level array the caller picks by index or name, or the only one.
+def select_item(file: "GltfFile", collection: str, singular: str, index: int | None, name: str | None) -> int:
+    count = file.count(collection)
+    if index is not None:
+        if 0 <= index < count:
+            return index
+        raise ValueError(f"{singular} {index} does not exist; the file has {count}.")
+    if name is not None:
+        matches = [candidate for candidate in range(count) if name_of(file.item(collection, candidate)) == name]
+        if len(matches) == 1:
+            return matches[0]
+        raise ValueError(f"{len(matches)} {collection} are named '{name}'.")
+    if count == 1:
+        return 0
+    if count == 0:
+        raise AssetFormatError(f"The file has no {collection}.")
+    listed = ", ".join(f"{candidate}: '{name_of(file.item(collection, candidate))}'" for candidate in range(count))
+    raise ValueError(f"The file has {count} {collection} ({listed}); choose one by index or name.")
+
+
 def name_of(element: dict) -> str:
     return element.get("name") or ""
 

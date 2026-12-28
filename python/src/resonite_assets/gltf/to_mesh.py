@@ -9,9 +9,9 @@ import numpy as np
 from ..binary import AssetFormatError
 from ..conversion import ConversionLoss, LossLedger
 from ..engine_import import SLOT_COUNT, engine_bindings, mirrored_column_major, unique_name
-from ..meshes import BlendShape, BlendShapeFrame, Bone, ColorProfile, Mesh, Submesh, SubmeshTopology, UvChannel
+from ..meshes import BlendShape, BlendShapeFrame, Bone, ColorProfile, Mesh, Submesh, SubmeshTopology, UvChannel, require_vertex_colour_profile
 from ..values import FLOAT4X4_IDENTITY
-from .file import GltfFile, name_of
+from .file import GltfFile, name_of, select_item
 
 INT32_MAX = 0x7FFFFFFF
 
@@ -69,10 +69,9 @@ def convert_file(path: str | Path, options: GltfMeshOptions | None = None) -> Gl
 
 def convert(file: GltfFile, options: GltfMeshOptions | None = None) -> GltfMeshConversion:
     options = options or GltfMeshOptions()
-    if options.vertex_colour_profile not in (ColorProfile.Linear, ColorProfile.sRGB):
-        raise ValueError(f"Vertex colours are stored as Linear or sRGB, not {options.vertex_colour_profile.name}.")
+    require_vertex_colour_profile(options.vertex_colour_profile)
     ledger = LossLedger(LOSS_NAMES, options.allowed_losses)
-    mesh_index = _select_mesh(file, options)
+    mesh_index = select_item(file, "meshes", "Mesh", options.mesh_index, options.mesh_name)
     mesh_element = file.item("meshes", mesh_index)
     placement = file._placement(mesh_index)
     skin, skins_disagree = placement.skin, placement.skins_disagree
@@ -87,25 +86,6 @@ def convert(file: GltfFile, options: GltfMeshOptions | None = None) -> GltfMeshC
 
     losses = ledger.require_allowed()
     return GltfMeshConversion(mesh, losses, _scene_warnings(file, mesh_index, mesh_element, skins_disagree), builder.left_out)
-
-
-def _select_mesh(file: GltfFile, options: GltfMeshOptions) -> int:
-    count = file.count("meshes")
-    if options.mesh_index is not None:
-        if 0 <= options.mesh_index < count:
-            return options.mesh_index
-        raise ValueError(f"Mesh {options.mesh_index} does not exist; the file has {count}.")
-    if options.mesh_name is not None:
-        matches = [candidate for candidate in range(count) if name_of(file.item("meshes", candidate)) == options.mesh_name]
-        if len(matches) == 1:
-            return matches[0]
-        raise ValueError(f"{len(matches)} meshes are named '{options.mesh_name}'.")
-    if count == 1:
-        return 0
-    if count == 0:
-        raise AssetFormatError("The file has no meshes.")
-    listed = ", ".join(f"{candidate}: '{name_of(file.item('meshes', candidate))}'" for candidate in range(count))
-    raise ValueError(f"The file has {count} meshes ({listed}); choose one by index or name.")
 
 
 def target_names(mesh: dict) -> list[str]:

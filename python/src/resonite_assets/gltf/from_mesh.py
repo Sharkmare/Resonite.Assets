@@ -9,7 +9,7 @@ import numpy as np
 
 from ..binary import AssetFormatError, number_words
 from ..conversion import ConversionLoss, LossLedger
-from ..meshes import Bone, ColorProfile, Mesh, SubmeshTopology
+from ..meshes import Bone, ColorProfile, Mesh, SubmeshTopology, require_vertex_colour_profile
 from .file import BINARY_CHUNK, GLB_MAGIC, JSON_CHUNK, ComponentType
 from .to_mesh import flip_reverses
 
@@ -46,8 +46,7 @@ class MeshGltfConversion:
 
 def convert(mesh: Mesh, options: MeshGltfOptions | None = None) -> MeshGltfConversion:
     options = options or MeshGltfOptions()
-    if options.vertex_colour_profile not in (ColorProfile.Linear, ColorProfile.sRGB):
-        raise ValueError(f"Vertex colours are stored as Linear or sRGB, not {options.vertex_colour_profile.name}.")
+    require_vertex_colour_profile(options.vertex_colour_profile)
     mesh.validate()
     ledger = LossLedger(LOSS_NAMES, options.allowed_losses)
     writer = _GlbWriter()

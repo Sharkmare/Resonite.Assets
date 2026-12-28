@@ -11,7 +11,7 @@ from ..animations import Animation, AnimationTrack, CurveTrack, Keyframe, Keyfra
 from ..binary import AssetFormatError
 from ..conversion import ConversionLoss, LossLedger, format_decimals
 from ..values import ElementType
-from .file import GltfFile, name_of
+from .file import GltfFile, name_of, select_item
 from .to_mesh import target_names
 
 ROTATION_LINEAR_NLERP = "rotation-linear-nlerp"
@@ -74,7 +74,7 @@ def convert_file(path: str | Path, options: GltfAnimationOptions | None = None) 
 def convert(file: GltfFile, options: GltfAnimationOptions | None = None) -> GltfAnimationConversion:
     options = options or GltfAnimationOptions()
     ledger = LossLedger(LOSS_NAMES, options.allowed_losses)
-    animation_index = _select_animation(file, options)
+    animation_index = select_item(file, "animations", "Animation", options.animation_index, options.animation_name)
     description = file.item("animations", animation_index)
     converter = _Converter(file, description, ledger, options.subdivide_linear_rotations)
     converter.run()
@@ -109,25 +109,6 @@ def _warnings(file: GltfFile, animation_index: int, converter: "_Converter") -> 
         warnings.append("Linear rotation keys play as nlerp in the engine and as slerp in glTF; "
                         f"the paths part by at most {format_decimals(math.degrees(converter.largest_nlerp_deviation_radians), 4)} degrees.")
     return warnings
-
-
-def _select_animation(file: GltfFile, options: GltfAnimationOptions) -> int:
-    count = file.count("animations")
-    if options.animation_index is not None:
-        if 0 <= options.animation_index < count:
-            return options.animation_index
-        raise ValueError(f"Animation {options.animation_index} does not exist; the file has {count}.")
-    if options.animation_name is not None:
-        matches = [candidate for candidate in range(count) if name_of(file.item("animations", candidate)) == options.animation_name]
-        if len(matches) == 1:
-            return matches[0]
-        raise ValueError(f"{len(matches)} animations are named '{options.animation_name}'.")
-    if count == 1:
-        return 0
-    if count == 0:
-        raise AssetFormatError("The file has no animations.")
-    listed = ", ".join(f"{candidate}: '{name_of(file.item('animations', candidate))}'" for candidate in range(count))
-    raise ValueError(f"The file has {count} animations ({listed}); choose one by index or name.")
 
 
 def _dot(first: tuple, second: tuple) -> np.float32:

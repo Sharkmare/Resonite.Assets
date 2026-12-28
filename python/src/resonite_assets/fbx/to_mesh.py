@@ -11,7 +11,7 @@ from ..binary import AssetFormatError, number_words
 from ..conversion import ConversionLoss, LossLedger
 from ..engine_import import engine_bindings, mirrored_column_major, unique_name
 from ..gltf.to_mesh import BoneInfluenceTrim
-from ..meshes import BlendShape, BlendShapeFrame, Bone, ColorProfile, Mesh, Submesh, SubmeshTopology, UvChannel
+from ..meshes import BlendShape, BlendShapeFrame, Bone, ColorProfile, Mesh, Submesh, SubmeshTopology, UvChannel, require_vertex_colour_profile
 from .document import FbxDocument, FbxNode
 from .scene import mesh_geometries, FbxScene, as_integer, node_doubles as _doubles, node_ints as _ints, node_integer as _integer, node_text as _text, imported_shape_name, object_kind, object_name
 
@@ -61,8 +61,7 @@ def convert(document: FbxDocument, options: FbxMeshOptions | None = None) -> Fbx
 
 
 def convert_model(scene: FbxScene, model: FbxNode, options: FbxMeshOptions) -> FbxMeshConversion:
-    if options.vertex_colour_profile not in (ColorProfile.Linear, ColorProfile.sRGB):
-        raise ValueError(f"Vertex colours are stored as Linear or sRGB, not {options.vertex_colour_profile.name}.")
+    require_vertex_colour_profile(options.vertex_colour_profile)
     ledger = LossLedger(LOSS_NAMES, options.allowed_losses)
     geometries = list(mesh_geometries(scene, model))
     if len(geometries) != 1:

@@ -49,6 +49,11 @@ class Submesh:
         return len(self.indices) // self.indices_per_element
 
 
+def require_vertex_colour_profile(profile: ColorProfile) -> None:
+    if profile not in (ColorProfile.Linear, ColorProfile.sRGB):
+        raise ValueError(f"Vertex colours are stored as Linear or sRGB, not {profile.name}.")
+
+
 # Only dimensions 2, 3 and 4 store data, and 0 marks an unused channel.
 @dataclass
 class UvChannel:

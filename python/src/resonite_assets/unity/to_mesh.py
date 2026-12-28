@@ -6,7 +6,7 @@ from typing import Sequence
 import numpy as np
 
 from ..binary import INT32_MAX, AssetFormatError
-from ..meshes import (Bone, BlendShape, BlendShapeFrame, BlendShapeStorage, ColorProfile, Mesh, SparseRange, Submesh,
+from ..meshes import (require_vertex_colour_profile, Bone, BlendShape, BlendShapeFrame, BlendShapeStorage, ColorProfile, Mesh, SparseRange, Submesh,
                       SubmeshTopology, UvChannel)
 from .mesh import INT32_MIN, number, whole, UnityMesh, UnityMeshChannel, UnityMeshShapeVertex, UnityMeshVector
 
@@ -28,8 +28,7 @@ class UnityMeshOptions:
 def convert(unity_mesh: UnityMesh, options: UnityMeshOptions | None = None) -> Mesh:
     """A Unity mesh as the library Mesh, refusing by name what the library cannot hold."""
     options = options or UnityMeshOptions()
-    if options.vertex_colour_profile not in (ColorProfile.Linear, ColorProfile.sRGB):
-        raise ValueError(f"Vertex colours are stored as Linear or sRGB, not {options.vertex_colour_profile.name}.")
+    require_vertex_colour_profile(options.vertex_colour_profile)
     where = f"Unity mesh '{unity_mesh.name}'"
     channels = {channel.name: channel for channel in unity_mesh.channels}
     if "position" not in channels:
