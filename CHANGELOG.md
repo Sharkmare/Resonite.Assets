@@ -4,6 +4,9 @@ Written from the commit history by `python checks/changelog.py --write`, never b
 
 ## Unreleased
 
+- perf: Look up glTF items by name in one pass (bc578ab)
+- perf: Walk the glTF scene once per import check (4b493ba)
+- perf: Read glTF mesh placements once per file (8034412)
 - fix: Refuse glTF 1.0 and bad texture indices by name (12152e7)
 - test: Repair two stale mutation sets (865d11c)
 - fix: Check zip entry CRC and size buffers to fit (6140583)
